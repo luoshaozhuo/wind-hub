@@ -1,0 +1,102 @@
+"""历史遥测缓存边界、限流、重启和退出失败保护。"""
+
+import time
+from pathlib import Path
+
+import pytest
+
+from sink_service.application.history_buffer import Budget, HistoryBuffer, Record
+from sink_service.infrastructure.history_snapshot import HistorySnapshot
+
+pytestmark = [pytest.mark.unit, pytest.mark.reliability]
+
+
+def record(i: int) -> Record:
+    return Record(b"k", 0, str(i).encode(), float(i), "d", str(i), 2)
+
+
+def test_priority_and_retry() -> None:
+    buf = HistoryBuffer(Budget(2, 4096, 8192, 60, 500, 2))
+    assert buf.admit(record(1), 1)
+    assert not buf.take(1, 1)
+    buf.finish(set(), replay=False)
+    assert buf.admit(record(2), 2)
+    assert buf.admit(record(3), 3)
+    assert buf.loss["overflow"] == 1
+    assert buf.take(3, 3)
+    assert list(buf.flight.values()) == [record(2)]
+    buf.finish({0}, replay=True)
+    assert buf.admit(record(4), 4)
+    assert not buf.take(3.1, 4)
+    assert list(buf.flight.values()) == [record(4)]
+    buf.finish({0}, replay=False)
+    assert not buf.replay_ready(3.49)
+    assert buf.take(3.5, 4)
+    buf.finish({0}, replay=True)
+    assert buf.used == 0 and buf.replayed == 2
+
+
+def test_inflight_keeps_budget() -> None:
+    buf = HistoryBuffer(Budget(1, 1024, 4096, 60, 100, 1))
+    assert not buf.admit(record(1), 61)
+    assert not buf.admit(Record(b"x", 0, b"a" * 1024, 1, "d", "s", 2), 1)
+    assert buf.admit(record(1), 1)
+    buf.take(1, 1)
+    assert not buf.admit(record(2), 2)
+    assert buf.used == record(1).size
+    buf.finish(set(), replay=False, discard="unknown")
+    assert buf.loss == {"inflight": 1, "unknown": 1, "oversize": 1, "expired": 1}
+    assert buf.used == 0
+
+
+def test_two_shutdowns_preserve_unread_suffix(tmp_path: Path) -> None:
+    snap = HistorySnapshot(tmp_path, "task", "owner", 4096)
+    snap.save([record(1), record(2)], time.monotonic() + 5)
+    assert snap.peek() == record(1)
+    snap.advance()
+    snap.save([record(3)], time.monotonic() + 5)
+    restored = HistorySnapshot(tmp_path, "task", "owner", 4096)
+    for i in (2, 3):
+        assert restored.peek() == record(i)
+        restored.advance()
+    assert restored.peek() is None
+    assert not restored.path.exists()
+
+
+@pytest.mark.parametrize(
+    "failure", ["partial", "boundary", "corrupt", "binding", "deadline", "disk"]
+)
+def test_snapshot_failure_preserves_file(tmp_path: Path, failure: str) -> None:
+    snap = HistorySnapshot(tmp_path, "task", "owner", 4096)
+    snap.save([record(1), record(2)], time.monotonic() + 5)
+    raw = snap.path.read_bytes()
+    if failure == "partial":
+        raw = raw[:3]
+    elif failure == "boundary":
+        assert snap.peek() == record(1)
+        raw = raw[: snap.pending]
+    elif failure == "corrupt":
+        raw = raw[:-1] + bytes([raw[-1] ^ 1])
+    elif failure == "binding":
+        snap.binding = "other"
+    snap.path.write_bytes(raw)
+    with pytest.raises((ValueError, OSError)):
+        if failure == "disk":
+            snap.limit = len(raw) + 1
+            snap.save([record(3)], time.monotonic() + 5)
+        elif failure == "deadline":
+            snap.save([record(3)], 0)
+        else:
+            snap.peek()
+    assert snap.path.read_bytes() == raw
+    assert list(tmp_path.iterdir()) == [snap.path]
+
+
+def test_snapshot_identity_conflict_preserves_file(tmp_path: Path) -> None:
+    snap = HistorySnapshot(tmp_path, "task", "owner", 4096)
+    snap.save([record(1)], time.monotonic() + 5)
+    raw = snap.path.read_bytes()
+    conflict = Record(b"k", 0, b"other", 1.0, "d", "1", 2)
+    with pytest.raises(ValueError, match="conflicting history"):
+        snap.save([conflict], time.monotonic() + 5)
+    assert snap.path.read_bytes() == raw

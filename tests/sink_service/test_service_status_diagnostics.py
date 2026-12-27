@@ -71,6 +71,7 @@ def _bare_runtime(*, backlog: int | None, progress_age: float = 0.0) -> Any:
     runtime = object.__new__(CurrentReliableDeliveryRuntime)
     runtime._backlog = backlog
     runtime._reliable = {"replay_starvation_alarm_seconds": 30}
+    runtime._writer_error = runtime._snapshot_error = ""
     runtime._capacity_alarm = ""
     runtime._starvation_alarm = ""
     runtime._last_backlog_progress = 0.0

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { workbenchApi } from '../api/workbench'
+import type { ModuleSummary } from '../domain/workbench'
 import { projectRowReader } from '../api/projectRows'
 import { useTaskRuntime } from '../composables/useTaskRuntime'
 import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
@@ -17,6 +19,7 @@ import {
 } from '../domain/tableControls'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
+import { cacheFields, displayCache, encodeCache } from './sinkCache'
 import serviceDefaults from './defaults.json'
 import NativeEditorShell from './NativeEditorShell.vue'
 import { gatewayCatalog, decodeRoutes, validateRoutes, type Catalog } from './gatewayMapping'
@@ -358,6 +361,30 @@ const hasTableQuery = computed(
     !!search.value.trim() || Object.values(columnFilters.value).some((values) => values.length > 0),
 )
 const isOutputTable = computed(() => table.value === 'inst_sink')
+const cacheInput = ref<Input>({})
+const observedCache = ref<ModuleSummary['historyCache']>()
+watch(
+  [opened, editingTable, editFarm, () => current.value?.id],
+  ([open, t, farm, id], _, onCleanup) => {
+    observedCache.value = undefined
+    if (!open || t !== 'serv_sink' || !farm || !id) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    void workbenchApi
+      .admin(farm)
+      .then((snapshot) => {
+        if (active)
+          observedCache.value =
+            snapshot.modules.find((m) => m.role === 'sink' && m.name === id)?.historyCache ?? null
+      })
+      .catch(() => {
+        if (active) observedCache.value = null
+      })
+  },
+)
+
 const defaults: Partial<Record<Table, Input>> = serviceDefaults
 watch([table, nativeFarm], () => {
   data.value = []
@@ -502,6 +529,7 @@ function start(row?: Row, trigger?: EventTarget | null) {
                       : (defaults[table.value]?.[c.name] ?? ''),
         ]),
       )
+  if (table.value === 'serv_sink') cacheInput.value = displayCache(form.value)
   editFarm.value = nativeFarm.value
   loadingForm.value = true
   loadingMembers.value = props.guided === true && ['pt_table', 'pt_point'].includes(table.value)
@@ -642,7 +670,7 @@ async function save() {
     }
     const next = await editConfig(draft, {
       table: t,
-      input: form.value,
+      input: t === 'serv_sink' ? { ...form.value, ...encodeCache(cacheInput.value) } : form.value,
       deviceGroups:
         t === 'inst_device' && draft.version === 'wind-hub' ? assignedGroups.value : undefined,
       current: current.value,
@@ -1212,10 +1240,81 @@ async function remove(row: Row) {
           >{{ m.id }}{{ m.task && m.task !== form.id ? '（已由 ' + m.task + ' 采集）' : '' }}
         </span>
       </p>
+      <section v-if="editingTable === 'serv_sink'" class="sink-cache">
+        <h3>历史缓存与恢复</h3>
+        <p v-if="observedCache">
+          实际占用 {{ (observedCache.used / 1048576).toFixed(2) }} /
+          {{ observedCache.limit / 1048576 }} MiB · 生效目标 {{ observedCache.seconds }} 秒 ·
+          {{
+            observedCache.coverage == null
+              ? '暂无估算'
+              : '预计覆盖 ' + observedCache.coverage.toFixed(1) + ' 秒'
+          }}
+          · {{ new Date(observedCache.sampledAt).toLocaleString() }}
+        </p>
+        <p v-else>
+          {{
+            current
+              ? observedCache === null
+                ? '运行数据暂不可用，暂无估算'
+                : '正在查询运行数据…'
+              : '新实例尚无运行数据'
+          }}
+        </p>
+        <div class="native-field-grid">
+          <el-form-item
+            v-for="field in cacheFields.slice(0, 2)"
+            :key="field.name"
+            :label="field.title"
+            required
+          >
+            <el-input
+              v-model="cacheInput[field.name]"
+              :aria-label="field.title"
+              inputmode="decimal"
+            >
+              <template #append>{{ field.unit }}</template>
+            </el-input>
+          </el-form-item>
+        </div>
+        <p>
+          实例内所有历史任务共享内存，先达到容量或时长限制时优先淘汰最旧待发记录。实际覆盖时长取决于负载。
+        </p>
+        <details>
+          <summary>高级设置</summary>
+          <div class="native-field-grid">
+            <el-form-item
+              v-for="field in cacheFields.slice(2)"
+              :key="field.name"
+              :label="field.title"
+              required
+            >
+              <el-input
+                v-model="cacheInput[field.name]"
+                :aria-label="field.title"
+                inputmode="decimal"
+              >
+                <template #append>{{ field.unit }}</template>
+              </el-input>
+            </el-form-item>
+          </div>
+        </details>
+        <p
+          v-if="current && Number(cacheInput.buffer_max_bytes) * 1048576 &lt; Number(form.buffer_max_bytes)"
+        >
+          缩容前请核对当前占用。积压超过新上限时须先排空，再应用配置。
+        </p>
+      </section>
       <NativeConfigFields
         :gateway="gateway"
         :table="editingTable"
-        :columns="editingCols.filter((c) => c.name !== 'point_snapshot')"
+        :columns="
+          editingCols.filter(
+            (c) =>
+              c.name !== 'point_snapshot' &&
+              (editingTable !== 'serv_sink' || !cacheFields.some((field) => field.name === c.name)),
+          )
+        "
         :presets="guided"
         v-model:values="form"
         :options="fieldOptions"

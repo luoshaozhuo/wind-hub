@@ -15,6 +15,13 @@ export type ModuleId =
   | 'energy-evaluator'
   | 'data-generator'
 export interface ModuleSummary {
+  historyCache?: {
+    limit: number
+    used: number
+    seconds: number
+    coverage: number | null
+    sampledAt: string
+  } | null
   id: ModuleId
   name: string
   hostId?: string

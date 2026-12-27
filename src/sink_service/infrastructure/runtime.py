@@ -18,10 +18,11 @@ from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from sink_service.application.history_buffer import FIELDS
 from sink_service.infrastructure.ipc import wait_response
 from sink_service.infrastructure.ownership import OwnershipJournal
 from sink_service.infrastructure.recovery_window import load_matches
-from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, routing_digest, sink_plan
 from sink_service.infrastructure.worker_process import (
     MAX_IPC_FRAME_BYTES,
     sink_worker_entry,
@@ -237,6 +238,7 @@ class SinkRuntime:
         *,
         delivery_id: str = "",
         new_hash: str = "",
+        budget: dict[str, int] | None = None,
         offset: int = 0,
         timeout: float = 10.0,
     ) -> dict[str, Any]:
@@ -256,6 +258,7 @@ class SinkRuntime:
                 "delivery_id": delivery_id,
                 "new_hash": new_hash,
                 "offset": offset,
+                **({"budget": budget} if budget is not None else {}),
             }
             if deadline is not None:
                 # 子进程与本机主进程共用单调时钟。保留一秒报告未决并自主退出。
@@ -593,9 +596,7 @@ class SinkRuntime:
         second consumer for the same physical target.
         """
         candidate = sink_plan(source)
-        if source.config.sink.SerializeToString(deterministic=True) == (
-            self.source.config.sink.SerializeToString(deterministic=True)
-        ):
+        if routing_digest(source.config.sink) == routing_digest(self.source.config.sink):
             await self.repin_global_hash(source)
             return
         async with self._operations:
@@ -670,16 +671,26 @@ class SinkRuntime:
     async def repin_global_hash(self, source: CurrentRuntimeConfig) -> None:
         """Repin a globally changed Hash only when the Sink DTO is identical."""
         async with self._operations:
-            if source.config.sink.SerializeToString(deterministic=True) != (
-                self.source.config.sink.SerializeToString(deterministic=True)
-            ):
+            if routing_digest(source.config.sink) != routing_digest(self.source.config.sink):
                 raise RuntimeError("Sink business DTO change requires safe restart")
+            candidate = sink_plan(source)
+            old = {
+                k: self.plan.service_settings[k] for k in FIELDS if k in self.plan.service_settings
+            }
+            new = {
+                k: candidate.service_settings[k] for k in FIELDS if k in candidate.service_settings
+            }
             old_hash = self.plan.config_hash
             applied: list[_Child] = []
             try:
                 for role in _ROLES:
                     child = self._children[role]
-                    await self._call(child, "REPIN", new_hash=source.config_hash)
+                    await self._call(
+                        child,
+                        "REPIN",
+                        new_hash=source.config_hash,
+                        budget=new if old != new else None,
+                    )
                     applied.append(child)
             except Exception:
                 # The first worker may have accepted the new hash while the
@@ -687,13 +698,17 @@ class SinkRuntime:
                 # Re-pin the already confirmed workers to the original hash.
                 for child in reversed(applied):
                     try:
-                        await self._call(child, "REPIN", new_hash=old_hash)
+                        await self._call(
+                            child,
+                            "REPIN",
+                            new_hash=old_hash,
+                            budget=old if old != new else None,
+                        )
                     except Exception:
                         child.error = "Sink generation reconciliation unconfirmed"
                 raise
-            from dataclasses import replace
 
-            self.plan = replace(self.plan, config_hash=source.config_hash)
+            self.plan = candidate
             self.source = source
             self.record("CONFIG_APPLIED", source.config_hash)
 

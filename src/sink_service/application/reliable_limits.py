@@ -33,4 +33,7 @@ def reliable_limits(
         raise ValueError("pull_max_wait_ms exceeds half of AckWait")
     if limits["write_timeout_ms"] <= 0 or limits["replay_max_rate_per_second"] <= 0:
         raise ValueError("Kafka timeout and replay rate must be positive")
+    from sink_service.application.history_buffer import FIELDS
+
+    limits.update({k: int(settings[k]) for k in FIELDS})
     return limits

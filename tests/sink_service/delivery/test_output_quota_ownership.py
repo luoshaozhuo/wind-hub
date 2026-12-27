@@ -215,7 +215,7 @@ async def test_failed_fence_preserves_quarantine() -> None:
 
 
 @pytest.mark.asyncio
-async def test_terminal_unknown_pauses_shared_source_until_stop() -> None:
+async def test_terminal_unknown_isolates_target_not_shared_source() -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
@@ -232,11 +232,8 @@ async def test_terminal_unknown_pauses_shared_source_until_stop() -> None:
     runtime._subscription = SimpleNamespace(fetch=AsyncMock())
     runtime._definition = SimpleNamespace(sink_id="sink-b")
     runtime.output_quota = quota
-    pull = asyncio.create_task(runtime._fetch_messages())
-    await asyncio.sleep(0)
-    assert not pull.done() and "quarantined" in runtime.last_error
-    runtime._stop.set()
-    assert await asyncio.wait_for(pull, 1) == []
-    runtime._subscription.fetch.assert_not_awaited()
+    runtime._subscription.fetch.return_value = []
+    assert await asyncio.wait_for(runtime._fetch_messages(), 1) == []
+    runtime._subscription.fetch.assert_awaited_once()
     with pytest.raises(RuntimeError, match="quarantined"):
         await quota.require_safe_shutdown()

@@ -4,7 +4,6 @@ import asyncio
 import base64
 import hashlib
 import json
-import time
 from contextlib import AsyncExitStack
 from uuid import uuid4
 
@@ -12,11 +11,9 @@ import nats
 import pytest
 from nats.js.api import DiscardPolicy, StorageType, StreamConfig
 
-from sink_service.application.output_quota import OutputQuota
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
-    BoundedPull,
     JetStreamMessage,
 )
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
@@ -131,8 +128,8 @@ async def _exercise_dead_letter(
 
 
 @pytest.mark.asyncio
-async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service: str) -> None:
-    """真实 Durable 在 DLQ 不可用时重投，换代后由 Engine 完成持久化和 ACK。"""
+async def test_unavailable_dlq_does_not_hold_invalid_source(nats_service: str) -> None:
+    """诊断不可用时拒收计数并确认，重启后不再投递。"""
     await _restart_delivery(nats_service, lose_confirmation=False)
 
 
@@ -154,109 +151,42 @@ async def test_restart_after_lost_dlq_confirmation_is_idempotent(nats_service, m
 
     monkeypatch.setattr(JetStreamContext, "publish", lose_first_receipt)
     await _restart_delivery(nats_service, lose_confirmation=True)
-    first, replay = receipts
-    assert first[:2] == replay[:2] and first[2] is False and replay[2] is True
+    assert len(receipts) == 1 and not receipts[0][2]
 
 
 async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> None:
-    class StopDuringRedelivery(CurrentReliableDeliveryRuntime):
-        async def _fetch_messages(self):
-            messages = await super()._fetch_messages()
-            if messages and self.retry_total:
-                # 真正收到第二次投递时触发停机，确定性覆盖 fetch 与 STOP 的竞态。
-                self._stop.set()
-            return messages
+    from tests.sink_service.test_p1_idempotence_and_redis_db import _worker
 
     suffix = uuid4().hex
-    source, dlq = f"SRC_{suffix}", f"DLQ_{suffix}"
-    client = await nats.connect(nats_service, max_reconnect_attempts=0)
-    js = client.jetstream()
-    async with AsyncExitStack() as cleanup:
-        cleanup.push_async_callback(client.close)
+    source, dlq = "SRC_" + suffix, "DLQ_" + suffix
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
         await js.add_stream(name=source, subjects=[source], storage=StorageType.FILE)
-        cleanup.push_async_callback(js.delete_stream, source)
-        await js.publish(source, b"broken-sample")
-        for attempt in (1, 2):
-            if attempt == (1 if lose_confirmation else 2):
-                await js.add_stream(
-                    name=dlq, subjects=[dlq], storage=StorageType.FILE, discard=DiscardPolicy.NEW
-                )
-                cleanup.push_async_callback(js.delete_stream, dlq)
-            sub = await js.pull_subscribe(source, durable="delivery", stream=source)
-            runtime_type = StopDuringRedelivery if attempt == 1 else CurrentReliableDeliveryRuntime
-            engine = object.__new__(runtime_type)
-            ReliableDeliveryEngine.__init__(engine, engine)
-            # 本夹具跳过运行时构造，首次投递与重启均无人工结算记录。
-            engine.recovery_matches = {}
-            engine._selector = {"layouts": {}}
-            engine.output_quota = OutputQuota(
-                global_capacity=1, sink_capacities={"sink": 1}, endpoints={"sink": "isolated"}
+        stack.push_async_callback(js.delete_stream, source)
+        if lose_confirmation:
+            await js.add_stream(
+                name=dlq, subjects=[dlq], storage=StorageType.FILE, discard=DiscardPolicy.NEW
             )
-            engine._client = client
-            engine._subscription = BoundedPull(
-                client, source, "delivery", messages=16, size=200000, wait_ms=100
-            )
-            engine._definition = DeliveryDefinition("delivery", "sink", "reliable", "START")
-            engine._config_hash = "b" * 64
-            engine._nats = {
-                "dead_letter_stream": dlq,
-                "dead_letter_subject": dlq,
-                "max_samples_per_batch": 100,
-                "max_batch_bytes": 100000,
-            }
-            engine._reliable = {
-                "retry_base_ms": 500,
-                "retry_max_ms": 500,
-                "ack_wait_seconds": 10,
-                "replay_max_rate_per_second": 900,
-                "replay_starvation_alarm_seconds": 60,
-            }
-            engine._stop = asyncio.Event()
-            engine._backlog = None
-            engine._last_capacity_check = engine._last_backlog_progress = time.monotonic()
-            engine._starvation_alarm = engine.last_error = ""
-            engine.reliable_source_fetch_seconds_total = 0.0
-            engine.reliable_source_fetch_operations_total = 0
-            engine.received_batches_total = engine.rejected_batches_total = 0
-            engine.dlq_invalid_batches_total = engine.acknowledged_batches_total = 0
-            engine.reliable_source_ack_seconds_total = 0.0
-            engine.reliable_source_ack_operations_total = 0
-            engine.retry_total = 0
-            worker = asyncio.create_task(engine._run())
-            try:
-                async with asyncio.timeout(9):
-                    while not (engine.retry_total or engine.acknowledged_batches_total):
-                        if worker.done():
-                            await worker
-                            pytest.fail("Engine terminated before settlement")
-                        await asyncio.sleep(0.01)
-                if attempt == 1:
-                    await asyncio.wait_for(asyncio.shield(worker), 3)
-                    assert engine.reliable_source_fetch_operations_total == 2
-                    assert engine.received_batches_total == 1
-                info = await js.consumer_info(source, "delivery")
-                assert info.ack_floor.stream_seq == attempt - 1
-                assert engine.rejected_batches_total == 1
-                if attempt == 1:
-                    assert engine.last_error.startswith("DLQ_BLOCKED:")
-                    assert engine.retry_total == 1 and engine.acknowledged_batches_total == 0
-                    if lose_confirmation:
-                        assert "lost after persistence" in engine.last_error
-                        assert (await js.stream_info(dlq)).state.messages == 1
-                else:
-                    assert engine.acknowledged_batches_total == 1
-                    assert engine.dlq_invalid_batches_total == (0 if lose_confirmation else 1)
-                    assert info.num_ack_pending == info.num_pending == 0
-                    assert (await js.stream_info(dlq)).state.messages == 1
-            except TimeoutError as exc:
-                state = await js.consumer_info(source, "delivery")
-                raise AssertionError(
-                    f"attempt={attempt}, received={engine.received_batches_total}, "
-                    f"pending={state.num_ack_pending}, error={engine.last_error}"
-                ) from exc
-            finally:
-                engine._stop.set()
-                try:
-                    await asyncio.wait_for(worker, 3)
-                finally:
-                    await sub.unsubscribe()
+            stack.push_async_callback(js.delete_stream, dlq)
+        sub = await js.pull_subscribe(source, durable="delivery", stream=source)
+        published = await js.publish(source, b"invalid")
+        runtime = _worker()._reliable["delivery-rel"]
+        runtime._client = client
+        runtime._nats.update(dead_letter_stream=dlq, dead_letter_subject=dlq)
+        msg = JetStreamMessage((await sub.fetch(1, timeout=3))[0])
+        assert await asyncio.wait_for(runtime._process_window([msg], 0.1), 2)
+        assert runtime.rejected_batches_total == runtime.acknowledged_batches_total == 1
+        assert not runtime.delivered_total and not runtime.buffer
+        await asyncio.gather(*runtime._diagnostics)
+        assert not runtime.dlq_invalid_batches_total
+        await sub.unsubscribe()
+        sub = await js.pull_subscribe(source, durable="delivery", stream=source)
+        stack.push_async_callback(sub.unsubscribe)
+        info = await js.consumer_info(source, "delivery")
+        assert info.ack_floor.stream_seq == published.seq and not info.num_ack_pending
+        if lose_confirmation:
+            assert (await js.stream_info(dlq)).state.messages == 1
+        with pytest.raises(TimeoutError):
+            await sub.fetch(1, timeout=0.25)

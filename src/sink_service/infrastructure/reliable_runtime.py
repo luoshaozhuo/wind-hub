@@ -1,9 +1,4 @@
-"""Current durable Sink Delivery: broker-confirmed Kafka, safe ACK and DLQ.
-
-No versioned Repository, YAML Snapshot or compatibility fallbacks. Durable
-JetStream ownership and the physical Kafka producer are retained until a
-confirmed settlement; unknown results are redelivered, never silently ACKed.
-"""
+"""历史分发任务的独立来源和 Kafka 资源。"""
 
 from __future__ import annotations
 
@@ -35,10 +30,10 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
-from core.domain.ordered_record import OrderedRecord
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
+from sink_service.application.history_buffer import Budget, HistoryBuffer, Record
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.output_quota import OutputQuota
 from sink_service.application.ports.reliable import ReliableMessagePort
@@ -52,7 +47,8 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-from sink_service.infrastructure.recovery_window import confirm_offset, verify_target_binding
+from sink_service.infrastructure.history_snapshot import HistorySnapshot
+from sink_service.infrastructure.recovery_window import verify_target_binding
 from sink_service.infrastructure.runtime_config import (
     RuntimeDelivery,
     RuntimeSinkPlan,
@@ -158,8 +154,14 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._source_epoch = ""
         self.target_binding: tuple[Path, str] | None = None
         self._target_epoch: tuple[str, str] | None = None
-        self.confirmed_keys: set[str] = set()
-        self.recovery_matches: dict[str, dict[str, Any]] = {}
+        self.snapshot: HistorySnapshot | None = None
+        self.scope = ""
+        self.demand = (
+            len(points_by_device)
+            * 1000
+            / (delivery.options["source_interval_ms"] * delivery.options["sampling_multiplier"])
+        )
+        self.buffer = HistoryBuffer(Budget.allocate(settings, self.demand, self.demand))
         self._adapter = KafkaOutput(
             servers=bootstrap,
             topic=self._topic,
@@ -182,7 +184,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.delivered_total = 0
         self._backlog: int | None = None
         self._active_io = False
-        self._next_replay_at = 0.0
         self.failed_total = 0
         self.write_success_total = 0
         self.reliable_source_fetch_seconds_total = 0.0
@@ -221,66 +222,14 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def _durable_id(delivery_id: str) -> str:
         return "wh_" + hashlib.sha256(delivery_id.encode("utf-8")).hexdigest()[:36]
 
-    def acknowledged_matches(
-        self, stream_created: object, consumer_created: object, floor: int
-    ) -> set[str]:
-        """仅凭同代连续 ACK 水位收缩，不用本地发送结果替代。"""
-        if (
-            stream_created is None
-            or consumer_created is None
-            or type(floor) is not int
-            or floor < 0
-        ):
-            return set()
-        epoch = f"{stream_created}/{consumer_created}"
-        if epoch != self._source_epoch:
-            return set()
-        return {
-            key
-            for key, row in self.recovery_matches.items()
-            if row["delivery"] == self._definition.delivery_id
-            and row["source_epoch"] == epoch
-            and row["config_hash"] == self._config_hash
-            and row["sequence"] <= floor
-        }
-
-    async def _source_floor(self) -> int:
-        """断线后重新核对流与持久消费者，禁止跨代补确认。"""
-        client = self._client
-        if client is None or not client.is_connected:
-            raise ConnectionError("JetStream disconnected")
-        js = client.jetstream()
-        name = self._nats["reliable_stream"]
-        durable = self._durable_id(self._definition.delivery_id)
-        async with asyncio.timeout(5):
-            stream = await js.stream_info(name)
-            consumer = await js.consumer_info(name, durable)
-        floor = consumer.ack_floor.stream_seq
-        if (
-            stream.created is None
-            or consumer.created is None
-            or consumer.name != durable
-            or f"{stream.created}/{consumer.created}" != self._source_epoch
-            or type(floor) is not int
-            or floor < 0
-        ):
-            raise RuntimeError("reliable source identity or ACK floor invalid")
-        return floor
-
     async def _verify_target(self) -> None:
         """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
+        if self.output_quota and self.output_quota.quarantined_for_sink(self._definition.sink_id):
+            raise RuntimeError("Kafka endpoint quarantined")
+        await self._adapter.open()
         target = await self._adapter.topic_identity()
         if self._target_epoch is None:
             if self.target_binding:
-                if any(
-                    row["delivery"] == self._definition.delivery_id
-                    and (
-                        row["topic"] != self._topic
-                        or (row["cluster_id"], row["topic_id"]) != target
-                    )
-                    for row in self.recovery_matches.values()
-                ):
-                    raise RuntimeError("reliable settlement target generation mismatch")
                 directory, service = self.target_binding
                 await asyncio.to_thread(
                     verify_target_binding,
@@ -297,10 +246,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     async def start(self) -> None:
         if self._task is not None:
             raise RuntimeError("Reliable consumer already started")
-        await self._adapter.open()
         client: Client | None = None
         try:
-            await self._verify_target()
             client = await nats.connect(
                 servers=self._nats["servers"],
                 allow_reconnect=True,
@@ -380,25 +327,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._source_epoch = (
                 f"{getattr(stream, 'created', None)}/{getattr(actual, 'created', None)}"
             )
-            self.confirmed_keys.clear()
-            for row in self.recovery_matches.values():
-                if row["delivery"] == self._definition.delivery_id and (
-                    row["config_hash"] != self._config_hash
-                    or row["sink"] != self._definition.sink_id
-                    or row["topic"] != self._topic
-                    or (row["cluster_id"], row["topic_id"]) != self._target_epoch
-                    or row["durable"] != durable
-                    or row["stream"] != stream_name
-                    or row.get("source_epoch") != self._source_epoch
-                    or None in (getattr(stream, "created", None), getattr(actual, "created", None))
-                ):
-                    raise RuntimeError("reliable settlement source generation mismatch")
-            if self.recovery_matches:
-                self.confirmed_keys.update(
-                    self.acknowledged_matches(
-                        stream.created, actual.created, actual.ack_floor.stream_seq
-                    )
-                )
+            self._seen.clear()
             self._subscription = BoundedPull(
                 client,
                 stream_name,
@@ -464,93 +393,71 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             else:
                 self._client = None
                 self._subscription = None
-        if self._unresolved:
-            errors.append(RuntimeError("unresolved native Kafka delivery"))
         if errors:
             raise ExceptionGroup("Reliable Sink shutdown had errors", errors)
 
     async def _fetch_messages(self) -> list[ReliableMessagePort]:
         if self._subscription is None:
             raise RuntimeError("JetStream Durable is not bound")
-        if self.output_quota is not None and self.output_quota.quarantined_for_sink(
-            self._definition.sink_id
-        ):
-            # 终态未知时不再消耗源投递次数，保留 Durable，等待受控结算。
-            self.last_error = "KAFKA_CONFIRM_UNKNOWN: endpoint quarantined"
-            await self._stop.wait()
-            return []
         return await self._subscription.fetch()
 
-    def _identity(self, message: ReliableMessagePort, payload: bytes) -> dict[str, Any]:
-        if self._target_epoch is None:
-            raise RuntimeError("unbound Kafka generation")
-        decoded = OrderedRecord.decode(payload)
-        delivery = self._definition.delivery_id
-        if decoded.delivery != delivery:
-            raise ValueError("投递凭据与分发任务不匹配")
-        return {
-            "delivery": delivery,
-            "durable": self._durable_id(delivery),
-            "stream": self._nats["reliable_stream"],
-            "source_epoch": self._source_epoch,
-            "cluster_id": self._target_epoch[0],
-            "topic_id": self._target_epoch[1],
-            "sequence": message.metadata.stream_sequence,
-            "config_hash": self._config_hash,
-            "sink": self._definition.sink_id,
-            "topic": self._topic,
-            "batch_id": decoded.origin,
-            "record_id": decoded.record_id,
-            "sha256": hashlib.sha256(payload).hexdigest(),
-        }
+    def _snapshot_file(self) -> HistorySnapshot | None:
+        if not self.target_binding or self._target_epoch is None:
+            return None
+        if self.snapshot is None:
+            root, service = self.target_binding
+            delivery = self._definition.delivery_id
+            binding = json.dumps(
+                [
+                    service,
+                    self.scope,
+                    self._source_epoch,
+                    self._topic,
+                    self._target_epoch,
+                    delivery,
+                ],
+                separators=(",", ":"),
+            )
+            self.snapshot = HistorySnapshot(
+                root, service + "/" + delivery, binding, self.buffer.budget.disk
+            )
+        return self.snapshot
 
-    def stop_window(self) -> list[dict[str, Any]]:
-        """与当前事件循环同步冻结接纳，仅保存未完成源确认的候选记录。"""
-        self._stop.set()
-        return self.candidates()
+    async def _read_snapshot(self) -> Record | None:
+        snapshot = self._snapshot_file()
+        if snapshot is None:
+            return None
+        record = await asyncio.to_thread(snapshot.peek)
+        if self._stop.is_set():
+            self._snapshot_read = True
+            return None
+        if record is not None:
+            snapshot.advance()
+        return record
 
-    def candidates(self) -> list[dict[str, Any]]:
-        """快照含准备提交、写入在途及回执不明的身份，不能据此认定已经写入。"""
-        pending = {
-            id(item): item
-            for item in self._window
-            if (item.staged or item.submitted) and not item.finished
-        }
-        pending.update((id(item), item) for item in self._unresolved)
-        return [self._identity(item.message, item.payload) for item in pending.values()]
-
-    def _requires_readback(self, message: ReliableMessagePort) -> bool:
-        if not self.recovery_matches:
-            return False
-        durable = self._durable_id(self._definition.delivery_id)
-        key = f"{durable}/{self._nats['reliable_stream']}/{message.metadata.stream_sequence}"
-        return key in self.recovery_matches
-
-    async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
-        durable = self._durable_id(self._definition.delivery_id)
-        match = self.recovery_matches.get(
-            f"{durable}/{self._nats['reliable_stream']}/{message.metadata.stream_sequence}"
-        )
-        if match is None:
-            raise RuntimeError("recovery proof disappeared")
-        row = self._identity(message, payload)
-        if any(match.get(k) != v for k, v in row.items()):
-            raise RuntimeError("reliable settlement identity mismatch")
-        if match["state"] == "NOT_WRITTEN":
-            return False
+    async def save_remaining(self, deadline: float) -> None:
+        if not self.buffer:
+            return
+        snapshot = self._snapshot_file()
+        if snapshot is None or self._snapshot_error:
+            _LOG.error(
+                "cannot safely snapshot %d records for %s",
+                len(self.buffer),
+                self._definition.delivery_id,
+            )
+            return
         try:
-            await confirm_offset(self._servers, match, payload)
-        except Exception as exc:
-            # 读回失败不能误入永久错误的 DLQ 分支。
-            raise RuntimeError("independent Kafka readback unavailable") from exc
-        _LOG.info(
-            "Verified prior Kafka delivery=%s seq=%d partition=%d offset=%d",
-            row["delivery"],
-            row["sequence"],
-            match["partition"],
-            match["offset"],
-        )
-        return True
+            await asyncio.to_thread(
+                snapshot.save,
+                (*self.buffer.history.values(), *self.buffer.current.values()),
+                deadline,
+            )
+        except Exception:
+            _LOG.exception(
+                "history snapshot failed for %s, %d records at risk",
+                self._definition.delivery_id,
+                len(self.buffer),
+            )
 
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]

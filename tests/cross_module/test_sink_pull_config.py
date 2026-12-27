@@ -31,3 +31,23 @@ def test_history_delivery_uses_bounded_seed_settings(tmp_path, monkeypatch):
     size.value.sint64_value = settings["pull_max_messages"]
     with pytest.raises(ValueError, match="pull_max_bytes"):
         SinkDataWorker(source, "reliable")
+
+
+def test_budget_change_keeps_binding_and_distributes_instance_limit(tmp_path, monkeypatch):
+    from sink_service.infrastructure.runtime_config import routing_digest
+
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path))
+    seed = Path(__file__).resolve().parents[2] / "deploy/windhub_configuration.sqlite3"
+    config = ConfigurationReader(seed).get_runtime_config(pb.SERVICE_SINK, "sink-main")
+    worker = SinkDataWorker(ConfigSource(config_hash=config.config_hash, config=config), "reliable")
+    before = routing_digest(config.sink)
+    limit = 64 * 1024 * 1024
+    size = next(f for f in config.sink.service_parameters.fields if f.column == "buffer_max_bytes")
+    size.value.sint64_value = limit
+    assert routing_digest(config.sink) == before
+    worker.set_budget({"buffer_max_bytes": limit})
+    budgets = [r.buffer.budget for r in worker._reliable.values()]
+    assert 0 < sum(b.memory for b in budgets) <= limit
+    with pytest.raises(ValueError):
+        worker.set_budget({"buffer_max_bytes": 1})
+    assert [r.buffer.budget for r in worker._reliable.values()] == budgets

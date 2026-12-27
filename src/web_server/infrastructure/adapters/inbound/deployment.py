@@ -245,6 +245,31 @@ def _observe_modules(
                 "not-installed",
             ):
                 item["state"] = containers[name]
+        if (
+            item["configHash"]
+            and target["service"] == "sink"
+            and target.get("credentials", {}).get("GetMetrics")
+        ):
+            try:
+                metrics = call(target, "GetMetrics", {"scope": "service"}, common=True)
+                values = {
+                    entry.name.removeprefix("process.reliable.history."): entry
+                    for entry in metrics.metrics
+                    if entry.name.startswith("process.reliable.history.")
+                }
+                if {"buffer_max_bytes", "used_bytes", "buffer_seconds"} <= values.keys():
+                    item["historyCache"] = {
+                        "limit": int(values["buffer_max_bytes"].value),
+                        "used": int(values["used_bytes"].value),
+                        "seconds": int(values["buffer_seconds"].value),
+                        "sampledAt": values["used_bytes"].sampled_at.ToJsonString(),
+                        "coverage": values["coverage_seconds"].value
+                        if "coverage_seconds" in values
+                        else None,
+                    }
+            except (RejectedError, OSError):
+                # 独立观测不可用不改变服务状态，页面必须区分缺测与零占用。
+                item["historyCache"] = None
         entries.append(item)
     return entries
 

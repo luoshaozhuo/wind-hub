@@ -20,17 +20,17 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.control_archive import start_timing
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from sink_service.application.history_buffer import Budget
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
-from sink_service.infrastructure.recovery_window import load_matches, retire_confirmed, save_window
 from sink_service.infrastructure.reliable_runtime import (
     CurrentReliableDeliveryRuntime,
     _historical_readable_points,
 )
-from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, routing_digest, sink_plan
 
 _LOG = logging.getLogger(__name__)
 MAX_IPC_FRAME_BYTES = 65536
@@ -137,6 +137,13 @@ class SinkDataWorker:
             runtime._adapter = shared.handle()
             runtime.output_quota = quota
             self._reliable[task.delivery_id] = runtime
+        self._total_demand = sum(r.demand for r in self._reliable.values())
+        scope = routing_digest(dto)
+        for r in self._reliable.values():
+            r.scope = scope
+            r.buffer.budget = Budget.allocate(
+                self.plan.service_settings, r.demand, self._total_demand
+            )
 
     async def start(self) -> None:
         opened: list[CurrentReliableDeliveryRuntime] = []
@@ -155,40 +162,44 @@ class SinkDataWorker:
             raise
         self._started = True
 
-    _snapshot_lock: asyncio.Lock | None = None
-
-    async def _snapshot_window(self, marker: Path, *, stop: bool = False) -> Path:
-        """同角色所有 Durable 串行生成整窗，不存载荷，不自行裁决候选。"""
-        if self._snapshot_lock is None:
-            self._snapshot_lock = asyncio.Lock()
-        async with self._snapshot_lock:
-            records = [
-                row
-                for runtime in self._reliable.values()
-                for row in (runtime.stop_window() if stop else runtime.candidates())
-            ]
-            pending = asyncio.create_task(asyncio.to_thread(save_window, marker, records))
-            try:
-                return await asyncio.shield(pending)
-            except asyncio.CancelledError:
-                await pending
-                raise
-
     async def drain_reliable(self, marker: Path, deadline: float) -> None:
-        """停拉、原子保全整窗，再等待原任务。超期交回进程边界，不生成 clean 回执。"""
-        snapshot = await self._snapshot_window(marker, stop=True)
+        """所有任务并行停拉，收束原生操作之后才保存未发送记录。"""
+        for r in self._reliable.values():
+            r._drain_until = min(deadline - 1, time.monotonic() + r.buffer.budget.drain_ms / 1000)
+            r._stop.set()
+            r._wake.set()
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
             if pending:
                 self._shutdown_failed = True
-                raise RuntimeError(
-                    f"UNSETTLED: {len(pending)} reliable runners pending, "
-                    f"{snapshot.name} candidate records retained, operator review required"
-                )
+                raise RuntimeError("UNSETTLED: native tasks have not stopped")
+        await asyncio.gather(*(r.save_remaining(deadline) for r in self._reliable.values()))
         await self.stop()
-        # 只有所有原生句柄已安全关闭才可撤销临时清单。
-        await asyncio.to_thread(snapshot.unlink)
+
+    def set_budget(self, settings: dict[str, int]) -> None:
+        """先核实所有任务，任何一项缩容失败均不更新。"""
+        budgets = {
+            key: Budget.allocate(
+                {**self.plan.service_settings, **settings}, r.demand, self._total_demand
+            )
+            for key, r in self._reliable.items()
+        }
+        for key, r in self._reliable.items():
+            budget = budgets[key]
+            r.buffer.check_resize(budget)
+            if (
+                r.snapshot
+                and r.snapshot.path.exists()
+                and r.snapshot.path.stat().st_size > budget.disk
+            ):
+                raise ValueError("快照超过新容量")
+        for key, r in self._reliable.items():
+            r.buffer.budget = budgets[key]
+            r._reliable.update(settings)
+            if r.snapshot:
+                r.snapshot.limit = budgets[key].disk
+        self.plan.service_settings.update(settings)
 
     async def stop(self) -> None:
         failures: list[Exception] = []
@@ -250,7 +261,11 @@ class SinkDataWorker:
             return "FAILED"
         return (
             "DEGRADED"
-            if runtime.last_error or runtime._starvation_alarm or runtime._capacity_alarm
+            if runtime.last_error
+            or runtime._writer_error
+            or runtime._snapshot_error
+            or runtime._starvation_alarm
+            or runtime._capacity_alarm
             else "RUNNING"
         )
 
@@ -263,6 +278,8 @@ class SinkDataWorker:
                     if self._realtime is not None
                     else (
                         self._reliable[task.delivery_id].last_error
+                        or self._reliable[task.delivery_id]._writer_error
+                        or self._reliable[task.delivery_id]._snapshot_error
                         or self._reliable[task.delivery_id]._starvation_alarm
                         or self._reliable[task.delivery_id]._capacity_alarm
                     )
@@ -276,7 +293,41 @@ class SinkDataWorker:
         return {"generation": self.plan.config_hash, "deliveries": items}
 
     def metrics(self) -> dict[str, dict[str, float | int | str]]:
-        return self._metric_sampler.snapshot()
+        result = self._metric_sampler.snapshot()
+        if not self._reliable:
+            return result
+        stamp = time.time()
+
+        def report(name: str, value: float, unit: str) -> None:
+            result["history." + name] = {
+                "value": value,
+                "unit": unit,
+                "window_ms": 0,
+                "sampled_at": stamp,
+            }
+
+        buffers = [r.buffer for r in self._reliable.values()]
+        for field in ("buffer_max_bytes", "snapshot_max_bytes", "buffer_seconds"):
+            report(
+                field,
+                self.plan.service_settings[field],
+                "bytes" if field.endswith("bytes") else "s",
+            )
+        report("used_bytes", sum(b.used for b in buffers), "bytes")
+        report("pending", sum(len(b) for b in buffers), "count")
+        report("replayed", sum(b.replayed for b in buffers), "count")
+        for reason in ("inflight", "expired", "overflow", "oversize", "unknown"):
+            report(reason, sum(b.loss[reason] for b in buffers), "count")
+        active = [r for key, r in self._reliable.items() if key not in self._stopped]
+        if active and all(r.buffer.mean_bytes for r in active):
+            cover = min(
+                min(r.buffer.budget.count, r.buffer.budget.memory / r.buffer.mean_bytes) / r.demand
+                for r in active
+            )
+            report(
+                "coverage_seconds", min(cover, self.plan.service_settings["buffer_seconds"]), "s"
+            )
+        return result
 
     def diagnose(self, delivery_id: str) -> dict[str, Any]:
         """Observe existing transport resources; never send test writes or ACK."""
@@ -317,9 +368,6 @@ class SinkDataWorker:
                 }
         return details
 
-    _settlement_dir: Path | None = None
-    _pending_matches: set[str]
-
     async def run_metrics(self) -> None:
         """Non-reentrant process-local measurement loop."""
         interval = self._metric_sampler.period_ms / 1000
@@ -342,26 +390,7 @@ class SinkDataWorker:
                                 timeout=1.0,
                             )
                             runtime._backlog = info.num_pending + info.num_ack_pending
-                            if self._settlement_dir and self._pending_matches:
-                                stream = await asyncio.wait_for(
-                                    client.jetstream().stream_info(
-                                        runtime._nats["reliable_stream"]
-                                    ),
-                                    1,
-                                )
-                                keys = runtime.acknowledged_matches(
-                                    stream.created, info.created, info.ack_floor.stream_seq
-                                )
-                                keys.intersection_update(self._pending_matches)
-                                if keys:
-                                    await runtime._verify_target()
-                                    await asyncio.to_thread(
-                                        retire_confirmed,
-                                        self._settlement_dir,
-                                        self.plan.service_id,
-                                        keys,
-                                    )
-                                    self._pending_matches.difference_update(keys)
+                            await runtime._check_capacity()
                         except Exception:
                             # No verified Broker snapshot: omit the gauge.
                             runtime._backlog = None
@@ -422,33 +451,9 @@ async def _worker_loop(
     try:
         marker = Path(marker_paths[0]) if marker_paths and role == "reliable" else None
         if marker:
-            matches = await asyncio.to_thread(load_matches, marker.parent, worker.plan.service_id)
-            if any(
-                row["delivery"] not in worker._reliable or row["config_hash"] != config_hash
-                for row in matches.values()
-            ):
-                raise RuntimeError("unbound reliable settlement")
-            worker._settlement_dir = marker.parent
-            worker._pending_matches = set(matches)
-
-            async def checkpoint() -> None:
-                assert marker is not None
-                await worker._snapshot_window(marker)
-
             for runtime in worker._reliable.values():
-                runtime.checkpoint = checkpoint
                 runtime.target_binding = (marker.parent, worker.plan.service_id)
-                runtime.recovery_matches = matches
         await worker.start()
-        if marker and matches:
-            confirmed = {
-                key for runtime in worker._reliable.values() for key in runtime.confirmed_keys
-            }
-            if confirmed:
-                await asyncio.to_thread(
-                    retire_confirmed, marker.parent, worker.plan.service_id, confirmed
-                )
-                worker._pending_matches.difference_update(confirmed)
         metric_task = asyncio.create_task(worker.run_metrics(), name=f"sink-metrics:{role}")
         _send(connection, {"type": "READY", "role": role, **worker.status()})
         while True:
@@ -484,6 +489,8 @@ async def _worker_loop(
                     state = await worker.set_delivery(delivery_id, start=command == "START")
                     result = {"actual_state": state, **worker.status()}
                 elif command == "REPIN":
+                    if "budget" in request:
+                        worker.set_budget(request["budget"])
                     worker.repin_hash(str(request.get("new_hash", "")))
                     result = worker.status()
                 elif command == "SHUTDOWN":
@@ -560,44 +567,6 @@ def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
         os.close(directory_fd)
 
 
-async def _preflight_kafka_topics(
-    source: CurrentRuntimeConfig,
-    stopped: tuple[str, ...],
-) -> None:
-    """Read Kafka topic metadata without creating a producer or publishing a record."""
-    from aiokafka.admin import AIOKafkaAdminClient
-
-    plan = sink_plan(source)
-    targets = {target.id: target for target in source.config.sink.targets}
-    groups: dict[tuple[str, ...], set[str]] = {}
-    for task in plan.deliveries:
-        if not task.enabled or task.mode != "reliable" or task.delivery_id in stopped:
-            continue
-        target = targets[task.sink_id]
-        params = {field.column: decode_scalar(field.value) for field in target.target_parameters}
-        addresses = json.loads(str(params["bootstrap_servers"]))
-        topic = params["topic"]
-        if (
-            not isinstance(addresses, list)
-            or not addresses
-            or any(not isinstance(address, str) or not address for address in addresses)
-            or not isinstance(topic, str)
-            or not topic
-        ):
-            raise ValueError("reliable Kafka topic preflight has invalid target settings")
-        groups.setdefault(tuple(addresses), set()).add(topic)
-    for addresses, required in groups.items():
-        admin = AIOKafkaAdminClient(bootstrap_servers=list(addresses), request_timeout_ms=2000)
-        try:
-            await asyncio.wait_for(admin.start(), timeout=3.0)
-            topics = await asyncio.wait_for(admin.list_topics(), timeout=3.0)
-            missing = required - set(topics)
-            if missing:
-                raise RuntimeError(f"Kafka topics unavailable: {sorted(missing)}")
-        finally:
-            await admin.close()
-
-
 async def _gateway_ready(host: str, port: int, gateway_id: str) -> None:
     """使用 Sink 现有只读权限确认目标实例已运行。不得提前申请输出租约。"""
     import grpc
@@ -670,7 +639,7 @@ async def _preflight_dependencies(
     ):
         return
     settings = plan.service_settings
-    required = (str(settings["reliable_stream"]), str(settings["dead_letter_stream"]))
+    required = (str(settings["reliable_stream"]),)
     deadline = time.monotonic() + 15.0
     last_error = "JetStream unavailable"
     while time.monotonic() < deadline:
@@ -688,11 +657,6 @@ async def _preflight_dependencies(
             jetstream = client.jetstream()
             for name in required:
                 await asyncio.wait_for(jetstream.stream_info(name), timeout=2.0)
-            dependency = "Kafka"
-            await asyncio.wait_for(
-                _preflight_kafka_topics(source, initially_stopped),
-                timeout=min(5.0, max(0.1, deadline - time.monotonic())),
-            )
             return
         except Exception as exc:
             # An absent stream is provisioning-not-ready, not proof of unsafe I/O.

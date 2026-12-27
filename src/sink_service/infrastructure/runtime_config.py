@@ -195,3 +195,18 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
         service_settings=service_settings,
         deliveries=tuple(deliveries),
     )
+
+
+def routing_digest(dto: pb.SinkRuntimeConfig) -> str:
+    """资源调整不改变来源、任务、点表和目标的绑定身份。"""
+    import hashlib
+
+    from sink_service.application.history_buffer import FIELDS
+
+    copy = pb.SinkRuntimeConfig()
+    copy.CopyFrom(dto)
+    fields = copy.service_parameters.fields
+    for idx in reversed(range(len(fields))):
+        if fields[idx].column in FIELDS:
+            del fields[idx]
+    return hashlib.sha256(copy.SerializeToString(deterministic=True)).hexdigest()

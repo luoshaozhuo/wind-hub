@@ -76,8 +76,8 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown(monkeypatch)
     runtime.journal = Mock(unsafe_roles=set())
     monkeypatch.setattr(runtime, "_mark_unsafe", runtime.journal.unsafe_roles.add)
     released = asyncio.Event()
-    runtime.journal.release_fence.side_effect = (
-        lambda role: released.set() if role == "realtime" else None
+    runtime.journal.release_fence.side_effect = lambda role: (
+        released.set() if role == "realtime" else None
     )
     runtime._children = {}
     for role in ("realtime", "reliable"):
@@ -126,7 +126,8 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, 
     worker = object.__new__(SinkDataWorker)
     gate = asyncio.Event()
     task = asyncio.create_task(gate.wait())
-    worker._reliable = {"x": Mock(_task=task, stop_window=lambda: [{"sequence": 7}])}
+    worker._reliable = {"x": Mock(_task=task, save_remaining=AsyncMock())}
+    worker._reliable["x"].buffer.budget.drain_ms = 5000
     stop = AsyncMock()
     monkeypatch.setattr(worker, "stop", stop)
     try:
@@ -135,12 +136,13 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, 
                 await worker.drain_reliable(marker, time.monotonic())
             stop.assert_not_awaited()
             assert worker._shutdown_failed and not task.done()
-            assert json.loads(pending.read_bytes())["records"] == [{"sequence": 7}]
+            worker._reliable["x"].save_remaining.assert_not_awaited()
             assert json.loads(marker.read_bytes())["phase"] == "active"
         else:
             gate.set()
             await worker.drain_reliable(marker, time.monotonic() + 2)
             stop.assert_awaited_once()
+            worker._reliable["x"].save_remaining.assert_awaited_once()
             assert not pending.exists()
     finally:
         gate.set()
