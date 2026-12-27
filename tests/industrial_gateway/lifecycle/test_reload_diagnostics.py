@@ -243,6 +243,7 @@ async def test_simulation_command_replay_and_execution_evidence(
         async with grpc.aio.insecure_channel(endpoint) as channel:
             client = rpc.IndustrialGatewayServiceStub(channel)
             request.expires_at.FromDatetime(datetime.now(UTC) + timedelta(seconds=15))
+            generator.expected_expires_ns = request.expires_at.ToNanoseconds()
             accepted = await client.ExecuteSimulationCommand(request, **options)
             assert accepted.accepted and accepted.state == "ACCEPTED"
             assert accepted.request_id == request.request_id and accepted.execution_id

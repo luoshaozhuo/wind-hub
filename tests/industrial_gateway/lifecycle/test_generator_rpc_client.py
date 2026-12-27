@@ -48,6 +48,7 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         update_accepted: bool = True,
     ) -> None:
         self.evidence_state = evidence_state
+        self.expected_expires_ns = 4_000_000_000_000_000_000
         self.evidence_request_id = evidence_request_id
         self.update_accepted = update_accepted
         self.update_calls: list[dg.UpdateVariablesRequest] = []
@@ -113,9 +114,8 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         self, request: dg.UpdateVariablesRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> dg.UpdateVariablesResponse:
         await self._authorize(context)
-        assert (
-            dict(context.invocation_metadata() or ())["x-windhub-expires-ns"]
-            == "4000000000000000000"
+        assert dict(context.invocation_metadata() or ())["x-windhub-expires-ns"] == str(
+            self.expected_expires_ns
         )
         self.update_calls.append(request)
         if request.request_id == "lost-1":
