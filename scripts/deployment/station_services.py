@@ -156,6 +156,8 @@ def manager(
             options.filter.activation_threshold = 2 if name == "PVR" else 0.1
             options.filter.release_threshold = 1 if name == "PVR" else 0.04
             if name == "PFR":
+                options.pfr_target_mode = 1
+                options.k_agc_set = 0.0
                 options.internal_reference_frequency_hz = 50
                 options.internal_droop_kw_per_hz = 1000
                 options.filter.deadband = 0.02

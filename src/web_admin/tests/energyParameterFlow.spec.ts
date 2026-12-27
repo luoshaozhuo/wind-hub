@@ -9,6 +9,7 @@ import {
   isEditable,
   materialize,
   modeOptions,
+  parameterFields,
   nodeTone,
   stepDescriptions,
   type Context,
@@ -80,9 +81,16 @@ describe('EM control parameter Mock configuration', () => {
   })
   it('validates PFR assembly and directional compound limits', () => {
     const p: Context = { id: 'p-target', mode: 'PFR' }
-    expect(
-      groupError(p, materialize(p, { values: { combine: '2', targetKind: '增量' } })),
-    ).toContain('绝对值')
+    const valid = materialize(p, { values: { combine: '2', targetKind: '增量' } })
+    expect(valid.values.combine).toBe('1')
+    expect(valid.values.agcGain).toBe(0)
+    expect(parameterFields(p, valid.values).find((f) => f.key === 'combine')?.options?.length).toBe(
+      1,
+    )
+    expect(groupError(p, { ...valid, values: { ...valid.values, combine: '2' } })).toBeTruthy()
+    expect(materialize(p, { values: { targetKind: '绝对值', combine: '0' } }).values.combine).toBe(
+      '0',
+    )
     const i: Context = { id: 'internal', mode: 'INR' }
     expect(groupError(i, materialize(i, { values: { on: 0.1, off: 0.2 } }))).toContain('退出阈值')
     const a: Context = { id: 'p-allocation', mode: 'AGC', direction: 'up' }

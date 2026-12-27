@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs'
 import initSqlJs from 'sql.js'
 import {
   editConfig,
+  getCommanderDeviceCount,
   getTable,
   getOptions,
   getDeviceModelChoices,
@@ -26,6 +27,9 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 }))
 
 describe('authorable native SQLite', () => {
+  it('counts only command tasks assigned to the selected service', async () => {
+    expect(await getCommanderDeviceCount(await newReleaseConfig(), 'unassigned')).toBe(0)
+  })
   it('starts blank, creates a custom device and delivery path, exports and reopens', async () => {
     let file = await newReleaseConfig()
     expect(file.farms).toHaveLength(0)

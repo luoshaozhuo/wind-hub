@@ -300,3 +300,59 @@ def test_feedback_review_is_bound_to_simulation_and_devices(tmp_path: Path) -> N
     with pytest.raises(ValueError, match="review mismatch"):
         build(tmp_path / "changed", count=2, simulate_remote=True, feedback_reviews=reviews)
     assert not (tmp_path / "changed").exists()
+
+
+def test_internal_frequency_and_ten_turbine_admission(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    from configuration_service.infrastructure.persistence.energy_runtime import (
+        assemble_energy_manager,
+    )
+    from contracts import energy_manager_config_pb2 as cfg
+    from scripts.deployment.station_bundle import build
+    from scripts.deployment.station_services import EM
+
+    output = tmp_path / "station"
+    build(output, count=10, internal=frozenset({"PFR"}), simulate_remote=True)
+    for scenario in ("em", "dcems"):
+        folder = output / "candidate" / scenario
+        report = json.loads((folder / "manifest.json").read_text())
+        assert report["commander_capacity"] == {"required_points": 20, "max_batch_size": 20}
+        with closing(sqlite3.connect(folder / "configuration.sqlite3")) as db:
+            db.row_factory = sqlite3.Row
+            assert (
+                db.execute(
+                    "SELECT max_batch_size FROM serv_commander WHERE id='commander-main'"
+                ).fetchone()[0]
+                == 20
+            )
+            if scenario == "em":
+                row = db.execute(
+                    "SELECT options FROM serv_energy_manager_mode "
+                    "WHERE service_id=? AND control_mode='PFR'",
+                    (EM,),
+                ).fetchone()
+                mode = cfg.EnergyControlModeOptions.FromString(row[0])
+                assert (mode.target_kind, mode.pfr_target_mode, mode.k_agc_set) == (
+                    "increment",
+                    1,
+                    0.0,
+                )
+                assemble_energy_manager(db, EM)
+                for assignment in (
+                    "max_batch_size=19",
+                    "max_pending_global=19",
+                    "max_pending_per_device=1",
+                ):
+                    db.execute(f"UPDATE serv_commander SET {assignment} WHERE id='commander-main'")
+                    with pytest.raises(ValueError, match="batch capacity"):
+                        assemble_energy_manager(db, EM)
+                    db.rollback()
+                mode.pfr_target_mode = 0
+                db.execute(
+                    "UPDATE serv_energy_manager_mode SET options=? "
+                    "WHERE service_id=? AND control_mode='PFR'",
+                    (mode.SerializeToString(), EM),
+                )
+                with pytest.raises(ValueError, match="increment requires mode 1"):
+                    assemble_energy_manager(db, EM)

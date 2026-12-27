@@ -428,7 +428,10 @@ def assemble_energy_manager(
                 ).fetchone()
                 if point_row is None:
                     raise ValueError("EnergyManager point not present in device PointTable")
+    demand: dict[str, int] = {}
+    enabled_channels = {m.channel for m in result.control_modes if m.enabled}
     for binding in result.device_bindings:
+        device_demand = 0
         for channel, numeric in (
             ("p", energy_pb.CONTROL_CHANNEL_P),
             ("q", energy_pb.CONTROL_CHANNEL_Q),
@@ -444,6 +447,18 @@ def assemble_energy_manager(
             ]
             if len(matches) != 1:
                 raise ValueError("every writable channel requires one Commander point")
+            if numeric in enabled_channels:
+                device_demand += 1
+        if device_demand:
+            for service_key, limit, pending, per_device in db.execute(
+                "SELECT c.id,c.max_batch_size,c.max_pending_global,c.max_pending_per_device "
+                "FROM serv_commander c JOIN task_commander t ON t.commander_id=c.id "
+                "WHERE t.device_id=? AND t.enabled AND c.enabled",
+                (binding.device_id,),
+            ):
+                demand[service_key] = demand.get(service_key, 0) + device_demand
+                if demand[service_key] > min(limit, pending) or device_demand > per_device:
+                    raise ValueError("Commander batch capacity below enabled control demand")
     for row in _rows(
         db, "SELECT * FROM serv_energy_trial_view WHERE service_id=? ORDER BY id", service_id
     ):

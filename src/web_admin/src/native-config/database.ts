@@ -1170,6 +1170,15 @@ export function pointAttached(file: Snapshot, row: Input) {
       ]).length,
   )
 }
+export function getCommanderDeviceCount(file: Snapshot, service: string) {
+  return withDb(file, (db) =>
+    Number(
+      query(db, 'SELECT count(*) FROM task_commander WHERE commander_id=? AND enabled=1', [
+        service,
+      ])[0]?.[0],
+    ),
+  )
+}
 export function getModelProtocol(file: Snapshot, model: string) {
   return withDb(file, (db) =>
     valueText(

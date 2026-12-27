@@ -11,6 +11,13 @@ def validate_frequency_options(item: cfg.EnergyControlModeOptions) -> None:
     internal = (
         item.mode == em.CONTROL_MODE_PFR and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
     )
+    if item.enabled and item.mode == em.CONTROL_MODE_PFR:
+        if item.pfr_target_mode not in (0, 1, 2) or not math.isfinite(item.k_agc_set):
+            raise ValueError("invalid PFR mode or AGC coefficient")
+        if item.target_kind == "increment" and item.pfr_target_mode != 1:
+            raise ValueError("PFR increment requires mode 1")
+        if item.target_kind not in {"absolute", "increment"}:
+            raise ValueError("unsupported PFR target kind")
     specified = item.HasField("internal_reference_frequency_hz") or item.HasField(
         "internal_droop_kw_per_hz"
     )

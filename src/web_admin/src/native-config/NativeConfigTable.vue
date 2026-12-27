@@ -41,6 +41,7 @@ import {
   type PointBatchPatch,
   getOptions,
   getUnitSymbols,
+  getCommanderDeviceCount,
   getMembership,
   getPointGroups,
   getTableFacets,
@@ -608,6 +609,24 @@ watch(
       if (active) conflict.value = e instanceof Error ? e.message : String(e)
     } finally {
       if (active) loadingForm.value = false
+    }
+  },
+)
+const commanderDevices = ref<number>()
+watch(
+  [opened, editingTable, editingVersion, () => current.value?.id],
+  async ([open, t, draft, id], _, onCleanup) => {
+    commanderDevices.value = undefined
+    if (!open || t !== 'serv_commander' || !draft || !id || draft.version !== 'wind-hub') return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const count = await getCommanderDeviceCount(draft, String(id))
+      if (active) commanderDevices.value = count
+    } catch (error) {
+      if (active) conflict.value = error instanceof Error ? error.message : String(error)
     }
   },
 )
@@ -1239,6 +1258,11 @@ async function remove(row: Row) {
         <span v-for="m in matchingMembers" :key="m.id"
           >{{ m.id }}{{ m.task && m.task !== form.id ? '（已由 ' + m.task + ' 采集）' : '' }}
         </span>
+      </p>
+      <p v-if="editingTable === 'serv_commander' && commanderDevices">
+        已启用 {{ commanderDevices }} 台设备的指令任务。全部同时下发单通道需
+        {{ commanderDevices }} 点，有功和无功同时下发需 {{ commanderDevices * 2 }} 点。 当前单批上限
+        {{ form.max_batch_size }} 点，发布时按实际启用的通道核验。
       </p>
       <section v-if="editingTable === 'serv_sink'" class="sink-cache">
         <h3>历史缓存与恢复</h3>

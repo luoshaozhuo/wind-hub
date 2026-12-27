@@ -127,14 +127,16 @@ export function fields(stage: Stage, mode: Mode, d: Draft, ch: 'P' | 'Q'): Field
               choice(
                 'pfrTargetMode',
                 '一次调频合成模式',
-                [
-                  ['0', '直接采用绝对目标'],
-                  ['1', '按调频增量叠加同向 AGC'],
-                  ['2', '按同向 AGC 修正绝对目标'],
-                ],
+                d.source === 'internal' || d.targetKind === 'increment'
+                  ? [['1', '按调频增量叠加同向 AGC']]
+                  : [
+                      ['0', '直接采用绝对目标'],
+                      ['1', '按调频增量叠加同向 AGC'],
+                      ['2', '按同向 AGC 修正绝对目标'],
+                    ],
                 '1',
               ),
-              number('kAgc', 'AGC 设定增益', 1),
+              number('kAgc', 'AGC 设定增益', 0),
               choice('bias', '目标偏置', [
                 ['none', '无'],
                 ['add', '加法'],

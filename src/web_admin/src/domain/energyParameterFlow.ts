@@ -566,19 +566,26 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
     if (m === 'PFR')
       return [
         ...sample,
-        select('targetKind', '调频目标口径', ['绝对值', '增量'], '增量'),
+        select(
+          'targetKind',
+          '调频目标口径',
+          d.source === 'internal' ? ['增量'] : ['绝对值', '增量'],
+          '增量',
+        ),
         select(
           'combine',
           '目标计算模式',
-          [
-            ['0', '0 · 直接采用绝对目标'],
-            ['1', '1 · 增量叠加同向 AGC'],
-            ['2', '2 · 同向 AGC 修正绝对目标'],
-          ],
+          d.source === 'internal' || d.targetKind !== '绝对值'
+            ? [['1', '1 · 增量叠加同向 AGC']]
+            : [
+                ['0', '0 · 直接采用绝对目标'],
+                ['1', '1 · 增量叠加同向 AGC'],
+                ['2', '2 · 同向 AGC 修正绝对目标'],
+              ],
           '1',
           true,
         ),
-        n('agcGain', 'AGC 叠加系数', 1, '×', -10, 10, '同向 AGC 参与合成的倍数。'),
+        n('agcGain', 'AGC 叠加系数', 0, '×', -10, 10, '同向 AGC 参与合成的倍数。'),
         n('bias', '目标偏置', 0, 'kW', -1000000, 1000000, '合成完成后加到目标上的偏置。'),
         ...[1, 10].flatMap((t) =>
           ['升', '降'].map((label, i) =>

@@ -21,7 +21,13 @@ from configuration_service.infrastructure.persistence.task_revision import (
 from configuration_service.offline import check_database
 from scripts.deployment.station_plan import POWER_WRITES, REMOTE_WRITES
 from scripts.deployment.station_plan import wiring as station_wiring
-from scripts.deployment.station_services import STATUS, evaluator, manager, simulation_feedback
+from scripts.deployment.station_services import (
+    MODES,
+    STATUS,
+    evaluator,
+    manager,
+    simulation_feedback,
+)
 from scripts.deployment.station_sources import (
     GRID,
     SOURCES,
@@ -632,6 +638,30 @@ def _gateway(db: sqlite3.Connection, device: str, index: int, *, simulate_remote
         )
 
 
+def _control_capacity(db: sqlite3.Connection, devices: list[str]) -> dict[str, int]:
+    """按本次场站装配实际启用的控制通道核算单批需求，保留更大额度。"""
+    routes = db.execute(
+        "SELECT t.device_id,c.id,c.max_batch_size,c.max_pending_global,c.max_pending_per_device "
+        "FROM task_commander t JOIN serv_commander c ON c.id=t.commander_id "
+        "WHERE c.enabled AND t.enabled AND t.device_id IN (" + ",".join("?" for _ in devices) + ")",
+        devices,
+    ).fetchall()
+    if (
+        len(routes) != len(devices)
+        or {r[0] for r in routes} != set(devices)
+        or len({r[1] for r in routes}) != 1
+    ):
+        raise ValueError("station requires one active Commander route per turbine")
+    _, service, current, pending, per_device = routes[0]
+    channels = {channel for channel, *_ in MODES.values()}
+    required = len(devices) * len(channels)
+    if pending < required or per_device < len(channels):
+        raise ValueError("Commander pending capacity below simultaneous demand")
+    limit = max(current, required)
+    db.execute("UPDATE serv_commander SET max_batch_size=? WHERE id=?", (limit, service))
+    return {"required_points": required, "max_batch_size": limit}
+
+
 def configure(
     db: sqlite3.Connection,
     count: int,
@@ -640,7 +670,7 @@ def configure(
     simulate_remote: bool = False,
     internal: frozenset[str] = frozenset(),
     review: str | None = None,
-) -> dict[str, object] | None:
+) -> tuple[dict[str, object] | None, dict[str, int]]:
     """在未发布的数据库副本中生成互斥控制拓扑。"""
     db.row_factory = sqlite3.Row
     scene, params = map(
@@ -724,6 +754,7 @@ def configure(
         (json.dumps(scene), json.dumps(params), _DG),
     )
     _tasks(db)
+    capacity = _control_capacity(db, devices)
     if managed:
         manager(db, devices, "station-" + _MODEL + "-redis", internal)
     else:
@@ -741,7 +772,7 @@ def configure(
         or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
     ):
         raise ValueError("inconsistent station configuration")
-    return report
+    return report, capacity
 
 
 def _vendor(root: Path, count: int, *, simulate_remote: bool) -> Json:
@@ -891,7 +922,7 @@ def build(
                     seed.backup(db)
                     db.execute("PRAGMA foreign_keys=ON")
                     with db:
-                        feedback = configure(
+                        feedback, capacity = configure(
                             db,
                             count,
                             mode == "em",
@@ -915,6 +946,7 @@ def build(
                     "feedback": feedback,
                     "internal_modes": sorted(internal) if mode == "em" else [],
                     "turbines": count,
+                    "commander_capacity": capacity,
                     "production_ready": False,
                     "initial_control": False,
                     "disabled_wind_writes": disabled_writes if mode == "dcems" else [],
