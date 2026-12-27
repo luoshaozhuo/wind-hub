@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">20261226 · Configuration Service 软件设计</p>
+<p class="subtitle">20261227 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -4197,8 +4197,8 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `farm_id` | `TEXT` | 是 | FK | `—` | 所属风场 |
 | `max_active_rpcs` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
 | `max_concurrency` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
-| `max_pending_per_device` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
-| `max_pending_global` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
+| `max_pending_per_device` | `INTEGER` | 是 | — | `—` | 等待请求批次上限 |
+| `max_pending_global` | `INTEGER` | 是 | — | `—` | 等待请求批次上限 |
 | `max_batch_size` | `INTEGER` | 是 | — | `—` | 单批最大数量 |
 | `max_request_id_bytes` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
 | `sqlite_path` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
@@ -4884,3 +4884,7 @@ CFG-UR01-E04 由 CFG-UC-01 的 TC-01 注入主机名冲突和 DNS 中断，确�
 ## 附录 AR112 控制链路追溯与安全边界
 
 设备状态、目标、分配、发送、回查周期分别校验。Redis 读取采用状态更新固定时基，不添加隐含 200 ms 下限。event_triggers 按模式和方向校验，空列表保持周期行为。无效、重复或上下调冲突拒绝整份配置。运行时切换需在安全边界完成，撤权即时生效。
+
+## 附录 AR242 控制配置预检
+
+给同一 Commander 的单请求累计启用写点，逐服务核对 max_batch_size。等待额度的单位为批，均为正整数，全局不少于单设备。一个双通道请求只占一个等待批次。场站装配、配置服务与运行时采用同一计数方式，不得用待处理点数代替批次。

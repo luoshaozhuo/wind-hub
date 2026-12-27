@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">20261226 · Commander 软件设计</p>
+<p class="subtitle">20261227 · Commander 软件设计</p>
 
 <style>
 body {
@@ -2642,7 +2642,7 @@ flowchart LR
 | `control_accept_latency_ms` | Histogram，ms | gRPC 受理路径 | 从进入入口到完成受理响应；无样本不返回 P99 值 |
 | `result_query_latency_ms` | Histogram，ms | GetCommandResult | 从入口至返回；无样本不返回 P99 |
 | `device_queue_depth` | Gauge，条 | 设备 FIFO | 当前排队数量；设备不存在不返回该设备项 |
-| `pending_global` | Gauge，条 | 全局调度 | 当前在等待的数量；启动初始为 0 |
+| `pending_global` | Gauge，批 | 全局调度 | 当前在等待的数量；启动初始为 0 |
 | `io_inflight` | Gauge，个 | 适配器及 I/O Owner | 包含逻辑超时但底层未安全结束的 I/O |
 | `blocked_devices` | Gauge，台 | 设备状态 | 按当前 BLOCKED 设备计数 |
 | `repository_used_bytes` | Gauge，B | SQLite 文件及 WAL | 不可读时不返回伪 0，并提供依赖降级状态 |
@@ -2741,7 +2741,7 @@ CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply 
 | `serv_commander.enabled/farm_id` | bool/string | 有效 Service/Farm 引用；enabled 默认 0 | 配置许可不代表实际 READY；显式 Reload 可检验 |
 | `serv_commander.max_active_rpcs` | uint / 次 | 大于 0；无隐式默认 | gRPC 活动并发上界，资源不安全切换则需重启 |
 | `serv_commander.max_concurrency` | uint / 个 | 大于 0；无隐式默认 | 跨设备执行额度；未收敛 I/O 不释放所有权 |
-| `serv_commander.max_pending_per_device/max_pending_global` | uint / 条 | 正整数；全局额度需可容纳已承诺责任；无隐式默认 | FIFO/全局受理容量；已接受队列不得因 Reload 擅自丢弃 |
+| `serv_commander.max_pending_per_device/max_pending_global` | uint / 批 | 正整数；全局额度需可容纳已承诺责任；无隐式默认 | FIFO/全局受理容量；已接受队列不得因 Reload 擅自丢弃 |
 | `serv_commander.max_batch_size/max_request_id_bytes` | uint / 项、字节 | 正整数；不超过正式通信容量；无隐式默认 | 接纳前完整校验，非法拒绝不写现场 |
 | `serv_commander.sqlite_path/max_storage_bytes/reserved_storage_bytes` | path/uint B | 挂载的受控路径、正的最大容量及合法保留额度；无隐式默认 | SQLite 业务账本及审计 Outbox；不可安全换路径返回 RESTART_REQUIRED |
 | `serv_commander.accept_commit_timeout_ms` | uint / ms | 正整数；无隐式默认 | 请求接受前的持久事务限时；失败拒绝接受 |
@@ -2938,3 +2938,7 @@ T19～T25 按原请求、设备命令、终态和反馈追溯。仿真命令在�
 ## 附录 AR142 双场测试与恢复核验
 
 G1 普通控制仍使用认证得到的 gateway 身份，不赋予试验操作权限。实际发送后登记、观察和查询的身份规则必须一致。普通反馈要求设备和点位唯一绑定、独立遥测及有效配置。记录发送至完成、观察时间、样本时间及最后未匹配原因。反馈超时不得重发。可靠采集流的同值样本仅作旁证，不得补签实时 Redis 的确认。单个读取超时不得丢弃同批其他指令的有效观察。
+
+## 附录 AR242 控制请求额度与终态
+
+max_batch_size 按一次请求的写点总数核算。max_pending_global 按等待队列中不同的调用方与请求号组合计批，max_pending_per_device 在每台设备上按相同组合计批。十机双通道一次请求占二十点、全局一批、每机一批。接纳前原子校验全部额度。等待、发送、设备安装和反馈各有独立证据。未确定设备结果时保留 UNKNOWN 及执行身份，不因相同读数或重启自动补写。
