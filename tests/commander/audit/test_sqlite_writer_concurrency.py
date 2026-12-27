@@ -956,19 +956,23 @@ async def test_recover_without_t2_evidence_is_conservatively_unknown(
 
 
 async def test_crash_before_flush_loses_volatile_events_without_replay(
-    tmp_path, sqlite_writer
+    tmp_path, sqlite_writer, monkeypatch
 ) -> None:
     """T1 门禁下崩溃语义：未落盘即受理超时，无现场 I/O；重开后空库且绝不重发。
 
     Commander v1_22 RR-01/§9.5.1：accepted=true 前必须等到 T1 COMMIT。
-    超长 worker 周期 + 短 accept_timeout 使持久化门禁超时，受理以
+    模拟刷盘失败 + 短 accept_timeout 使持久化门禁超时，受理以
     TimeoutError 失败且不注册设备队列；模拟 SIGKILL 后 volatile 事件丢失，
     重开库为空、recover 无裁决、现场从未被写入。
     """
     db_path = tmp_path / "crash.db"
     repo = sqlite_writer.submit(lambda: EventRepository(db_path)).result()
     buffer = BufferedJournal()
-    # 超长周期：受理超时前 worker 不可能完成任何落盘。
+    # 强制写入失败，避免依赖合并周期和调度时序。
+    def stalled(events):
+        raise OSError("storage unavailable")
+
+    monkeypatch.setattr(repo, "append_events", stalled)
     worker = PersistenceWorker(buffer, repo, sqlite_writer, interval=60.0, batch_size=500)
     worker.start()
     physical: list[str] = []

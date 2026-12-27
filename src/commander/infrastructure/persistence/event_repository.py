@@ -14,6 +14,7 @@ from typing import Any, TypeVar
 from uuid import uuid4
 
 from commander.application.ports.journal import JournalMetrics
+from commander.application.settings import feedback_timeout_ms
 from commander.domain.command import (
     TERMINAL_STATES,
     AcceptedCommand,
@@ -56,6 +57,7 @@ class EventRepository:
     ) -> None:
         if max_storage_bytes <= 0 or retention_seconds < 0:
             raise ValueError("invalid storage limits")
+        self._feedback_timeout = timedelta(milliseconds=feedback_timeout_ms())
         self._path = Path(path)
         self._max_bytes = max_storage_bytes
         self._retention = retention_seconds
@@ -412,39 +414,33 @@ class EventRepository:
                 else None,
             )
 
-    def _successor(self, result: CommandResult, deadline: datetime) -> str | None:
-        """仅以同一物理输出的后续成功写入及独立回读证明覆盖。"""
-        spec = result.command.spec
-        sent = result.dispatched_at
-        if not sent or not result.command.automatic_feedback:
-            return None
+    def close_observation(self, device: str, point: str, successor: str) -> None:
+        """在唯一 SQLite writer 上裁决，迟到读回不能覆盖已写入的终态。"""
         rows = self._db.execute(
-            """SELECT command_id FROM command_events
-            WHERE rowid > (SELECT rowid FROM command_events WHERE command_id=? AND seq=0)
-            AND device_id=? AND point_id=? AND event_kind='COMPLETED' AND state='SUCCEEDED'
-            ORDER BY rowid""",
-            (result.command.command_id, spec.device_id, spec.point_id),
-        )
+            """SELECT m.value FROM repository_meta m JOIN command_events e
+            ON e.command_id=m.value AND e.seq=0 WHERE m.name GLOB 'feedback:*'
+            AND e.device_id=? AND e.point_id=? AND e.command_id<>?""",
+            (device, point, successor),
+        ).fetchall()
         for (key,) in rows:
-            newer = self.get(key)
-            if not newer or not newer.dispatched_at or not newer.command.automatic_feedback:
-                continue
-            target = newer.command.spec
-            if target.config_reference != spec.config_reference or target.value == spec.value:
-                continue
-            if not sent < newer.dispatched_at < deadline:
-                continue
-            observed = self.feedback(key)
-            if (
-                observed
-                and observed.state == "CONFIRMED"
-                and observed.at
-                and newer.dispatched_at < observed.at <= deadline
-            ):
-                return str(key)
-        return None
+            previous = self.get(key)
+            if not previous or not previous.completed_at:
+                raise RepositoryError("missing observation boundary")
+            end = previous.completed_at + self._feedback_timeout
+            if previous.state != CommandState.SUCCEEDED:
+                evidence = Feedback("UNAVAILABLE", reason="execution_unconfirmed")
+            elif utc_now() >= end:
+                evidence = Feedback("TIMEOUT", deadline=end, reason="outside_window")
+            else:
+                evidence = Feedback("SUPERSEDED", reason=successor)
+            self._save_feedback(key, evidence)
 
     def append_feedback(self, command_id: str, evidence: Feedback) -> None:
+        if evidence.state == "SUPERSEDED":
+            raise RepositoryError("only the journal may establish supersession")
+        self._save_feedback(command_id, evidence)
+
+    def _save_feedback(self, command_id: str, evidence: Feedback) -> None:
         def append() -> None:
             result = self.get(command_id)
             if (
@@ -464,12 +460,11 @@ class EventRepository:
                 )
             ):
                 raise RepositoryError("automatic feedback requires prior successful completion")
-            if evidence.state == "SUPERSEDED":
-                raise RepositoryError("only the journal may establish supersession")
+
             previous = self.feedback(command_id)
             if previous and (previous.state != "PENDING" or previous == evidence):
                 return
-            successor = self._successor(result, evidence.deadline) if evidence.deadline else None
+            successor = evidence.reason if evidence.state == "SUPERSEDED" else None
             if evidence.at and evidence.at <= result.dispatched_at:
                 raise RepositoryError("feedback predates dispatch")
             if (

@@ -66,6 +66,7 @@ class BufferedJournal:
         self._reserved: dict[str, int] = {}
         self._reserved_total = 0
         self._wake = asyncio.Event()
+        self.urgent = asyncio.Event()
         self._closed = False
 
     @property
@@ -89,6 +90,8 @@ class BufferedJournal:
             self._reserved[command_id] = reserved - 1
             self._reserved_total -= 1
         self._pending.append(PendingEvent(fields))
+        if fields["event_type"] in {"ACCEPTED", "COMPLETED"}:
+            self.urgent.set()
         self._pending_counts[command_id] += 1
         self._wake.set()
 
@@ -235,6 +238,7 @@ class BufferedJournal:
     async def wait_persisted(self, command_ids: Sequence[str]) -> None:
         """Wait until all accepted T1 events have committed to SQLite."""
         while any(self._pending_counts.get(command_id, 0) for command_id in command_ids):
+            self.urgent.set()
             self._persisted.clear()
             await self._persisted.wait()
 
@@ -310,7 +314,7 @@ class PersistenceWorker:
         self._batch_size = batch_size
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
-        self._stop_event = asyncio.Event()
+
         self._failed: Exception | None = None
 
     @property
@@ -337,7 +341,8 @@ class PersistenceWorker:
                 # 固定合并窗口（新事件不重置计时，避免持续细流饿死落盘）；
                 # stop() 置位停机事件可立即中断窗口，无需等完整个 interval。
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._stop_event.wait(), timeout=self._interval)
+                    await asyncio.wait_for(self._buffer.urgent.wait(), timeout=self._interval)
+            self._buffer.urgent.clear()
             snapshot = self._buffer.snapshot(self._batch_size)
             try:
                 await loop.run_in_executor(
@@ -352,7 +357,7 @@ class PersistenceWorker:
 
     async def stop(self, timeout: float) -> bool:
         self._stopping = True
-        self._stop_event.set()
+        self._buffer.urgent.set()
         self._buffer.wake.set()
         if self._task is None:
             return True

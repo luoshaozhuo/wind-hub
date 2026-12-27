@@ -30,7 +30,7 @@ async def observe_feedback(
             pending = await control.feedback_pending(cursor, 16)
             if not pending:
                 cursor = ""
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.01)
                 continue
             observations = await asyncio.gather(*(read_one(item) for item in pending))
             for item, evidence in zip(pending, observations, strict=True):

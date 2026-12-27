@@ -40,6 +40,7 @@ class CommandControl:
         self._writer = writer
         self._buffer = buffer
         self._accept_timeout = accept_timeout
+        self._last_output: dict[tuple[str, str], str] = {}
 
     async def _run(self, method: Callable[..., _T], *args: Any, **kwargs: Any) -> _T:
         loop = asyncio.get_running_loop()
@@ -95,6 +96,15 @@ class CommandControl:
 
     async def executing(self, command_id: str) -> None:
         self._buffer.transition(command_id, CommandState.EXECUTING)
+
+    async def begin_write(self, command: AcceptedCommand) -> None:
+        """同址切换只和本地日志同步，绝不等待遥测或旧确认任务。"""
+        target = command.spec.device_id, command.spec.point_id
+        previous = self._last_output.get(target)
+        if previous:
+            await asyncio.wait_for(self._buffer.wait_persisted([previous]), self._accept_timeout)
+        await self._run(self._repository.close_observation, *target, command.command_id)
+        self._last_output[target] = command.command_id
 
     def record_dispatch(self, command_id: str, instant: datetime) -> None:
         self._buffer.record_dispatch(command_id, instant)

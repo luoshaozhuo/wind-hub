@@ -10,6 +10,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from commander.application.settings import feedback_timeout_ms
 from commander.domain.command import CommandResult, CommandSpec, CommandState, Feedback
 from commander.infrastructure.runtime_config import CommanderPlan
 from contracts import configuration_pb2 as pb
@@ -98,6 +99,7 @@ class OperationGuard:
         policies: dict[str, pb.DomainPolicy],
         sources: dict[str, list[Source]],
     ) -> None:
+        self.timeout = timedelta(milliseconds=feedback_timeout_ms())
         self.plan = plan
         self.policies = policies
         self.sources = sources
@@ -213,19 +215,20 @@ class OperationGuard:
                 or not isinstance(spec.value, int | float)
             ):
                 return Feedback("UNAVAILABLE")
-            end = sent + timedelta(milliseconds=signal.max_skew_ms)
+            end = result.completed_at + self.timeout
         except (ValueError, OverflowError):
             return Feedback("UNAVAILABLE")
         sample_at = None
         reason = "outside_window"
         try:
-            async with asyncio.timeout(1):
+            async with asyncio.timeout(max(0, (end - now).total_seconds())):
                 (blob,) = await source.reader.mget((source.key,))
             now = datetime.now(UTC)
             reading = source.parse(blob, now)
             sample_at = reading.at
             if (
                 sent < reading.at <= end
+                and now <= end
                 and reading.at >= result.completed_at
                 and not isinstance(reading.value, bool)
             ):
@@ -275,7 +278,9 @@ class OperationGuard:
             return Feedback("UNAVAILABLE")
         op = policy.operation_spec
         try:
-            end = sent + timedelta(milliseconds=op.timeout_ms)
+            if result.state != CommandState.SUCCEEDED or not result.completed_at:
+                return Feedback("UNAVAILABLE", reason="execution_unconfirmed")
+            end = result.completed_at + min(self.timeout, timedelta(milliseconds=op.timeout_ms))
         except OverflowError:
             return Feedback("UNAVAILABLE")
         now = datetime.now(UTC)
@@ -283,11 +288,16 @@ class OperationGuard:
             return Feedback("UNAVAILABLE", tolerance=op.tolerance)
         try:
             source = self.source(op.feedback_role, now)
-            async with asyncio.timeout(1):
+            async with asyncio.timeout(max(0, (end - now).total_seconds())):
                 (blob,) = await source.reader.mget((source.key,))
             now = datetime.now(UTC)
             sample = source.parse(blob, now)
-            if sent < sample.at <= end and _active(policy, now):
+            if (
+                sent < sample.at <= end
+                and sample.at >= result.completed_at
+                and now <= end
+                and _active(policy, now)
+            ):
                 desired = spec.value
                 if isinstance(desired, bool):
                     match = sample.value is desired

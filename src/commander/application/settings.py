@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
+
+
+def feedback_timeout_ms() -> int:
+    value = int(os.environ.get("WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS", "500"))
+    if not 1 <= value <= 2147483647:
+        raise ValueError("invalid Commander feedback timeout")
+    return value
 
 
 @dataclass(frozen=True, slots=True)

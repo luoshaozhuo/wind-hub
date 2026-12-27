@@ -545,11 +545,12 @@ def test_feedback_is_append_only_and_separate_from_protocol(
         ("setpoint", 150, True, "SUPERSEDED"),
         ("other", 50, True, "TIMEOUT"),
         ("setpoint", 1100, True, "TIMEOUT"),
-        ("setpoint", 50, False, "TIMEOUT"),
+        ("setpoint", 50, False, "SUPERSEDED"),
+        ("setpoint", 500, False, "TIMEOUT"),
     ],
 )
-def test_feedback_supersession_requires_same_output_and_proof(
-    repo, point, delay, confirm, expected
+def test_feedback_supersession_at_same_address_before_send(
+    monkeypatch, repo, point, delay, confirm, expected
 ):
     from datetime import timedelta
 
@@ -566,14 +567,24 @@ def test_feedback_supersession_requires_same_output_and_proof(
 
     dispatch(first.command_id, sent)
     (second,) = buffer.accept(
-        [_spec(point=point, value=99.0)], caller_id="gateway", request_id="two"
+        [_spec(point=point, value=12.5)], caller_id="gateway", request_id="two"
     )
     later = sent + timedelta(milliseconds=delay)
+    snapshot = buffer.snapshot(100)
+    repo.append_events(snapshot)
+    buffer.confirm(len(snapshot))
+    later = repo.get(first.command_id).completed_at + timedelta(milliseconds=delay)
+    monkeypatch.setattr(
+        "commander.infrastructure.persistence.event_repository.utc_now", lambda: later
+    )
+    repo.close_observation("WT01", point, second.command_id)
+    if point == "setpoint":
+        assert repo.feedback(first.command_id).state == expected
     dispatch(second.command_id, later)
     repo.append_events(buffer.snapshot(100))
     if confirm:
         repo.append_feedback(
-            second.command_id, Feedback("CONFIRMED", later + timedelta(milliseconds=1), 99.0)
+            second.command_id, Feedback("CONFIRMED", later + timedelta(milliseconds=1), 12.5)
         )
     repo.append_feedback(
         first.command_id,
@@ -581,7 +592,11 @@ def test_feedback_supersession_requires_same_output_and_proof(
     )
     evidence = repo.feedback(first.command_id)
     assert evidence.state == expected and evidence.value is None
-    assert evidence.reason == (second.command_id if expected == "SUPERSEDED" else "value_mismatch")
+    assert evidence.reason == (
+        second.command_id
+        if expected == "SUPERSEDED"
+        else ("outside_window" if point == "setpoint" else "value_mismatch")
+    )
 
 
 @pytest.mark.parametrize(
