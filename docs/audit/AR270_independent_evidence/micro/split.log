@@ -1,0 +1,6 @@
+PAUSE
+pending 1 False
+Kafka submit failed topic=case270 partition=0 queued_builders=1 reason=_NotEnqueuedError
+split delivered (0,) native 1 done [True] Kafka batch not queued: Kafka shutdown before producer handoff
+unacked 1
+split cold 1

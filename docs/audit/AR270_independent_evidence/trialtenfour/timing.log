@@ -1,0 +1,2 @@
+trialtenfour Counter({('main', 'inputs'): 6182, ('main', 'allocation'): 4070, ('before', 'inputs'): 544, ('main', 'target'): 407, ('before', 'allocation'): 360, ('before', 'submit'): 40, ('before', 'binding'): 40, ('before', 'dispatch'): 39, ('before', 'target'): 36, ('main', 'IN_FLIGHT'): 36, ('main', 'SAFETY_BLOCKED'): 12, ('before', 'NO_VALID_CANDIDATE'): 11, ('before', 'SUBMITTED'): 2, ('before', 'SAFETY_BLOCKED'): 1, ('before', 'IN_FLIGHT'): 1})
+Counter() []

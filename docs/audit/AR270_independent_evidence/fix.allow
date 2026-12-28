@@ -1,0 +1,2 @@
+tests/scripts/ci/test_qualification_supply.py::test_isolated_configuration[control]
+tests/scripts/ci/test_qualification_supply.py::test_isolated_configuration[storage_levels]

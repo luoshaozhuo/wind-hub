@@ -1,0 +1,2 @@
+trialtenerr Counter({('main', 'inputs'): 4212, ('main', 'allocation'): 2660, ('before', 'inputs'): 411, ('main', 'target'): 266, ('before', 'allocation'): 260, ('main', 'SAFETY_BLOCKED'): 37, ('main', 'IN_FLIGHT'): 27, ('before', 'target'): 26, ('before', 'submit'): 20, ('before', 'binding'): 20, ('before', 'dispatch'): 19, ('before', 'NO_VALID_CANDIDATE'): 11, ('before', 'IN_FLIGHT'): 2, ('before', 'SUBMITTED'): 1, ('before', 'SAFETY_BLOCKED'): 1})
+Counter() []

@@ -1,0 +1,8 @@
+trialten Counter({(True, 'SET'): 40}) missing_request 0
+trialtenc Counter({(True, 'SET'): 558, (False, 'NULL'): 2}) missing_request 0
+trialtenp Counter({(True, 'SET'): 10}) missing_request 0
+trialtenq Counter({(True, 'SET'): 20}) missing_request 0
+trialtenfix Counter() missing_request 0
+trialtenfp Counter({(True, 'SET'): 550}) missing_request 0
+trialtenfq Counter({(True, 'SET'): 460}) missing_request 0
+trialtenrepeat Counter() missing_request 0

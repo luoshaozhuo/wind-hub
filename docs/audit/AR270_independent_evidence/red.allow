@@ -1,0 +1,1 @@
+tests/sink_service/delivery/test_realtime_fault_matrix.py::test_overwritten_tail_gets_a_turn_without_writing_stale_samples

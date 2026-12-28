@@ -1,0 +1,70 @@
+{
+  "requests": [
+    "6bf741cf4f1548a89e4d05cb4e63c956",
+    "02ae2c4a954140e09e34f5485047c0cf"
+  ],
+  "generation": "46407f4e-ea7c-4dc3-adae-f4846ed14119",
+  "issued_at": "2026-12-28T06:47:16.275234+00:00",
+  "ingress_times": {
+    "6bf741cf4f1548a89e4d05cb4e63c956": "2026-12-28T06:47:16.295603+00:00",
+    "02ae2c4a954140e09e34f5485047c0cf": "2026-12-28T06:47:16.299797+00:00"
+  },
+  "timeouts": [],
+  "receipts": [
+    {
+      "request_id": "6bf741cf4f1548a89e4d05cb4e63c956",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-7020e6272c623e65e54776e5-3a6cb386b2217621c9b883075976c648",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-28T06:47:16.428544Z"
+        }
+      ]
+    },
+    {
+      "request_id": "02ae2c4a954140e09e34f5485047c0cf",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-df9ec78abd945294a76f927f-805d9e0dc64a25da52bfbb2d8ee84811",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-28T06:47:16.446771Z"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "command_id": "wh2-7020e6272c623e65e54776e5-3a6cb386b2217621c9b883075976c648",
+      "request_id": "6bf741cf4f1548a89e4d05cb4e63c956",
+      "device_id": "WTG_SIM01",
+      "point_id": "sim_active_power_setpoint__wtg_sim",
+      "settled": true,
+      "updated_at": "2026-12-28T06:47:16.428544Z",
+      "effective_step": 9
+    },
+    {
+      "command_id": "wh2-df9ec78abd945294a76f927f-805d9e0dc64a25da52bfbb2d8ee84811",
+      "request_id": "02ae2c4a954140e09e34f5485047c0cf",
+      "device_id": "WTG_SIM01",
+      "point_id": "sim_active_power_setpoint__wtg_sim",
+      "settled": true,
+      "updated_at": "2026-12-28T06:47:16.446771Z",
+      "effective_step": 9
+    }
+  ],
+  "same_execution_step": true
+}

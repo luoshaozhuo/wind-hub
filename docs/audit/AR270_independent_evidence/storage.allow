@@ -1,0 +1,2 @@
+tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]
+tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]

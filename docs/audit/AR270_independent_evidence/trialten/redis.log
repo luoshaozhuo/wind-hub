@@ -1,0 +1,1 @@
+trialten Counter({('CONFIRMED', 'read_requested'): 26, ('TIMEOUT', 'no_set_in_window'): 12, ('', 'not_successful'): 2}) MGET Counter({6: 23, 2: 15, 20: 12, 4: 9, 1: 8, 8: 7, 7: 6, 10: 4, 14: 4, 18: 3, 16: 2, 12: 1})

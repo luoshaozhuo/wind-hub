@@ -1,0 +1,1 @@
+trialtendiag Counter({('CONFIRMED', 'read_requested'): 15, ('', 'not_successful'): 5}) MGET Counter({2: 15, 12: 5, 20: 5, 1: 3, 5: 2, 10: 1, 14: 1, 18: 1, 8: 1, 13: 1, 11: 1})

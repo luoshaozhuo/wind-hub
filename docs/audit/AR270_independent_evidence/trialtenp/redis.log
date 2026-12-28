@@ -1,0 +1,1 @@
+trialtenp Counter({('CONFIRMED', 'read_requested'): 7, ('TIMEOUT', 'no_set_in_window'): 3}) MGET Counter({10: 10, 6: 6, 3: 6, 1: 2, 8: 2, 7: 1, 2: 1})

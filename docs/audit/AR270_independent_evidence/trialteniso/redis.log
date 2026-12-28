@@ -1,0 +1,1 @@
+trialteniso Counter({('CONFIRMED', 'read_requested'): 28, ('TIMEOUT', 'no_set_in_window'): 7, ('', 'not_successful'): 5}) MGET Counter({3: 25, 8: 15, 1: 14, 2: 9, 6: 8, 5: 8, 9: 6, 10: 5, 20: 5, 4: 5, 14: 2, 16: 1, 18: 1})

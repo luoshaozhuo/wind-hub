@@ -1,0 +1,39 @@
+{
+  "fault": "nats",
+  "generation_id": "382b34ae-7aba-4399-a1e6-ba8583efed74",
+  "fault_start": "2026-12-28T06:33:53.595429+00:00",
+  "fault_end": "2026-12-28T06:34:00.685328+00:00",
+  "final_outlets": {
+    "dcems": 9,
+    "redis": 53,
+    "tdengine": 119,
+    "storage_rpc": 120
+  },
+  "prefix_drained": true,
+  "tail_prefix_drained": true,
+  "global_idle": false,
+  "buffer_rows": 4,
+  "partition_lag": 1,
+  "source_durable_reconciliation": {
+    "phase_anchor": "2026-12-28T06:33:53.512206+00:00",
+    "expected_slots": 71,
+    "persisted_count": 71,
+    "matched": 71,
+    "missing": 0,
+    "missing_slots": [],
+    "duplicate_persisted": 0,
+    "off_grid": 0,
+    "coverage_fraction": 1.0,
+    "value_check": {
+      "truth_count": 71,
+      "persisted_count": 146,
+      "matched": 71,
+      "missing": 0,
+      "unmatched_persisted": 75,
+      "duplicate_persisted": 0,
+      "coverage_fraction": 1.0,
+      "missing_examples": []
+    }
+  },
+  "approved_min_fraction": 1.0
+}

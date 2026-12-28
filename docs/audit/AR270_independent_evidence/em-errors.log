@@ -1,0 +1,13 @@
+energy_manager.application.services.control_engine.EngineError: missing measured farm power
+energy_manager.application.services.control_engine.EngineError: missing measured farm power
+energy_manager.application.services.control_engine.EngineError: missing measured farm power
+energy_manager.application.services.control_engine.EngineError: missing measured farm power
+energy_manager.domain.services.control_law.ControllerError: controller sampling timestamp is not increasing
+energy_manager.application.services.control_cycle.CycleError: invalid agc control calculation
+energy_manager.domain.services.control_law.ControllerError: controller sampling timestamp is not increasing
+energy_manager.application.services.control_cycle.CycleError: invalid agc control calculation
+energy_manager.application.services.control_engine.EngineError: missing measured farm power
+energy_manager.domain.services.control_law.ControllerError: controller sampling timestamp is not increasing
+energy_manager.application.services.control_cycle.CycleError: invalid agc control calculation
+energy_manager.application.services.control_engine.EngineError: missing measured farm power
+energy_manager.application.services.control_engine.EngineError: missing measured farm power

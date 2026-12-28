@@ -1,0 +1,2 @@
+trialtenp Counter({('main', 'inputs'): 141, ('main', 'SAFETY_BLOCKED'): 114, ('main', 'allocation'): 90, ('before', 'inputs'): 31, ('before', 'allocation'): 20, ('main', 'submit'): 10, ('main', 'binding'): 10, ('main', 'dispatch'): 10, ('main', 'target'): 9, ('before', 'NO_VALID_CANDIDATE'): 8, ('after', 'SAFETY_BLOCKED'): 8, ('after', 'NO_VALID_CANDIDATE'): 7, ('before', 'SAFETY_BLOCKED'): 4, ('before', 'target'): 2, ('main', 'SUBMITTED'): 1})
+Counter({10: 1}) []

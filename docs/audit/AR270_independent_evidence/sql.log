@@ -1,0 +1,12 @@
+targeted3-BUSINESS.json SELECT device_id,'sim_active_power__wtg_sim',ts,p_sim_active_power__wtg_sim_0e6d51b4ac1d556b,quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_353752847bd02403 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 SELECT device_id,'sim_active_power__wtg_sim',ts,CAST(p_sim_active_power__wtg_sim_0e6d51b4ac1d556b AS DOUBLE),quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_353752847bd02403 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 66
+observed 100 100 100 47 100
+alternate 100 100 100 100 100
+targeted3-PROTOCOL.json SELECT device_id,'sim_active_power__wtg_sim',ts,p_sim_active_power__wtg_sim_02947bd9d28e5978,quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_fe43b2f0c610c2e3 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 SELECT device_id,'sim_active_power__wtg_sim',ts,CAST(p_sim_active_power__wtg_sim_02947bd9d28e5978 AS DOUBLE),quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_fe43b2f0c610c2e3 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 66
+observed 100 100 100 47 100
+alternate 100 100 100 100 100
+targeted5-BUSINESS.json SELECT device_id,'sim_active_power__wtg_sim',ts,CAST(p_sim_active_power__wtg_sim_0e6d51b4ac1d556b AS DOUBLE),quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_353752847bd02403 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 SELECT device_id,'sim_active_power__wtg_sim',ts,p_sim_active_power__wtg_sim_0e6d51b4ac1d556b,quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_353752847bd02403 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 66
+observed 100 100 100 100 100
+alternate 100 100 100 56 100
+targeted5-PROTOCOL.json SELECT device_id,'sim_active_power__wtg_sim',ts,CAST(p_sim_active_power__wtg_sim_02947bd9d28e5978 AS DOUBLE),quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_fe43b2f0c610c2e3 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 SELECT device_id,'sim_active_power__wtg_sim',ts,p_sim_active_power__wtg_sim_02947bd9d28e5978,quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_61cd5eb6651b6f38943f9aa9f7ca2f64e_fe43b2f0c610c2e3 WHERE device_id='WTG_SIM01' ORDER BY ts DESC LIMIT 2048 66
+observed 100 100 100 100 100
+alternate 100 100 100 56 100

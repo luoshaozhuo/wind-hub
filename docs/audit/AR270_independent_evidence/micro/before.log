@@ -1,0 +1,5 @@
+PAUSE
+Kafka submit failed topic=case270 partition=0 queued_builders=0 reason=_NotEnqueuedError
+before delivered () native 0 done [] Kafka batch not queued: Kafka final preflight failed:
+unacked 1
+before cold 0

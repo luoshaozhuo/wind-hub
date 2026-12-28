@@ -1,0 +1,2 @@
+trialten Counter({('main', 'inputs'): 380, ('main', 'allocation'): 240, ('main', 'SAFETY_BLOCKED'): 113, ('after', 'inputs'): 96, ('after', 'allocation'): 60, ('main', 'submit'): 40, ('main', 'binding'): 40, ('main', 'dispatch'): 38, ('main', 'target'): 24, ('after', 'submit'): 20, ('after', 'binding'): 20, ('after', 'dispatch'): 20, ('before', 'NO_VALID_CANDIDATE'): 8, ('after', 'SAFETY_BLOCKED'): 7, ('after', 'target'): 6, ('after', 'NO_VALID_CANDIDATE'): 6, ('before', 'SAFETY_BLOCKED'): 5, ('main', 'SUBMITTED'): 2, ('after', 'SUBMITTED'): 1})
+Counter({20: 2}) []

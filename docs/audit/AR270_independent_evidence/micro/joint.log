@@ -1,0 +1,6 @@
+PAUSE
+Kafka pending confirmation topic=case270 partition=0 workers=0 settlements=1
+pending 1 False
+joint delivered (0, 1) native 1 done [True]
+unacked 0
+joint cold 2
