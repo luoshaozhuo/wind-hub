@@ -963,3 +963,23 @@ async def test_snapshot_failure_is_not_a_clean_worker_exit(engine, tmp_path):
     worker.stop.assert_awaited_once()
     assert worker._shutdown_failed
     assert not list(tmp_path.glob("history-*"))
+
+
+async def test_offline_probe_at_shutdown_keeps_unsent(engine):
+    await engine._process_window([_source(1)], 0.1)
+
+    async def blocked():
+        await asyncio.Event().wait()
+
+    engine._adapter.topic_identity.side_effect = blocked
+    engine._adapter.write_encoded_batch = AsyncMock()
+    engine._stop.set()
+    engine._drain_until = time.monotonic() + 0.05
+    async with asyncio.timeout(1):
+        assert not await send_one(engine)
+    assert not engine._submitted and len(engine.buffer) == 1
+    assert "preflight timeout" in engine._writer_error
+    engine._drain_until = time.monotonic() + 5
+    await engine._write_loop()
+    assert engine._adapter.topic_identity.await_count == 1
+    engine._adapter.write_encoded_batch.assert_not_awaited()

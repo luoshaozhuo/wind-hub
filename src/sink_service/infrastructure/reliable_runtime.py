@@ -226,8 +226,20 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
         if self.output_quota and self.output_quota.quarantined_for_sink(self._definition.sink_id):
             raise RuntimeError("Kafka endpoint quarantined")
-        await self._adapter.open()
-        target = await self._adapter.topic_identity()
+        if self._submitted:
+            # 已提交时保留真实确认及后验代次检查，不以停机取消原生等待。
+            target = await self._adapter.topic_identity()
+        else:
+            # 只限制尚未向 Broker 交付的启动和只读探测，不缩短原生批次寿命。
+            budget = 2.0
+            if self._stop.is_set():
+                budget = min(budget, self._drain_until - time.monotonic())
+            try:
+                async with asyncio.timeout(max(0.0, budget)):
+                    await self._adapter.open()
+                    target = await self._adapter.topic_identity()
+            except TimeoutError as exc:
+                raise RuntimeError("Kafka preflight timeout before submission") from exc
         if self._target_epoch is None:
             if self.target_binding:
                 directory, service = self.target_binding

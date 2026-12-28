@@ -334,7 +334,7 @@ class ReliableDeliveryEngine:
             self._wake.clear()
             stop = self._stop.is_set()
             now = time.monotonic()
-            if stop and (not buf or now >= self._drain_until):
+            if stop and (not buf or self._writer_error or now >= self._drain_until):
                 return
             if not stop and self._snapshot_read and not buf.history and buf.replay_ready(now):
                 try:
