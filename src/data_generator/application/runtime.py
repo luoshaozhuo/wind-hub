@@ -54,6 +54,8 @@ class GenerationState:
     physical_engine: PhysicalEngine | None = None
     current_step: int = 0
     completed_step: int = 0
+    overwritten: dict[tuple[str, str], set[str]] = field(default_factory=dict)
+    partially_applied: set[tuple[str, str]] = field(default_factory=set)
     expired_inputs: set[tuple[str, str]] = field(default_factory=set)
     pending_inputs: list[
         tuple[int, str, dict[str, float | int], tuple[str, str], int, int | None]
@@ -214,7 +216,13 @@ class Runtime:
                 return "UNKNOWN", 0
             if (caller, request_id) in generation.expired_inputs:
                 return "EXPIRED", history[1]
+            key = (caller, request_id)
             effective_step = history[1]
+            if key in generation.overwritten:
+                if key not in generation.partially_applied:
+                    return "OVERWRITTEN", effective_step
+                if generation.completed_step >= effective_step:
+                    return "PARTIAL", effective_step
             if generation.completed_step >= effective_step:
                 return "APPLIED", effective_step
             if generation.actual_state == "RUNNING" and generation.desired_state == "RUNNING":
@@ -308,6 +316,32 @@ class Runtime:
                 state.request_history[history_key] = (fingerprint, 0)
                 state.expired_inputs.add(history_key)
                 raise GeneratorError("execution expired")
+            # 同一模型步内按物理输入键覆盖。后继过期也不能复活已替代的旧值。
+            continuous = verified.keys() & {
+                "active_power_setpoint",
+                "reactive_power_setpoint",
+                "power_limit_setpoint",
+                "soc_target",
+                "inertia_target",
+                "agc_power_setpoint",
+                "avc_voltage_setpoint",
+                "avc_reactive_setpoint",
+            }
+            if continuous:
+                for step, device, prior, identity, _, _ in state.pending_inputs:
+                    if step != effective_step or device != device_id:
+                        continue
+                    replaced = continuous.intersection(prior)
+                    if not replaced:
+                        continue
+                    state.overwritten.setdefault(identity, set()).update(replaced)
+                    for name in replaced:
+                        del prior[name]
+                    if prior:
+                        state.partially_applied.add(identity)
+                    else:
+                        state.partially_applied.discard(identity)
+                state.pending_inputs[:] = [entry for entry in state.pending_inputs if entry[2]]
             state.pending_inputs.append(
                 (effective_step, device_id, verified, history_key, received_ns, expires_ns)
             )
@@ -384,26 +418,51 @@ class Runtime:
                 continue
             self.generations.pop(generation_id, None)
 
-    async def start(
-        self,
-        scenario_id: str,
-        version: str | None,
-        revision: str,
-    ) -> GenerationState:
+    def _start_scenario(self, scenario_id: str, version: str | None, revision: str) -> Scenario:
+        if revision and revision != self.settings.revision:
+            raise GeneratorError("expected_revision mismatch")
+        scenario = self.settings.scenarios.get(scenario_id)
+        if scenario is None:
+            raise GeneratorError("scenario not found")
+        if version is not None and version != scenario.version:
+            raise GeneratorError("scenario version unavailable")
+        if (
+            not scenario.devices
+            or not scenario.mappings
+            or len({m.target for m in scenario.mappings}) != len(scenario.mappings)
+        ):
+            raise GeneratorError("invalid or conflicting source target set")
+        return scenario
+
+    async def start(self, scenario_id: str, version: str | None, revision: str) -> GenerationState:
+        """仅复查已结束且与本次启动冲突的旧代，等待期间不占运行锁。"""
         async with self._lock:
-            if revision and revision != self.settings.revision:
-                raise GeneratorError("expected_revision mismatch")
+            scenario = self._start_scenario(scenario_id, version, revision)
+            owners = {self._device_owners[d] for d in scenario.devices if d in self._device_owners}
+            owners.update(
+                self._target_owners[m.target]
+                for m in scenario.mappings
+                if m.target in self._target_owners
+            )
+            unsafe = set(scenario.gateways) & (
+                self.writer.unsafe_gateways | self.writer.unsettled_gateways
+            )
+            finished = [
+                key
+                for key, task in self._tasks.items()
+                if task.done()
+                and (
+                    key in owners or unsafe.intersection(self._gateway_keys(self.generations[key]))
+                )
+            ]
+        for key in finished:
+            await self.get_generation(key)
+        async with self._lock:
+            scenario = self._start_scenario(scenario_id, version, revision)
             self._reconcile_locked()
             self._prune_terminal_generations()
-            scenario = self.settings.scenarios.get(scenario_id)
-            if scenario is None:
-                raise GeneratorError("scenario not found")
-            if version is not None and version != scenario.version:
-                raise GeneratorError("scenario version unavailable")
             devices = set(scenario.devices)
             targets = [item.target for item in scenario.mappings]
-            if not devices or not targets or len(set(targets)) != len(targets):
-                raise GeneratorError("invalid or conflicting source target set")
             conflicting_targets = sorted(
                 (target for target in targets if target in self._target_owners),
                 key=lambda target: (target.gateway_id, target.variable_id),

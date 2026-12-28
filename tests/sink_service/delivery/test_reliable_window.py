@@ -867,6 +867,7 @@ async def test_shutdown_freezes_only_unsent_history(engine, tmp_path, submitted)
     assert engine.buffer.admit(first, time.time())
     engine._task = asyncio.create_task(engine._write_loop())
     worker = object.__new__(SinkDataWorker)
+    worker._reliable_quota = None
     worker._producers = {}
     sibling = Mock(_task=None, save_remaining=AsyncMock())
     sibling.buffer.budget.drain_ms = 30
@@ -957,6 +958,7 @@ async def test_snapshot_failure_is_not_a_clean_worker_exit(engine, tmp_path):
     engine.scope = "frozen-route"
     assert engine.buffer.admit(Record(b"k", 0, b"data", time.time(), "d", "s", 1), time.time())
     worker = object.__new__(SinkDataWorker)
+    worker._reliable_quota = None
     worker._producers = {}
     worker._reliable = {"offline": engine}
     worker.stop = AsyncMock()
@@ -994,3 +996,88 @@ async def test_stop_does_not_take_another_source_window(engine):
     assert all(m.ack.await_count == 1 for m in messages[:32])
     messages[32].ack.assert_not_awaited()
     assert len(engine.buffer.current) == 32
+
+
+@pytest.mark.parametrize(("recover", "handoff"), [(True, False), (False, False), (False, True)])
+async def test_shutdown_isolates_quota_waiters_from_pending_batch(
+    tmp_path, monkeypatch, recover, handoff
+):
+    """同一 Kafka 出口 17 路争用四份额度，冷读不得遗漏等待者或重投已提交项。"""
+    from dataclasses import replace
+
+    from sink_service.application.history_buffer import Record
+    from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
+
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path))
+    worker = _worker()
+    worker._reliable.clear()
+    quota = worker._reliable_quota
+    writer = AsyncMock()
+    writer.topic_identity.return_value = ("cluster", "topic")
+    shared = SharedKafkaOutput(writer, quota=quota, sink_id="kafka-main")
+    release = asyncio.Event()
+    sent = []
+
+    async def hold(payloads, **kwargs):
+        sent.extend(payloads)
+        await release.wait()
+        return BatchOutcome((0,), (0,))
+
+    writer.write_encoded_batch.side_effect = hold
+    for i in range(17):
+        r = _worker()._reliable["delivery-rel"]
+        key = f"run-{i}"
+        r._definition = replace(r._definition, delivery_id=key)
+        r._adapter = shared.handle()
+        r.output_quota = quota
+        r.scope = "route"
+        r.target_binding = (tmp_path, "service")
+        r._source_epoch = "stream/durable"
+        r.replay_unconfirmed = handoff
+        r.buffer.budget = replace(r.buffer.budget, drain_ms=30)
+        worker._reliable[key] = r
+        await r._verify_target()
+        assert r.buffer.admit(
+            Record(key.encode(), i, key.encode(), time.time(), key, key, 1), time.time()
+        )
+        r._task = asyncio.create_task(send_one(r))
+    runtimes = list(worker._reliable.values())
+    try:
+        async with asyncio.timeout(3):
+            while len(sent) != 4 or not all(r._submitted for r in runtimes):
+                await asyncio.sleep(0.005)
+        shutdown = asyncio.create_task(
+            worker.drain_reliable(tmp_path / "marker", time.monotonic() + (2 if recover else 0.5))
+        )
+        async with asyncio.timeout(1):
+            while sum(r._task.done() for r in runtimes) < 13:
+                await asyncio.sleep(0.005)
+        assert quota.in_flight == len(sent) == 4
+        if recover:
+            release.set()
+            await shutdown
+        elif handoff:
+            await shutdown
+            assert worker.handoff_count == 4
+        else:
+            with pytest.raises(RuntimeError, match="UNSETTLED"):
+                await shutdown
+            assert quota.in_flight == 4
+        saved = []
+        uncertain = []
+        for r in runtimes:
+            cold = r._snapshot_file()
+            while (item := cold.peek()) is not None:
+                if item.unconfirmed:
+                    uncertain.append(item.payload)
+                else:
+                    saved.append(item.payload)
+                cold.advance()
+        assert sorted(uncertain) == (sorted(sent) if handoff else [])
+        assert len(saved) == 13
+        assert sorted(saved + sent) == sorted(k.encode() for k in worker._reliable)
+    finally:
+        release.set()
+        await asyncio.gather(*(r._task for r in runtimes if r._task is not None))
+        if not recover:
+            await worker.stop()

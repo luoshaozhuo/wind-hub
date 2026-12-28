@@ -469,6 +469,8 @@ def _await_applied(
     generation_id: str,
     command_id: str,
     token_env: str,
+    *,
+    allow_overwrite: bool = False,
 ) -> generator.GetInputExecutionResponse:
     deadline = time.monotonic() + 25
     last: generator.GetInputExecutionResponse | None = None
@@ -484,7 +486,7 @@ def _await_applied(
             time.sleep(0.2)
             continue
         assert last.request_id == command_id, last
-        if last.state == "APPLIED":
+        if last.state == "APPLIED" or (allow_overwrite and last.state == "OVERWRITTEN"):
             assert last.effective_step > 0
             return last
         assert last.state == "PENDING", last

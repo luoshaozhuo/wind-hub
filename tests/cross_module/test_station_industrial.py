@@ -596,7 +596,6 @@ async def test_automatic_register_feedback(
     tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """真实候选、风机模型与隔离 Redis。只替代配置服务的网络发现。"""
-    from commander.domain.command import AcceptedCommand, CommandResult, CommandSpec, CommandState
     from commander.infrastructure.adapters.outbound import operations
     from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
 
@@ -628,64 +627,42 @@ async def test_automatic_register_feedback(
     engine.set_inputs(
         device, {"active_power_setpoint": 300000, "inertia_mode": 1, "inertia_target": 375000}
     )
-    sent = datetime.now(UTC)
     values = engine.advance(0.05, 1)
     assert values[device, "sim_demand_feedback"] == 375000
     assert values[device, "readback_active"] == 300000
-    async with _redis(tmp_path) as (writer, _):
-        snapshot = source(pb.SERVICE_SINK, "sink-main")
+    async with _redis(tmp_path) as (writer, reader):
+        from core.configuration.semantic_identity import point_table_identity
 
-        async def resolve(
-            boot: RuntimeBootstrap, kind: pb.ServiceType.ValueType
-        ) -> CurrentRuntimeConfig:
-            assert kind == pb.SERVICE_SINK and boot.service_id == "sink-main"
-            return snapshot
-
-        monkeypatch.setattr(operations, "get_runtime_config", resolve)
         guard = await operations.load_operations(
             RuntimeBootstrap(plan.service_id, "localhost:1"), current, plan, ("sink-main",)
         )
-        assert len(guard.sources) == (15 if mode == "dcems" else 6)
-        assert all(len(rows) == 1 for rows in guard.sources.values())
-        src = next(
-            rows[0]
-            for rows in guard.sources.values()
-            if rows[0].point == "readback_active" and rows[0].signal.signal_spec.device_id == device
-        )
-        src.reader._host = "127.0.0.1"
-        src.reader._port = writer._port
-        spec = CommandSpec(device, "sim_active_power_setpoint__wtg_sim", 300000.0, plan.config_hash)
-        command = AcceptedCommand(
-            "cmd", "req", "gateway" if mode == "dcems" else "energy_manager", spec, sent, 1
-        )
-        result = CommandResult(
-            command, CommandState.SUCCEEDED, None, None, None, datetime.now(UTC), dispatched_at=sent
-        )
-        assert await guard.observe(result) is None
+        assert not guard.sources
+        sink = source(pb.SERVICE_SINK, "sink-main").config.sink
+        table = next(t for t in sink.point_tables if t.table_name == "modbus_wtg_sim")
         now = datetime.now(UTC)
         point = DeliveryPoint(
             "simulation",
-            src.collector,
+            "collector",
             "station-wtg_sim_physical",
             "simulation",
             device,
-            src.table,
+            point_table_identity(table),
             "1",
-            src.point,
+            "readback_active",
             "sample",
-            float(values[device, src.point]),
+            float(values[device, "readback_active"]),
             "good",
             now,
             now,
             None,
             3000,
             data_level="business",
-            business_point_id=src.point,
+            business_point_id="readback_active",
             unit="watt",
         )
         assert (await writer.write_batch((point,))).delivered
-        feedback = await guard.observe(result)
-        assert feedback and feedback.state == "CONFIRMED" and feedback.value == 300000
+        (blob,) = await reader.mget((f"windhub:simulation:collector:{device}:readback_active",))
+        assert blob and json.loads(blob)["value"] == 300000
 
 
 @pytest.mark.asyncio
@@ -753,6 +730,31 @@ async def test_generation_deadline_before_install(
         assert await runtime.get_input_execution("gen", "gateway", "preempted") == ("EXPIRED", 2)
     assert "active_power_setpoint" not in engine.inputs[device]
     assert "inertia_mode" not in engine.inputs[device]
+    point = "sim_active_power_setpoint__wtg_sim"
+    for i, value in enumerate((250000.0, 350000.0, 450000.0)):
+        await runtime.update_inputs(
+            "gen", device, "gateway", f"continuous{i}", bytes([i]), {point: value}
+        )
+    runtime._install_inputs(state, 3)
+    engine.advance(0.05, 3)
+    state.completed_step = 3
+    assert engine.inputs[device]["active_power_setpoint"] == 450000.0
+    for i in range(3):
+        assert await runtime.get_input_execution("gen", "gateway", f"continuous{i}") == (
+            "APPLIED" if i == 2 else "OVERWRITTEN",
+            3,
+        )
+    with monkeypatch.context() as patch:
+        patch.setattr(time, "time_ns", lambda: 100)
+        await runtime.update_inputs("gen", device, "gateway", "before", b"old", {point: 100000.0})
+        await runtime.update_inputs(
+            "gen", device, "gateway", "after", b"new", {point: 200000.0}, expires_ns=101
+        )
+        patch.setattr(time, "time_ns", lambda: 101)
+        runtime._install_inputs(state, 4)
+        assert await runtime.get_input_execution("gen", "gateway", "before") == ("OVERWRITTEN", 4)
+        assert await runtime.get_input_execution("gen", "gateway", "after") == ("EXPIRED", 4)
+        assert engine.inputs[device]["active_power_setpoint"] == 450000.0
     assert engine.inputs[device]["inertia_target"] == 377000.0 and not state.pending_inputs
     await runtime._tasks["gen"]
 
@@ -864,7 +866,9 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
     async with _listener(server, received) as (_, port):
         _, table, options = manager.device_connection(device)
         driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", port), table, options)
-        session = ProtocolSession(device, None, driver, manager.prepare_write)
+        session = ProtocolSession(
+            device, None, driver, manager.prepare_write, protocol=table.protocol.name
+        )
         await session.connect()
         try:
             spec = CommandSpec(device, point, 350000.0, manager.revision)
@@ -941,7 +945,11 @@ async def test_station_permit_then_frame(tmp_path: Path, monkeypatch: pytest.Mon
     _, table, options = manager.device_connection(device)
     driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", port), table, options)
     session = ProtocolSession(
-        device, replace(target, endpoint=endpoint), driver, manager.prepare_write
+        device,
+        replace(target, endpoint=endpoint),
+        driver,
+        manager.prepare_write,
+        protocol=table.protocol.name,
     )
     try:
         await runtime.start()

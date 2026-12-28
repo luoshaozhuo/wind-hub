@@ -145,7 +145,7 @@ def _session(device, target, port):
     driver = ModbusDriver(
         ConnectionEndpoint("127.0.0.1", port), table, {"slave_id": 7, "timeout": 5.0}
     )
-    return ProtocolSession(device, target, driver, prepare_write)
+    return ProtocolSession(device, target, driver, prepare_write, protocol="modbus")
 
 
 @pytest.mark.parametrize("pending", [False, True])

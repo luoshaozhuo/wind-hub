@@ -562,19 +562,15 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/energy_evaluator/test_ledger.py::test_atomic_recovery",
             "tests/energy_evaluator/test_ledger.py::test_concurrent_replacement",
         ),
-        "TC-06": ("tests/energy_evaluator/test_capacity.py::test_capacity_baseline",),
         "TC-07": (
-            "tests/energy_evaluator/test_ingest.py::test_recovery[479]",
-            "tests/energy_evaluator/test_ingest.py::test_partition_commit_rounds",
-            "tests/energy_evaluator/test_ingest.py"
-            "::test_round_rollback_and_restart_preserve_committed_bytes",
-            "tests/energy_evaluator/test_ingest.py::test_window_state_wire_compatibility",
-            "tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window",
-            "tests/energy_evaluator/test_crash.py::test_process_loss_and_retention",
+            "tests/energy_evaluator/test_crash.py::test_transaction_exit[before]",
+            "tests/energy_evaluator/test_crash.py::test_transaction_exit[after]",
+            "tests/energy_evaluator/test_storage_scan.py::test_storage_outage_then_recovery_replay_and_steps",
+            "tests/energy_evaluator/test_storage_scan.py::test_cross_minute_confirmation_keeps_prior_clock",
         ),
         "TC-08": (
             "tests/energy_evaluator/test_service.py::test_revoked_inflight_query_and_cross_farm",
-            "tests/energy_evaluator/test_service.py::test_execution_feed_has_only_observation_calls",
+            "tests/energy_evaluator/test_service.py::test_evaluation_has_no_control_clients",
         ),
         "TC-09": (
             "tests/energy_evaluator/test_service.py::test_live_tasks_and_evidence",
@@ -613,7 +609,9 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "EM-TC-04": (
             "tests/energy_manager/test_p0_regressions.py"
-            "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+            "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change[False]",
+            "tests/energy_manager/test_p0_regressions.py"
+            "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change[True]",
         ),
         "EM-TC-05": (
             "tests/energy_manager/test_runtime_service.py::test_process_death_before_receipt",
@@ -731,7 +729,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "TC-02/remaining": "全场与逐机窗口及风速质量失效对账",
         "TC-03/remaining": "月界及跨条款区间并集",
         "TC-04/remaining": "丢回执幂等及跨对象合格率",
-        "TC-06/remaining": "30 台设备 10 Hz 十分钟及 P99",
+        "TC-06": "Storage 查询路径的 30 台设备 10 Hz 十分钟及 P99 未测",
         "TC-07/remaining": "外部进程终止与断流组合",
         "TC-08/remaining": "撤权隔离及下游控制请求计数",
         "TC-09/remaining": "逐请求跨层独立对账",
@@ -1007,8 +1005,10 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/energy_evaluator/test_queries.py",
         ),
         "TC-05": ("tests/energy_evaluator/test_ledger.py",),
-        "TC-06": ("tests/energy_evaluator/test_capacity.py",),
-        "TC-07": ("tests/energy_evaluator/test_ingest.py", "tests/energy_evaluator/test_crash.py"),
+        "TC-07": (
+            "tests/energy_evaluator/test_storage_scan.py",
+            "tests/energy_evaluator/test_crash.py",
+        ),
         "TC-08": ("tests/energy_evaluator/test_service.py",),
         "TC-09": ("tests/energy_evaluator/test_service.py",),
     },
@@ -1083,7 +1083,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         (
             "energy_evaluator",
             "TC-07",
-            "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
+            "tests/energy_evaluator/test_storage_scan.py::test_stopped_task_rejects_stale_scan",
         ),
         (
             "commander",

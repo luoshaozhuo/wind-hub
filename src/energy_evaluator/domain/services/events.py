@@ -55,6 +55,7 @@ class Outcome:
     expected_count: int | None = None
     currency: str = ""
     estimated_amount_decimal: str = ""
+    observed_end_us: int | None = None
 
 
 @dataclass(frozen=True)

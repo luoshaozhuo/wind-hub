@@ -171,7 +171,7 @@ def test_runtime_dto_presence_and_wire_tags() -> None:
     assert ee_config.Parameter.FromString(b"\x28\x00").WhichOneof("value") == "flag"
     assert cmd.SubmitCommandRequest.OPERATION_ID_FIELD_NUMBER == 7
     assert cmd.CommandItem.OPERATION_ID_FIELD_NUMBER == 6
-    assert cmd.GetCommandResultResponse.FEEDBACK_VALUE_FIELD_NUMBER == 13
+    assert not {11, 12, 13}.intersection(cmd.GetCommandResultResponse.DESCRIPTOR.fields_by_number)
     assert em.SetControlTargetRequest.DEVICE_ID_FIELD_NUMBER == 8
     assert em.SetControlTargetRequest.RELEASE_FIELD_NUMBER == 9
     restored.energy_manager.trial_plans.add(plan_id="plan", repeats=2)

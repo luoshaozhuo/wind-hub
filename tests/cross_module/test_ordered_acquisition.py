@@ -24,9 +24,7 @@ from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from core.domain.ordered_record import OrderedRecord, ordered_payload
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from energy_evaluator.infrastructure.adapters.inbound.business import (
-    DeviceSource,
     bind_source,
-    decode_business,
 )
 from scripts.rehearse_configuration_schema import rehearse
 from sink_service.domain.services.reliable_policy import select_reliable
@@ -223,22 +221,18 @@ async def test_single_publish_dual_consumers(
         await client.close()
 
 
-def test_ordered_business_rejects_wrong_source() -> None:
-    revision = "dev_" + "a" * 64
-    identity = WideIdentity("farm", revision, "wtg", WideDataLevel.BUSINESS)
-    binding = DeviceSource(
-        "collector", frozenset({"task"}), revision, "table", "wind", {"p": ("power", "kW")}, "dist"
-    )
+def test_ordered_business_preserves_source_and_timestamp() -> None:
+    from core.domain.ordered_record import OrderedRecord
+
+    identity = WideIdentity("farm", "dev_" + "a" * 64, "wtg", WideDataLevel.BUSINESS)
     at = 1760000000123456
     for delivery, task in (("dist", "task"), ("other", "task"), ("dist", "old")):
-        payload = ordered_payload(identity, delivery, "collector", task, at, [12.5], ["good"])
-        if delivery == "dist" and task == "task":
-            row = decode_business("farm", {"wtg": binding}, b"farm:wtg", payload)
-            assert row.sample_time_us == at
-            assert row.points["p"]["value"] == 12.5 and row.points["p"]["unit"] == "kW"
-        else:
-            with pytest.raises(ValueError):
-                decode_business("farm", {"wtg": binding}, b"farm:wtg", payload)
+        raw = ordered_payload(identity, delivery, "collector", task, at, [12.5], ["good"])
+        record = OrderedRecord.decode(raw)
+        assert record.delivery == delivery
+        row = record.business({"p": ("power", "kW")}, "table", "wind")
+        assert row.sample_time_us == at and row.task_id == task
+        assert row.points["p"]["value"] == 12.5 and row.points["p"]["unit"] == "kW"
 
 
 def test_default_bootstrap_and_history(

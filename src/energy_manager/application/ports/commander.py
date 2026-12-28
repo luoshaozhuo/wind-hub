@@ -35,4 +35,9 @@ class CommanderPort(Protocol[ResultT_co]):
     ) -> tuple[tuple[TrackedRequest, ResultT_co], ...]: ...
 
     @property
+    def isolated_devices(self) -> frozenset[str] | None:
+        """None 表示无法安全划分未决范围，禁止全场新写入。"""
+        ...
+
+    @property
     def unresolved(self) -> frozenset[str]: ...

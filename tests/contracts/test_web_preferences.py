@@ -172,13 +172,13 @@ def test_runtime_read_does_not_serialize_sessions(
         assert release.wait(6)
         return []
 
-    monkeypatch.setattr(runtime, "states", slow)
+    monkeypatch.setattr(runtime, "_read_states", slow)
     base = session.get("/api/project").json()["base_digest"]
     with ThreadPoolExecutor(2) as pool:
         pending = pool.submit(
             session.get,
             "/api/admin/runtime/tasks",
-            params={"farm": "f", "table": "t", "hash": base},
+            params={"farm": "f", "table": "task_collector", "hash": base},
         )
         try:
             assert entered.wait(3)
@@ -225,7 +225,7 @@ def test_command_wait_releases_lock_and_rechecks_owner(
         assert target["id"] == "svc" and key == "cmd"
         entered.set()
         assert release.wait(6)
-        return {"command_id": key, "device_id": "device", "outcome": "accepted"}
+        return {"command_id": key, "device_id": "device", "state": "ACCEPTED", "outcome": ""}
 
     monkeypatch.setattr(runtime, "fetch_command_result", slow)
     with ThreadPoolExecutor(2) as pool:

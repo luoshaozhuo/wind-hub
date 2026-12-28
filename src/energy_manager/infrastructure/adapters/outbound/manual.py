@@ -6,8 +6,9 @@ import json
 import math
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 
 from contracts import commander_pb2 as cmd
 from energy_manager.infrastructure.runtime_schema import initialize
@@ -27,8 +28,13 @@ class ManualRequest:
     receipt: bytes
 
 
+Observation = tuple[float, float]
+ObserveOperation = Callable[[str, str, str], Observation | None]
+
+
 class ManualJournal:
     def __init__(self, db: sqlite3.Connection) -> None:
+        self.observe: ObserveOperation | None = None
         self.db = db
         initialize(db)
         if db.execute("""SELECT 1 FROM em_override a WHERE
@@ -140,28 +146,33 @@ class ManualJournal:
         if result.state != "SUCCEEDED" or len(result.commands) != 1:
             return "ISOLATED"
         item = result.commands[0]
-        if item.feedback_state == "PENDING":
-            return "PENDING"
         if (
-            item.feedback_state != "CONFIRMED"
+            not item.io_settled
+            or item.outcome != "CONFIRMED_SUCCESS"
             or not item.HasField("dispatched_at")
-            or not item.HasField("feedback_at")
-            or not item.HasField("feedback_value")
+            or not item.HasField("updated_at")
         ):
             return "ISOLATED"
-        sent = item.dispatched_at.ToDatetime(tzinfo=UTC)
-        at = item.feedback_at.ToDatetime(tzinfo=UTC)
-        field = item.feedback_value.WhichOneof("kind")
-        if not field or field not in {"double_value", "sint64_value", "uint64_value"}:
+        sent = item.dispatched_at.ToDatetime(tzinfo=UTC).timestamp()
+        completed = item.updated_at.ToDatetime(tzinfo=UTC).timestamp()
+        now = time.time()
+        if not source <= sent <= completed <= now or completed >= expiry or now >= expiry:
             return "ISOLATED"
-        value = getattr(item.feedback_value, field)
-        if (
-            not source <= sent.timestamp() < expiry
-            or not sent < at <= datetime.now(UTC)
-            or not math.isfinite(value)
-            or abs(value - expected) > tolerance
-        ):
-            return "ISOLATED"
+        evidence = (
+            self.observe(data["operation"], item.device_id, data["revision"])
+            if self.observe
+            else None
+        )
+        if evidence is None or not completed < evidence[0] <= now:
+            return "PENDING"
+        at, value = evidence
+        if not math.isfinite(value) or abs(value - expected) > tolerance:
+            return "PENDING"
+        data["observation"] = {"sample_time": at, "value": value}
+        self.db.execute(
+            "UPDATE em_override SET target=? WHERE request_id=? AND state='PENDING'",
+            (json.dumps(data, allow_nan=False).encode(), key),
+        )
         if release:
             return "RELEASED"
         return "ISOLATED" if key in self._restored else "HELD"

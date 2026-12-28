@@ -16,21 +16,28 @@ from storage_service.infrastructure.adapters.inbound.grpc_server import StorageS
 from tests.support.semantic_identity import synthetic_point_table_id
 
 
+@pytest.mark.parametrize("evaluation", [False, True])
 @pytest.mark.asyncio
-async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() -> None:
+async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value(
+    evaluation: bool,
+) -> None:
     service = object.__new__(StorageServicer)
     service._auth = Mock()
+    service._metrics = Mock()
     service._consumer = SimpleNamespace(recovering=False)
+    level = WideDataLevel.BUSINESS if evaluation else WideDataLevel.PROTOCOL
+    if evaluation:
+        service._auth.require.return_value = "WIND_HUB_STORAGE_EE_TOKEN"
     schema = WideSchema.build(
         point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
-        data_level=WideDataLevel.PROTOCOL,
+        data_level=level,
         points=(
             PhysicalPoint("power", "BIGINT UNSIGNED"),
             PhysicalPoint("wind_speed", "FLOAT"),
         ),
         max_row_bytes=65536,
     )
-    identity = WideIdentity("farm", "device_farm.0.0", "wtg1", WideDataLevel.PROTOCOL)
+    identity = WideIdentity("farm", "device_farm.0.0", "wtg1", level)
     service._point_tables = Mock()
     service._point_tables.get_wide_column_metadata = AsyncMock(
         side_effect=[
@@ -69,7 +76,9 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
             device_type="turbine",
             device_ids=("wtg1",),
             point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
-            data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
+            data_level=pb.STORAGE_DATA_LEVEL_BUSINESS
+            if evaluation
+            else pb.STORAGE_DATA_LEVEL_PROTOCOL,
             start_time=Timestamp(seconds=1795607900),
             end_time=Timestamp(seconds=1795608100),
             point_ids=("power", "wind_speed"),
@@ -96,3 +105,20 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
     assert selector.device_ids == ("wtg1",)
     assert selector.device_type == "turbine"
     assert selector.point_table_id == synthetic_point_table_id("point_table_wtg.0.0")
+
+    if evaluation:
+        from dataclasses import replace
+
+        page = service._grouped_query.query.return_value
+        family = page.groups[0]
+        service._point_tables.get_wide_column_metadata.side_effect = [
+            ("power", "active_power", "uint64", "kilowatt"),
+            ("wind_speed", "wind", "float", "m/s"),
+        ]
+        service._grouped_query.query.return_value = replace(
+            page, groups=(replace(family, rows=family.rows * 2),)
+        )
+        context.abort = AsyncMock(side_effect=RuntimeError("duplicate time rejected"))
+        with pytest.raises(RuntimeError, match="duplicate time rejected"):
+            await service.QuerySamples(request, context)
+        context.abort.assert_awaited_once()

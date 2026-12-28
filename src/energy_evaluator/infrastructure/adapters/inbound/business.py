@@ -1,4 +1,4 @@
-"""按 Configuration 与 Collector 同一版本核验 Kafka 业务样本。"""
+"""按 Configuration 与 Collector 同一版本核验 Storage 业务列绑定。"""
 
 from dataclasses import dataclass
 
@@ -10,8 +10,6 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
-from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel
-from core.domain.ordered_record import OrderedRecord
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -137,40 +135,3 @@ async def resolve_sources(
     if active != sources.keys():
         raise ValueError("任务缺少分发源")
     return sources
-
-
-def decode_business(
-    farm: str, devices: dict[str, DeviceSource], key: bytes, raw: bytes
-) -> ParsedWideEnvelope:
-    """仅接受绑定设备的完整业务值记录，时间保持原始微秒精度。"""
-    ordered = OrderedRecord.decode(raw)
-    binding = devices.get(ordered.identity.device_id)
-    if (
-        binding is None
-        or binding.delivery_id != ordered.delivery
-        or binding.device_config_id != ordered.identity.device_config_id
-    ):
-        raise ValueError("历史分发绑定不匹配")
-    row = ordered.business(binding.points, binding.table_id, binding.device_type)
-    identity = row.identity
-    device = devices.get(identity.device_id)
-    if (
-        device is None
-        or identity.wind_farm_id != farm
-        or identity.data_level != WideDataLevel.BUSINESS
-        or key != f"{farm}:{identity.device_id}".encode()
-    ):
-        raise ValueError("Kafka 设备键或数据等级不匹配")
-    if (
-        row.collector_id != device.collector
-        or row.task_id not in device.tasks
-        or identity.device_config_id != device.device_config_id
-        or row.point_table_id != device.table_id
-        or row.device_type != device.device_type
-        or row.points.keys() != device.points.keys()
-    ):
-        raise ValueError("采集身份或完整点表不匹配")
-    for name, point in row.points.items():
-        if device.points[name] != (point["business_point_id"], point["unit"]):
-            raise ValueError("业务点或单位不匹配")
-    return row

@@ -90,10 +90,7 @@ class CommandWriter:
         authorized = isinstance(session, AuthorizedWriteSession)
         if (
             not authorized
-            and all(
-                not command.spec.operation_id and not command.automatic_feedback
-                for command in commands
-            )
+            and all(not command.spec.operation_id for command in commands)
             and len(writes) > 1
             and ProtocolCapability.WRITE_MANY in session.capabilities()
         ):
@@ -123,7 +120,6 @@ class CommandWriter:
             async def check(item: AcceptedCommand = command) -> None:
                 try:
                     await self._before_send(item, stop_unstarted, write_deadline)
-                    await self._control.begin_write(item)
                     if (
                         not self._authorize(item.spec)
                         or stop_unstarted.is_set()

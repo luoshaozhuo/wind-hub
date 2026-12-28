@@ -277,11 +277,11 @@ def simulation_feedback(
         r.sink_id = "ems_redis"
         r.delivery_id = delivery
         save(resource)
-    auth = policy("automatic-feedback", "binding")
+    auth = policy("simulation-readback", "binding")
     b = auth.binding_spec
     b.resource_id = "resource"
-    b.consumer = "commander-main"
-    b.purpose = "command_feedback"
+    b.consumer = "simulation-audit"
+    b.purpose = "readback_audit"
     b.access = "read"
     auth.enabled = False
     addresses: dict[str, int] = {}
@@ -432,7 +432,7 @@ def evaluator(db: sqlite3.Connection, devices: list[str], *, managed: bool) -> N
                 device_id=dev,
             )
         db.execute(
-            "INSERT INTO task_evaluation VALUES(?,'ee-main','tracking','station-evaluation',1,1,?)",
-            ("tracking-" + dev, encode(task)),
+            "INSERT INTO task_evaluation VALUES(?,'ee-main','tracking',?,1,1,?)",
+            ("tracking-" + dev, "station-wtg_sim_physical-business-history", encode(task)),
         )
     assemble_evaluator(db, "ee-main")

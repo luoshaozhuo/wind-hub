@@ -294,7 +294,7 @@ async def prepare_streams(url: str) -> None:
 
 def prepare_broker(container: str) -> None:
     """Kafka 禁止自动建主题。等待真实 broker 可以接受管理操作后再启动消费者。"""
-    for topic in ("windhub-history", "windhub-evaluation", "control_trace"):
+    for topic in ("windhub-history", "control_trace"):
         docker(
             "exec",
             container,

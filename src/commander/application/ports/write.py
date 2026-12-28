@@ -49,6 +49,13 @@ class AuthorizedWriteSession(Protocol):
 
 
 @runtime_checkable
+class ReplySession(Protocol):
+    """仅原连接已返回的逐请求协议应答，不查询模拟器或重发。"""
+
+    def acknowledged(self, command_id: str) -> bool: ...
+
+
+@runtime_checkable
 class SettlementSession(Protocol):
     """只读查询旧命令是否仍可能执行。"""
 

@@ -37,7 +37,7 @@ from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.adapters.outbound.manual import ManualRequest
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
-from energy_manager.infrastructure.business_units import business_number
+from energy_manager.infrastructure.business_units import business_number, control_unit
 from energy_manager.infrastructure.config.runtime_config import (
     PreparedRuntime,
     prepare_runtime,
@@ -293,6 +293,8 @@ class EnergyService:
             ),
         )
         await self._commander.open()
+        self._commander.manual.observe = self._operation_sample
+        self.trials.observe = self._operation_sample
         await self.trials.open()
         self.trials.instance = identity
         self._archive.instance = identity
@@ -425,6 +427,65 @@ class EnergyService:
                 await self._runner.ingest(samples)
         self._redis_ok = True
         return len(samples)
+
+    def _operation_sample(
+        self, operation: str, device: str, revision: str
+    ) -> tuple[float, float] | None:
+        """只认同配置、经审核、与操作绑定的实时业务量。"""
+        prepared = self._prepared
+        if prepared.source.config_hash != revision:
+            return None
+        now = time.time()
+        policies = {
+            p.id: p
+            for p in prepared.source.config.policies
+            if p.enabled
+            and p.farm_id == prepared.dto.farm_id
+            and p.from_ms <= now * 1000
+            and (not p.HasField("to_ms") or now * 1000 < p.to_ms)
+        }
+        policy = policies.get(operation)
+        if not policy or policy.object_id != device or policy.kind != "operation":
+            return None
+        op = policy.operation_spec
+        signal = policies.get(op.feedback_role)
+        output = policies.get(op.output_role)
+        if not signal or not output or signal.kind != "signal" or output.kind != "signal":
+            return None
+        spec = signal.signal_spec
+        if (
+            not spec.approved_digest
+            or not spec.reviewer_id
+            or spec.reviewed_ms <= 0
+            or not spec.max_skew_ms
+            or spec.device_id != device
+            or output.signal_spec.device_id != device
+            or spec.point == output.signal_spec.point
+            or spec.unit != output.signal_spec.unit
+        ):
+            return None
+        bindings = [
+            b
+            for b in prepared.dto.point_bindings
+            if b.device_id == device
+            and b.redis_key
+            and b.business_point_id == spec.point
+            and b.scope == "DEVICE"
+        ]
+        if len(bindings) != 1:
+            return None
+        binding = bindings[0]
+        sample = self._readings.get((device, binding.point_role))
+        if (
+            sample is None
+            or not sample.valid_at(now)
+            or (now - sample.source_timestamp) * 1000 > spec.max_skew_ms
+            or isinstance(sample.value, bool | str)
+        ):
+            return None
+        return sample.source_timestamp, business_number(
+            sample.value, control_unit(binding.unit), spec.unit
+        )
 
     async def start_trial(self, request: em.TrialStart) -> em.TrialStatus:
         async with self._read_lock:

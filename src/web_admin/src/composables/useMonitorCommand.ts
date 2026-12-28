@@ -37,10 +37,15 @@ export function useMonitorCommand(
       throw Error('回执范围不符。')
     outcomes.value.set(scope, result)
     if (
-      result.feedback_state !== 'PENDING' &&
-      ['SUCCEEDED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'INTERRUPTED'].includes(
-        result.state,
-      )
+      [
+        'SUCCEEDED',
+        'FAILED',
+        'REJECTED',
+        'EXPIRED',
+        'CANCELLED',
+        'INTERRUPTED',
+        'TIMEOUT',
+      ].includes(result.operation_state)
     )
       outstanding.value.delete(scope)
     if (scope === key.value) await refresh()

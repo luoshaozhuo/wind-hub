@@ -998,3 +998,35 @@ async def test_overwritten_tail_gets_a_turn_without_writing_stale_samples(
     assert "c-1" in {s.sample_id for s in writer.batches[1]}
     for version, batch in enumerate(writer.batches):
         assert all(s.sample_id == f"{s.point_id}-{version}" for s in batch)
+
+
+async def test_ten_devices_refresh_during_each_real_batch() -> None:
+    """持续刷新 700 点，任意连续两轮应覆盖全部设备的最新样本。"""
+
+    class Writer(RecordingWriter):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            result = await super().write_batch(samples)
+            refresh(len(self.batches))
+            return result
+
+    writer = Writer()
+    engine = _engine(writer)
+    keys = [(f"WT{i:02}", str(j)) for i in range(1, 11) for j in range(70)]
+
+    def refresh(index: int) -> None:
+        for device, point in keys:
+            assert engine.offer(_sample(f"{device}-{point}-{index}", device=device, point=point))
+
+    await engine.start()
+    try:
+        refresh(0)
+        await _wait_until(lambda: len(writer.batches) >= 6)
+    finally:
+        await engine.stop()
+    for i, batch in enumerate(writer.batches):
+        assert len(batch) == 500
+        assert all(s.sample_id == f"{s.device_id}-{s.point_id}-{i}" for s in batch)
+        if i:
+            assert {(s.device_id, s.point_id) for s in (*writer.batches[i - 1], *batch)} == set(
+                keys
+            )

@@ -163,10 +163,6 @@ class AcceptedCommand:
     received_at: datetime
     receive_seq: int
 
-    @property
-    def automatic_feedback(self) -> bool:
-        return self.caller_id in {"energy_manager", "gateway"}
-
 
 @dataclass(frozen=True, slots=True)
 class CommandResult:
@@ -178,32 +174,6 @@ class CommandResult:
     completed_at: datetime | None
     updated_at: datetime | None = None
     dispatched_at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Feedback:
-    state: str
-    at: datetime | None = None
-    value: bool | float | int | None = None
-    tolerance: float | None = None
-    reason: str = ""
-    deadline: datetime | None = None
-
-    def __post_init__(self) -> None:
-        if self.state not in {"CONFIRMED", "TIMEOUT", "UNAVAILABLE", "PENDING", "SUPERSEDED"}:
-            raise ValueError("invalid feedback state")
-        if self.deadline is not None and (
-            self.state != "TIMEOUT" or self.deadline.utcoffset() is None
-        ):
-            raise ValueError("invalid feedback deadline")
-        if self.state == "SUPERSEDED" and (not self.reason or self.at is not None):
-            raise ValueError("supersession requires a successor, not a measurement")
-        if (self.at is None) != (self.value is None) or (
-            self.at is None and self.state in {"CONFIRMED", "PENDING"}
-        ):
-            raise ValueError("feedback evidence incomplete")
-        if self.at is not None and self.at.utcoffset() is None:
-            raise ValueError("feedback requires UTC offset")
 
 
 def utc_now() -> datetime:

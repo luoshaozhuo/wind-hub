@@ -115,6 +115,7 @@ class ControlEngine:
         self._lock = RLock()
         self._settings = settings
         self._inputs = inputs
+        self._isolated: frozenset[str] = frozenset()
         self._manual: dict[tuple[str, str], float | None] = {}
         self._updater = DeviceStateUpdater()
         self._pending: dict[str, tuple[Interval | None, Interval | None]] = {}
@@ -216,6 +217,13 @@ class ControlEngine:
                 expires,
                 (item,),
             )
+
+    def isolate_devices(self, devices: frozenset[str]) -> None:
+        """隔离范围变更后双轴均须重算，禁止裁剪已生成的候选。"""
+        with self._lock:
+            if devices != self._isolated:
+                self._isolated = devices
+                self._cycle.require_new_cycle()
 
     def reserve_manual(self, holds: dict[tuple[str, str], float | None]) -> None:
         with self._lock:
@@ -414,6 +422,11 @@ class ControlEngine:
                     **{
                         (device, ch): SpecialCommand(device, ch, manual=True, confirmed_value=value)
                         for (device, ch), value in self._manual.items()
+                    },
+                    **{
+                        (device, ch): SpecialCommand(device, ch, io_isolated=True)
+                        for device in self._isolated
+                        for ch in ("p", "q")
                     },
                 },
             )

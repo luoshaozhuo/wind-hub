@@ -49,10 +49,21 @@ class HistorySnapshot:
         payload = stream.read(length)
         if len(payload) != length or hashlib.sha256(metadata + payload).digest() != checksum:
             raise ValueError("snapshot checksum mismatch")
-        scope, key, stripe, event, device, sample, points = json.loads(metadata)
+        scope, key, stripe, event, device, sample, points, status = json.loads(metadata)
+        if status not in ("UNSENT", "UNCONFIRMED"):
+            raise ValueError("unknown snapshot delivery state")
         if scope != self.binding:
             raise ValueError("snapshot source or target changed")
-        return Record(bytes.fromhex(key), stripe, payload, event, device, sample, points)
+        return Record(
+            bytes.fromhex(key),
+            stripe,
+            payload,
+            event,
+            device,
+            sample,
+            points,
+            status == "UNCONFIRMED",
+        )
 
     def _remaining(self, *, prefetch: bool = False) -> Iterator[Record]:
         if not self.path.exists():
@@ -118,6 +129,7 @@ class HistorySnapshot:
                                 r.device,
                                 r.sample,
                                 r.points,
+                                "UNCONFIRMED" if r.unconfirmed else "UNSENT",
                             ],
                             separators=(",", ":"),
                         ).encode()

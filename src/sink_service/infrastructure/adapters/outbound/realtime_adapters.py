@@ -24,6 +24,7 @@ from pymodbus.datastore import ModbusServerContext
 
 from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.output_quota import SubmissionWindow
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.secrets import resolve_secret
 
@@ -418,7 +419,7 @@ class KafkaOutput:
         self._linger_ms = linger_ms
         self._producer: Any = None
         self._device_locks = tuple(asyncio.Lock() for _ in range(128))
-        self._freeze_at = math.inf
+        self._admission = SubmissionWindow()
         self._verified_epoch: tuple[str, str] | None = None
         self._partition_cache: OrderedDict[bytes, int] = OrderedDict()
         self._partition_queues: dict[int, list[_KafkaWrite]] = {}
@@ -426,9 +427,13 @@ class KafkaOutput:
         self._settlements: set[asyncio.Task[None]] = set()
         self._closing = False
 
+    @property
+    def pending_confirmation_groups(self) -> int:
+        return sum(not task.done() for task in self._settlements)
+
     def freeze_submissions(self, deadline: float) -> None:
         """进程退出时冻结新提交。已交给生产者的批次仍由原确认任务负责。"""
-        self._freeze_at = min(self._freeze_at, deadline)
+        self._admission.freeze(deadline)
 
     def _invalidate_partition_cache(self, _cluster: Any) -> None:
         """Never reuse a partition selected from obsolete broker metadata."""
@@ -529,7 +534,11 @@ class KafkaOutput:
         """
         lock_started = time.perf_counter()
         lock = self._device_locks[stripe]
-        await lock.acquire()
+        try:
+            async with self._admission.before_submit():
+                await lock.acquire()
+        except TimeoutError:
+            return BatchOutcome((), (), "Kafka shutdown before device ownership")
         release_lock = True
         try:
             lock_seconds = time.perf_counter() - lock_started
@@ -545,10 +554,11 @@ class KafkaOutput:
                 if partition is None:
                     metadata_started = time.perf_counter()
                     try:
-                        await asyncio.wait_for(
-                            producer.client._wait_on_metadata(self._topic),
-                            timeout=self._timeout_ms / 1000,
-                        )
+                        async with self._admission.before_submit():
+                            await asyncio.wait_for(
+                                producer.client._wait_on_metadata(self._topic),
+                                timeout=self._timeout_ms / 1000,
+                            )
                     finally:
                         metadata_seconds += time.perf_counter() - metadata_started
                     partition = producer._partition(self._topic, None, key, None, key, None)
@@ -650,12 +660,11 @@ class KafkaOutput:
         """Submit one physical Builder and retain every source slice it owns."""
         # 上游验代之后仍可能经历额度等待、设备锁和分区合批。
         # 只限时只读探测。已入队的其他物理批次继续由原 Future 结算。
-        remaining = self._freeze_at - time.monotonic()
-        if remaining <= 0:
+        if self._admission.frozen:
             raise _NotEnqueuedError("Kafka shutdown before final probe")
         if self._verified_epoch is not None:
             try:
-                async with asyncio.timeout(min(2.0, remaining)):
+                async with self._admission.before_submit(), asyncio.timeout(2.0):
                     epoch = await self.topic_identity()
                 if epoch != self._verified_epoch or producer is not self._producer:
                     raise RuntimeError("Kafka generation mismatch before enqueue")
@@ -670,7 +679,7 @@ class KafkaOutput:
                 members[0][0].failed_attempts += 1
                 self._refresh_metadata(producer)
                 raise _NotEnqueuedError(f"Kafka leader unavailable partition={partition}")
-        if time.monotonic() >= self._freeze_at:
+        if self._admission.frozen:
             raise _NotEnqueuedError("Kafka shutdown before producer handoff")
         builder.close()
         submitted_at = time.perf_counter()

@@ -1,6 +1,8 @@
-"""EE 在线服务。配置切换与输入事务互斥，历史结果查询独立于消费健康。"""
+"""EE 在线服务。配置切换与输入事务互斥，历史结果查询独立于采样查询状态。"""
 
 import asyncio
+import logging
+import time
 from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -22,10 +24,11 @@ from core.infrastructure.runtime_config import (
 )
 from energy_evaluator.application.use_cases.lifecycle import activate_generation
 from energy_evaluator.infrastructure.adapters.inbound.business import resolve_sources
-from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
+from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger, encode
-from energy_evaluator.infrastructure.ingestion import Feed, Ingestion, prepare, seal_task
+from energy_evaluator.infrastructure.bindings import Feed, prepare
+from energy_evaluator.infrastructure.storage_scan import Scanner
 
 
 @dataclass(frozen=True)
@@ -58,8 +61,6 @@ async def load(
     boot: RuntimeBootstrap, source: CurrentRuntimeConfig, domain: str, sinks: tuple[str, ...]
 ) -> Prepared:
     c = source.config.energy_evaluator
-    if any(d.credential_ref for d in c.sources):
-        raise ValueError("Kafka 凭据引用尚未解析，拒绝匿名降级")
     sources = await resolve_sources(boot, source, sinks)
     return Prepared(c, prepare(c, sources, domain), source.config_hash)
 
@@ -76,25 +77,13 @@ class Service:
         domain: str,
         sinks: tuple[str, ...],
     ) -> None:
-        self.tasks = Tasks(ledger, first.config, seal_task)
+        self.tasks = Tasks(ledger, first.config)
         self.events: deque[common.Event] = deque(maxlen=1024)
         self.gate = asyncio.Lock()
-        self.consumers: dict[tuple[str, str], Consumer] = {}
-        self.workers: list[asyncio.Task[None]] = []
-        self.stopping = False
+        self.feeds = first.feeds
         self.failed = False
-        self.ingestion = Ingestion(self.tasks, first.config_hash)
-        for key, feed in first.feeds.items():
-            servers = {
-                tuple(s.bootstrap_servers)
-                for s in first.config.sources
-                if (s.cluster_ref, s.topic) == key
-            }
-            if len(servers) != 1 or not next(iter(servers)):
-                raise ValueError("Kafka 来源端点缺失或冲突")
-            self.consumers[key] = Consumer(
-                feed, servers.pop(), first.config.options.queue_limit, self.ingestion, self.gate
-            )
+        self.stopping = False
+        self.scanner: Scanner | None = None
 
         async def fetch() -> CurrentRuntimeConfig:
             return await get_runtime_config(boot, config.SERVICE_ENERGY_EVALUATOR)
@@ -104,8 +93,8 @@ class Service:
             if Prepared(raw, {}, candidate.config_hash).fixed() != first.fixed():
                 raise RestartRequiredError("需要重启以替换监听、来源或结果库")
             new = await load(boot, candidate, domain, sinks)
-            if new.feeds.keys() - self.consumers.keys():
-                raise RestartRequiredError("新增 Kafka 订阅需要重启")
+            if new.feeds.keys() - self.feeds.keys():
+                raise RestartRequiredError("新增测量绑定需要重启")
             return new
 
         async def activate(new: Prepared) -> None:
@@ -113,19 +102,17 @@ class Service:
                 old = self.manager.current.resource
 
                 def publish(feeds: dict[tuple[str, str], Feed]) -> None:
-                    for key, feed in feeds.items():
-                        self.consumers[key].feed = feed
-                    self.ingestion.config_hash = new.config_hash
+                    self.feeds = feeds
+                    if self.scanner:
+                        self.scanner.revision = new.config_hash
 
                 await activate_generation(
                     old.feeds,
                     new.feeds,
-                    {k: c.feed for k, c in self.consumers.items()},
                     lambda feed: (
                         feed.devices,
                         {key: value.snapshot for key, value in feed.plans.items()},
                     ),
-                    lambda feed: Feed(feed.source, feed.topic, feed.devices, {}),
                     lambda affected: asyncio.to_thread(self.tasks.reload, new.config, affected),
                     publish,
                 )
@@ -168,33 +155,48 @@ class Service:
             return common.RUNTIME_READY
         return common.RUNTIME_STARTING
 
-    async def _observe(self, consumer: Consumer) -> None:
-        try:
-            await consumer.run()
-        except Exception as exc:
-            consumer.failed = exc
-            self.failed = True
-            self.tasks.ready = False
-            self.record("INPUT_FAILED")
-            with self.tasks.ledger.lock:
-                for task, _ in consumer.feed.plans:
-                    state = self.tasks.states[task]
-                    if state.requested:
-                        state.state = "FAULTED"
-                        state.reason = "INPUT_FAILED"
-                        state.missing_dependencies.append("business")
+    def attach_storage(self, history: History) -> None:
+        self.scanner = Scanner(self.tasks, history, self.manager.current.resource.config_hash)
 
     async def monitor(self) -> None:
+        scanner = self.scanner
+        if scanner is None:
+            raise RuntimeError("评价需要 Storage 只读连接")
         self.record("START")
-        self.workers = [asyncio.create_task(self._observe(c)) for c in self.consumers.values()]
+        self.tasks.ready = True
+        limit = asyncio.Semaphore(min(8, self.tasks.config.options.queue_limit))
+
+        async def poll(feed: Feed, task: str, target: str, now: int) -> bool:
+            binding = feed.plans[task, target]
+            async with limit:
+                jobs = await asyncio.to_thread(
+                    scanner.schedule, binding, feed.devices[binding.plan.source_device], target, now
+                )
+                good = True
+                for job in jobs:
+                    if self.stopping:
+                        break
+                    ok = await asyncio.to_thread(scanner.run, job, now)
+                    good = good and ok
+                return good
+
         try:
             while not self.stopping:
-                self.tasks.ready = not self.failed and all(
-                    c.active and not c.failed for c in self.consumers.values()
-                )
-                await asyncio.sleep(0.2)
+                async with self.gate:
+                    now = time.time_ns() // 1000
+                    results = await asyncio.gather(
+                        *(poll(f, t, o, now) for f in self.feeds.values() for t, o in f.plans),
+                        return_exceptions=True,
+                    )
+                    for result in results:
+                        if isinstance(result, Exception):
+                            logging.getLogger(__name__).error(
+                                "Storage 评价任务异常 %s", type(result).__name__
+                            )
+                    failed = any(result is not True for result in results)
+                    if failed != self.failed:
+                        self.record("INPUT_FAILED" if failed else "INPUT_RESTORED")
+                    self.failed = failed
+                await asyncio.sleep(1)
         finally:
             self.tasks.ready = False
-            for consumer in self.consumers.values():
-                consumer.stop()
-            await asyncio.gather(*self.workers)

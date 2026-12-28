@@ -181,9 +181,8 @@ def _check_evaluator(
         env.get(f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN")
         for role in ("QUERY", "CONFIG", "TASK", "DELETE")
     ]
-    if dto.options.HasField("energy_manager_id"):
-        validate_service_endpoint(str(env.get("WIND_HUB_EE_EM_ENDPOINT") or ""))
-        tokens.append(env.get("WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN"))
+    if not dto.options.HasField("storage_id"):
+        raise ValueError("EE Storage binding required")
     if dto.options.HasField("storage_id"):
         tokens.extend(
             [

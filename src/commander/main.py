@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 
 import grpc
 
-from commander.application.feedback import observe_feedback
 from commander.application.service_lifecycle import CommanderService
 from commander.assembly import build_commander
 from commander.infrastructure.adapters.inbound.grpc.server import (
@@ -151,7 +150,6 @@ async def serve() -> None:
     grpc_started = False
     finish_archive = asyncio.Event()
     archive: asyncio.Task[None] | None = None
-    feedback: asyncio.Task[None] | None = None
     try:
         await service.start()
         service_started = True
@@ -161,7 +159,6 @@ async def serve() -> None:
             raise RuntimeError("unfenced native control is forbidden")
         if os.getenv("WIND_HUB_STORAGE_COMMANDER_TOKEN"):
             archive = await start_archive(plan, common_service.runtime_instance_id, finish_archive)
-        feedback = asyncio.create_task(observe_feedback(service.control, guard.observe))
         await server.start()
         grpc_started = True
         _LOG.info("Commander started with durable journal: %s", bootstrap.service_id)
@@ -169,9 +166,6 @@ async def serve() -> None:
     finally:
         if grpc_started:
             await server.stop(grace=5)
-        if feedback:
-            feedback.cancel()
-            await asyncio.gather(feedback, return_exceptions=True)
         if service_started:
             await _shutdown(service, archive, finish_archive)
 

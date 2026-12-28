@@ -3,12 +3,49 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping
+from contextlib import asynccontextmanager
 from typing import Any, TypeVar
 
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
 T = TypeVar("T")
+
+
+class SubmissionWindow:
+    """只约束原生调用前的等待。冻结能唤醒冻结前已进入的等待者。"""
+
+    def __init__(self) -> None:
+        self._deadline: float | None = None
+        self._waiting: set[asyncio.Timeout] = set()
+
+    @property
+    def frozen(self) -> bool:
+        return self._deadline is not None and time.monotonic() >= self._deadline
+
+    def freeze(self, deadline: float) -> None:
+        if self._deadline is not None and deadline >= self._deadline:
+            return
+        self._deadline = deadline
+        if not self._waiting:
+            return
+        at = asyncio.get_running_loop().time() + (deadline - time.monotonic())
+        for waiter in self._waiting:
+            if not waiter.expired():
+                waiter.reschedule(at)
+
+    @asynccontextmanager
+    async def before_submit(self) -> AsyncIterator[None]:
+        remaining = None if self._deadline is None else self._deadline - time.monotonic()
+        if remaining is not None and remaining <= 0:
+            raise TimeoutError("submission frozen")
+        async with asyncio.timeout(remaining) as timer:
+            self._waiting.add(timer)
+            try:
+                yield
+            finally:
+                self._waiting.discard(timer)
 
 
 class OutputQuota:
@@ -26,6 +63,7 @@ class OutputQuota:
         sink_capacities: Mapping[str, int],
         endpoints: Mapping[str, str],
     ) -> None:
+        self._windows = {key: SubmissionWindow() for key in sink_capacities}
         self._condition = asyncio.Condition()
         self._global_limit = self._valid(global_capacity)
         self._sink_limits = {key: self._valid(value) for key, value in sink_capacities.items()}
@@ -53,6 +91,11 @@ class OutputQuota:
         for sink_id, endpoint in self._endpoints.items():
             limits[endpoint] = min(limits.get(endpoint, 1024), self._sink_limits[sink_id])
         return limits
+
+    def freeze_submissions(self, sink_id: str, deadline: float) -> None:
+        if sink_id not in self._sink_limits:
+            raise ValueError("unknown output Sink quota identity")
+        self._windows[sink_id].freeze(deadline)
 
     async def _acquire(self, sink_id: str) -> None:
         if sink_id not in self._sink_limits:
@@ -94,8 +137,19 @@ class OutputQuota:
         operation: Callable[[], Coroutine[Any, Any, T]],
         *,
         fence_unknown: Callable[[], Awaitable[None]] | None = None,
+        on_frozen: Callable[[], T] | None = None,
     ) -> T:
-        await self._acquire(sink_id)
+        if on_frozen is None:
+            await self._acquire(sink_id)
+        else:
+            window = self._windows.get(sink_id)
+            if window is None:
+                raise ValueError("unknown output Sink quota identity")
+            try:
+                async with window.before_submit():
+                    await self._acquire(sink_id)
+            except TimeoutError:
+                return on_frozen()
 
         endpoint = self._endpoints[sink_id]
         fenced = False

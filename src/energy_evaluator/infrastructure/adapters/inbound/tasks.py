@@ -1,8 +1,6 @@
 """任务配置、运行指令和持久化回执的传输边界。"""
 
-from collections.abc import Callable
 from hashlib import sha256
-from sqlite3 import Connection
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
@@ -59,9 +57,8 @@ class Tasks(TaskRegistry):
         self,
         ledger: Ledger,
         config: cfg.EnergyEvaluatorServiceConfig,
-        seal: Callable[[Connection, str], None],
     ) -> None:
-        super().__init__(ledger, settings(config), seal)
+        super().__init__(ledger, settings(config))
         self.config = config
 
     def reload(

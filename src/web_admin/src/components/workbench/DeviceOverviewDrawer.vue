@@ -352,8 +352,7 @@ const option = computed<EChartsOption>(() => {
               >核对原指令</el-button
             >
             <span v-if="result"
-              >协议结果 {{ result.protocol_state }} · 独立反馈
-              {{ result.feedback_state === 'UNKNOWN' ? '未知' : result.feedback_state }}</span
+              >协议结果 {{ result.protocol_state }} · 操作状态 {{ result.operation_state }}</span
             >
           </div>
           <div class="device-control-fields">

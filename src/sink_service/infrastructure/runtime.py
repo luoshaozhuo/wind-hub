@@ -241,6 +241,7 @@ class SinkRuntime:
         budget: dict[str, int] | None = None,
         offset: int = 0,
         timeout: float = 10.0,
+        normal_stop: bool = False,
     ) -> dict[str, Any]:
         async with child.lock:
             deadline = time.monotonic() + timeout if command == "SHUTDOWN" else None
@@ -262,6 +263,7 @@ class SinkRuntime:
             }
             if deadline is not None:
                 # 子进程与本机主进程共用单调时钟。保留一秒报告未决并自主退出。
+                request["normal_stop"] = normal_stop
                 request["drain_until"] = (
                     time.monotonic() + deadline - asyncio.get_running_loop().time() - 1.0
                 )
@@ -453,6 +455,7 @@ class SinkRuntime:
                                 await self._call(
                                     child,
                                     "SHUTDOWN",
+                                    normal_stop=group is self._children,
                                     timeout=max(0.01, deadline - asyncio.get_running_loop().time()),
                                 )
                         await asyncio.to_thread(child.process.join, 2.0)

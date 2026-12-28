@@ -8,7 +8,7 @@ import time
 from dataclasses import replace
 from uuid import uuid4
 
-from google.protobuf.json_format import MessageToJson, Parse
+from google.protobuf.json_format import MessageToJson
 
 from contracts import commander_pb2 as cmd
 from contracts import energy_manager_config_pb2 as cfg
@@ -20,6 +20,7 @@ from energy_manager.application.use_cases.control_input import ControlInputManag
 from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.optimization import Objective
 from energy_manager.domain.services.trial import Criterion, EntryWindow, trial_allocation
+from energy_manager.infrastructure.adapters.outbound.manual import ObserveOperation
 from energy_manager.infrastructure.business_units import business_number
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.trial_store import TrialStore
@@ -59,6 +60,8 @@ def windows(plan: cfg.TrialPlan, prepared: PreparedRuntime) -> list[EntryWindow]
 
 class TrialController:
     def __init__(self, book: TrialStore, inputs: ControlInputManager) -> None:
+        self.observe: ObserveOperation | None = None
+        self._checks: dict[str, tuple[str, float, float, float]] = {}
         self.book = book
         self.inputs = inputs
         self.instance = uuid4().hex
@@ -93,10 +96,13 @@ class TrialController:
             if self.request_phase in {"STOPPING", "RECOVERING"} and set(saved) == set(
                 self.plan.device_ids
             ):
-                commands = [Parse(raw, cmd.GetCommandResultResponse()) for raw in saved.values()]
+                evidence = {d: json.loads(raw) for d, raw in saved.items()}
                 if all(
-                    c.device_id == d and self._confirmed(c)
-                    for d, c in zip(saved, commands, strict=True)
+                    row.get("verified") is True
+                    and row.get("device") == d
+                    and row.get("request") == self.request
+                    and row.get("revision") == self.status.config_hash
+                    for d, row in evidence.items()
                 ):
                     await self.change("ABORTED", "RECOVERY_FEEDBACK_VERIFIED")
                     self.request = ""
@@ -387,6 +393,26 @@ class TrialController:
         )
         if cycle not in self.status.cycle_ids:
             self.status.cycle_ids.append(cycle)
+        policies = {p.id: p.operation_spec for p in self.prepared.source.config.policies}
+        self._checks = {}
+        for device, operation in operations.items():
+            op = policies[operation]
+            binding = next(
+                b
+                for b in self.prepared.device_config.commands
+                if b.device_id == device and b.channel == channel
+            )
+            unit = next(
+                p.signal_spec.unit
+                for p in self.prepared.source.config.policies
+                if p.id == op.output_role
+            )
+            self._checks[device] = (
+                operation,
+                business_number(values[device], binding.unit, unit),
+                op.tolerance,
+                op.timeout_ms / 1000,
+            )
         self.request = key
         self.request_phase = self.status.phase
         return replace(
@@ -408,31 +434,64 @@ class TrialController:
             raise RuntimeError("trial dispatch revoked")
         self.members(time.time())
 
-    @staticmethod
-    def _confirmed(item: cmd.GetCommandResultResponse) -> bool:
-        return (
-            bool(item.command_id)
-            and item.io_settled
-            and item.state == "SUCCEEDED"
-            and item.outcome == "CONFIRMED_SUCCESS"
-            and item.feedback_state == "CONFIRMED"
-            and item.HasField("dispatched_at")
-            and item.HasField("feedback_value")
-            and item.HasField("feedback_at")
-            and item.feedback_at.ToNanoseconds() > item.dispatched_at.ToNanoseconds()
-        )
-
     async def settle(self, key: str, result: cmd.GetRequestResultResponse) -> bool:
         if self.request != key:
             return True
-        if any(c.feedback_state == "PENDING" for c in result.commands):
-            return False
-        rows = {c.device_id: (c.command_id, MessageToJson(c)) for c in result.commands}
-        if len(rows) != len(result.commands) or set(rows) != set(self.plan.device_ids):
+        if len(result.commands) != len(self.plan.device_ids) or {
+            c.device_id for c in result.commands
+        } != set(self.plan.device_ids):
             raise RuntimeError("wrong trial result identity")
+        rows = {}
+        verified = result.state == "SUCCEEDED"
+        waiting = False
+        now = time.time()
+        for c in result.commands:
+            device = c.device_id
+            check = self._checks.get(device)
+            evidence = None
+            ok = False
+            if (
+                check
+                and c.io_settled
+                and c.command_id
+                and c.state == "SUCCEEDED"
+                and c.outcome == "CONFIRMED_SUCCESS"
+                and c.HasField("dispatched_at")
+                and c.HasField("updated_at")
+                and c.dispatched_at.ToNanoseconds() <= c.updated_at.ToNanoseconds()
+            ):
+                operation, expected, tolerance, timeout = check
+                completed = c.updated_at.ToNanoseconds() / 1e9
+                if self.observe:
+                    evidence = self.observe(operation, device, self.status.config_hash)
+                ok = bool(
+                    evidence
+                    and completed < evidence[0] <= now <= completed + timeout
+                    and abs(evidence[1] - expected) <= tolerance
+                )
+                if not ok and now < completed + timeout and time.monotonic() < self.deadline:
+                    waiting = True
+            verified = verified and ok
+            rows[device] = (
+                c.command_id,
+                json.dumps(
+                    {
+                        "verified": ok,
+                        "device": device,
+                        "revision": self.status.config_hash,
+                        "request": key,
+                        "protocol": MessageToJson(c),
+                        "sample": evidence,
+                        "check": check,
+                    },
+                    allow_nan=False,
+                ),
+            )
+        if waiting:
+            return False
         await self.book.call(self.book.record_result, key, rows)
         self.request = ""
-        verified = result.state == "SUCCEEDED" and all(self._confirmed(c) for c in result.commands)
+        self._checks.clear()
         if self.status.phase == "UNRESOLVED":
             if verified and self.request_phase in {"STOPPING", "RECOVERING"}:
                 await self.change("ABORTED", "RECOVERY_FEEDBACK_VERIFIED")

@@ -35,7 +35,12 @@ class ProtocolSession:
         target: PermitTarget | None,
         driver: WriteSession,
         prepare: Callable[[CommandSpec], ProtocolWrite],
+        *,
+        protocol: str,
     ) -> None:
+        # IEC104 的 ACT_CON 仅表示受理，不能用来替代 ACT_TERM。
+        self._terminal_reply = protocol in {"modbus", "ads"}
+        self._acknowledged: str | None = None
         self._driver = driver
         self._prepare = prepare
         self._device_id = device_id
@@ -78,6 +83,7 @@ class ProtocolSession:
     async def write_authorized(
         self, command: AcceptedCommand, *, before_send: BeforeSend
     ) -> ProtocolWriteResult:
+        self._acknowledged = None
         spec = command.spec
         if spec.device_id != self._device_id or not self.is_open():
             raise RuntimeError("device connection mismatch")
@@ -123,7 +129,22 @@ class ProtocolSession:
                     spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "PERMIT_REJECTED"
                 )
         await before_send()
-        return await self._driver.write_one(write)
+        started = datetime.now(UTC)
+        result = await self._driver.write_one(write)
+        # 原连接同设备串行。迟到的有效协议应答只证明此次 I/O 已终结。
+        if (
+            self._terminal_reply
+            and result.point_id == write.point == spec.point_id
+            and result.outcome is WriteOutcome.CONFIRMED_SUCCESS
+            and result.dispatched_at is not None
+            and result.dispatched_at.tzinfo is not None
+            and started <= result.dispatched_at <= datetime.now(UTC)
+        ):
+            self._acknowledged = command.command_id
+        return result
+
+    def acknowledged(self, command_id: str) -> bool:
+        return self._acknowledged == command_id
 
     async def close(self) -> None:
         try:

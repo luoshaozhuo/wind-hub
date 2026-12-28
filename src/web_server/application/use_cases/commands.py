@@ -67,7 +67,7 @@ def read_command_result(
         result.get("command_id") == key and result.get("device_id") == owners[0][3],
         Reason.INVALID_RECEIPT,
     )
-    return dict(result, farm_id=farm, protocol_state=result["outcome"])
+    return dict(result, farm_id=farm, protocol_state=result["state"])
 
 
 def reconcile_command(

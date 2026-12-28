@@ -26,6 +26,7 @@ from web_server.infrastructure.adapters.outbound.config_codec import (
 from web_server.infrastructure.adapters.outbound.history import samples
 from web_server.infrastructure.adapters.outbound.publication import fetch_snapshot
 from web_server.infrastructure.adapters.outbound.rpc import call, message, ns
+from web_server.infrastructure.persistence.command_state import observe_checks
 from web_server.infrastructure.persistence.monitoring import persist
 from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 from web_server.infrastructure.persistence.workspace import business_hash, read
@@ -308,6 +309,36 @@ async def recover(
         await asyncio.sleep(0)
 
 
+async def observe_pending(
+    state: State, farm: str, plan: dict[str, Any], target: dict[str, Any]
+) -> None:
+    """保持常规监控周期，仅在人工操作窗口内加采审核过的状态点。"""
+    version = plan["version"]
+    loop = asyncio.get_running_loop()
+    end = loop.time() + 1
+    while loop.time() < end:
+        await asyncio.sleep(0.05)
+        if now() >= plan["expires"]:
+            return
+        async with state.lock:
+            signals = state.business.execute(
+                "SELECT DISTINCT signal FROM command_check WHERE farm=? AND version=? "
+                "AND deadline>=?",
+                (farm, version, now()),
+            ).fetchall()
+        if not signals:
+            continue
+        sources = {k: plan["sources"][k] for (k,) in signals if k in plan["sources"]}
+        rows = await collect(dict(plan, sources=sources))
+        info = await asyncio.to_thread(call, target, "GetDatabaseInfo")
+        if not info.ready or info.config_hash != version:
+            state.monitors.pop(farm, None)
+            return
+        async with state.lock:
+            with state.business:
+                observe_checks(state.business, farm, version, rows, now())
+
+
 async def monitor(state: State, farm: str, config: dict[str, Any]) -> None:
     plan = None
     while True:
@@ -351,9 +382,11 @@ async def monitor(state: State, farm: str, config: dict[str, Any]) -> None:
                     observations,
                     config,
                 )
+                with state.business:
+                    observe_checks(state.business, farm, version, observations, at)
                 state.monitors[farm] = plan, observations, at
+            await observe_pending(state, farm, plan, targets[0])
         except Exception as exc:
             state.monitors.pop(farm, None)
             LOG.warning("monitor farm=%s error=%s", farm, type(exc).__name__)
             await asyncio.sleep(4)
-        await asyncio.sleep(1)

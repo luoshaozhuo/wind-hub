@@ -269,9 +269,6 @@ Global___GetCommandResultRequest: _TypeAlias = GetCommandResultRequest  # noqa: 
 class GetCommandResultResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
-    FEEDBACK_STATE_FIELD_NUMBER: _builtins.int
-    FEEDBACK_AT_FIELD_NUMBER: _builtins.int
-    FEEDBACK_VALUE_FIELD_NUMBER: _builtins.int
     COMMAND_ID_FIELD_NUMBER: _builtins.int
     STATE_FIELD_NUMBER: _builtins.int
     OUTCOME_FIELD_NUMBER: _builtins.int
@@ -282,7 +279,6 @@ class GetCommandResultResponse(_message.Message):
     UPDATED_AT_FIELD_NUMBER: _builtins.int
     IO_SETTLED_FIELD_NUMBER: _builtins.int
     DISPATCHED_AT_FIELD_NUMBER: _builtins.int
-    feedback_state: _builtins.str
     command_id: _builtins.str
     state: _builtins.str
     outcome: _builtins.str
@@ -292,19 +288,12 @@ class GetCommandResultResponse(_message.Message):
     point_id: _builtins.str
     io_settled: _builtins.bool
     @_builtins.property
-    def feedback_at(self) -> _timestamp_pb2.Timestamp: ...
-    @_builtins.property
-    def feedback_value(self) -> _common_pb2.ScalarValue: ...
-    @_builtins.property
     def updated_at(self) -> _timestamp_pb2.Timestamp: ...
     @_builtins.property
     def dispatched_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
-        feedback_state: _builtins.str = ...,
-        feedback_at: _timestamp_pb2.Timestamp | None = ...,
-        feedback_value: _common_pb2.ScalarValue | None = ...,
         command_id: _builtins.str = ...,
         state: _builtins.str = ...,
         outcome: _builtins.str = ...,
@@ -316,9 +305,9 @@ class GetCommandResultResponse(_message.Message):
         io_settled: _builtins.bool = ...,
         dispatched_at: _timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["dispatched_at", b"dispatched_at", "feedback_at", b"feedback_at", "feedback_value", b"feedback_value", "updated_at", b"updated_at"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["dispatched_at", b"dispatched_at", "updated_at", b"updated_at"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["command_id", b"command_id", "device_id", b"device_id", "dispatched_at", b"dispatched_at", "error_code", b"error_code", "feedback_at", b"feedback_at", "feedback_state", b"feedback_state", "feedback_value", b"feedback_value", "io_settled", b"io_settled", "message", b"message", "outcome", b"outcome", "point_id", b"point_id", "state", b"state", "updated_at", b"updated_at"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["command_id", b"command_id", "device_id", b"device_id", "dispatched_at", b"dispatched_at", "error_code", b"error_code", "io_settled", b"io_settled", "message", b"message", "outcome", b"outcome", "point_id", b"point_id", "state", b"state", "updated_at", b"updated_at"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

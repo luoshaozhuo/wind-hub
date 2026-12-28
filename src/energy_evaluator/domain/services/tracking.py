@@ -2,9 +2,7 @@
 
 import json
 from dataclasses import dataclass, field, fields
-from math import isfinite
 
-from core.domain.kafka_wire import ParsedWideEnvelope, decode_value
 from energy_evaluator.domain.services.continuous import Continuous, Meter, Period
 from energy_evaluator.domain.services.events import Event, Metric, Outcome, Timing
 from energy_evaluator.domain.services.identity import digest
@@ -41,8 +39,6 @@ class Tracking:
 
     def fact(self, rows: list[Sample], start: int, refs: list[str]) -> Event | None:
         response = evaluate_step(rows, start, self.limits, ticks_per_ms=1000)
-        if response.status in {"NO_STEP", "UNSTABLE_BASELINE"}:
-            return None
         end = start + self.limits.observe_ms * 1000
         detail = Outcome(self.device, "tracking", start, end, evidence_refs=list(refs))
         # 只描述有证据的缺口，不把整个事件一概标为缺失。
@@ -77,7 +73,23 @@ class Tracking:
         eligible = self.entry.test(response.metrics, leaves) if self.entry else True
         exempt = self.exempt.test(response.metrics, leaves) if self.exempt else False
         missing = {k for k, v in leaves if v is None}
-        if eligible is False:
+        if response.status in {"NO_STEP", "UNSTABLE_BASELINE"}:
+            detail.original_verdict = "NOT_APPLICABLE"
+        elif response.status == "TRUNCATED":
+            detail.original_verdict = "INCOMPLETE"
+            initial = next((r.target for r in rows if r.at == start), None)
+            if initial is not None:
+                detail.observed_end_us = next(
+                    (
+                        r.at
+                        for r in rows
+                        if r.at > start
+                        and r.target is not None
+                        and abs(r.target - initial) > self.limits.hold_band
+                    ),
+                    end,
+                )
+        elif eligible is False:
             detail.original_verdict = "NOT_APPLICABLE"
         elif eligible is None or exempt is None:
             detail.original_verdict = "INCOMPLETE"
@@ -119,16 +131,13 @@ class Tracking:
 
 @dataclass
 class Window:
-    """持久化同一设备的预触发、迟到缓冲、去重和未封存证据。"""
+    """持久化同一设备的预触发、连续计量和未封存证据。"""
 
     points: dict[str, dict[str, float | None]] = field(default_factory=dict)
     latest: dict[str, int] = field(default_factory=dict)
-    ids: dict[str, tuple[int, str]] = field(default_factory=dict)
     refs: dict[str, list[str]] = field(default_factory=dict)
     watermark: int = -1
     examined: int = -1
-    device_config_id: str = ""
-    batch: str = ""
     meter: Meter | None = None
 
     @classmethod
@@ -176,7 +185,6 @@ class Window:
             self.meter = Meter()
             self.points.clear()
             self.refs.clear()
-        self.ids = {k: v for k, v in self.ids.items() if v[0] > self.watermark}
         if len(self.points) > 65536:
             raise RuntimeError("连续评价乱序缓冲超限")
         return facts
@@ -190,76 +198,6 @@ class Window:
             return {item.name: getattr(value, item.name) for item in fields(value)}
 
         return json.dumps(self, default=state, separators=(",", ":"), allow_nan=False).encode()
-
-    def ingest(
-        self,
-        plan: Tracking | Continuous,
-        row: ParsedWideEnvelope,
-        *,
-        late: dict[str, str] | None = None,
-    ) -> list[Event]:
-        if self.device_config_id and self.device_config_id != row.identity.device_config_id:
-            raise ValueError("未决窗口的设备配置发生变化")
-        self.device_config_id = row.identity.device_config_id
-        at = row.sample_time_us
-        basis = plan.timing
-        if at < basis.effective_from_ms * 1000:
-            return []
-        ended = basis.effective_to_ms is not None and at >= basis.effective_to_ms * 1000
-        if ended and not isinstance(plan, Continuous):
-            return []
-        if (
-            isinstance(plan, Continuous)
-            and basis.effective_to_ms is not None
-            and at > basis.effective_to_ms * 1000
-        ):
-            if not self.points or self.watermark >= basis.effective_to_ms * 1000:
-                return []
-            return self._continuous(plan, basis.effective_to_ms * 1000, final=True)
-        key = str(at)
-        for point, entry in row.points.items():
-            role = plan.signals.get(entry["business_point_id"])
-            if not role:
-                continue
-            if entry["quality"] == "not_collected":
-                if isinstance(plan, Tracking) and at > self.watermark:
-                    # 显式缺采只推进到达边界，不构造数值，不覆盖同刻已有的有效点。
-                    self.points.setdefault(key, {})
-                    refs = self.refs.setdefault(key, [])
-                    if row.record_id not in refs:
-                        refs.append(row.record_id)
-                continue
-            value = decode_value(entry["value_type"], entry["value"])
-            fingerprint = digest(key, entry["quality"], repr(value))
-            ids = [digest(point, i) for i in (row.record_id, entry["sample_id"])]
-            if any(i in self.ids and self.ids[i][1] != fingerprint for i in ids):
-                raise ValueError("重复样本内容冲突")
-            if any(i in self.ids for i in ids):
-                continue
-            if at <= self.watermark:
-                if late is not None:
-                    late[point] = fingerprint
-                continue
-            for i in ids:
-                self.ids[i] = (at, fingerprint)
-            data = self.points.setdefault(key, {})
-            reading = None
-            if (
-                entry["quality"] == "good"
-                and type(value) in (int, float)
-                and isinstance(value, int | float)
-                and isfinite(value)
-            ):
-                reading = float(value)
-            if role in data and data[role] != reading:
-                reading = None
-            data[role] = reading
-            if reading is not None:
-                self.latest[role] = max(self.latest.get(role, -1), at)
-            refs = self.refs.setdefault(key, [])
-            if row.record_id not in refs:
-                refs.append(row.record_id)
-        return self.advance(plan, at, ended)
 
     def advance(self, plan: Tracking | Continuous, at: int, ended: bool = False) -> list[Event]:
         """在线与历史按同一个微秒水位封窗，边界由相邻的有效观测包围。"""
@@ -337,5 +275,4 @@ class Window:
                 self.refs.pop(str(t), None)
         if len(self.points) > 2 + horizon * 2 // plan.timing.period_ms:
             raise RuntimeError("输入失活，未决窗口超限")
-        self.ids = {k: v for k, v in self.ids.items() if v[0] >= floor}
         return facts

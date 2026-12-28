@@ -128,9 +128,12 @@ def abort(r: Request, trial: str, body: dict[str, Any]) -> dict[str, Any]:
 @router.get("/trials/{trial}")
 def trial_detail(r: Request, farm_id: str, trial: str) -> dict[str, Any]:
     authorize(r, farm_id)
-    return status(
-        call_data(binding(r, farm_id, EM), "GetTrial", {"farm_id": farm_id, "trial_id": trial})
+    target = binding(r, farm_id, EM)
+    result = external(
+        r, lambda: call_data(target, "GetTrial", {"farm_id": farm_id, "trial_id": trial})
     )
+    require(binding(r, farm_id, EM) == target, Reason.CONFLICT)
+    return status(result)
 
 
 @router.get("/trials")
@@ -204,9 +207,12 @@ def results(r: Request, farm_id: str, page_size: int = 100) -> dict[str, Any]:
     if "trial_id" in q:
         query["trial_id"] = q["trial_id"]
     query.update(page_size=page_size, page_token=cursor(r, version), verdicts=q.getlist("verdicts"))
+    coverage_only = q.get("coverage_only") == "1"
+    if coverage_only:
+        query["coverage_only"] = True
     result = call_data(target, "ListEvents", query)
     return {
-        "items": result["items"],
+        "items": result["segments" if coverage_only else "items"],
         "snapshot": result["snapshot"],
         "total": int(result["total"]),
         "coverage": result.get("coverage", {}),

@@ -94,6 +94,10 @@ const bindings = computed(() =>
 )
 const confirmed = ref('')
 const verified = computed(() => !!hash.value && hash.value === record.value?.config_hash)
+const span = computed(() => ({
+  from: Date.parse(props.row.window.start) - 30000,
+  to: Date.parse(props.row.observed_end ?? props.row.window.end) + 30000,
+}))
 const history = useQuery({
   ...common,
   queryKey: computed(() => [
@@ -112,14 +116,13 @@ const history = useQuery({
       (verified.value || confirmed.value === hash.value),
   ),
   queryFn: ({ signal }) => {
-    const s = record.value!.summary
     return queryHistory(
       {
         farm: props.farm,
         deviceId: device.value,
         pointIds: bindings.value.map((b) => b.business_point_id),
-        startTime: s.window.start,
-        endTime: s.window.end,
+        startTime: new Date(span.value.from).toISOString(),
+        endTime: new Date(span.value.to).toISOString(),
       },
       signal,
     )
@@ -186,12 +189,7 @@ watch(plot, () => {
   zoom.value = { start: 0, end: 100 }
   cursor.value = undefined
 })
-const extent = computed(() =>
-  zoomTimeRange(
-    { from: Date.parse(props.row.window.start), to: Date.parse(props.row.window.end) },
-    zoom.value,
-  ),
-)
+const extent = computed(() => zoomTimeRange(span.value, zoom.value))
 const clock = (t: number) =>
   new Date(t).toLocaleTimeString('sv-SE') +
   '.' +
@@ -246,10 +244,21 @@ const chart = computed<EChartsOption>(() => {
       markArea: {
         silent: true,
         itemStyle: { color: 'rgba(232,137,64,0.13)' },
-        data: (record.value?.gaps ?? []).map((g) => [
-          { xAxis: Date.parse(g.start) },
-          { xAxis: Date.parse(g.end) },
-        ]),
+        data: [
+          [
+            {
+              xAxis: Date.parse(window.start),
+              itemStyle: {
+                color: darkTheme.value ? 'rgba(85,177,255,0.2)' : 'rgba(36,129,221,0.13)',
+              },
+            },
+            { xAxis: Date.parse(props.row.observed_end ?? window.end) },
+          ],
+          ...(record.value?.gaps ?? []).map((g): [{ xAxis: number }, { xAxis: number }] => [
+            { xAxis: Date.parse(g.start) },
+            { xAxis: Date.parse(g.end) },
+          ]),
+        ],
       },
     }
   })
@@ -262,8 +271,8 @@ const chart = computed<EChartsOption>(() => {
     xAxis: axesList.map((_, i) => ({
       gridIndex: i,
       type: 'time',
-      min: Date.parse(window.start),
-      max: Date.parse(window.end),
+      min: span.value.from,
+      max: span.value.to,
       axisLabel: {
         show: i === axesList.length - 1,
         color: text,
@@ -487,8 +496,8 @@ const quality = (s: string) =>
             :scope="{
               farm,
               device,
-              start: Date.parse(row.window.start) - 5000,
-              end: Date.parse(row.window.end) + 5000,
+              start: span.from,
+              end: span.to,
             }"
           />
           <el-select-v2
@@ -523,6 +532,7 @@ const quality = (s: string) =>
             ><el-button link @click="history.refetch()">重试</el-button></el-alert
           >
           <template v-else-if="samples?.rowCount">
+            <small>蓝色底纹为事件时段，橙色为数据缺口。前后各展示 30 秒原始采样。</small>
             <WorkbenchChart
               :option="chart"
               label="事件历史时序"

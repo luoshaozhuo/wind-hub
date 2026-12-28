@@ -24,6 +24,7 @@ from commander.application.io_ownership import Permits, Sessions, confirm_remote
 from commander.application.ports.write import (
     AuthorizedWriteSession,
     OperationCheck,
+    ReplySession,
     SessionFactory,
 )
 from commander.application.settlement import (
@@ -815,7 +816,15 @@ class QueuedExecutor:
             return False
 
         if pending:
-            if recovered or isinstance(session, AuthorizedWriteSession):
+            # 原生任务已结束且原连接关闭成功，才可使用同连接同命令的迟到应答。
+            # 重启、旧请求、无应答及多条未决绝不共享这份凭证。
+            acknowledged = (
+                not recovered
+                and len(pending) == 1
+                and isinstance(session, ReplySession)
+                and session.acknowledged(pending[0])
+            )
+            if recovered or (isinstance(session, AuthorizedWriteSession) and not acknowledged):
                 # 关闭本地 gRPC 通道不能取消已进入对端队列的写入。
                 self._recovered_blocked.add(device_id)
                 if not await confirm_remote(self._pool.factory, device_id, pending):

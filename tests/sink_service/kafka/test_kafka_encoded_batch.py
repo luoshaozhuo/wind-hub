@@ -486,3 +486,44 @@ async def test_freeze_during_final_probe_preserves_confirmed_prefix(producer_env
         assert producer_env["producer"].send_attempts == 1
     finally:
         await output.close()
+
+
+async def test_freeze_during_stripe_wait_keeps_original_lock(producer_env):
+    output = _output()
+    await output.open()
+    try:
+        lock = output._device_locks[STRIPE]
+        async with lock:
+            waiting = asyncio.create_task(
+                output.write_encoded_batch(_payloads(1), key=KEY, stripe=STRIPE)
+            )
+            await asyncio.sleep(0)
+            output.freeze_submissions(time.monotonic())
+            result = await asyncio.wait_for(waiting, 1)
+            assert not result.delivered and not result.native_unknown and result.error
+            assert lock.locked()
+            assert not producer_env["producer"].submissions
+    finally:
+        await output.close()
+
+
+async def test_freeze_interrupts_read_only_final_probe(producer_env, monkeypatch):
+    output = _output()
+    entered = asyncio.Event()
+
+    async def waiting():
+        entered.set()
+        await asyncio.Event().wait()
+
+    await output.open()
+    try:
+        output._verified_epoch = ("cluster", "topic")
+        monkeypatch.setattr(output, "topic_identity", waiting)
+        task = asyncio.create_task(output.write_encoded_batch(_payloads(1), key=KEY, stripe=STRIPE))
+        await asyncio.wait_for(entered.wait(), 1)
+        output.freeze_submissions(time.monotonic())
+        result = await asyncio.wait_for(task, 0.5)
+        assert result.error and not result.delivered and not result.native_unknown
+        assert not producer_env["producer"].submissions
+    finally:
+        await output.close()

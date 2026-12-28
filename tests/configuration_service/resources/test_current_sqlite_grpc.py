@@ -824,7 +824,15 @@ def test_evaluator_requires_business_delivery(
         db.execute(
             """INSERT INTO serv_energy_evaluator VALUES
             ('ee-01','configuration','simulation','ee','127.0.0.1',50071,1,?)""",
-            (ee.ServiceOptions(queue_limit=32, result_path="/data/ee.db").SerializeToString(),),
+            (
+                ee.ServiceOptions(
+                    queue_limit=32,
+                    result_path="/data/ee.db",
+                    storage_id=db.execute(
+                        "SELECT storage_id FROM serv_storage_farm WHERE farm_id='simulation'"
+                    ).fetchone()[0],
+                ).SerializeToString(),
+            ),
         )
         db.execute(
             """INSERT INTO serv_evaluation_basis VALUES
@@ -913,8 +921,13 @@ def test_evaluator_requires_business_delivery(
         dto = configuration.GetServiceRuntimeConfig(request, timeout=5).energy_evaluator
         assert dto.tasks[0].options == task
         assert dto.rules[0].basis_id == dto.bases[0].id == "basis"
-        assert dto.sources[0].topic == "windhub-history"
-        assert dto.sources[0].cluster_ref == "kafka"
+        assert dto.sources[0].delivery_id == "evaluation-history"
+        assert set(dto.sources[0].DESCRIPTOR.fields_by_name) == {
+            "delivery_id",
+            "device_ids",
+            "data_level",
+            "point_table_ids",
+        }
         assert "WTG_SIM01" in dto.sources[0].device_ids
         assert dto.sources[0].point_table_ids
         assert all(v.startswith("pt_") and len(v) == 67 for v in dto.sources[0].point_table_ids)
@@ -922,10 +935,8 @@ def test_evaluator_requires_business_delivery(
 
         from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
         from energy_evaluator.infrastructure.adapters.inbound.business import (
-            decode_business,
             resolve_sources,
         )
-        from tests.support.kafka_wire import build_record, point_entry
 
         db.execute("UPDATE task_evaluation SET enabled=1 WHERE id='task'")
         db.commit()
@@ -937,35 +948,11 @@ def test_evaluator_requires_business_delivery(
 
         devices = asyncio.run(resolve())["evaluation-history"]
         device = devices["WTG_SIM01"]
-        record = build_record(
-            [
-                point_entry(name, None, quality="not_collected", business_point_id=point, unit=unit)
-                for name, (point, unit) in device.points.items()
-            ],
-            wind_farm_id="simulation",
-            device_id="WTG_SIM01",
-            data_level="business",
-            device_config_id=device.device_config_id,
-            point_table_id=device.table_id,
-            collector_id=device.collector,
-            task_id=next(iter(device.tasks)),
-            device_type=device.device_type,
-        )
-        from core.domain.ordered_record import OrderedRecord
-        from tests.support.kafka_wire import encode_record
-
-        record["delivery_id"] = device.delivery_id
-        raw = encode_record(record)
-        key = b"simulation:WTG_SIM01"
-        assert (
-            decode_business("simulation", devices, key, raw).record_id
-            == OrderedRecord.decode(raw).record_id
-        )
-        with pytest.raises(ValueError):
-            decode_business("simulation", devices, b"wrong", raw)
-        record["delivery_id"] = "unbound"
-        with pytest.raises(ValueError):
-            decode_business("simulation", devices, key, encode_record(record))
+        assert device.delivery_id == "evaluation-history"
+        assert device.device_config_id and device.table_id
+        assert {b.business_point_id for b in task.signal_bindings} <= {
+            p for p, _ in device.points.values()
+        }
         task.signal_bindings[0].unit = "kilowatt"
         db.execute("UPDATE task_evaluation SET options=?", (task.SerializeToString(),))
         db.commit()

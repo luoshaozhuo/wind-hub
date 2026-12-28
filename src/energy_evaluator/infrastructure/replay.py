@@ -13,10 +13,8 @@ from uuid import uuid4
 import grpc
 
 from contracts import energy_evaluator_pb2 as pb
-from contracts import storage_service_pb2 as storage
 from energy_evaluator.application.use_cases.replay import bounds, calculate
 from energy_evaluator.domain.services.continuous import Continuous
-from energy_evaluator.domain.services.tracking import Window
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access
 from energy_evaluator.infrastructure.adapters.outbound.history import History
@@ -30,8 +28,9 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     micros,
 )
 from energy_evaluator.infrastructure.adapters.outbound.queries import authorized_window
-from energy_evaluator.infrastructure.ingestion import Binding
+from energy_evaluator.infrastructure.bindings import Binding
 from energy_evaluator.infrastructure.service import Service
+from energy_evaluator.infrastructure.storage_scan import read
 
 type Job = tuple[Binding, DeviceSource, int, int]
 ACTIVE = ("QUEUED", "RUNNING", "PAUSED")
@@ -40,25 +39,10 @@ ACTIVE = ("QUEUED", "RUNNING", "PAUSED")
 def compute(history: History, job: Job, revision: str) -> list[Fact]:
     binding, device, left, right = job
     plan = binding.plan
-    signals = {
-        point: (business, unit, plan.signals[business])
-        for point, (business, unit) in device.points.items()
-        if business in plan.signals
-    }
-    selector = storage.StorageFilter(
-        wind_farm_id=binding.snapshot.basis.farm_id,
-        device_ids=[plan.source_device],
-        device_type=device.device_type,
-        point_table_id=device.table_id,
-        point_ids=sorted(signals),
-        data_level=storage.STORAGE_DATA_LEVEL_BUSINESS,
-    )
     start, end = bounds(plan, left, right)
-    selector.start_time.FromMicroseconds(start)
-    selector.end_time.FromMicroseconds(end + 1)
     facts = [
         Fact.from_event(binding.snapshot, e)
-        for e in calculate(plan, left, right, history.measurements(selector, signals))
+        for e in calculate(plan, left, right, read(history, binding, device, start, end))
     ]
     for fact in facts:
         history.attach_control(fact, revision, start)
@@ -429,21 +413,16 @@ class Replays:
                 with self.ledger.write() as db:
                     if not self._active(op):
                         return
-                    if self.service.ingestion.config_hash != version:
+                    if self.service.manager.current.resource.config_hash != version:
                         raise ConflictError("运行配置已变化")
                     if req.persist:
                         params = (req.scope.farm_id, req.task_id, obj, left, right)
-                        for row in db.execute(
-                            "SELECT state FROM ee_pending WHERE task_id=? AND object_id=?",
-                            (req.task_id, obj),
-                        ):
-                            w = Window.restore(row[0])
-                            if (
-                                w.examined < right - 1
-                                and w.points
-                                and min(map(int, w.points)) < right
-                            ):
-                                raise ConflictError("在线窗口尚未闭合")
+                        if db.execute(
+                            "SELECT 1 FROM ee_coverage WHERE farm=? AND task=? AND target=? "
+                            "AND last>? AND first<? AND status='PENDING' LIMIT 1",
+                            params,
+                        ).fetchone():
+                            raise ConflictError("在线窗口尚未闭合")
                         deleted = db.execute(
                             "DELETE FROM ee_event WHERE farm_id=? AND task_id=? AND "
                             "object_id=? AND start_us>=? AND start_us<?",

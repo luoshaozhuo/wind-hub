@@ -1,0 +1,495 @@
+"""按事件时间轮询 Storage，覆盖进度与正式评价在同一结果库中提交。"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import time
+from dataclasses import dataclass, field
+
+import grpc
+
+from energy_evaluator.application.use_cases.replay import Reading, bounds, calculate
+from energy_evaluator.domain.services.continuous import Continuous
+from energy_evaluator.domain.services.tracking import Tracking, Window
+from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
+from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
+from energy_evaluator.infrastructure.adapters.outbound.history import History, business_filter
+from energy_evaluator.infrastructure.adapters.outbound.ledger import (
+    Fact,
+    Ledger,
+    algorithm_hash,
+    digest,
+    micros,
+)
+from energy_evaluator.infrastructure.bindings import Binding
+
+MINUTE = 60_000_000
+
+
+def read(
+    history: History, binding: Binding, device: DeviceSource, first: int, last: int
+) -> list[Reading]:
+    plan = binding.plan
+    signals = {
+        point: (business, unit, plan.signals[business])
+        for point, (business, unit) in device.points.items()
+        if business in plan.signals
+    }
+    selector = business_filter(
+        binding.snapshot.basis.farm_id,
+        plan.source_device,
+        device.device_type,
+        device.table_id,
+        sorted(signals),
+        first,
+        last,
+    )
+    return list(history.measurements(selector, signals))
+
+
+@dataclass
+class Segment:
+    status: str
+    reason: str = ""
+    samples: int = 0
+    events: int | None = None
+    pending: int = 0
+    facts: list[Fact] = field(default_factory=list)
+    state: bytes | None = None
+    energy: float = 0
+    violation: float = 0
+    fingerprint: str = ""
+
+
+def inspect_rows(rows: list[Reading], left: int, right: int, gap: int) -> Segment:
+    selected = [row for row in rows if left <= row[0] < right]
+    count = sum(None not in values.values() for _, values, _ in selected)
+    if not selected:
+        return Segment("NO_DATA", "EMPTY_RANGE")
+    if count != len(selected):
+        return Segment("BAD_QUALITY", "INVALID_SIGNAL", count)
+    if (
+        selected[0][0] - left > gap
+        or right - selected[-1][0] > gap
+        or any(b[0] - a[0] > gap for a, b in zip(selected, selected[1:], strict=False))
+    ):
+        return Segment("PARTIAL", "SAMPLE_GAP", count)
+    return Segment("COMPLETE", samples=count)
+
+
+def tracking(
+    binding: Binding, plan: Tracking, rows: list[Reading], left: int, right: int
+) -> Segment:
+    gap = plan.limits.max_gap_ms * 1000
+    report = inspect_rows(rows, left, right, gap)
+    if report.status != "COMPLETE":
+        return report
+    if not rows or rows[0][0] >= left or left - max(t for t, _, _ in rows if t < left) > gap:
+        return Segment("PARTIAL", "MISSING_PREDECESSOR", report.samples)
+    candidates = []
+    for (before, old, _), (at, new, _) in zip(rows, rows[1:], strict=False):
+        if left <= at < right:
+            a, b = old.get("target"), new.get("target")
+            if a is None or b is None or at - before > gap:
+                return Segment("PARTIAL", "TRIGGER_GAP", report.samples)
+            if abs(a - b) > plan.limits.step_min:
+                candidates.append(at)
+    report.events = len(candidates)
+    for at in candidates:
+        start, end = bounds(plan, at, at + 1)
+        data = [r for r in rows if start <= r[0] <= end]
+        if not data or data[-1][0] < at + 1 + (plan.limits.observe_ms + plan.timing.late_ms) * 1000:
+            report.pending += 1
+            report.status = "PENDING"
+            report.reason = "OBSERVATION"
+            continue
+        try:
+            events = calculate(plan, at, at + 1, data)
+        except ValueError:
+            events = []
+        if not events:
+            report.pending += 1
+            report.status = "PARTIAL"
+            report.reason = "WINDOW_GAP"
+        report.facts.extend(Fact.from_event(binding.snapshot, e) for e in events)
+    return report
+
+
+def continuous(
+    binding: Binding,
+    plan: Continuous,
+    rows: list[Reading],
+    left: int,
+    right: int,
+    prior: bytes | None,
+) -> Segment:
+    gap = plan.gap * 1000
+    report = inspect_rows(rows, left, right, gap)
+    if report.status != "COMPLETE":
+        return report
+    w = Window.restore(prior) if prior else Window()
+    if w.points and rows[0][0] - min(map(int, w.points)) > gap:
+        return Segment("PARTIAL", "BOUNDARY_GAP", report.samples)
+
+    def totals() -> tuple[float, float]:
+        periods = w.meter.periods if w.meter else []
+        return sum(p.actual for p in periods), sum(p.violation / 1e6 for p in periods)
+
+    energy, violation = totals()
+    for at, values, ref in rows:
+        w.points[str(at)] = values
+        w.refs[str(at)] = [ref]
+    # 已扣除允许的迟到量，只推进到最后实测样本，保留前值与跨期确认时钟。
+    events = w.advance(plan, rows[-1][0] + max(1, plan.timing.late_ms * 1000))
+    report.state = w.dump()
+    report.energy, report.violation = totals()
+    report.energy -= energy
+    report.violation -= violation
+    for event in events:
+        for m in event.detail.metrics:
+            if m.name == "actual_energy_kwh":
+                report.energy += m.value or 0
+            if m.name == "duration_s":
+                report.violation += m.value or 0
+        report.facts.append(Fact.from_event(binding.snapshot, event))
+    return report
+
+
+@dataclass(frozen=True)
+class Scan:
+    binding: Binding
+    device: DeviceSource
+    target: str
+    binding_hash: str
+    left: int
+    right: int
+    prior: bytes | None
+    revision: str
+    changed: int
+    blocked: bool = False
+
+    def query(self, history: History, now: int) -> Segment:
+        if self.blocked:
+            return Segment("PENDING", "PREDECESSOR")
+        plan = self.binding.plan
+        if isinstance(plan, Tracking):
+            start, end = bounds(plan, self.left, self.right)
+            rows = read(history, self.binding, self.device, start, min(end, now))
+            report = tracking(self.binding, plan, rows, self.left, self.right)
+        else:
+            start = self.left
+            rows = read(history, self.binding, self.device, start, self.right - 1)
+            report = continuous(self.binding, plan, rows, self.left, self.right, self.prior)
+        for fact in report.facts:
+            history.attach_control(fact, self.revision, start)
+        evidence = hashlib.sha256(json.dumps(rows, sort_keys=True).encode())
+        for fact in report.facts:
+            evidence.update(fact.detail.SerializeToString(deterministic=True))
+        report.fingerprint = evidence.hexdigest()
+        return report
+
+
+class Scanner:
+    def __init__(self, tasks: Tasks, history: History, revision: str) -> None:
+        self.tasks = tasks
+        self.history = history
+        self.revision = revision
+        self.processed = 0
+        self.peak = 0
+        self.started = time.time_ns() // 1000
+
+    def schedule(self, binding: Binding, device: DeviceSource, target: str, now: int) -> list[Scan]:
+        plan = binding.plan
+        snapshot = binding.snapshot
+        task = snapshot.task.id
+        farm = snapshot.basis.farm_id
+        binding_hash = digest(
+            snapshot.fingerprint(farm),
+            device.table_id,
+            device.device_config_id,
+            algorithm_hash(snapshot.engine),
+        )
+        ledger = self.tasks.ledger
+        with ledger.lock:
+            state = self.tasks.states[task]
+            if not state.requested:
+                return []
+            until = now - plan.timing.late_ms * 1000
+            if plan.timing.effective_to_ms is not None:
+                until = min(until, plan.timing.effective_to_ms * 1000)
+            key = farm, task, target, binding_hash
+            base = (
+                "SELECT * FROM ee_coverage WHERE farm=? AND task=? AND target=? AND binding_hash=?"
+            )
+            latest = ledger.db.execute(base + " ORDER BY first DESC LIMIT 1", key).fetchone()
+            start = max(plan.timing.effective_from_ms * 1000, self.started)
+            prior = None
+            if latest:
+                start = latest["last"] if latest["last"] % MINUTE == 0 else latest["first"]
+            jobs = []
+            if isinstance(plan, Continuous):
+                oldest = ledger.db.execute(
+                    base + " AND state IS NULL ORDER BY first LIMIT 1", key
+                ).fetchone()
+                repair = oldest
+                if not oldest:
+                    repair = ledger.db.execute(
+                        base + " AND retry<=? ORDER BY retry,first LIMIT 1", (*key, now)
+                    ).fetchone()
+                if repair and repair["retry"] <= now:
+                    row = ledger.db.execute(
+                        base + " AND last=? AND state IS NOT NULL", (*key, repair["first"])
+                    ).fetchone()
+                    jobs.append(
+                        Scan(
+                            binding,
+                            device,
+                            target,
+                            binding_hash,
+                            repair["first"],
+                            repair["last"],
+                            row["state"] if row else None,
+                            self.revision,
+                            state.changed_ms,
+                        )
+                    )
+                if until >= (start // MINUTE + 1) * MINUTE and not (
+                    latest and latest["first"] == start
+                ):
+                    jobs.append(
+                        Scan(
+                            binding,
+                            device,
+                            target,
+                            binding_hash,
+                            start,
+                            (start // MINUTE + 1) * MINUTE,
+                            latest["state"] if latest else None,
+                            self.revision,
+                            state.changed_ms,
+                            oldest is not None,
+                        )
+                    )
+                return jobs
+            if start < until:
+                jobs.append(
+                    Scan(
+                        binding,
+                        device,
+                        target,
+                        binding_hash,
+                        start,
+                        min(until, (start // MINUTE + 1) * MINUTE),
+                        prior,
+                        self.revision,
+                        state.changed_ms,
+                    )
+                )
+            if isinstance(plan, Tracking):
+                old = ledger.db.execute(
+                    base + " AND first<? AND retry<=? ORDER BY retry,first LIMIT 1",
+                    (*key, start, now),
+                ).fetchone()
+                if old:
+                    jobs.append(
+                        Scan(
+                            binding,
+                            device,
+                            target,
+                            binding_hash,
+                            old["first"],
+                            old["last"],
+                            None,
+                            self.revision,
+                            state.changed_ms,
+                        )
+                    )
+            return jobs
+
+    def run(self, job: Scan, now: int) -> bool:
+        try:
+            report = job.query(self.history, now)
+        except (grpc.RpcError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
+            report = Segment("UNAVAILABLE", type(exc).__name__)
+        with self.tasks.ledger.publishing():
+            self.save(job, report, now)
+        return report.status != "UNAVAILABLE"
+
+    def save(self, job: Scan, report: Segment, now: int) -> None:
+        snap = job.binding.snapshot
+        task = snap.task.id
+        farm = snap.basis.farm_id
+        key = farm, task, job.target, job.binding_hash, job.left
+        ledger = self.tasks.ledger
+        with ledger.write() as db:
+            state = self.tasks.states[task]
+            if (
+                not state.requested
+                or state.changed_ms != job.changed
+                or self.revision != job.revision
+            ):
+                return
+            if isinstance(job.binding.plan, Continuous) and not job.blocked:
+                prior = db.execute(
+                    "SELECT state FROM ee_coverage WHERE farm=? AND task=? "
+                    "AND target=? AND binding_hash=? AND last=?",
+                    key,
+                ).fetchone()
+                if prior and (not prior["state"] or prior["state"] != job.prior):
+                    return
+            prev = db.execute(
+                "SELECT * FROM ee_coverage WHERE farm=? AND task=? "
+                "AND target=? AND binding_hash=? AND first=?",
+                key,
+            ).fetchone()
+            retry = now + (
+                300_000_000
+                if report.status == "COMPLETE"
+                else 30_000_000
+                if report.status != "PENDING"
+                else 2_000_000
+            )
+            rev = 1
+            if prev:
+                rev = prev["revision"]
+                if (
+                    prev["status"] == "COMPLETE"
+                    and report.status != "COMPLETE"
+                    and prev["last"] == job.right
+                ):
+                    db.execute(
+                        "UPDATE ee_coverage SET retry=? WHERE farm=? AND task=? "
+                        "AND target=? AND binding_hash=? AND first=?",
+                        (retry, *key),
+                    )
+                    return
+                if (
+                    prev["fingerprint"] == report.fingerprint
+                    and prev["status"] == report.status
+                    and prev["last"] == job.right
+                ):
+                    db.execute(
+                        "UPDATE ee_coverage SET checked=?,retry=? WHERE farm=? AND task=? "
+                        "AND target=? AND binding_hash=? AND first=?",
+                        (now, retry, *key),
+                    )
+                    return
+                previous = dict(prev)
+                if report.status == "COMPLETE" and prev["state"] and report.state != prev["state"]:
+                    self._invalidate(db, job, farm, task, now)
+                if report.status == "COMPLETE":
+                    batch = digest(job.binding_hash, str(job.left))
+                    previous["results"] = [
+                        r[0]
+                        for r in db.execute(
+                            "SELECT result FROM ee_event WHERE batch_id=? AND source='ONLINE'",
+                            (batch,),
+                        )
+                    ]
+                db.execute(
+                    "INSERT INTO ee_revision VALUES(?,?,?,?,?,?,?)",
+                    (*key, rev, json.dumps(previous, default=lambda x: x.hex())),
+                )
+                rev += 1
+            db.execute(
+                "INSERT OR REPLACE INTO ee_coverage VALUES(" + ",".join(["?"] * 20) + ")",
+                (
+                    farm,
+                    snap.task.options.target_scope.upper(),
+                    task,
+                    job.target,
+                    job.binding_hash,
+                    job.left,
+                    job.right,
+                    report.status,
+                    report.events,
+                    report.samples,
+                    report.pending,
+                    report.reason,
+                    now,
+                    retry,
+                    rev,
+                    report.fingerprint,
+                    report.state,
+                    snap.engine,
+                    report.violation,
+                    report.energy,
+                ),
+            )
+            self._events(db, job, report)
+        self.processed += report.samples
+        self.peak = max(self.peak, report.samples)
+        if report.status == "COMPLETE":
+            self.tasks.progress(task, job.right // 1000)
+
+    @staticmethod
+    def _invalidate(db: sqlite3.Connection, job: Scan, farm: str, task: str, now: int) -> None:
+        """前态修订后撤回依赖它的在线结果，保留旧证据，再按时间顺序重建。"""
+        key = farm, task, job.target, job.binding_hash
+        rows = db.execute(
+            "SELECT * FROM ee_coverage WHERE farm=? AND task=? AND target=? "
+            "AND binding_hash=? AND first>? AND state IS NOT NULL ORDER BY first",
+            (*key, job.left),
+        ).fetchall()
+        for row in rows:
+            first = row["first"]
+            batch = digest(job.binding_hash, str(first))
+            old = dict(row)
+            old["results"] = [
+                r[0]
+                for r in db.execute(
+                    "SELECT result FROM ee_event WHERE batch_id=? AND source='ONLINE'", (batch,)
+                )
+            ]
+            db.execute(
+                "INSERT INTO ee_revision VALUES(?,?,?,?,?,?,?)",
+                (*key, first, row["revision"], json.dumps(old, default=lambda x: x.hex())),
+            )
+            db.execute("DELETE FROM ee_event WHERE batch_id=? AND source='ONLINE'", (batch,))
+            db.execute(
+                "UPDATE ee_coverage SET status='PENDING',reason='PREDECESSOR',"
+                "state=NULL,energy=0,violation=0,revision=revision+1,retry=?,fingerprint='' "
+                "WHERE farm=? AND task=? AND target=? AND binding_hash=? AND first=?",
+                (now, *key, first),
+            )
+
+    @staticmethod
+    def _events(db: sqlite3.Connection, job: Scan, report: Segment) -> None:
+        batch = digest(job.binding_hash, str(job.left))
+        owned = {
+            r["event_key"]: r
+            for r in db.execute(
+                "SELECT id,event_key,result FROM ee_event WHERE batch_id=? AND source='ONLINE'",
+                (batch,),
+            )
+        }
+        replace = report.status == "COMPLETE"
+
+        def content(raw: str) -> object:
+            result = json.loads(raw)
+            summary = result["detail"]["summary"]
+            summary.pop("computed_at", None)
+            summary["key"].pop("result_id", None)
+            return result
+
+        for fact in report.facts:
+            s = fact.detail.summary
+            farm = fact.snapshot.basis.farm_id
+            left = micros(s.window.start)
+            right = micros(s.window.end)
+            row = Ledger.prepare_result(
+                digest(job.binding_hash, str(job.left)), farm, fact, left, right, True
+            )[1]
+            old = owned.pop(str(row[13]), None)
+            if old and replace and content(old["result"]) != content(str(row[-1])):
+                db.execute("DELETE FROM ee_event WHERE id=?", (old["id"],))
+            current = db.execute(
+                "SELECT source FROM ee_event WHERE event_key=?", (row[13],)
+            ).fetchone()
+            if not current:
+                Ledger.insert_result(db, row)
+        if replace:
+            for old in owned.values():
+                db.execute("DELETE FROM ee_event WHERE id=?", (old["id"],))

@@ -14,7 +14,6 @@ from typing import Any, TypeVar
 from uuid import uuid4
 
 from commander.application.ports.journal import JournalMetrics
-from commander.application.settings import feedback_timeout_ms
 from commander.domain.command import (
     TERMINAL_STATES,
     AcceptedCommand,
@@ -22,7 +21,6 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
     CommandState,
-    Feedback,
     utc_now,
     validate_transition,
 )
@@ -54,16 +52,9 @@ class EventRepository:
         *,
         max_storage_bytes: int = 64 * 1024**3,
         retention_seconds: int = 365 * 86400,
-        operation_timeouts_ms: dict[str, int] | None = None,
     ) -> None:
         if max_storage_bytes <= 0 or retention_seconds < 0:
             raise ValueError("invalid storage limits")
-        limit = feedback_timeout_ms()
-        self._feedback_timeout = timedelta(milliseconds=limit)
-        self._operation_windows = {
-            key: timedelta(milliseconds=min(ms, limit))
-            for key, ms in (operation_timeouts_ms or {}).items()
-        }
         self._path = Path(path)
         self._max_bytes = max_storage_bytes
         self._retention = retention_seconds
@@ -337,7 +328,7 @@ class EventRepository:
                 raise RepositoryError("command journal is unavailable")
             rows = self._db.execute(
                 """SELECT payload FROM command_events WHERE command_id=?
-                AND event_kind NOT IN ('FEEDBACK','SETTLEMENT') ORDER BY seq""",
+                AND event_kind !='SETTLEMENT' ORDER BY seq""",
                 (command_id,),
             ).fetchall()
         if not rows:
@@ -388,148 +379,6 @@ class EventRepository:
             ).fetchall()
         results = (self.get(command_id) for (command_id,) in rows)
         return tuple(result for result in results if result is not None)
-
-    def feedback_pending(self, after: str, limit: int) -> tuple[CommandResult, ...]:
-        with self._lock:
-            rows = self._db.execute(
-                """SELECT value FROM repository_meta WHERE
-                name GLOB 'feedback:*' AND name>? ORDER BY name LIMIT ?""",
-                ("feedback:" + after, limit),
-            ).fetchall()
-            return tuple(result for (key,) in rows if (result := self.get(key)) is not None)
-
-    def feedback(self, command_id: str) -> Feedback | None:
-        with self._lock:
-            row = self._db.execute(
-                """SELECT payload FROM command_events WHERE command_id=?
-                AND event_kind='FEEDBACK' ORDER BY seq DESC LIMIT 1""",
-                (command_id,),
-            ).fetchone()
-            if not row:
-                return None
-            data = json.loads(row[0])
-            at = data["feedback_at"]
-            return Feedback(
-                data["feedback_state"],
-                datetime.fromisoformat(at) if at else None,
-                data["feedback_value"],
-                data["tolerance"],
-                data.get("feedback_reason", ""),
-                datetime.fromisoformat(data["feedback_deadline"])
-                if data.get("feedback_deadline")
-                else None,
-            )
-
-    def close_observation(self, device: str, point: str, successor: str) -> None:
-        """在唯一 SQLite writer 上裁决，迟到读回不能覆盖已写入的终态。"""
-        rows = self._db.execute(
-            """SELECT m.value FROM repository_meta m JOIN command_events e
-            ON e.command_id=m.value AND e.seq=0 WHERE m.name GLOB 'feedback:*'
-            AND e.device_id=? AND e.point_id=? AND e.command_id<>?""",
-            (device, point, successor),
-        ).fetchall()
-        for (key,) in rows:
-            previous = self.get(key)
-            if not previous or not previous.completed_at:
-                raise RepositoryError("missing observation boundary")
-            operation = previous.command.spec.operation_id
-            end = previous.completed_at + self._operation_windows.get(
-                operation or "", self._feedback_timeout
-            )
-            if previous.state != CommandState.SUCCEEDED:
-                evidence = Feedback("UNAVAILABLE", reason="execution_unconfirmed")
-            elif utc_now() >= end:
-                evidence = Feedback("TIMEOUT", deadline=end, reason="outside_window")
-            else:
-                evidence = Feedback("SUPERSEDED", reason=successor)
-            self._save_feedback(key, evidence)
-
-    def append_feedback(self, command_id: str, evidence: Feedback) -> None:
-        if evidence.state == "SUPERSEDED":
-            raise RepositoryError("only the journal may establish supersession")
-        self._save_feedback(command_id, evidence)
-
-    def append_feedback_many(self, updates: tuple[tuple[str, Feedback], ...]) -> None:
-        """每轮只提交一次，事务内重新检查同址覆盖和历史终态。"""
-
-        def append() -> None:
-            for key, decision in updates:
-                if decision.state == "SUPERSEDED":
-                    raise RepositoryError("only the journal may establish supersession")
-                self._insert_feedback(key, decision)
-
-        self._transaction(append)
-
-    def _save_feedback(self, command_id: str, evidence: Feedback) -> None:
-        self._transaction(lambda: self._insert_feedback(command_id, evidence))
-
-    def _insert_feedback(self, command_id: str, evidence: Feedback) -> None:
-        result = self.get(command_id)
-        if (
-            not result
-            or not result.dispatched_at
-            or not result.completed_at
-            or (not result.command.spec.operation_id and not result.command.automatic_feedback)
-        ):
-            raise RepositoryError("feedback requires a dispatched operation")
-        if (
-            result.command.automatic_feedback
-            and evidence.state == "CONFIRMED"
-            and (
-                result.state != CommandState.SUCCEEDED
-                or not evidence.at
-                or evidence.at < result.completed_at
-            )
-        ):
-            raise RepositoryError("automatic feedback requires prior successful completion")
-
-        previous = self.feedback(command_id)
-        if previous and (previous.state != "PENDING" or previous == evidence):
-            return
-        successor = evidence.reason if evidence.state == "SUPERSEDED" else None
-        if evidence.at and evidence.at <= result.dispatched_at:
-            raise RepositoryError("feedback predates dispatch")
-        if (
-            previous
-            and previous.at
-            and evidence.at
-            and evidence.at <= previous.at
-            and evidence.state != "TIMEOUT"
-        ):
-            return
-        if (
-            not successor
-            and previous
-            and evidence.state == "TIMEOUT"
-            and (not evidence.at or (previous.at and evidence.at <= previous.at))
-        ):
-            instant, value = previous.at, previous.value
-        else:
-            instant, value = evidence.at, evidence.value
-        insert_event(
-            self._db,
-            {
-                "command_id": command_id,
-                "event_type": "FEEDBACK",
-                "event_id": str(uuid4()),
-                "occurred_at": utc_now().isoformat(),
-                "state": result.state.value,
-                "feedback_state": "SUPERSEDED" if successor else evidence.state,
-                "feedback_reason": successor or evidence.reason,
-                "feedback_deadline": evidence.deadline.isoformat()
-                if evidence.deadline and not successor
-                else None,
-                "feedback_at": instant.isoformat() if instant else None,
-                "feedback_value": value,
-                "tolerance": evidence.tolerance,
-                "device_id": result.command.spec.device_id,
-                "operation_id": result.command.spec.operation_id,
-            },
-        )
-        if evidence.state != "PENDING":
-            self._db.execute(
-                "DELETE FROM repository_meta WHERE name=?", ("feedback:" + command_id,)
-            )
 
     def has_settlement(self, command_id: str) -> bool:
         with self._lock:
@@ -710,8 +559,6 @@ class EventRepository:
                            SELECT 1 FROM command_events AS e
                            WHERE e.command_id=a.command_id
                              AND e.published_ms IS NULL
-                       ) AND NOT EXISTS (
-                           SELECT 1 FROM repository_meta WHERE name='feedback:'||a.command_id
                        ) THEN 1 ELSE 0 END
                    )
                    AND MAX(a.at_ms)<=?

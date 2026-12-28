@@ -107,12 +107,9 @@ message SignalBinding {
   string device_id = 6;
 }
 message DeliverySource {
+  reserved 2, 3, 7, 8;
   string delivery_id = 1;
-  string topic = 2;
-  string cluster_ref = 3;
   repeated string device_ids = 4;
   string data_level = 5;
   repeated string point_table_ids = 6;
-  string credential_ref = 7;
-  repeated string bootstrap_servers = 8;
 }

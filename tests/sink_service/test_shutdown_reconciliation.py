@@ -85,7 +85,8 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown(monkeypatch)
         process.is_alive.return_value = True
         runtime._children[role] = _Child(role, process, Mock(), "v")
 
-    async def shutdown(child, command, *, timeout):
+    async def shutdown(child, command, *, timeout, normal_stop):
+        assert normal_stop
         assert command == "SHUTDOWN" and 0 < timeout < 30
         if child.role == "reliable":
             await asyncio.wait_for(released.wait(), 1)
@@ -124,6 +125,7 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, 
     )
     pending = tmp_path / f"{token}.pending.json"
     worker = object.__new__(SinkDataWorker)
+    worker._reliable_quota = None
     worker._producers = {}
     gate = asyncio.Event()
     task = asyncio.create_task(gate.wait())

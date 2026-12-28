@@ -25,7 +25,13 @@ function demo(farm_id: string, config_hash: string) {
       start: new Date(start).toISOString(),
       end: new Date(start + (simulation ? 22000 : 60000)).toISOString(),
     }
-    if (simulation) windows.set([device, window.start, window.end].join('/'), i)
+    if (simulation)
+      windows.set(
+        [device, new Date(start - 30000).toISOString(), new Date(start + 52000).toISOString()].join(
+          '/',
+        ),
+        i,
+      )
     const value = simulation
       ? delay(i)
       : i % 11 === 0
@@ -201,6 +207,34 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
           (!q.has('target_ids') || q.getAll('target_ids').includes(s.target_id)) &&
           (!q.has('verdicts') || q.getAll('verdicts').includes(s.effective_verdict)),
       )
+    if (q.get('coverage_only') === '1') {
+      const groups = new Map<string, typeof items>()
+      for (const r of items) {
+        const key = [r.target_id, r.task_id, Math.floor(Date.parse(r.window.start) / 60000)].join(
+          '/',
+        )
+        groups.set(key, [...(groups.get(key) ?? []), r])
+      }
+      return paginate(
+        request,
+        [...groups.values()].map((group) => {
+          const r = group[0],
+            at = Math.floor(Date.parse(r.window.start) / 60000) * 60000
+          return {
+            target_id: r.target_id,
+            task_id: r.task_id,
+            window: { start: new Date(at).toISOString(), end: new Date(at + 60000).toISOString() },
+            status: 'COMPLETE',
+            samples: 600,
+            revision: 1,
+            event_count: group.length,
+            pending_count: 0,
+            checked_at: to,
+            algorithm: 'tracking',
+          }
+        }),
+      )
+    }
     if (stats)
       return HttpResponse.json({
         buckets: statistics(items, { start: from, end: to }),

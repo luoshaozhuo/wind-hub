@@ -53,7 +53,7 @@ _ALLOWED_PB2_PREFIXES = (
     "energy_evaluator/main.py",
     "energy_evaluator/infrastructure/adapters/",
     "energy_evaluator/infrastructure/service.py",
-    "energy_evaluator/infrastructure/ingestion.py",
+    "energy_evaluator/infrastructure/bindings.py",
     "energy_evaluator/infrastructure/replay.py",
     "web_server/infrastructure/adapters/outbound/config_codec.py",
     "web_server/infrastructure/adapters/outbound/rpc.py",
@@ -264,7 +264,7 @@ def test_adapter_data_flow_boundaries() -> None:
     import ast
 
     forbidden = {
-        "energy_evaluator/infrastructure/ingestion.py": (".detail.summary.window",),
+        "energy_evaluator/infrastructure/storage_scan.py": (".detail.summary.window",),
         "energy_evaluator/infrastructure/replay.py": (".detail.summary.window",),
         "commander/application/config_manager.py": (".config.commander",),
         "storage_service/application/runtime_config.py": (".config.storage",),

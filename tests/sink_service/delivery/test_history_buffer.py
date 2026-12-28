@@ -154,3 +154,18 @@ def test_loss_diagnostic_keeps_exact_totals(caplog: pytest.LogCaptureFixture) ->
     assert buf.loss["overflow"] == 5 and buf.dropped_points == 10
     assert len(caplog.records) == 3
     assert "reason=overflow count=4 device=d sample=3" in caplog.messages[-1]
+
+
+@pytest.mark.parametrize("status", [[], ["INVALID"], ["UNSENT", "UNCONFIRMED"]])
+def test_snapshot_rejects_ambiguous_state(tmp_path: Path, status: list[str]) -> None:
+    import hashlib
+    import io
+    import json
+    from struct import Struct
+
+    snapshot = HistorySnapshot(tmp_path, "delivery", "scope", 65536)
+    head = json.dumps(["scope", "01", 0, 1.0, "device", "sample", 1, *status]).encode()
+    payload = b"x"
+    frame = Struct("!II32s").pack(len(head), 1, hashlib.sha256(head + payload).digest())
+    with pytest.raises(ValueError):
+        snapshot._read(io.BytesIO(frame + head + payload))

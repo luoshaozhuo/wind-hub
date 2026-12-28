@@ -145,6 +145,13 @@ def prepare(output: Path, *, manager: bool, internal: str = "") -> None:
     with closing(sqlite3.connect(target)) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
+        # 原始场景库只读，场景副本统一绑定同设备的 Storage 业务历史。
+        db.execute(
+            "UPDATE task_evaluation SET kafka_delivery_id="
+            "replace(kafka_delivery_id,'evaluation_sim-','business_history_sim-') "
+            "WHERE kafka_delivery_id GLOB 'evaluation_sim-*'"
+        )
+        db.execute("UPDATE task_delivery SET enabled=0,retired=1 WHERE id GLOB 'evaluation_sim-*'")
         if manager:
             _frequency_modes(db, internal)
         if len(check_listeners(db, "gateway-g2", ["192.168.40.10"])) != 7:

@@ -166,7 +166,7 @@ export function commandHandlers(
       device_id: unit.id,
       farm_id: command.farm_id,
       protocol_state: 'SUCCEEDED',
-      feedback_state: 'UNKNOWN',
+      operation_state: 'SUCCEEDED',
       state: 'SUCCEEDED',
     }
     results.set(operation_id, { session, result })

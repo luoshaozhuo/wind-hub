@@ -58,16 +58,19 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._bindings = bindings
         self._submitted.clear()
 
+    def _blocked(self) -> bool:
+        return bool(self._commander.unresolved and not self._commander.isolated_devices)
+
     async def submit_due(self, *, now_utc: float, now_monotonic: float) -> DispatchReceipt | None:
         self.reason = ""
         if not self._engine.send_due(now_monotonic):
             return None
-        if self._send_lock.locked() or self._commander.unresolved:
+        if self._send_lock.locked() or self._blocked():
             self.reason = "IN_FLIGHT"
             self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc, busy=True)
             return None
         async with self._send_lock:
-            if self._commander.unresolved:
+            if self._blocked():
                 return None
             decision = self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc)
             if decision is None or decision.joint is None or not decision.joint.setpoints:
@@ -99,6 +102,11 @@ class CommandDispatchUseCase(Generic[ResultT]):
             if self._engine.tick_query(now_monotonic=now_monotonic) is None:
                 return ()
             records = await self._commander.poll_unresolved()
+            isolated = (
+                self._commander.isolated_devices if self._commander.unresolved else frozenset()
+            )
+            if isolated is not None:
+                self._engine.isolate_devices(isolated)
             if any(item.io_settled and item.progress == "UNKNOWN" for item, _ in records):
                 self._engine.require_new_cycle()
             return records

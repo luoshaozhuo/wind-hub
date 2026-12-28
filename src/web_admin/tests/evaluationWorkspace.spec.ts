@@ -32,15 +32,15 @@ it('示例原始时序按 100 ms 对齐，缺测区间不按零值绘制', async
         deviceId: targets[0],
         pointIds: signals.map((s) => s[1]),
         startTime: '2026-12-23T00:00:00Z',
-        endTime: '2026-12-23T00:00:22Z',
+        endTime: '2026-12-23T00:01:22Z',
       },
       0,
     )!
-    expect(result.rowCount).toBe(660)
+    expect(result.rowCount).toBe(2460)
     for (const s of result.series) {
-      expect(s.rows.filter((x) => x.quality === 'GOOD')).toHaveLength(203)
-      expect(s.rows[63].value).toBeNull()
-      expect(s.rows[219].time).toBe('2026-12-23T00:00:21.900Z')
+      expect(s.rows.filter((x) => x.quality === 'GOOD')).toHaveLength(803)
+      expect(s.rows[363].value).toBeNull()
+      expect(s.rows[819].time).toBe('2026-12-23T00:01:21.900Z')
     }
   } finally {
     vi.unstubAllEnvs()
@@ -78,11 +78,11 @@ it('自选测点支持仅取叶轮转速，并保留其单位和原始时间', a
         deviceId: targets[0],
         pointIds: ['rotor_speed'],
         startTime: '2026-12-23T00:00:00Z',
-        endTime: '2026-12-23T00:00:22Z',
+        endTime: '2026-12-23T00:01:22Z',
       },
       1,
     )!
-    expect(r.rowCount).toBe(220)
+    expect(r.rowCount).toBe(820)
     expect(r.series[0].unit).toBe('revolution_per_minute')
     expect(r.series[0].rows[0].time).toBe('2026-12-23T00:00:00.000Z')
   } finally {

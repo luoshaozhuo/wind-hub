@@ -15,14 +15,14 @@ CREATE TABLE command_events(caller_id TEXT, request_id TEXT, item_no INTEGER, se
 command_id TEXT NOT NULL, task_id TEXT NOT NULL, device_id TEXT NOT NULL, point_id TEXT NOT
 NULL, fingerprint TEXT NOT NULL, receive_seq INTEGER NOT NULL,
  event_kind TEXT NOT NULL CHECK(event_kind IN ('ACCEPTED', 'CONNECTING', 'EXECUTING',
-'COMPLETED', 'SETTLEMENT', 'FEEDBACK')),
+'COMPLETED', 'SETTLEMENT')),
  state TEXT NOT NULL CHECK(state IN ('ACCEPTED', 'CONNECTING', 'EXECUTING', 'SUCCEEDED',
 'FAILED', 'UNKNOWN', 'INTERRUPTED', 'EXPIRED', 'CANCELLED')),
  at_ms INTEGER NOT NULL, dispatched_ms INTEGER, io_settled INTEGER NOT NULL CHECK(io_settled
 IN(0, 1)), payload BLOB NOT NULL, published_ms INTEGER,
  CHECK((seq=0 AND event_kind='ACCEPTED') OR (seq>0 AND event_kind<>'ACCEPTED')),
  CHECK((event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND state=event_kind)
-    OR (event_kind IN ('COMPLETED', 'SETTLEMENT', 'FEEDBACK') AND state IN ('SUCCEEDED',
+    OR (event_kind IN ('COMPLETED', 'SETTLEMENT') AND state IN ('SUCCEEDED',
 'FAILED', 'UNKNOWN', 'INTERRUPTED', 'EXPIRED', 'CANCELLED'))),
  PRIMARY KEY(caller_id,request_id,item_no,seq),UNIQUE(command_id,seq)) STRICT;
 CREATE UNIQUE INDEX command_terminal ON command_events(command_id) WHERE event_kind='COMPLETED';
@@ -35,8 +35,8 @@ p.receive_seq)=
 NEW.fingerprint, NEW.receive_seq)
   AND ((p.event_kind IN ('ACCEPTED', 'CONNECTING', 'EXECUTING') AND NEW.event_kind IN
 ('CONNECTING', 'EXECUTING', 'COMPLETED'))
-    OR (p.event_kind IN ('COMPLETED', 'SETTLEMENT', 'FEEDBACK') AND NEW.event_kind IN
-('SETTLEMENT', 'FEEDBACK') AND p.state=NEW.state)));
+    OR (p.event_kind IN ('COMPLETED', 'SETTLEMENT') AND NEW.event_kind IN
+('SETTLEMENT') AND p.state=NEW.state)));
 END;
 CREATE INDEX command_outbox ON command_events(receive_seq,seq) WHERE published_ms IS NULL;
 CREATE TABLE command_task(task_id TEXT PRIMARY KEY, desired INTEGER NOT NULL CHECK(desired IN(0,
@@ -147,16 +147,6 @@ def insert_event(
         "INSERT INTO command_events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (*identity, kind, event["state"], when, sent, int(settled), payload, published),
     )
-
-    if kind == "COMPLETED" and sent is not None:
-        db.execute(
-            """INSERT INTO repository_meta(name,value)
-            SELECT 'feedback:'||command_id,command_id FROM command_events
-            WHERE command_id=? AND seq=0 AND (caller_id IN ('energy_manager','gateway')
-            OR json_extract(
-            json_extract(CAST(payload AS TEXT),'$.detail_json'),'$.operation_id') IS NOT NULL)""",
-            (key,),
-        )
 
 
 def save_intent(

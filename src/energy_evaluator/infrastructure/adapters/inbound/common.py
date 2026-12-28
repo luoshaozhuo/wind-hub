@@ -32,13 +32,16 @@ class Common(wire.CommonServiceServicer):
         self, request: pb.Empty, context: Context
     ) -> pb.GetServiceStatusResponse:
         status = effective_status(self.service.manager, self.service.state)
-        for consumer in self.service.consumers.values():
-            status.dependencies.add(
-                name=consumer.feed.topic,
-                dependency_type="Kafka",
-                health="FAILED" if consumer.failed else "READY" if consumer.active else "WAITING",
-                observed_at=status.observed_at,
-            )
+        status.dependencies.add(
+            name=self.service.tasks.config.options.storage_id,
+            dependency_type="Storage",
+            health="FAILED"
+            if self.service.failed
+            else "READY"
+            if self.service.tasks.ready
+            else "WAITING",
+            observed_at=status.observed_at,
+        )
         return status
 
     async def GetCapabilities(  # noqa: N802
@@ -52,7 +55,11 @@ class Common(wire.CommonServiceServicer):
                 "tracking:1",
                 "continuous:1",
                 "local_results",
-                *(["em_execution"] if self.service.ingestion.execution else []),
+                *(
+                    ["em_execution"]
+                    if self.service.tasks.config.options.HasField("energy_manager_id")
+                    else []
+                ),
                 *(["storage_replay"] if "StartReplay" in self.methods else []),
             ],
         )
@@ -63,7 +70,7 @@ class Common(wire.CommonServiceServicer):
         if request.window_ms or request.scope not in ("", "service"):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "仅支持当前实例指标")
         response = pb.GetMetricsResponse()
-        consumers = self.service.consumers.values()
+        scanner = self.service.scanner
         path = Path(self.service.tasks.config.options.result_path)
         free = (await asyncio.to_thread(shutil.disk_usage, path.parent)).free
         now = timestamp(datetime.now(UTC))
@@ -83,8 +90,8 @@ class Common(wire.CommonServiceServicer):
             ("operations_queued", counts.get("QUEUED", 0), "operation"),
             ("operations_running", counts.get("RUNNING", 0), "operation"),
             ("operations_paused", counts.get("PAUSED", 0), "operation"),
-            ("processed", sum(c.processed for c in consumers), "record"),
-            ("fetch_peak", max((c.peak for c in consumers), default=0), "record"),
+            ("processed", scanner.processed if scanner else 0, "record"),
+            ("fetch_peak", scanner.peak if scanner else 0, "record"),
             ("disk_free", free, "byte"),
             (
                 "running",

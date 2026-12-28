@@ -17,7 +17,6 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
     CommandState,
-    Feedback,
 )
 
 _T = TypeVar("_T")
@@ -40,7 +39,6 @@ class CommandControl:
         self._writer = writer
         self._buffer = buffer
         self._accept_timeout = accept_timeout
-        self._last_output: dict[tuple[str, str], str] = {}
 
     async def _run(self, method: Callable[..., _T], *args: Any, **kwargs: Any) -> _T:
         loop = asyncio.get_running_loop()
@@ -97,15 +95,6 @@ class CommandControl:
     async def executing(self, command_id: str) -> None:
         self._buffer.transition(command_id, CommandState.EXECUTING)
 
-    async def begin_write(self, command: AcceptedCommand) -> None:
-        """同址切换只和本地日志同步，绝不等待遥测或旧确认任务。"""
-        target = command.spec.device_id, command.spec.point_id
-        previous = self._last_output.get(target)
-        if previous:
-            await asyncio.wait_for(self._buffer.wait_persisted([previous]), self._accept_timeout)
-        await self._run(self._repository.close_observation, *target, command.command_id)
-        self._last_output[target] = command.command_id
-
     def record_dispatch(self, command_id: str, instant: datetime) -> None:
         self._buffer.record_dispatch(command_id, instant)
 
@@ -157,18 +146,6 @@ class CommandControl:
 
     async def pending_unknown(self, device_id: str) -> tuple[str, ...]:
         return await self._run(self._repository.unknown_commands_for_device, device_id)
-
-    async def feedback_pending(self, after: str, limit: int) -> tuple[CommandResult, ...]:
-        return await self._run(self._repository.feedback_pending, after, limit)
-
-    async def feedback(self, command_id: str) -> Feedback | None:
-        return await self._run(self._repository.feedback, command_id)
-
-    async def append_feedback(self, command_id: str, evidence: Feedback) -> None:
-        await self._run(self._repository.append_feedback, command_id, evidence)
-
-    async def append_feedback_many(self, updates: tuple[tuple[str, Feedback], ...]) -> None:
-        await self._run(self._repository.append_feedback_many, updates)
 
     async def has_settlement(self, command_id: str) -> bool:
         return await self._run(self._repository.has_settlement, command_id)

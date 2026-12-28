@@ -83,10 +83,12 @@ class EventQuery(_message.Message):
     VERDICTS_FIELD_NUMBER: _builtins.int
     BATCH_ID_FIELD_NUMBER: _builtins.int
     TRIAL_ID_FIELD_NUMBER: _builtins.int
+    COVERAGE_ONLY_FIELD_NUMBER: _builtins.int
     page_size: _builtins.int
     page_token: _builtins.str
     batch_id: _builtins.str
     trial_id: _builtins.str
+    coverage_only: _builtins.bool
     @_builtins.property
     def scope(self) -> Global___Scope: ...
     @_builtins.property
@@ -100,10 +102,11 @@ class EventQuery(_message.Message):
         verdicts: _abc.Iterable[_builtins.str] | None = ...,
         batch_id: _builtins.str | None = ...,
         trial_id: _builtins.str | None = ...,
+        coverage_only: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_batch_id", b"_batch_id", "_page_size", b"_page_size", "_trial_id", b"_trial_id", "batch_id", b"batch_id", "page_size", b"page_size", "scope", b"scope", "trial_id", b"trial_id"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_batch_id", b"_batch_id", "_page_size", b"_page_size", "_trial_id", b"_trial_id", "batch_id", b"batch_id", "page_size", b"page_size", "page_token", b"page_token", "scope", b"scope", "trial_id", b"trial_id", "verdicts", b"verdicts"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_batch_id", b"_batch_id", "_page_size", b"_page_size", "_trial_id", b"_trial_id", "batch_id", b"batch_id", "coverage_only", b"coverage_only", "page_size", b"page_size", "page_token", b"page_token", "scope", b"scope", "trial_id", b"trial_id", "verdicts", b"verdicts"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__batch_id: _TypeAlias = _typing.Literal["batch_id"]  # noqa: Y015
     _WhichOneofArgType__batch_id: _TypeAlias = _typing.Literal["_batch_id", b"_batch_id"]  # noqa: Y015
@@ -223,6 +226,7 @@ class EventSummary(_message.Message):
     SOURCE_FIELD_NUMBER: _builtins.int
     QUALITY_FIELD_NUMBER: _builtins.int
     COMPUTED_AT_FIELD_NUMBER: _builtins.int
+    OBSERVED_END_FIELD_NUMBER: _builtins.int
     event_id: _builtins.str
     target_id: _builtins.str
     rule_id: _builtins.str
@@ -252,6 +256,8 @@ class EventSummary(_message.Message):
     def metrics(self) -> _containers.RepeatedCompositeFieldContainer[Global___Measurement]: ...
     @_builtins.property
     def computed_at(self) -> _timestamp_pb2.Timestamp: ...
+    @_builtins.property
+    def observed_end(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
@@ -280,10 +286,11 @@ class EventSummary(_message.Message):
         source: _builtins.str = ...,
         quality: _builtins.str = ...,
         computed_at: _timestamp_pb2.Timestamp | None = ...,
+        observed_end: _timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count", "_round_index", b"_round_index", "_trial_id", b"_trial_id", "computed_at", b"computed_at", "expected_count", b"expected_count", "key", b"key", "round_index", b"round_index", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count", "_round_index", b"_round_index", "_trial_id", b"_trial_id", "computed_at", b"computed_at", "expected_count", b"expected_count", "key", b"key", "observed_end", b"observed_end", "round_index", b"round_index", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count", "_round_index", b"_round_index", "_trial_id", b"_trial_id", "algorithm_hash", b"algorithm_hash", "algorithm_id", b"algorithm_id", "basis_version", b"basis_version", "batch_id", b"batch_id", "computed_at", b"computed_at", "config_hash", b"config_hash", "effective_verdict", b"effective_verdict", "event_id", b"event_id", "event_type", b"event_type", "expected_count", b"expected_count", "key", b"key", "metrics", b"metrics", "ongoing", b"ongoing", "original_verdict", b"original_verdict", "quality", b"quality", "reason", b"reason", "round_index", b"round_index", "rule_id", b"rule_id", "sample_count", b"sample_count", "source", b"source", "target_id", b"target_id", "target_scope", b"target_scope", "task_id", b"task_id", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count", "_round_index", b"_round_index", "_trial_id", b"_trial_id", "algorithm_hash", b"algorithm_hash", "algorithm_id", b"algorithm_id", "basis_version", b"basis_version", "batch_id", b"batch_id", "computed_at", b"computed_at", "config_hash", b"config_hash", "effective_verdict", b"effective_verdict", "event_id", b"event_id", "event_type", b"event_type", "expected_count", b"expected_count", "key", b"key", "metrics", b"metrics", "observed_end", b"observed_end", "ongoing", b"ongoing", "original_verdict", b"original_verdict", "quality", b"quality", "reason", b"reason", "round_index", b"round_index", "rule_id", b"rule_id", "sample_count", b"sample_count", "source", b"source", "target_id", b"target_id", "target_scope", b"target_scope", "task_id", b"task_id", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__expected_count: _TypeAlias = _typing.Literal["expected_count"]  # noqa: Y015
     _WhichOneofArgType__expected_count: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count"]  # noqa: Y015
@@ -309,6 +316,7 @@ class EventPage(_message.Message):
     SNAPSHOT_FIELD_NUMBER: _builtins.int
     TOTAL_FIELD_NUMBER: _builtins.int
     COVERAGE_FIELD_NUMBER: _builtins.int
+    SEGMENTS_FIELD_NUMBER: _builtins.int
     next_page_token: _builtins.str
     snapshot: _builtins.str
     total: _builtins.int
@@ -316,6 +324,8 @@ class EventPage(_message.Message):
     def items(self) -> _containers.RepeatedCompositeFieldContainer[Global___EventSummary]: ...
     @_builtins.property
     def coverage(self) -> Global___Window: ...
+    @_builtins.property
+    def segments(self) -> _containers.RepeatedCompositeFieldContainer[Global___CoverageSegment]: ...
     def __init__(
         self,
         *,
@@ -324,14 +334,74 @@ class EventPage(_message.Message):
         snapshot: _builtins.str = ...,
         total: _builtins.int = ...,
         coverage: Global___Window | None = ...,
+        segments: _abc.Iterable[Global___CoverageSegment] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["coverage", b"coverage"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["coverage", b"coverage", "items", b"items", "next_page_token", b"next_page_token", "snapshot", b"snapshot", "total", b"total"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["coverage", b"coverage", "items", b"items", "next_page_token", b"next_page_token", "segments", b"segments", "snapshot", b"snapshot", "total", b"total"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___EventPage: _TypeAlias = EventPage  # noqa: Y015
+
+@_typing.final
+class CoverageSegment(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TASK_ID_FIELD_NUMBER: _builtins.int
+    TARGET_ID_FIELD_NUMBER: _builtins.int
+    WINDOW_FIELD_NUMBER: _builtins.int
+    STATUS_FIELD_NUMBER: _builtins.int
+    EVENT_COUNT_FIELD_NUMBER: _builtins.int
+    SAMPLES_FIELD_NUMBER: _builtins.int
+    REVISION_FIELD_NUMBER: _builtins.int
+    REASON_FIELD_NUMBER: _builtins.int
+    CHECKED_AT_FIELD_NUMBER: _builtins.int
+    PENDING_COUNT_FIELD_NUMBER: _builtins.int
+    ALGORITHM_FIELD_NUMBER: _builtins.int
+    VIOLATION_SECONDS_FIELD_NUMBER: _builtins.int
+    ENERGY_KWH_FIELD_NUMBER: _builtins.int
+    task_id: _builtins.str
+    target_id: _builtins.str
+    status: _builtins.str
+    event_count: _builtins.int
+    samples: _builtins.int
+    revision: _builtins.int
+    reason: _builtins.str
+    pending_count: _builtins.int
+    algorithm: _builtins.str
+    violation_seconds: _builtins.float
+    energy_kwh: _builtins.float
+    @_builtins.property
+    def window(self) -> Global___Window: ...
+    @_builtins.property
+    def checked_at(self) -> _timestamp_pb2.Timestamp: ...
+    def __init__(
+        self,
+        *,
+        task_id: _builtins.str = ...,
+        target_id: _builtins.str = ...,
+        window: Global___Window | None = ...,
+        status: _builtins.str = ...,
+        event_count: _builtins.int | None = ...,
+        samples: _builtins.int = ...,
+        revision: _builtins.int = ...,
+        reason: _builtins.str = ...,
+        checked_at: _timestamp_pb2.Timestamp | None = ...,
+        pending_count: _builtins.int = ...,
+        algorithm: _builtins.str = ...,
+        violation_seconds: _builtins.float = ...,
+        energy_kwh: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_event_count", b"_event_count", "checked_at", b"checked_at", "event_count", b"event_count", "window", b"window"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_event_count", b"_event_count", "algorithm", b"algorithm", "checked_at", b"checked_at", "energy_kwh", b"energy_kwh", "event_count", b"event_count", "pending_count", b"pending_count", "reason", b"reason", "revision", b"revision", "samples", b"samples", "status", b"status", "target_id", b"target_id", "task_id", b"task_id", "violation_seconds", b"violation_seconds", "window", b"window"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__event_count: _TypeAlias = _typing.Literal["event_count"]  # noqa: Y015
+    _WhichOneofArgType__event_count: _TypeAlias = _typing.Literal["_event_count", b"_event_count"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__event_count) -> _WhichOneofReturnType__event_count | None: ...
+
+Global___CoverageSegment: _TypeAlias = CoverageSegment  # noqa: Y015
 
 @_typing.final
 class EventDetail(_message.Message):

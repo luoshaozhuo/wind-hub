@@ -109,6 +109,21 @@ class Queries:
             args.append(json.dumps(list(query.verdicts)))
         with self.ledger.lock:
             snapshot = self._snapshot(grant)
+            if query.coverage_only:
+                if query.batch_id or query.trial_id or query.verdicts:
+                    raise ValueError("覆盖查询不接受事件过滤条件")
+                coverage = """ FROM ee_coverage WHERE farm=? AND scope=? AND last>? AND first<?
+ AND target IN (SELECT value FROM json_each(?))"""
+                snapshot = digest(
+                    grant.actor,
+                    grant.farm,
+                    json.dumps(sorted(grant.targets)),
+                    str(
+                        self.ledger.db.execute(
+                            "SELECT count(*),min(first),max(first)" + coverage, args
+                        ).fetchone()[:]
+                    ),
+                )
             offset = 0
             if query.page_token:
                 head = query.page_token.partition(".")[0]
@@ -123,6 +138,35 @@ class Queries:
                     raise ConflictError("游标失效，请重新查询")
                 offset = int(head)
             db = self.ledger.db
+            if query.coverage_only:
+                total = db.execute("SELECT count(*)" + coverage, args).fetchone()[0]
+                page = rpc.EventPage(snapshot=snapshot, total=total)
+                for entry in db.execute(
+                    "SELECT *"
+                    + coverage
+                    + " ORDER BY first DESC,task,target,binding_hash LIMIT ? OFFSET ?",
+                    [*args, size, offset],
+                ):
+                    seg = page.segments.add(
+                        task_id=entry["task"],
+                        target_id=entry["target"],
+                        status=entry["status"],
+                        samples=entry["samples"],
+                        revision=entry["revision"],
+                        reason=entry["reason"],
+                        pending_count=entry["pending"],
+                        algorithm=entry["algorithm"],
+                        violation_seconds=entry["violation"],
+                        energy_kwh=entry["energy"],
+                    )
+                    if entry["events"] is not None:
+                        seg.event_count = entry["events"]
+                    seg.checked_at.FromMicroseconds(entry["checked"])
+                    seg.window.start.FromMicroseconds(entry["first"])
+                    seg.window.end.FromMicroseconds(entry["last"])
+                if offset + size < total:
+                    page.next_page_token = self._token(query, snapshot, offset + size)
+                return page
             total, first, last = db.execute(
                 "SELECT count(*),min(e.start_us),max(e.end_us)" + where, args
             ).fetchone()

@@ -549,3 +549,46 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
             await forwarder.stop()
             await server.stop(0)
             await executor.close()
+
+
+@pytest.mark.parametrize("protocol", ["modbus", "ads", "iec104"])
+async def test_late_wire_reply_after_timeout(control, protocol):
+    """原生写越过执行器期限，仅终结型协议应答可以作为解除隔离的凭证。"""
+    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+
+    async with _peer(protocol, blocked=True) as (port, read, entered, release):
+        driver, point = await _native(protocol, port)
+        session = ProtocolSession("WT01", None, driver, prepare_write, protocol=protocol)
+        executor = QueuedExecutor(
+            control, lambda _: session, lambda _: True, prepare_write, write_timeout=0.15
+        )
+        try:
+            value = True if protocol == "iec104" else 21.5
+            (command,) = await executor.accept(
+                [make_spec(point, value=value)], caller_id="operator", request_id="late-wire"
+            )
+            assert await asyncio.to_thread(entered.wait, 3)
+            result = await wait_for_result(executor, command, timeout=3)
+            assert result.state is CommandState.UNKNOWN
+            assert executor.blocked_devices() == {"WT01"}
+            release.set()
+            async with asyncio.timeout(4):
+                while executor._native or executor._auto_recovery:
+                    await asyncio.sleep(0.01)
+            assert await read() == (
+                [("C_SC_NA_1", 1001, value)] if protocol == "iec104" else [value]
+            )
+            assert await control.has_settlement(command.command_id) == (
+                protocol in {"modbus", "ads"}
+            )
+            assert executor.blocked_devices() == ({"WT01"} if protocol == "iec104" else set())
+            assert (await control.get_command(command.command_id)).state is CommandState.UNKNOWN
+        finally:
+            release.set()
+            try:
+                await executor.close(grace_seconds=1)
+            finally:
+                if protocol == "ads":
+                    from core.infrastructure.protocol.ads import ADSDriver
+
+                    await ADSDriver.close_local()

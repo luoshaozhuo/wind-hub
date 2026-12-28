@@ -9,7 +9,6 @@ from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
 from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
-    Checkpoint,
     ConflictError,
     Fact,
     Ledger,
@@ -46,15 +45,9 @@ def populate(ledger: Ledger) -> None:
         s.window.start.FromMilliseconds(i)
         s.window.end.FromMilliseconds(i + 1)
         facts.append(Fact(snap, str(i), detail))
-    ledger.commit(
-        batch="online",
-        farm="f",
-        config_hash="h",
-        start=0,
-        end=10000,
-        facts=tuple(facts),
-        checkpoint=Checkpoint("cluster/topic/group", 0, None, 6, 10),
-    )
+    with ledger.write() as db:
+        for f in facts:
+            Ledger.insert_result(db, Ledger.prepare_result("online", "f", f, 0, 10000, True)[1])
 
 
 def test_selection_pages(tmp_path: Path) -> None:

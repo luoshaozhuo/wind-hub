@@ -114,7 +114,7 @@ export type CommandResult = {
   device_id: string
   farm_id: string
   protocol_state: string
-  feedback_state: string
+  operation_state: string
   state: string
 }
 function intent(op: MonitorOperation): [CommandKind, Command['value']] {

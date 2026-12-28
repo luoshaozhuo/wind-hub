@@ -1,4 +1,4 @@
-"""Read committed dispatch and feedback events without taking the command writer lock."""
+"""Read committed dispatch events without taking the command writer lock."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _read(path: Path, after: int) -> list[tuple[int, bytes, bytes]]:
         return db.execute(
             """SELECT e.rowid, a.payload, e.payload FROM command_events e
             JOIN command_events a ON a.command_id=e.command_id AND a.seq=0
-            WHERE e.rowid>? AND e.event_kind IN ('ACCEPTED','EXECUTING','COMPLETED','FEEDBACK')
+            WHERE e.rowid>? AND e.event_kind IN ('ACCEPTED','EXECUTING','COMPLETED')
             ORDER BY e.rowid LIMIT 128""",
             (after,),
         ).fetchall()
@@ -91,53 +91,23 @@ async def _follow(
                     )
                     if node != "T24":
                         continue
-                feedback = event["event_type"] == "FEEDBACK"
-                if feedback:
-                    # 过程观测保留在命令日志，归因只接收一次终态反馈。
-                    if event["feedback_state"] == "PENDING":
-                        continue
-                    instant = event.get("feedback_at")
-                    value = event.get("feedback_value")
-                else:
-                    instant = json.loads(event.get("detail_json") or "{}").get("dispatched_at")
-                    value = json.loads(initial["requested_value"])
-                decision = feedback and not instant and value is None
-                if decision:
-                    # 无量测时保留判定事件。不得用目标值冒充反馈或生成 T25。
-                    instant = event["occurred_at"]
-                    value = event.get("feedback_reason") or event["feedback_state"]
+                instant = json.loads(event.get("detail_json") or "{}").get("dispatched_at")
+                value = json.loads(initial["requested_value"])
                 if not instant or value is None:
                     continue
                 device, point = initial["device_id"], initial["point_id"]
                 stamp = datetime.fromisoformat(instant)
-                if feedback and not decision:
-                    observed = int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
-                    sink.timing(
-                        device=device,
-                        signal="feedback",
-                        at=observed,
-                        revision=initial["config_reference"],
-                        request=initial["request_id"],
-                        command=initial["command_id"],
-                        detail={
-                            "T25": str(observed),
-                            "state": event["feedback_state"],
-                            "value": value,
-                        },
-                    )
                 sink.offer(
                     device=device,
-                    stage="feedback" if feedback else "dispatch",
+                    stage="dispatch",
                     signal=point,
                     value=value,
-                    unit="" if decision else units.get((device, point), ""),
+                    unit=units.get((device, point), ""),
                     revision=initial["config_reference"],
                     request=initial["request_id"],
                     command=initial["command_id"],
                     source_ns=int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000,
-                    quality="GOOD"
-                    if not feedback or event["feedback_state"] == "CONFIRMED"
-                    else event["feedback_state"],
+                    quality="GOOD" if event["state"] == "SUCCEEDED" else "BAD",
                 )
             if final_read and len(rows) < 128:
                 break

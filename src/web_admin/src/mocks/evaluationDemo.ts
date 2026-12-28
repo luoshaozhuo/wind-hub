@@ -184,12 +184,13 @@ export function eventSamples(
       (task.id === tracking || !['rotor', 'generator', 'angle'].includes(role)),
   )
   return {
-    rowCount: available.length * 220,
+    rowCount: available.length * 820,
     series: available.map(([role, pointId, unit]) => ({
       deviceId: filter.deviceId,
       pointId,
       unit,
-      rows: Array.from({ length: 220 }, (_, i) => {
+      rows: Array.from({ length: 820 }, (_, sample) => {
+        const i = sample - 300
         const t = i / 10 - 1,
           dt = t - (delay(index) ?? 1.5)
         const invalid = delay(index) === null && i >= 63 && i < 80
@@ -206,7 +207,7 @@ export function eventSamples(
           frequency: 50 + 0.01 * Math.sin(i / 13),
         }
         return {
-          time: new Date(start + i * 100).toISOString(),
+          time: new Date(start + sample * 100).toISOString(),
           value: invalid
             ? null
             : role === 'wind'

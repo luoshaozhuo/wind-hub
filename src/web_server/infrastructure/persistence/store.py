@@ -88,6 +88,9 @@ def audit(
 
 
 def initialize(db: sqlite3.Connection, business: sqlite3.Connection) -> None:
+    from web_server.infrastructure.persistence.command_state import initialize_checks
+
+    initialize_checks(business)
     with db:
         db.execute("UPDATE operation SET state='unknown' WHERE domain='web' AND state='pending'")
         db.execute("UPDATE publication SET state='unknown' WHERE domain='web' AND state='pending'")

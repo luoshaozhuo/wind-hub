@@ -1165,6 +1165,10 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
         await client.close()
         client = new_client()
         await client.open()
+        result.commands[0].io_settled = False
+        await check_pending()
+        assert client.isolated_devices is None
+        result.commands[0].io_settled = True
         await check_pending()
         result.io_settled = True
         for completed in result.commands:
@@ -1685,9 +1689,9 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
                 state="SUCCEEDED",
                 outcome="CONFIRMED_SUCCESS",
                 io_settled=True,
-                feedback_state="PENDING",
             )
             child.dispatched_at.FromDatetime(datetime.now(UTC))
+            child.updated_at.CopyFrom(child.dispatched_at)
             server.result = result
             await client.poll_unresolved()
             assert client.unresolved == {key}
@@ -1700,12 +1704,28 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
                 (DEVICE_ID, "p"): None,
                 (DEVICE_ID, "q"): None,
             }
-            child.feedback_at.FromDatetime(datetime.now(UTC))
-            child.feedback_state = "CONFIRMED"
-            child.feedback_value.double_value = value * 1000 + (
-                50 if release and not confirmed else 0
-            )
+            client.manual.observe = lambda operation, device, revision, pair=(
+                now,
+                value * 1000,
+            ): pair
             await client.poll_unresolved()
+            assert client.unresolved == {key}
+            sample_value = value * 1000 + (50 if release and not confirmed else 0)
+            observed_at = datetime.now(UTC).timestamp()
+            client.manual.observe = lambda operation, device, revision, pair=(
+                observed_at,
+                sample_value,
+            ): pair
+            await client.poll_unresolved()
+            if release and not confirmed:
+                assert client.unresolved == {key}
+                from unittest.mock import patch
+
+                with patch(
+                    "energy_manager.infrastructure.adapters.outbound.manual.time.time",
+                    return_value=now + 31,
+                ):
+                    await client.poll_unresolved()
             assert not client.unresolved
             holds = client.manual.holds(now, "revision-1")
             if not release:
@@ -1769,10 +1789,22 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
         signal.device_id = DEVICE_ID
         signal.point = output.business_point_id
         signal.unit = "watt"
+        state = add("signal", "state").signal_spec
+        state.device_id = DEVICE_ID
+        state.point = "p_meas"
+        state.unit = "watt"
+        state.approved_digest = "a" * 64
+        state.reviewer_id = "test"
+        state.reviewed_ms = 1
+        state.max_skew_ms = 30000
+        for b in dto.point_bindings:
+            if b.device_id == DEVICE_ID and b.point_role == "p_meas":
+                b.business_point_id = "p_meas"
         for action in ("limit", "release"):
             op = add("operation", action).operation_spec
             op.action = action
             op.output_role = "output"
+            op.feedback_role = "state"
             op.timeout_ms = 10000
             if action == "release":
                 op.value = 0
@@ -1866,11 +1898,12 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
                     state="SUCCEEDED",
                     outcome="CONFIRMED_SUCCESS",
                     io_settled=True,
-                    feedback_state="CONFIRMED",
                 )
                 child.dispatched_at.FromDatetime(now + timedelta(microseconds=1))
-                child.feedback_at.FromDatetime(datetime.now(UTC))
-                child.feedback_value.CopyFrom(item.value)
+                child.updated_at.FromDatetime(datetime.now(UTC))
+                monkeypatch.setitem(
+                    _READINGS, "p_meas", (float(item.value.double_value) / 1000, "kW")
+                )
                 if not release:
                     toggle.enabled = True
                     toggle.request_id = "premature-resume"
@@ -1921,6 +1954,79 @@ async def test_mismatched_denial_survives_restart_and_not_found(tmp_path: Path) 
         assert missing.value.code() == grpc.StatusCode.NOT_FOUND
         assert client.unresolved == {"uncertain"}
         assert not server.submissions
+    finally:
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_only_proven_unsettled_devices_are_isolated(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.devices["peer"] = cmd.Device(
+        device_id="peer", revision="revision-1", availability="CONFIGURED"
+    )
+    server.points["peer"] = server.points[DEVICE_ID]
+    bindings = tuple(
+        CommandBinding(device, "p", "commander-point-p", "revision-1", "kW")
+        for device in (DEVICE_ID, "peer")
+    )
+    now = datetime.now(UTC).timestamp()
+    joint = JointCandidate(
+        config_hash="a" * 64,
+        state_revision=1,
+        p_cycle_id="p1",
+        q_cycle_id=None,
+        expires_at=now + 60,
+        setpoints=tuple(JointSetpoint(b.device_id, 800.0, None, 800.0, 0.0) for b in bindings),
+    )
+    peer = replace(joint, p_cycle_id="p2", setpoints=joint.setpoints[1:])
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}",
+        token=COMMANDER_TOKEN,
+        timeout_s=3,
+        journal_path=tmp_path / "pending.sqlite3",
+    )
+    await stack.start_commander()
+    try:
+        await client.open()
+        await client.submit(joint, bindings, now_utc=now, request_id="first")
+        assert client.isolated_devices is None
+        result = cmd.GetRequestResultResponse(request_id="first", state="UNKNOWN", io_settled=False)
+        server.result = result
+        for i, item in enumerate(server.submissions[0].commands):
+            result.commands.add(
+                command_id=f"first-{i}",
+                device_id=item.device_id,
+                point_id=item.point_id,
+                state="SUCCEEDED" if i else "UNKNOWN",
+                outcome="CONFIRMED_SUCCESS" if i else "UNKNOWN",
+                io_settled=bool(i),
+            )
+        await client.poll_unresolved()
+        assert client.isolated_devices == {DEVICE_ID}
+        result.commands[1].command_id = "foreign"
+        with pytest.raises(CommanderAdapterError, match="identity mismatch"):
+            await client.poll_unresolved()
+        assert client.isolated_devices is None
+        result.commands[1].command_id = "first-1"
+        result.commands[1].outcome = "UNKNOWN"
+        await client.poll_unresolved()
+        assert client.isolated_devices is None
+        result.commands[1].outcome = "CONFIRMED_SUCCESS"
+        await client.poll_unresolved()
+        server.devices[DEVICE_ID].availability = "BLOCKED"
+        for invalid in (joint, replace(peer, config_hash="b" * 64)):
+            with pytest.raises(CommanderAdapterError, match="unresolved"):
+                await client.submit(invalid, bindings, now_utc=now)
+        await client.submit(peer, bindings, now_utc=now, request_id="second")
+        assert client.unresolved == {"first", "second"}
+        assert [c.device_id for c in server.submissions[1].commands] == ["peer"]
+        assert client.isolated_devices is None
     finally:
         await client.close()
         await stack.stop_commander()

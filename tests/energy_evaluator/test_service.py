@@ -9,7 +9,6 @@ import pytest
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as pb
 from contracts import energy_evaluator_pb2_grpc as wire
-from core.domain.ordered_record import OrderedRecord
 from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
@@ -32,10 +31,9 @@ async def test_live_tasks_and_evidence(tmp_path: Path) -> None:
         m.name for m in pb.DESCRIPTOR.services_by_name["EnergyEvaluatorService"].methods
     )
     roles = {token: Access(grant, methods)}
-    sealed = []
     with closing(Ledger(tmp_path / "ee.sqlite")) as ledger:
         populate(ledger)
-        tasks = Tasks(ledger, config, lambda _, t: sealed.append(t))
+        tasks = Tasks(ledger, config)
         tasks.ready = True
         server = grpc.aio.server()
         wire.add_EnergyEvaluatorServiceServicer_to_server(EvaluationRpc(tasks, roles), server)
@@ -59,7 +57,7 @@ async def test_live_tasks_and_evidence(tmp_path: Path) -> None:
                 tasks.reload(config)
                 assert (await stub.GetTaskState(key, metadata=metadata)) == stopped
                 assert (await stub.SetTaskState(action, metadata=metadata)) == stopped
-                assert sealed == ["t"]
+                assert ledger.db.execute("SELECT count(*) FROM ee_operation").fetchone()[0] == 1
                 action.start = True
                 with pytest.raises(grpc.aio.AioRpcError) as conflict:
                     await stub.SetTaskState(action, metadata=metadata)
@@ -107,9 +105,7 @@ async def test_generation_abort_and_adjacent_basis() -> None:
         await activate_generation(
             live,
             {source: "v2"},
-            live,
             lambda version: ("wtg", {("task", "wtg"): version}),
-            lambda _: "",
             reject,
             live.update,
         )
@@ -136,7 +132,7 @@ async def test_revoked_inflight_query_and_cross_farm(
     entered, release = Event(), Event()
     with closing(Ledger(tmp_path / "access.db")) as ledger:
         populate(ledger)
-        tasks = Tasks(ledger, config, lambda *_: pytest.fail("unexpected task transition"))
+        tasks = Tasks(ledger, config)
         tasks.ready = True
         service = EvaluationRpc(tasks, roles)
         original = service.queries.page
@@ -193,20 +189,22 @@ async def test_version_boundary_reload_and_trace(
 ) -> None:
     """热加载只替换完整候选。两个版本各封存一项并从查询端反查输入关联。"""
     from datetime import UTC, datetime
-    from unittest.mock import AsyncMock
+    from unittest.mock import AsyncMock, Mock
 
     from contracts import configuration_pb2 as config
     from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
     from energy_evaluator.infrastructure import service as runtime
     from energy_evaluator.infrastructure.adapters.outbound.queries import Queries
-    from energy_evaluator.infrastructure.ingestion import prepare
-    from tests.energy_evaluator.test_capacity import equipment, payload
+    from energy_evaluator.infrastructure.bindings import prepare
+    from energy_evaluator.infrastructure.storage_scan import Scanner
+    from tests.energy_evaluator.plans import setup_config
+    from tests.energy_evaluator.test_storage_scan import source as device
 
     base = datetime(2026, 1, 1, tzinfo=UTC)
     start = int(base.timestamp()) * 1000
     at = start + 3000
-    dto, feed = equipment(1, "test")
-    dto.sources[0].bootstrap_servers.append("localhost:9092")
+    dto = setup_config()
+    del dto.tasks[1]
     dto.bases[0].document_key = "contract"
     dto.bases[0].effective_from_ms = start
     dto.bases[0].effective_to_ms = at
@@ -226,7 +224,7 @@ async def test_version_boundary_reload_and_trace(
             revision, config.ServiceRuntimeConfigResponse(energy_evaluator=dto)
         )
 
-    inputs = {"k": feed.devices}
+    inputs = {"k": {"wtg_001": device}}
     initial = source("first")
     active = initial.config.energy_evaluator
     first = runtime.Prepared(active, prepare(active, inputs, "test"), "first")
@@ -237,14 +235,28 @@ async def test_version_boundary_reload_and_trace(
         service = runtime.Service(
             RuntimeBootstrap("ee", "config:50051"), initial, first, ledger, "test", ()
         )
-        consumer = service.consumers["c", "test"]
-        recorded = {}
+        recorded = {i: f"storage:{i}" for i in range(55)}
 
         def run(left: int, right: int) -> None:
-            for i in range(left, right):
-                raw = payload("wtg_001", i, base)
-                recorded[i] = OrderedRecord.decode(raw).record_id
-                service.ingestion.consume(consumer.feed, 0, i, b"farm:wtg_001", raw)
+            history = Mock()
+            history.measurements.return_value = [
+                (
+                    (start + i * 100) * 1000,
+                    {
+                        "target": 10 + 10 * (i // 20 % 2),
+                        "actual": 10 + 10 * (max(0, i - 2) // 20 % 2),
+                        "wind": 10,
+                    },
+                    recorded[i],
+                )
+                for i in range(left, right)
+            ]
+            scanner = Scanner(service.tasks, history, service.manager.current.resource.config_hash)
+            scanner.started = (start + left * 100 + 100) * 1000
+            binding = service.feeds["farm", "k"].plans["a" if not left else "next", "wtg_001"]
+            now = (start + right * 100) * 1000
+            job = scanner.schedule(binding, device, "wtg_001", now)[0]
+            assert scanner.run(job, now)
 
         try:
             run(0, 30)
@@ -255,13 +267,7 @@ async def test_version_boundary_reload_and_trace(
                 return (
                     [
                         tuple(row)
-                        for row in ledger.db.execute(
-                            "SELECT * FROM ee_checkpoint ORDER BY source, partition_id"
-                        )
-                    ],
-                    [
-                        tuple(row)
-                        for row in ledger.db.execute("SELECT * FROM ee_pending ORDER BY rowid")
+                        for row in ledger.db.execute("SELECT * FROM ee_coverage ORDER BY first")
                     ],
                     ledger.detail("farm", old),
                 )
@@ -279,9 +285,9 @@ async def test_version_boundary_reload_and_trace(
             assert (await service.manager.reload()).result == "FAILED"
             assert (
                 service.manager.current.resource is first
-                and consumer.feed is first.feeds["c", "test"]
+                and service.feeds["farm", "k"] is first.feeds["farm", "k"]
             )
-            assert service.ingestion.config_hash == "first"
+            assert service.manager.current.resource.config_hash == "first"
             assert persisted() == before
             new_task.options.signal_bindings[0].unit = "kW"
             dto.rules[1].options.thresholds.predicate.threshold.number = 0.3
@@ -315,75 +321,28 @@ async def test_version_boundary_reload_and_trace(
                 assert event.metrics and all(m.quality for m in event.metrics)
                 assert event.original_verdict == "PASS"
         finally:
-            await consumer.client.stop()
+            service.stopping = True
 
 
-@pytest.mark.asyncio
 @pytest.mark.safety
-async def test_execution_feed_has_only_observation_calls() -> None:
-    """对 EM 读链的所有实际 RPC 计数，未注册的控制调用也进入计数。"""
-    import asyncio
-    from contextlib import suppress
+def test_evaluation_has_no_control_clients():
+    """所有 EE 代码只能通过数据接口读取控制证据。"""
+    import ast
 
-    from contracts import common_pb2 as common
-    from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
+    import energy_evaluator
 
-    seen: list[str] = []
-    entered = asyncio.Event()
-
-    class Audit(grpc.aio.ServerInterceptor):
-        async def intercept_service(self, continuation, handler_call_details):
-            seen.append(handler_call_details.method)
-            return await continuation(handler_call_details)
-
-    class Evidence:
-        async def GetServiceInfo(self, request, context):  # noqa: N802
-            return common.GetServiceInfoResponse(
-                service_id="em",
-                process_role="energy_manager",
-                runtime_instance_id="one",
-                contract_version="1",
-            )
-
-        async def Watch(self, request, context):  # noqa: N802
-            assert request.topic == "energy_manager.control_execution"
-            entered.set()
-            await asyncio.Event().wait()
-            yield common.WatchFrame()
-
-    server = grpc.aio.server(interceptors=(Audit(),))
-    source = Evidence()
-    server.add_generic_rpc_handlers(
-        (
-            grpc.method_handlers_generic_handler(
-                common.DESCRIPTOR.services_by_name["CommonService"].full_name,
-                {
-                    "GetServiceInfo": grpc.unary_unary_rpc_method_handler(
-                        source.GetServiceInfo,
-                        request_deserializer=common.Empty.FromString,
-                        response_serializer=common.GetServiceInfoResponse.SerializeToString,
-                    ),
-                    "Watch": grpc.unary_stream_rpc_method_handler(
-                        source.Watch,
-                        request_deserializer=common.WatchRequest.FromString,
-                        response_serializer=common.WatchFrame.SerializeToString,
-                    ),
-                },
-            ),
-        )
-    )
-    addr = f"127.0.0.1:{server.add_insecure_port('127.0.0.1:0')}"
-    await server.start()
-    observer = ExecutionFeed(addr, "e" * 32, "em", "farm", 10)
-    runner = asyncio.create_task(observer.observe(lambda reason: pytest.fail(reason)))
-    try:
-        await asyncio.wait_for(entered.wait(), 5)
-        assert seen == [
-            "/windhub.common.CommonService/GetServiceInfo",
-            "/windhub.common.CommonService/Watch",
-        ]
-    finally:
-        runner.cancel()
-        with suppress(asyncio.CancelledError):
-            await runner
-        await server.stop(0)
+    root = Path(energy_evaluator.__file__).parent
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import | ast.ImportFrom):
+                names = [name.name for name in node.names]
+                if isinstance(node, ast.ImportFrom):
+                    names.append(node.module or "")
+                for name in names:
+                    assert name.split(".")[-1] not in {
+                        "commander_pb2_grpc",
+                        "energy_manager_pb2_grpc",
+                        "aiokafka",
+                    }, path
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in {"CommanderServiceStub", "EnergyManagerServiceStub"}, path

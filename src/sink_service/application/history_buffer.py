@@ -18,6 +18,7 @@ class Record:
     device: str
     sample: str
     points: int
+    unconfirmed: bool = False
 
     @property
     def size(self) -> int:

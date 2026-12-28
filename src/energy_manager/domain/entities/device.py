@@ -103,38 +103,36 @@ class DeviceState:
 
     def controllable(self, channel: str, now: float) -> bool:
         """读取时即时收紧权限，不用周期发布延长旧 GOOD 样本。"""
+        return not self.control_blocker(channel, now)
+
+    def control_blocker(self, channel: str, now: float) -> str:
+        """给分配记录保留首个不满足授权条件的原因。"""
         if channel not in {"p", "q"} or not math.isfinite(now):
-            return False
-        owner = self.owner_p if channel == "p" else self.owner_q
-        if owner != "ENERGY_MANAGER":
-            return False
+            return "INVALID_CONTROL_CONTEXT"
+        if (self.owner_p if channel == "p" else self.owner_q) != "ENERGY_MANAGER":
+            return "NO_CONTROL_AUTHORIZATION"
         if (self.p_bounds if channel == "p" else self.q_bounds) is None:
-            return False
-        required = (
-            "is_fault",
-            "is_maintenance",
-            "is_grid_connected",
-            "local_state_rep",
-            "is_test",
-            "p_enabled" if channel == "p" else "q_enabled",
-            "p_external" if channel == "p" else "q_external",
-        )
-        for name in required:
-            if self.signal(name, now) is None:
-                return False
-        if (
-            self.signals["is_fault"].value is not False
-            or self.signals["is_maintenance"].value is not False
-            or self.signals["is_grid_connected"].value is not True
-            or self.signals["is_test"].value is not False
-            or self.signals["local_state_rep"].value != "REMOTE"
-            or self.signals["p_enabled" if channel == "p" else "q_enabled"].value is not True
-            or self.signals["p_external" if channel == "p" else "q_external"].value is not False
+            return "MISSING_BOUNDS"
+        for name, expected in (
+            ("is_fault", False),
+            ("is_maintenance", False),
+            ("is_grid_connected", True),
+            ("local_state_rep", "REMOTE"),
+            ("is_test", False),
+            (f"{channel}_enabled", True),
+            (f"{channel}_external", False),
         ):
-            return False
-        return (
-            self.definition.dispatch_p if channel == "p" else self.definition.dispatch_q
-        ) is not DispatchPolicy.READ_ONLY
+            sample = self.signal(name, now)
+            if sample is None:
+                return f"UNTRUSTED:{name}"
+            if (
+                sample.value is not expected
+                if isinstance(expected, bool)
+                else sample.value != expected
+            ):
+                return f"INTERLOCK:{name}"
+        policy = self.definition.dispatch_p if channel == "p" else self.definition.dispatch_q
+        return "READ_ONLY" if policy is DispatchPolicy.READ_ONLY else ""
 
     def safe_pair(self, p: float, q: float, now: float) -> bool:
         """旧在途区间与新设定值共同验证，绝不假设另一通道为零。"""

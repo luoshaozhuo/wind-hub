@@ -321,12 +321,11 @@ async def test_user_operation_atomic_admission_revocation_and_replay(
 
 
 @pytest.mark.parametrize("caller", ["gateway", "energy_manager"])
-async def test_automatic_dispatch_feedback_is_durable_and_unique(
+async def test_protocol_dispatch_is_durable(
     idem_stack: _IdemStack, monkeypatch: pytest.MonkeyPatch, caller: str
 ) -> None:
     from dataclasses import replace
 
-    from commander.domain.command import Feedback
     from core.application import ProtocolWrite, ProtocolWriteResult
 
     session = idem_stack.sessions["WT01"]
@@ -343,12 +342,6 @@ async def test_automatic_dispatch_feedback_is_durable_and_unique(
     )
     await _settle(idem_stack, accepted)
     await asyncio.wait_for(idem_stack.buffer.wait_persisted([accepted[0].command_id]), 2)
-    (result,) = await idem_stack.control.feedback_pending("", 16)
-    assert result.dispatched_at and result.command.spec.operation_id is None
-    reply = Feedback(
-        "CONFIRMED", result.dispatched_at + timedelta(milliseconds=100), result.command.spec.value
-    )
-    await idem_stack.control.append_feedback_many(((result.command.command_id, reply),))
-    await idem_stack.control.append_feedback(result.command.command_id, reply)
-    assert await idem_stack.control.feedback_pending("", 16) == ()
-    assert await idem_stack.control.feedback(result.command.command_id) == reply
+    result = await idem_stack.control.get_command(accepted[0].command_id)
+    assert result and result.dispatched_at and result.state.value == "SUCCEEDED"
+    assert result.command.spec.operation_id is None

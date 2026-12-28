@@ -150,7 +150,8 @@ async def test_same_device_with_distinct_targets_is_exclusive() -> None:
         await runtime.shutdown()
 
 
-async def test_unsettled_generation_keeps_target_and_device_ownership() -> None:
+@pytest.mark.parametrize("read_status", [True, False])
+async def test_unsettled_generation_keeps_target_and_device_ownership(read_status: bool) -> None:
     target = OutputTarget("g1", "a")
     runtime, writer = _runtime(
         _scenario("first", "d1", target),
@@ -164,7 +165,8 @@ async def test_unsettled_generation_keeps_target_and_device_ownership() -> None:
         with pytest.raises(GeneratorError, match="target ownership retained"):
             await runtime.start("second", None, "revision")
         writer.allow_settle = True
-        await runtime.get_generation(first.generation_id)
+        if read_status:
+            await runtime.get_generation(first.generation_id)
         second = await runtime.start("second", None, "revision")
         assert second.generation_id != first.generation_id
     finally:

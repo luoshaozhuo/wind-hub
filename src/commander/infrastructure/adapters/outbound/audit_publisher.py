@@ -40,7 +40,6 @@ class AuditPublisher:
             "EXECUTING",
             "COMPLETED",
             "IO_SETTLED",
-            "FEEDBACK",
             "RECOVERY_FENCE_COMMITTED",
         ):
             raise ValueError("invalid Commander command event type")

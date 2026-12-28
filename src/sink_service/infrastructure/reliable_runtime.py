@@ -9,6 +9,7 @@ import json
 import logging
 import time
 from collections import deque
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -148,6 +149,12 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("Reliable Kafka requires acks=all and enable_idempotence=1")
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
+        self.replay_unconfirmed = ext.get(
+            "business_duplicate_policy"
+        ) == "allow_at_least_once" and json.loads(
+            str(ext.get("dedup_identity_fields") or "[]")
+        ) == ["wind_farm_id", "device_id", "data_level", "sample_time"]
+        self.handoff_count = 0
         self.output_quota: OutputQuota | None = None
         self._servers = bootstrap
         self._topic = str(ext["topic"])
@@ -448,6 +455,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._snapshot_read = True
             return None
         if record is not None:
+            if record.unconfirmed and not self.replay_unconfirmed:
+                raise RuntimeError("snapshot requires same-key deduplication")
             # 文件读取期间当前队列可能已经占用预留空间，不能为回放淘汰实时数据。
             buf = self.buffer
             if record.size > buf.budget.memory:
@@ -459,8 +468,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             snapshot.advance()
         return record
 
-    async def save_remaining(self, deadline: float) -> bool:
-        """在事件循环内冻结确定未发记录，未决原生写仍归原任务所有。"""
+    async def save_remaining(self, deadline: float, *, normal_stop: bool = True) -> bool:
+        """冻结未发记录，只有正常停机允许按策略另存未确认的原始写入。"""
         if self._consuming or self._prefetching:
             _LOG.error(
                 "history source or snapshot reader still active: %s", self._definition.delivery_id
@@ -468,6 +477,22 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             return False
         buf = self.buffer
         pending = tuple(buf.flight) if self._submitted else ()
+        self.handoff_count = 0
+        if (
+            normal_stop
+            and pending
+            and self.replay_unconfirmed
+            and self._target_epoch
+            and self._source_epoch
+        ):
+            # 保留完整原字节。只有进程退出后才可由同目标的新实例重读。
+            frozen = tuple(replace(item, unconfirmed=True) for item in buf.flight.values())
+            if not await self._save_snapshot(
+                (*frozen, *buf.history.values(), *buf.current.values()), deadline
+            ):
+                return False
+            self.handoff_count = len(frozen)
+            return True
         items = (
             *(() if pending else buf.flight.values()),
             *buf.history.values(),

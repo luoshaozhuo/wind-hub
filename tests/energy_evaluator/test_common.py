@@ -68,6 +68,9 @@ async def test_process_common(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         prepared = await load(boot, source, "domain", ())
         with closing(Ledger(Path(c.options.result_path))) as ledger:
             service = Service(boot, source, prepared, ledger, "domain", ())
+            from energy_evaluator.infrastructure.adapters.outbound.history import History
+
+            service.attach_storage(History("127.0.0.1:59999", "x" * 32))
             server = build_server(service, ProcessIdentity("ee", "energy_evaluator", "test", "1"))
             port = server.add_insecure_port("127.0.0.1:0")
             await server.start()

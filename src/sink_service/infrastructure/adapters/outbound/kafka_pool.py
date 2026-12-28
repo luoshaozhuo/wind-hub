@@ -67,6 +67,7 @@ class SharedKafkaOutput:
         return await self._quota.run(
             self._sink_id,
             lambda: self._writer.write_encoded_batch(payloads, key=key, stripe=stripe),
+            on_frozen=lambda: BatchOutcome((), (), "Kafka shutdown before quota admission"),
         )
 
 

@@ -173,11 +173,15 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/energy_manager/test_domain_control.py"
         "::test_fast_mode_first_step_and_calculation_latency[inr]",
         "tests/energy_manager/test_p0_regressions.py"
-        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change[False]",
+        "tests/energy_manager/test_p0_regressions.py"
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change[True]",
     ),
     "EM-TC-04": (
         "tests/energy_manager/test_p0_regressions.py"
-        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change[False]",
+        "tests/energy_manager/test_p0_regressions.py"
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change[True]",
     ),
     "COMMON-TC-03": (
         "tests/energy_manager/test_runtime_service.py"

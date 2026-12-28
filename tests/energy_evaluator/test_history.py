@@ -16,10 +16,10 @@ from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSour
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access
 from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
-from energy_evaluator.infrastructure.ingestion import position, prepare
+from energy_evaluator.infrastructure.bindings import prepare
 from energy_evaluator.infrastructure.replay import Replays
 from energy_evaluator.infrastructure.service import Prepared, Service
-from tests.energy_evaluator.test_ingest import POINTS, record, setup_config
+from tests.energy_evaluator.plans import POINTS, setup_config
 
 pytestmark = pytest.mark.module
 
@@ -88,7 +88,7 @@ async def test_history_replay(tmp_path: Path) -> None:
     try:
         dto = setup_config()
         del dto.tasks[1]
-        dto.sources[0].bootstrap_servers.append("localhost:9092")
+
         dto.bases[0].options.source_ref = "basis"
         device = DeviceSource(
             "collector",
@@ -100,7 +100,7 @@ async def test_history_replay(tmp_path: Path) -> None:
             "k",
         )
         feeds = prepare(dto, {"k": {"wtg_001": device}}, "test")
-        feed = feeds[("c", "topic")]
+        feed = feeds[("farm", "k")]
         envelope = config.ServiceRuntimeConfigResponse(energy_evaluator=dto)
         with closing(Ledger(tmp_path / "ee.db")) as ledger:
             service = Service(
@@ -112,17 +112,15 @@ async def test_history_replay(tmp_path: Path) -> None:
                 (),
             )
             try:
-                for i in range(21):
-                    service.ingestion.consume(
-                        feed,
-                        0,
-                        i,
-                        b"farm:wtg_001",
-                        record(i),
-                    )
+                from energy_evaluator.infrastructure.storage_scan import Scanner
+
+                scanner = Scanner(service.tasks, History(f"127.0.0.1:{port}", token), "h")
+                scanner.started = 60000000
+                job = scanner.schedule(feed.plans["a", "wtg_001"], device, "wtg_001", 61300000)[0]
+                assert await asyncio.to_thread(scanner.run, job, 62000000)
                 old = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
                 detail = ledger.detail("farm", old)
-                before = position(ledger, feed.source, 0)
+                before = tuple(ledger.db.execute("SELECT * FROM ee_coverage").fetchone())
                 access = Access(
                     Grant("actor", "farm", frozenset({("DEVICE", "wtg_001")})),
                     frozenset({"StartReplay", "DeleteResults"}),
@@ -170,8 +168,7 @@ async def test_history_replay(tmp_path: Path) -> None:
                         assert (await run(failure)).state == "FAILED"
                         assert ledger.detail("farm", old) == detail
                     failure = ""
-                    ledger.online.set()
-                    try:
+                    with ledger.publishing():
                         req.request_id = "pause"
                         paused = replay.submit("StartReplay", req, access, lambda: None)
                         for _ in range(100):
@@ -191,8 +188,7 @@ async def test_history_replay(tmp_path: Path) -> None:
                         for job in [*waiting, paused]:
                             assert replay.get(job.key, access, cancel=True).state == "CANCELLED"
                         assert ledger.detail("farm", old) == detail
-                    finally:
-                        ledger.online.clear()
+
                     req.persist = False
                     op = await run("preview")
                     assert op.state == "COMPLETED" and op.preview, op
@@ -221,13 +217,14 @@ async def test_history_replay(tmp_path: Path) -> None:
                     assert (
                         first.summary.original_verdict == second.summary.original_verdict == "PASS"
                     )
-                    assert before == position(ledger, feed.source, 0)
+                    assert before == tuple(
+                        ledger.db.execute("SELECT * FROM ee_coverage").fetchone()
+                    )
                     req.scope.window.end.FromMicroseconds(start + 700000)
                     with pytest.raises(ConflictError):
                         replay.submit("StartReplay", req, access, lambda: None)
             finally:
-                for consumer in service.consumers.values():
-                    await consumer.client.stop()
+                service.stopping = True
     finally:
         await provider.stop(0)
 
@@ -237,12 +234,12 @@ async def test_history_replay(tmp_path: Path) -> None:
     [
         "",
         "coverage",
-        "feedback",
+        "dispatch",
         "revision",
         "ambiguous",
         "foreign",
-        "stale_reply",
-        "same_time",
+        "wrong_dispatch_revision",
+        "before_output",
         "ordinary",
         "split_roles",
         "partial_trial",
@@ -273,7 +270,7 @@ def test_archived_control_requires_unique_evidence(
     summary.window.start.FromMilliseconds(500)
     summary.window.end.FromMilliseconds(1500)
     rows = []
-    for seq, stage in enumerate(["output", "dispatch", "feedback"], 1):
+    for seq, stage in enumerate(["output", "dispatch"], 1):
         if stage == missing:
             continue
         row = storage.ControlRecord(
@@ -293,7 +290,7 @@ def test_archived_control_requires_unique_evidence(
             trial_id="trial",
             round_no=1,
         )
-        if stage == "feedback":
+        if stage == "dispatch":
             if missing == "conflicting_trial":
                 row.trial_id = "another"
             if missing == "conflicting_cycle":
@@ -312,10 +309,10 @@ def test_archived_control_requires_unique_evidence(
         if missing == "ordinary":
             row.ClearField("trial_id")
             row.ClearField("round_no")
-        if stage == "feedback" and missing == "stale_reply":
+        if stage == "dispatch" and missing == "wrong_dispatch_revision":
             row.config_hash = "old"
-        if stage == "feedback" and missing == "same_time":
-            row.source_ns = 440000000
+        if stage == "dispatch" and missing == "before_output":
+            row.source_ns = 360000000
         rows.append(row)
         if missing == "ambiguous" and stage == "dispatch":
             rows.append(row)

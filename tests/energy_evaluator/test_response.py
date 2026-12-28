@@ -64,7 +64,7 @@ def test_farm_and_device_quality_windows() -> None:
     """总表与单机独立取证，失效风速与缺样均不得生成无响应超时。"""
     from energy_evaluator.infrastructure.adapters.inbound.plans import prepare_tracking
     from energy_evaluator.infrastructure.adapters.outbound.ledger import Snapshot
-    from tests.energy_evaluator.test_ingest import setup_config
+    from tests.energy_evaluator.plans import setup_config
 
     config = setup_config()
     task = config.tasks[0]

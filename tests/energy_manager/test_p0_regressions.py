@@ -692,7 +692,10 @@ def test_large_reservations_are_checked_before_interval_clipping() -> None:
         model.rectangle(CapabilityPolicy.RESERVED_CAPACITY, p_reserve=9e299, q_reserve=9e299)
 
 
-def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() -> None:
+@pytest.mark.parametrize("isolate", [False, True])
+def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
+    isolate: bool,
+) -> None:
     """同一设备完整 P/Q 双槽，配置仅换 Hash 时保留在途区间、积分和滤波状态。"""
     from energy_manager.application.dto.control_input import (
         ControlInput,
@@ -789,6 +792,25 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
     from energy_manager.application.services.control_engine import CandidateSupersededError
 
     engine.validate_submission(joint, NOW + 1.01)
+    if isolate:
+        engine.isolate_devices(frozenset({"wtg"}))
+        with pytest.raises(CandidateSupersededError):
+            engine.validate_submission(joint, NOW + 1.01)
+        assert engine.tick_state(now_monotonic=2, now_utc=NOW + 2)
+        for ch in ("p", "q"):
+            assert engine.tick_target(
+                ch,
+                now_monotonic=2,
+                now_utc=NOW + 2,
+                sampled_at_s=NOW + 2,
+                measured={"p_filt": 20.0, "q_filt": 0.0},
+            )
+            allocation = engine.tick_allocation(ch, now_monotonic=2, now_utc=NOW + 2)
+            assert allocation and not allocation.plan.setpoints()
+            assert allocation.plan.devices[0].reason == "IO_UNSETTLED"
+        engine.isolate_devices(frozenset())
+        assert not engine.current_states()
+        return
     inputs.accept(
         ControlInput(Mode.AGC, Source.GRPC, "absolute", 25.0, NOW + 1.02, NOW + 21), now=NOW + 1.02
     )
@@ -848,3 +870,42 @@ def test_trial_window_requires_distinct_observations_and_full_group() -> None:
         trial_allocation((a, b), "p", baseline, 10, settings, {"eta": 1}, NOW)
     with pytest.raises(ValueError):
         trial_allocation((a,), "p", baseline, 10, settings, {}, NOW)
+
+
+def test_io_isolation_and_missing_permission_reasons() -> None:
+    from dataclasses import replace
+
+    from energy_manager.domain.services.allocation_planner import SpecialCommand
+
+    a = _state(_definition("A"), measured=20.0, p_avail=40.0)
+    b = _state(_definition("B", p_hi=70.0), measured=30.0, p_avail=70.0, bounds=Interval(0, 70))
+
+    def plan(first: DeviceState, isolated: bool = False) -> ChannelPlan:
+        return AllocationPlanner().plan(
+            channel="p",
+            requested=80.0,
+            states=(first, b),
+            now=NOW,
+            settings=_settings(weights={"A": 1.0, "B": 2.0}),
+            specials={("A", "p"): SpecialCommand("A", "p", io_isolated=True)} if isolated else {},
+        )
+
+    for first, isolated, reason in (
+        (a, True, "IO_UNSETTLED"),
+        (replace(a, p_bounds=None), False, "MISSING_BOUNDS"),
+        (
+            replace(a, signals={k: v for k, v in a.signals.items() if k != "p_enabled"}),
+            False,
+            "UNTRUSTED:p_enabled",
+        ),
+        (
+            replace(a, signals={**a.signals, "p_enabled": Sample(False, NOW, "GOOD", 30.0)}),
+            False,
+            "INTERLOCK:p_enabled",
+        ),
+    ):
+        result = plan(first, isolated)
+        assert result.setpoints() == pytest.approx({"B": 60.0}, abs=1e-5)
+        assert next(d.reason for d in result.devices if d.device_id == "A") == reason
+    with pytest.raises(PlanningError, match="untrusted"):
+        plan(_state(_definition("A"), with_measurement=False), True)

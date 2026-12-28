@@ -237,3 +237,49 @@ async def test_terminal_unknown_isolates_target_not_shared_source() -> None:
     runtime._subscription.fetch.assert_awaited_once()
     with pytest.raises(RuntimeError, match="quarantined"):
         await quota.require_safe_shutdown()
+
+
+async def test_frozen_quota_returns_thirteen_unsent_without_abandoning_four_writes():
+    import time
+    from unittest.mock import AsyncMock
+
+    from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
+
+    quota = _quota(sink_capacity=4)
+    arrived = asyncio.Event()
+    resume = asyncio.Event()
+    calls = set()
+
+    async def send(payloads, *, key, stripe):
+        calls.add(key)
+        if len(calls) == 4:
+            arrived.set()
+        await resume.wait()
+        return BatchOutcome((0,), (0,))
+
+    writer = AsyncMock()
+    writer.write_encoded_batch.side_effect = send
+    shared = SharedKafkaOutput(writer, quota=quota, sink_id="sink-a")
+    await shared.acquire()
+    tasks = [
+        asyncio.create_task(shared.write_encoded_batch((b"data",), key=bytes([n]), stripe=n))
+        for n in range(17)
+    ]
+    try:
+        await asyncio.wait_for(arrived.wait(), 2)
+        quota.freeze_submissions("sink-a", time.monotonic() + 0.03)
+        done, pending = await asyncio.wait(tasks, timeout=0.3)
+        assert (len(done), len(pending), len(calls), quota.in_flight) == (13, 4, 4, 4)
+        assert all(
+            t.result().error and not t.result().native_unknown and not t.result().delivered
+            for t in done
+        )
+        with pytest.raises(RuntimeError):
+            await quota.require_safe_shutdown()
+    finally:
+        resume.set()
+        results = await asyncio.gather(*tasks)
+        await shared.release()
+    assert sum(bool(r.delivered) for r in results) == 4
+    assert len(calls) == 4
+    await quota.require_safe_shutdown()

@@ -105,3 +105,81 @@ async def test_no_session_evidence_keeps_block(control) -> None:
     )
     assert not await executor.isolate_device("WT01")
     assert await executor.close() == {"WT01"}
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "late_ack",
+        "ads",
+        "iec104",
+        "lost",
+        "wrong_point",
+        "no_dispatch",
+        "close_failed",
+        "stale",
+        "naive",
+    ],
+)
+async def test_late_original_protocol_response_isolation(control, mode):
+    import asyncio
+    from datetime import UTC, datetime
+
+    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+    from core.application.protocol_contract import ProtocolWriteResult, WriteOutcome
+    from tests.commander.component_helpers import prepare_write
+
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class Driver(FakeSession):
+        async def write_one(self, write):
+            self.one_calls.append(write.point)
+            stamp = datetime.now(UTC)
+            if mode == "stale":
+                stamp = stamp.replace(year=2000)
+            if mode == "naive":
+                stamp = stamp.replace(tzinfo=None)
+            if len(self.one_calls) == 1:
+                entered.set()
+                await release.wait()
+            return ProtocolWriteResult(
+                "other" if mode == "wrong_point" else write.point,
+                WriteOutcome.UNKNOWN if mode == "lost" else WriteOutcome.CONFIRMED_SUCCESS,
+                dispatched_at=None if mode == "no_dispatch" else stamp,
+            )
+
+    raw = Driver(close_error=RuntimeError("close failed") if mode == "close_failed" else None)
+    target = ProtocolSession(
+        "WT01", None, raw, prepare_write, protocol=mode if mode in {"ads", "iec104"} else "modbus"
+    )
+    peer = FakeSession()
+    executor = build_executor(control, {"WT01": target, "WT02": peer}, write_timeout=0.05)
+    try:
+        (first,) = await executor.accept([make_spec()], caller_id="gateway", request_id="old")
+        await asyncio.wait_for(entered.wait(), 2)
+        old = await executor.wait(first.command_id)
+        assert old.state is CommandState.UNKNOWN
+        assert executor.blocked_devices() == {"WT01"}
+        (other,) = await executor.accept(
+            [make_spec(device="WT02")], caller_id="gateway", request_id="unrelated"
+        )
+        assert (await executor.wait(other.command_id)).state is CommandState.SUCCEEDED
+        assert not await control.has_settlement(first.command_id)
+        release.set()
+        async with asyncio.timeout(2):
+            while not raw.closes or executor._auto_recovery:
+                await asyncio.sleep(0.005)
+        assert await control.has_settlement(first.command_id) == (mode in {"late_ack", "ads"})
+        assert (await control.get_command(first.command_id)).state is CommandState.UNKNOWN
+        assert raw.one_calls == ["setpoint"]
+        if mode in {"late_ack", "ads"}:
+            assert not executor.blocked_devices()
+            (new,) = await executor.accept([make_spec()], caller_id="gateway", request_id="fresh")
+            assert (await executor.wait(new.command_id)).state is CommandState.SUCCEEDED
+            assert raw.one_calls == ["setpoint", "setpoint"]
+        else:
+            assert executor.blocked_devices() == {"WT01"}
+    finally:
+        release.set()
+        await executor.close(grace_seconds=0.2)

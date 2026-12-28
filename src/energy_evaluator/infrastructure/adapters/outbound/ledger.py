@@ -1,4 +1,4 @@
-"""EE 独占结果库。单写者串行提交封存事实、未决窗口和源位点。"""
+"""EE 独占结果库。单写者串行提交封存事实、覆盖区间和修订证据。"""
 
 import fcntl
 import json
@@ -6,14 +6,12 @@ import logging
 import sqlite3
 import time
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 from math import isfinite
 from pathlib import Path
-from threading import Event as Signal
 from threading import RLock, current_thread
 from uuid import uuid4
 
@@ -79,34 +77,12 @@ def algorithm_hash(engine: str) -> str:
     files += [
         root / "domain/value_objects/condition.py",
         root / "infrastructure/adapters/inbound/plans.py",
-        root / "application/use_cases/ingest.py",
+        root / "infrastructure/storage_scan.py",
         root / "application/use_cases/replay.py",
         root / "infrastructure/adapters/outbound/execution.py",
         root / "infrastructure/adapters/outbound/history.py",
     ]
     return digest(engine, *(sha256(f.read_bytes()).hexdigest() for f in files))
-
-
-@dataclass(frozen=True)
-class Checkpoint:
-    """expected 为事务前的下一位点，首次绑定为空。"""
-
-    source: str
-    partition: int
-    expected: int | None
-    next_offset: int
-    watermark: int
-
-
-@dataclass(frozen=True)
-class Pending:
-    """源分区的完整未决窗口集合中的一项。"""
-
-    snapshot: Snapshot
-    target: str
-    offset: int
-    until: int
-    state: bytes
 
 
 @dataclass(frozen=True)
@@ -136,6 +112,8 @@ class Fact:
             summary.reason = outcome.reason
         summary.window.start.FromMicroseconds(outcome.start_us)
         summary.window.end.FromMicroseconds(outcome.end_us)
+        if outcome.observed_end_us is not None:
+            summary.observed_end.FromMicroseconds(outcome.observed_end_us)
         for start, end in outcome.gaps:
             gap = detail.gaps.add()
             gap.start.FromMicroseconds(start)
@@ -172,10 +150,9 @@ class Ledger:
 
     def __init__(self, path: Path) -> None:
         self.lock = RLock()
-        self.online = Signal()
         self._backlog_lock = RLock()
         self._backlogs = 0
-        self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ee-online")
+
         self._owner = path.with_name(path.name + ".lock").open("a+b")
         try:
             fcntl.flock(self._owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -194,11 +171,8 @@ class Ledger:
         db = self.db
         db.row_factory = sqlite3.Row
         ddl = Path(__file__).with_name("schema.sql").read_text(encoding="utf8")
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        if not version and not _layout(db):
+        if not _layout(db):
             db.executescript("BEGIN IMMEDIATE;\n" + ddl + "\nCOMMIT;")
-        elif version != 3:
-            raise ValueError("结果库版本不匹配")
         reference = sqlite3.connect(":memory:")
         try:
             reference.executescript(ddl)
@@ -217,17 +191,13 @@ class Ledger:
         db.execute("PRAGMA synchronous=FULL")
 
     def close(self) -> None:
-        self.writer.shutdown(wait=True)
         with self.lock:
             self.db.close()
             self._owner.close()
 
     @contextmanager
-    def online_batch(self, queued: bool) -> Iterator[None]:
-        """跨分区轮次与 Broker 确认间保留积压信号，多个主题独立释放。"""
-        if not queued:
-            yield
-            return
+    def publishing(self) -> Iterator[None]:
+        """在线结果发布优先于历史批量替换，多个任务独立释放。"""
         with self._backlog_lock:
             self._backlogs += 1
         try:
@@ -238,11 +208,11 @@ class Ledger:
 
     def online_busy(self) -> bool:
         with self._backlog_lock:
-            return self._backlogs > 0 or self.online.is_set()
+            return self._backlogs > 0
 
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:
-        """持久化成功返回后，消费方才可向 Kafka 确认。"""
+        """覆盖、事件及修订在同一事务内提交。"""
         start = time.monotonic()
         with self.lock, self.db:
             entered = time.monotonic()
@@ -256,118 +226,6 @@ class Ledger:
                 (entered - start) * 1000,
                 (end - entered) * 1000,
             )
-
-    def commit(
-        self,
-        *,
-        batch: str,
-        farm: str,
-        config_hash: str,
-        start: int,
-        end: int,
-        facts: tuple[Fact, ...],
-        checkpoint: Checkpoint | None,
-        pending: tuple[Pending, ...] = (),
-    ) -> list[str]:
-        """在线批次必须同时写位点，重算批次须已受理并进入运行态。"""
-        with self.write() as db:
-            return self.append_batch(
-                db,
-                batch=batch,
-                farm=farm,
-                config_hash=config_hash,
-                start=start,
-                end=end,
-                facts=facts,
-                checkpoint=checkpoint,
-                pending=pending,
-            )
-
-    def append_batch(
-        self,
-        db: sqlite3.Connection,
-        *,
-        batch: str,
-        farm: str,
-        config_hash: str,
-        start: int,
-        end: int,
-        facts: tuple[Fact, ...],
-        checkpoint: Checkpoint | None,
-        pending: tuple[Pending, ...] = (),
-    ) -> list[str]:
-        """仅追加到调用方持有的写事务，外层提交前不得更新进度或确认 Kafka。"""
-        if db is not self.db or not db.in_transaction:
-            raise RuntimeError("追加批次需要本库活动写事务")
-        if not batch or not farm or not config_hash or end <= start:
-            raise ValueError("批次参数无效")
-        if checkpoint is None:
-            raise ConflictError("在线批次必须提交消费位点")
-        self._advance(db, checkpoint, farm, pending)
-        return [
-            self._insert(db, batch, farm, fact, start, end, checkpoint is not None)
-            for fact in facts
-        ]
-
-    @staticmethod
-    def _advance(
-        db: sqlite3.Connection, cp: Checkpoint, farm: str, pending: tuple[Pending, ...]
-    ) -> None:
-        """每次完整替换单分区的未决集合，失败回滚到上一位点。"""
-        key = (cp.source, cp.partition)
-        old = db.execute(
-            "SELECT next_offset,watermark FROM ee_checkpoint WHERE source=? AND partition_id=?", key
-        ).fetchone()
-        if (
-            not cp.source
-            or cp.partition < 0
-            or cp.next_offset < 0
-            or (old[0] if old else None) != cp.expected
-            or (old and (cp.next_offset <= old[0] or cp.watermark < old[1]))
-        ):
-            raise ConflictError("位点或水位冲突")
-        db.execute(
-            "INSERT OR REPLACE INTO ee_checkpoint VALUES(?,?,?,?)",
-            (*key, cp.next_offset, cp.watermark),
-        )
-        db.execute("DELETE FROM ee_pending WHERE source=? AND partition_id=?", key)
-        for item in pending:
-            if (
-                not 0 <= item.offset < cp.next_offset
-                or item.target not in item.snapshot.task.options.target_ids
-                or not item.state
-            ):
-                raise ValueError("未决窗口无效")
-            item.snapshot.fingerprint(farm)
-            db.execute(
-                "INSERT INTO ee_pending VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    item.snapshot.task.id,
-                    item.target,
-                    *key,
-                    item.offset,
-                    item.until,
-                    encode(item.snapshot.basis),
-                    encode(item.snapshot.rule),
-                    encode(item.snapshot.task),
-                    item.snapshot.engine,
-                    item.state,
-                ),
-            )
-
-    @staticmethod
-    def _insert(
-        db: sqlite3.Connection,
-        batch: str,
-        farm: str,
-        fact: Fact,
-        start: int,
-        end: int,
-        online: bool,
-    ) -> str:
-        summary, row = Ledger.prepare_result(batch, farm, fact, start, end, online)
-        Ledger.insert_result(db, row)
-        return summary.key.result_id
 
     @staticmethod
     def insert_result(db: sqlite3.Connection, row: tuple[object, ...]) -> None:

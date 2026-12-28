@@ -28,6 +28,7 @@ import {
   keyMetric,
   type Interval,
 } from '../domain/evaluationAnalysis'
+import EvaluationCoverage from '../components/workbench/EvaluationCoverage.vue'
 import EvaluationTrace from '../components/workbench/EvaluationTrace.vue'
 import EvaluationReplay from '../components/workbench/EvaluationReplay.vue'
 import PolicyEditor from '../native-config/PolicyEditor.vue'
@@ -42,6 +43,7 @@ const typeLabel = (k: string) =>
   modelTypes[k] ??
   k
 type View = {
+  task?: string
   screen: 1 | 2 | 3 | 4
   title: string
   device: string
@@ -203,7 +205,10 @@ const included = computed(() => new Set(ids.value))
 const fleet = computed(() =>
   events.value.filter(
     (r) =>
-      included.value.has(r.target_id) && inside(r) && (!rule.value || r.rule_id === rule.value),
+      included.value.has(r.target_id) &&
+      (!state.value.task || state.value.task === r.task_id) &&
+      inside(r) &&
+      (!rule.value || r.rule_id === rule.value),
   ),
 )
 const rows = computed(() =>
@@ -548,6 +553,30 @@ function choosePeriod(months: number) {
             size="small"
             ><el-option v-for="(name, k) in verdicts" :key="k" :value="k" :label="name"
           /></el-select>
+          <EvaluationCoverage
+            :farm="farm"
+            :level="level"
+            :targets="ids"
+            :start="interval.start"
+            :end="interval.end"
+            @select="
+              (segment) => {
+                push(segment.target_id + ' · ' + segment.task_id, {
+                  screen: 3,
+                  device: segment.target_id,
+                  range: {
+                    start: Date.parse(segment.window.start),
+                    end: Date.parse(segment.window.end),
+                  },
+                  task: segment.task_id,
+                  filter: '',
+                  rule: '',
+                  page: 1,
+                })
+                void result.refetch()
+              }
+            "
+          />
           <el-button
             type="primary"
             size="small"

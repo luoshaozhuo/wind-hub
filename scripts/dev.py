@@ -81,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("env", help="检查本地开发环境")
+    subparsers.add_parser("test", help="定向快速回归，test --help 查看分组")
 
     resolve_parser = subparsers.add_parser("resolve", help="输出实际可执行文件路径")
     resolve_parser.add_argument("kind", choices=("python",))
@@ -94,6 +95,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     """执行开发环境工具入口。"""
+    if sys.argv[1:2] == ["test"]:
+        return subprocess.call(
+            [sys.executable, str(REPO_ROOT / "scripts/quick_tests.py"), *sys.argv[2:]],
+            cwd=REPO_ROOT,
+        )
     args = build_parser().parse_args()
 
     if args.command == "env":

@@ -155,7 +155,7 @@ class History:
                 for row in page.records:
                     if row.farm_id != query.farm_id or row.device_id != query.device_id:
                         raise ValueError("控制证据越界")
-                    if row.stage in {"dispatch", "feedback", "output"}:
+                    if row.stage in {"dispatch", "output"}:
                         if len(records) >= 4096:
                             raise ValueError("历史控制证据超限，请缩短范围")
                         if (
@@ -223,13 +223,8 @@ def match_dispatch(
         output = outputs[0]
         if channel_for_unit(output.unit) != channel:
             continue
-        replies = [r for r in linked if r.stage == "feedback"]
         if (
-            len(replies) != 1
-            or replies[0].source_ns <= sent.source_ns
-            or replies[0].instance_id != sent.instance_id
-            or replies[0].seq <= sent.seq
-            or any(r.config_hash != revision or r.device_id != output.device_id for r in linked)
+            any(r.config_hash != revision or r.device_id != output.device_id for r in linked)
             or sum(r.stage == "dispatch" for r in linked) != 1
             or any(
                 (r.cycle_id and r.cycle_id != output.cycle_id)
@@ -258,3 +253,25 @@ def match_dispatch(
             )
         )
     return matches
+
+
+def business_filter(
+    farm: str,
+    device_id: str,
+    device_type: str,
+    table_id: str,
+    points: list[str],
+    first: int,
+    last: int,
+) -> storage.StorageFilter:
+    selector = storage.StorageFilter(
+        wind_farm_id=farm,
+        device_ids=[device_id],
+        device_type=device_type,
+        point_table_id=table_id,
+        point_ids=points,
+        data_level=storage.STORAGE_DATA_LEVEL_BUSINESS,
+    )
+    selector.start_time.FromMicroseconds(first)
+    selector.end_time.FromMicroseconds(last + 1)
+    return selector

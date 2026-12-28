@@ -799,6 +799,13 @@ def test_fifo_correlates_admission_execution_and_physical_order() -> None:
     ]:
         with pytest.raises(AssertionError):
             _fifo_order(records, invalid)
+    assert _fifo_order(
+        [
+            {**records[0], "execution": "OVERWRITTEN"},
+            {**records[1], "effective_step": 1, "execution": "APPLIED"},
+        ],
+        events,
+    ) == ["z", "a"]
     with pytest.raises(AssertionError, match="physical"):
         _fifo_order([records[0], {**records[1], "effective_step": 1}], events)
 

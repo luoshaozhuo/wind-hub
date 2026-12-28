@@ -32,6 +32,7 @@ message EventQuery {
   repeated string verdicts = 4;
   optional string batch_id = 5;
   optional string trial_id = 6;
+  bool coverage_only = 7;
 }
 message EventKey { string farm_id = 1; string result_id = 2; }
 message Measurement {
@@ -70,6 +71,7 @@ message EventSummary {
   string source = 23;
   string quality = 24;
   google.protobuf.Timestamp computed_at = 25;
+  google.protobuf.Timestamp observed_end = 26;
 }
 message EventPage {
   repeated EventSummary items = 1;
@@ -77,6 +79,22 @@ message EventPage {
   string snapshot = 3;
   uint64 total = 4;
   Window coverage = 5;
+  repeated CoverageSegment segments = 6;
+}
+message CoverageSegment {
+  string task_id = 1;
+  string target_id = 2;
+  Window window = 3;
+  string status = 4;
+  optional uint32 event_count = 5;
+  uint32 samples = 6;
+  uint32 revision = 7;
+  string reason = 8;
+  google.protobuf.Timestamp checked_at = 9;
+  uint32 pending_count = 10;
+  string algorithm = 11;
+  double violation_seconds = 12;
+  double energy_kwh = 13;
 }
 message EventDetail {
   EventSummary summary = 1;

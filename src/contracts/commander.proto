@@ -29,9 +29,7 @@ message SubmitCommandResponse {
 }
 message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
-  string feedback_state = 11;
-  google.protobuf.Timestamp feedback_at = 12;
-  windhub.common.ScalarValue feedback_value = 13;
+  reserved 11, 12, 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;

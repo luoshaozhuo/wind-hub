@@ -61,6 +61,6 @@ it('核对绑定设备、动作和版本，协议成功不推断独立反馈', a
   expect((await send('commands/' + id + '?farm_id=other'))?.status).toBe(404)
   expect(await (await send('commands/' + id + '?farm_id=sample'))!.json()).toMatchObject({
     protocol_state: 'SUCCEEDED',
-    feedback_state: 'UNKNOWN',
+    operation_state: 'SUCCEEDED',
   })
 })

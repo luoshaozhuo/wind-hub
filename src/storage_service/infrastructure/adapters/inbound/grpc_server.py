@@ -107,7 +107,7 @@ class AuthorizationPolicy:
         self.producers: dict[str, frozenset[str]] = {}
         for name, stages in (
             ("EM", frozenset({"sample", "compute", "output"})),
-            ("COMMANDER", frozenset({"dispatch", "feedback"})),
+            ("COMMANDER", frozenset({"dispatch"})),
         ):
             key = f"WIND_HUB_STORAGE_{name}_TOKEN"
             if not os.environ.get(key):
@@ -598,7 +598,21 @@ class StorageServicer(rpc.StorageServiceServicer):
         response = pb.QuerySamplesResponse(
             next_page_token=page.next_page_token, complete=page.complete
         )
+        # EE 连续扫描只允许一台设备的固定点表；分页结束不等于测量已全部到达。
+        evaluation = owner == "WIND_HUB_STORAGE_EE_TOKEN"
+        if evaluation and (
+            len(selector.device_ids) != 1 or not selector.point_table_id or not selector.point_ids
+        ):
+            raise QueryRejectedError("evaluation requires an explicit device, table and signals")
+        previous = selector.start_time_us - 1
         for family in page.groups:
+            if evaluation and (
+                family.identity.device_id != selector.device_ids[0]
+                or family.identity.wind_farm_id != selector.wind_farm_id
+                or family.schema.point_table_id != selector.point_table_id
+                or family.device_type != selector.device_type
+            ):
+                raise TDengineSchemaConflictError("evaluation source changed")
             if (
                 selector.schema_fingerprint
                 and family.schema.fingerprint != selector.schema_fingerprint
@@ -633,6 +647,11 @@ class StorageServicer(rpc.StorageServiceServicer):
                     physical_name=column.column_name,
                 )
             for row in family.rows:
+                if evaluation and not previous < row.sample_time_us < selector.end_time_us:
+                    raise TDengineSchemaConflictError(
+                        "evaluation samples unordered or outside requested interval"
+                    )
+                previous = row.sample_time_us
                 if len(row.points) != len(family.point_ids):
                     raise TDengineSchemaConflictError("incomplete physical row")
                 result = group.rows.add()

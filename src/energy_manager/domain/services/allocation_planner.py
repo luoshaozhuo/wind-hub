@@ -60,6 +60,7 @@ class SpecialCommand:
     tracking_fixed: bool = False
     manual: bool = False
     confirmed_value: float | None = None
+    io_isolated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,10 +139,15 @@ def _plan_channel(
                     limits = limits.intersect(Interval(actual - limit, actual + limit))
                 except ValueError as exc:
                     raise PlanningError(f"{ident}: incompatible ramp and physical bounds") from exc
-        authorized = state.controllable(channel, now)
+        blocker = state.control_blocker(channel, now)
+        authorized = not blocker
         special = overrides.get((ident, channel))
         if special is not None and (special.device_id != ident or special.channel != channel):
             raise PlanningError(f"{ident}: special command binding mismatch")
+        if special and special.io_isolated:
+            result_items[ident] = PlannedDevice(ident, channel, False, None, actual, "IO_UNSETTLED")
+            fixed_total += actual
+            continue
         if special and special.manual:
             # 已发手动指令绝不随自动周期重发。隔离设备只按可信实测扣除。
             fixed = special.confirmed_value
@@ -225,7 +231,7 @@ def _plan_channel(
                 ):
                     raise PlanningError(f"{ident}: release setpoint lacks verified command limits")
         elif policy is DispatchPolicy.PARTICIPATE:
-            reason = "NO_CONTROL_AUTHORIZATION"
+            reason = blocker or "NO_CONTROL_AUTHORIZATION"
         if not math.isfinite(expected):
             raise PlanningError(f"{ident}: invalid expected contribution")
         fixed_total += expected

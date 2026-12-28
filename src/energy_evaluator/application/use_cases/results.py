@@ -4,4 +4,4 @@ VERDICTS = frozenset({"PASS", "FAIL", "NOT_APPLICABLE", "INCOMPLETE", "EXEMPT"})
 
 
 class ConflictError(Exception):
-    """位点、请求或计算依据已改变。"""
+    """覆盖状态、请求或计算依据已改变。"""

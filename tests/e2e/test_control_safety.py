@@ -161,7 +161,13 @@ def _fifo_order(records: list[dict[str, Any]], events: list[dict[str, Any]]) -> 
     (first, left), (second, right) = ordered
     assert first[0] < second[0], "BLOCKED: ambiguous admission order"
     assert first[2] <= second[1], "overlapping or inverted execution"
-    assert 0 < left["effective_step"] < right["effective_step"], "invalid physical execution order"
+    assert 0 < left["effective_step"] <= right["effective_step"], "invalid physical execution order"
+    if left["effective_step"] == right["effective_step"]:
+        assert (
+            left.get("execution") == "OVERWRITTEN" and right.get("execution") == "APPLIED"
+        ), "missing physical overwrite evidence"
+    else:
+        assert all(item.get("execution", "APPLIED") == "APPLIED" for item in (left, right))
     return [left["command_id"], right["command_id"]]
 
 
@@ -264,10 +270,19 @@ def _physical_writes(
 ) -> list[dict[str, Any]]:
     """逐条核对 kW 入口、Commander 业务值 W 以及独立录制的对应 DG 步。"""
     observed = []
+    targets = []
     for record in sorted(records, key=lambda item: item["effective_step"]):
         (event,) = [
             e for e in audit if e["command_id"] == record["command_id"] and e["state"] == "ACCEPTED"
         ]
+        targets.append(float(event["requested_value"]))
+        if record.get("execution") == "OVERWRITTEN":
+            assert any(
+                other.get("execution") == "APPLIED"
+                and other["effective_step"] == record["effective_step"]
+                for other in records
+            )
+            continue
         step = record["effective_step"]
         hits = [row for row in samples if row["sequence"] == step]
         assert len(hits) == 1, "missing or ambiguous DG setpoint"
@@ -281,9 +296,7 @@ def _physical_writes(
                 "watts": sample["value"],
             }
         )
-    assert sorted(r["watts"] for r in observed) == sorted(
-        float(c["value"]) * 1000 for c in commands
-    )
+    assert observed and sorted(targets) == sorted(float(c["value"]) * 1000 for c in commands)
     return observed
 
 
@@ -411,9 +424,14 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         rpc = dg_rpc.DataGeneratorServiceStub(channel)
         for record in records:
             result = _await_applied(
-                rpc, running_generation, record["command_id"], _inject_env(config["generator"])
+                rpc,
+                running_generation,
+                record["command_id"],
+                _inject_env(config["generator"]),
+                allow_overwrite=True,
             )
-            assert result.state == "APPLIED" and result.effective_step > 0
+            assert result.state in {"APPLIED", "OVERWRITTEN"} and result.effective_step > 0
+            record["execution"] = result.state
             record["effective_step"] = result.effective_step
             proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     steps = [record["effective_step"] for record in records]

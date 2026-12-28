@@ -19,20 +19,26 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictErr
 
 
 class TaskRegistry:
-    """位点提交与任务启停共用结果库串行边界。"""
+    """时段提交与任务启停共用结果库串行边界。"""
 
     def __init__(
         self,
         ledger: Ledger,
         config: Settings,
-        seal: Callable[[Connection, str], None],
     ) -> None:
         self.ledger = ledger
-        self.seal = seal
         self.ready = False
         self.settings = config
         self.states: dict[str, State] = {}
         self.update(config)
+
+    @staticmethod
+    def _interrupt(db: Connection, task_id: str) -> None:
+        db.execute(
+            "UPDATE ee_coverage SET status='PARTIAL',reason='TASK_STOPPED',retry=0 "
+            "WHERE task=? AND status='PENDING'",
+            (task_id,),
+        )
 
     def update(self, config: Settings, affected: set[str] | None = None) -> None:
         with self.ledger.lock:
@@ -43,7 +49,7 @@ class TaskRegistry:
         candidate, stop = reload_intent(self.settings, self.states, config, affected)
         with self.ledger.write() as db:
             for task_id in sorted(stop):
-                self.seal(db, task_id)
+                self._interrupt(db, task_id)
         self.states = candidate
         self.settings = config
 
@@ -80,7 +86,7 @@ class TaskRegistry:
                 at = now_ms()
                 reply = transition(state, req.start, self.ready, at)
                 if state.requested and not req.start:
-                    self.seal(db, req.key.task_id)
+                    self._interrupt(db, req.key.task_id)
                 receipt = serialize(reply)
                 db.execute(
                     "INSERT INTO ee_operation(actor,farm_id,method,request_id,digest,"

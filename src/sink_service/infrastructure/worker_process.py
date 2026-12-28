@@ -73,6 +73,7 @@ class SinkDataWorker:
         self._producers: dict[str, KafkaOutput] = {}
         self._reliable_quota: OutputQuota | None = None
         self._started = False
+        self.handoff_count = 0
         self._shutdown_failed = False
         self._metric_sampler = DeliveryMetricSampler(
             window_ms=int(self.plan.service_settings["metrics_window_ms"])
@@ -167,7 +168,9 @@ class SinkDataWorker:
             raise
         self._started = True
 
-    async def drain_reliable(self, marker: Path, deadline: float) -> None:
+    async def drain_reliable(
+        self, marker: Path, deadline: float, *, normal_stop: bool = True
+    ) -> None:
         """同时停拉，按任务冻结未发记录；任何未决写入继续阻止干净退出。"""
         now = time.monotonic()
         freeze_at = deadline - min(1.0, max(0.0, deadline - now) / 2)
@@ -176,6 +179,8 @@ class SinkDataWorker:
             producer = self._producers.get(r._definition.sink_id)
             if producer is not None:
                 producer.freeze_submissions(r._drain_until)
+                if self._reliable_quota is not None:
+                    self._reliable_quota.freeze_submissions(r._definition.sink_id, r._drain_until)
             r._stop.set()
             r._wake.set()
 
@@ -188,16 +193,48 @@ class SinkDataWorker:
                 # 来源和预读会改变待保存集合；原生写卡住时则可提前保存其余队列。
                 if not task.done() and (runtime._consuming or runtime._prefetching):
                     await asyncio.wait({task}, timeout=max(0.0, freeze_at - time.monotonic()))
+            if (
+                task is not None
+                and not task.done()
+                and isinstance(runtime, CurrentReliableDeliveryRuntime)
+                and runtime.replay_unconfirmed
+            ):
+                await asyncio.wait(
+                    {task}, timeout=min(0.15, max(0.0, freeze_at - time.monotonic()))
+                )
             if time.monotonic() >= deadline:
                 return False
-            return await runtime.save_remaining(deadline)
+            return await runtime.save_remaining(deadline, normal_stop=normal_stop)
 
         saved = await asyncio.gather(*(persist(r) for r in self._reliable.values()))
+        transferred = sum(
+            r.handoff_count
+            for r in self._reliable.values()
+            if isinstance(r, CurrentReliableDeliveryRuntime)
+        )
+        # 仅正常停机可走交接。未纳入快照的任务必须先正常退出。
+        if (
+            transferred
+            and all(saved)
+            and all(
+                r._task is None or r._task.done() or r.handoff_count
+                for r in self._reliable.values()
+            )
+        ):
+            self.handoff_count = transferred
+            _LOG.warning("Reliable snapshot contains %d unconfirmed records", transferred)
+            return
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
             if pending:
                 self._shutdown_failed = True
+                _LOG.error(
+                    "Reliable shutdown pending_tasks=%d active_permits=%d confirmation_groups=%d",
+                    len(pending),
+                    self._reliable_quota.in_flight if self._reliable_quota else 0,
+                    sum(p.pending_confirmation_groups for p in self._producers.values()),
+                )
                 for key, runtime in self._reliable.items():
                     if runtime._task in pending:
                         _LOG.error(
@@ -482,7 +519,7 @@ async def _worker_loop(
     config_hash: str,
     initially_stopped: tuple[str, ...],
     marker_paths: tuple[str, ...],
-) -> None:
+) -> int:
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     worker = SinkDataWorker(source, role, frozenset(initially_stopped))
@@ -534,11 +571,22 @@ async def _worker_loop(
                     result = worker.status()
                 elif command == "SHUTDOWN":
                     if marker:
-                        await worker.drain_reliable(marker, float(request["drain_until"]))
+                        await worker.drain_reliable(
+                            marker,
+                            float(request["drain_until"]),
+                            normal_stop=request.get("normal_stop") is True,
+                        )
                     else:
                         await worker.stop()
-                    _send(connection, {"request_id": request_id, "ok": True})
-                    return
+                    _send(
+                        connection,
+                        {
+                            "request_id": request_id,
+                            "ok": True,
+                            "unconfirmed_snapshot": worker.handoff_count,
+                        },
+                    )
+                    return worker.handoff_count
                 else:
                     raise ValueError("unknown Sink IPC command")
                 _send(connection, {"request_id": request_id, "ok": True, **result})
@@ -564,11 +612,12 @@ async def _worker_loop(
             metric_task.cancel()
             await asyncio.gather(metric_task, return_exceptions=True)
         try:
-            if worker._started and not worker._shutdown_failed:
+            if worker._started and not worker._shutdown_failed and not worker.handoff_count:
                 await worker.stop()
         finally:
             if timing:
                 await timing.close()
+    return 0
 
 
 def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
@@ -723,11 +772,14 @@ def sink_worker_entry(
         _send(connection, {"type": "PREPARED", "role": role, "generation": config_hash})
         if not activation_gate.wait(timeout=30.0):
             raise RuntimeError("Sink worker activation was not durably authorized")
-        asyncio.run(
+        transferred = asyncio.run(
             _worker_loop(
                 connection, role, config_bytes, config_hash, initially_stopped, marker_paths
             )
         )
+        if transferred:
+            # 没有 Broker 回执，严禁写 clean 收据。仅活着的主进程凭关联应答和 join 交接。
+            return
         # _worker_loop can return only after its finally block has safely
         # stopped all native I/O. A new Main can trust this durable receipt
         # only after both the former Main and this worker PID have terminated.

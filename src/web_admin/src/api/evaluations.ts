@@ -40,6 +40,7 @@ export type Summary = {
   algorithm_hash: string
   algorithm_id?: string
   config_hash?: string
+  observed_end?: string
   computed_at?: string
   quality?: string
   sample_count: string

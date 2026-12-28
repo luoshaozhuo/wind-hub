@@ -426,7 +426,7 @@ def _tasks(db: sqlite3.Connection) -> None:
                 description="场站" + sink,
                 **options,
             )
-        # 在线评价主题不进入历史库，保留协议级记录并单独归档业务级样本。
+        # 评价读取业务历史，不再创建单独的评价出口。
         _copy(
             db,
             "task_delivery",
@@ -454,25 +454,6 @@ def _tasks(db: sqlite3.Connection) -> None:
                 id=task + suffix,
                 collector_task_id=task,
             )
-    _copy(db, "inst_sink", "history_kafka", id="evaluation_kafka", description="业务评价")
-    db.execute(
-        "INSERT INTO inst_sink_ext_kafka SELECT 'evaluation_kafka',bootstrap_servers,"
-        "'windhub-evaluation',acks,enable_idempotence,write_timeout_ms,key_field,"
-        "business_duplicate_policy,dedup_identity_fields FROM inst_sink_ext_kafka "
-        "WHERE sink_id='history_kafka'",
-    )
-    db.execute(
-        "INSERT INTO inst_dependency(infrastructure_id,sink_id) VALUES('kafka','evaluation_kafka')"
-    )
-    _copy(
-        db,
-        "task_delivery",
-        "station-" + _MODEL + "-history",
-        id="station-evaluation",
-        sink_id="evaluation_kafka",
-        data_level="business",
-        description="风机评价数据",
-    )
 
 
 def _gateway(db: sqlite3.Connection, device: str, index: int, *, simulate_remote: bool) -> None:

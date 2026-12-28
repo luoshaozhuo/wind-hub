@@ -21,7 +21,9 @@ from web_server.infrastructure.adapters.outbound.rpc import (
     fetch_command_result,
     instance_info,
     message,
+    ns,
 )
+from web_server.infrastructure.persistence.command_state import business_state, reserve_check
 from web_server.infrastructure.persistence.operations import (
     bind_receipt,
     command_receipts,
@@ -393,7 +395,41 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
         value = r.app.state.config.get("mode_codes", {}).get(policy.id, {}).get(value)
     require(type(value) in (float, int, bool))
     require(value == op.value if op.HasField("value") else op.minimum <= value <= op.maximum)
+    monitor = r.app.state.monitors.get(farm)
+    require(
+        monitor is not None
+        and monitor[0]["version"] == version
+        and now() - monitor[2] <= 5000
+        and op.feedback_role in monitor[0]["sources"],
+        Reason.PRECONDITION,
+        "缺少授权设备状态源",
+    )
+    status = monitor[0]["sources"][op.feedback_role][3]
+    require(
+        status.device_id == device
+        and status.approved_digest
+        and status.reviewer_id
+        and status.reviewed_ms > 0
+        and status.max_skew_ms > 0
+        and status.point != output.point,
+        Reason.PRECONDITION,
+        "设备状态测点未审核",
+    )
+    # 脉冲写入值不代表操作后状态，只有明确的状态语义才可下发。
+    expected: Any = value
+    if op.action in {"start", "stop", "reset", "restart"}:
+        if op.action == "reset":
+            require(status.role in {"is_fault", "fault"}, Reason.PRECONDITION, "未绑定故障状态")
+            expected = False
+        else:
+            require(status.role in {"is_running", "running"}, Reason.PRECONDITION, "未绑定运行状态")
+            expected = op.action in {"start", "restart"}
     return {
+        "restart": op.action == "restart",
+        "state_signal": op.feedback_role,
+        "expected_state": expected,
+        "tolerance": op.tolerance,
+        "timeout_ms": op.timeout_ms,
         "resolved_value": value,
         "version": version,
         "count": 1,
@@ -416,12 +452,17 @@ def command(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     check = command_check(r, body)
     target = binding(r, body["farm_id"], "commander")
     op = r.state.op
+
+    def reserve() -> None:
+        reserve_command(r.app.state.db, op, body["device_id"], target["id"])
+        reserve_check(r.app.state.business, op, body, check, now())
+
     return submit_command(
         body,
         op,
         check,
         lambda: consume(r, "commands", body),
-        lambda: reserve_command(r.app.state.db, op, body["device_id"], target["id"]),
+        reserve,
         lambda req: external(r, lambda: message(call(target, "SubmitCommand", req))),
         lambda key: bind_receipt(r.app.state.db, op, target["id"], body["device_id"], key),
     )
@@ -437,10 +478,26 @@ def command_result(r: Request, key: str, farm_id: str) -> dict[str, Any]:
         require(binding(r, farm_id, "commander") == target, Reason.CONFLICT)
         return command_receipts(db, target["id"], key)
 
-    return read_command_result(
+    owners = receipts()
+    result = read_command_result(
         r.state.actor,
         farm_id,
         key,
         receipts,
         lambda command: external(r, lambda: fetch_command_result(target, command)),
     )
+    require(len(owners) == 1 and receipts() == owners, Reason.CONFLICT)
+    (owner,) = owners
+    if result["state"] == "SUCCEEDED" and (
+        not result.get("io_settled") or result.get("outcome") != "CONFIRMED_SUCCESS"
+    ):
+        result["operation_state"] = "UNKNOWN"
+        return result
+    result["operation_state"] = business_state(
+        r.app.state.business,
+        owner[2],
+        result["state"],
+        ns(result["updated_at"]) if result.get("updated_at") else 0,
+        now(),
+    )
+    return result

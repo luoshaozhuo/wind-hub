@@ -135,10 +135,11 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     assert len(evaluator.tasks) == len(evaluator.sources) == 3
     devices = {}
     for business in evaluator.sources:
-        assert business.topic == "windhub-evaluation"
+        assert business.data_level == "business"
         delivery = active[business.delivery_id]
         assert (delivery.mode, delivery.data_level) == ("reliable", "business")
-        assert delivery.sink_id != history_routes[0].sink_id
+        assert delivery.sink_id == history_routes[0].sink_id
+        assert delivery in business_routes
         assert delivery.collector_id == "collector"
         collector = reader.get_runtime_config(pb.SERVICE_COLLECTOR, delivery.collector_id).collector
         selected = bind_source(evaluator.farm_id, business, collector, delivery.device_group)
@@ -299,15 +300,10 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
 @pytest.mark.asyncio
 @pytest.mark.mock_service
 @pytest.mark.parametrize("manager", [True, False])
-async def test_automatic_feedback_uses_independent_simulated_telemetry(
+async def test_continuous_commands_do_not_open_telemetry_readers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manager: bool
 ) -> None:
-    import json
-    from datetime import UTC, datetime, timedelta
-
-    from commander.domain.command import AcceptedCommand, CommandResult, CommandSpec, CommandState
     from commander.infrastructure.adapters.outbound.operations import load_operations
-    from core.infrastructure.redis_reader import RedisReader
     from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
 
     root = tmp_path / "em"
@@ -324,68 +320,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
     bootstrap = RuntimeBootstrap("commander-main", "localhost:1")
     current = await fetch(bootstrap, pb.SERVICE_COMMANDER)
     guard = await load_operations(bootstrap, current, simulation_plan(root), ("sink-main",))
-    assert len(guard.sources) == 6
-    samples: dict[str, bytes] = {}
-
-    async def read(self, keys):
-        return [samples[k] for k in keys]
-
-    monkeypatch.setattr(RedisReader, "mget", read)
-    for candidates in guard.sources.values():
-        (source,) = candidates
-        signal = source.signal.signal_spec
-        now = datetime.now(UTC)
-        sent = now - timedelta(milliseconds=100)
-        spec = CommandSpec(
-            signal.device_id, signal.role.removeprefix("feedback:"), 500000.0, current.config_hash
-        )
-        assert spec.point_id != source.point
-        command = AcceptedCommand(
-            "cmd", "req", "energy_manager" if manager else "gateway", spec, sent, 1
-        )
-        result = CommandResult(
-            command, CommandState.SUCCEEDED, None, None, None, now, dispatched_at=sent
-        )
-        row = {
-            "wind_farm_id": "simulation",
-            "collector_id": source.collector,
-            "device_id": signal.device_id,
-            "point_id": source.point,
-            "point_table_id": source.table,
-            "business_point_id": signal.point,
-            "unit": signal.unit,
-            "data_level": "business",
-            "quality": "good",
-            "sample_id": "s",
-            "sample_time": sent.isoformat(),
-            "value": 500000.0,
-        }
-        samples[source.key] = json.dumps(row).encode()
-        assert await guard.observe(result) is None
-        row["sample_time"] = now.isoformat()
-        samples[source.key] = json.dumps(row).encode()
-        evidence = await guard.observe(result)
-        assert evidence and evidence.state == "CONFIRMED" and evidence.at == now
-        from dataclasses import replace
-
-        assert (
-            await guard.observe(replace(result, command=replace(command, caller_id="task_manager")))
-            is None
-        )
-        # 传输耗时不占用成功应答后的独立反馈窗口。
-        slow = replace(result, dispatched_at=now - timedelta(seconds=3))
-        fresh = await guard.observe(slow)
-        assert fresh and fresh.state == "CONFIRMED" and fresh.at == now
-        row["sample_time"] = sent.isoformat()
-        samples[source.key] = json.dumps(row).encode()
-        assert await guard.observe(slow) is None
-        row["sample_time"] = now.isoformat()
-        samples[source.key] = json.dumps(row).encode()
-        expired = await guard.observe(replace(slow, completed_at=now - timedelta(seconds=2)))
-        assert expired and expired.state == "TIMEOUT"
-        row["quality"] = "bad"
-        samples[source.key] = json.dumps(row).encode()
-        assert await guard.observe(result) is None
+    assert not guard.sources
 
 
 def test_ee_task_controls_require_independent_capability_and_binding(
@@ -525,12 +460,12 @@ def test_capture_uses_complete_broker_metadata():
             "error_code": 0,
             "partitions": [{"partition": i, "error_code": 0} for i in (1, 0)],
         }
-        for name in ("windhub-history", "windhub-evaluation")
+        for name in ("windhub-history",)
     ]
-    assert [p.partition for p in capture_partitions(rows)] == [0, 1, 0, 1]
+    assert [p.partition for p in capture_partitions(rows)] == [0, 1]
     with pytest.raises(ValueError, match="missing"):
-        capture_partitions(rows[:1])
-    rows[1]["partitions"][0]["partition"] = 0
+        capture_partitions([])
+    rows[0]["partitions"][0]["partition"] = 0
     with pytest.raises(ValueError, match="incomplete"):
         capture_partitions(rows)
 
@@ -677,28 +612,6 @@ def test_functional_world_keeps_reliable_ack_evidence(service: str) -> None:
     overlay = Path(__file__).parents[1] / "support" / "functional.compose.yaml"
     env = yaml.safe_load(overlay.read_text())["services"][service]["environment"]
     assert env.get("WIND_HUB_TRACE_LOG_ACK") == "1"
-
-
-def test_feedback_state_is_independent_of_success() -> None:
-    from tests.support.functional_feedback import feedback_state
-
-    sent = "2026-12-24T00:00:00Z"
-    timeout = {"state": "SUCCEEDED", "feedback_state": "TIMEOUT"}
-    confirmed = {
-        "state": "SUCCEEDED",
-        "feedback_state": "CONFIRMED",
-        "feedback_value": 1.0,
-        "feedback_at": "2026-12-24T00:00:00.10Z",
-    }
-    assert feedback_state([timeout], sent, 1) == "TIMEOUT"
-    assert feedback_state([confirmed], sent, 1) == "CONFIRMED"
-    assert feedback_state([confirmed], sent, 2) == "INVALID"
-    assert feedback_state([confirmed, timeout], sent, 1) == "CONFLICT"
-    assert feedback_state([], sent, 1) == "MISSING"
-    assert (
-        feedback_state([{**confirmed, "feedback_at": "2026-12-24T00:00:01.01Z"}], sent, 1)
-        == "INVALID"
-    )
 
 
 def test_clock_step_and_rate_are_separate(tmp_path: Path) -> None:

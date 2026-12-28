@@ -1,47 +1,11 @@
-"""逐命令核对原始 Commander 审计、设定回读与模型执行，避免用终态代替反馈。"""
+"""逐命令核对原始 Commander 审计、协议结果与模型执行。"""
 
 import argparse
 import ast
 import json
-import math
 from collections import Counter, defaultdict
-from datetime import datetime
 from pathlib import Path
 from typing import Any
-
-
-def feedback_state(events: list[dict[str, Any]], sent: str, target: float) -> str:
-    """仅用于三机仿真，核对实际一秒反馈期限和 float32 误差。"""
-    final = [x for x in events if x.get("feedback_state") != "PENDING"]
-    if not final:
-        return "PENDING" if events else "MISSING"
-    if len(final) != 1:
-        return "CONFLICT"
-    event = final[0]
-    state = event.get("feedback_state")
-    if state in ("TIMEOUT", "UNAVAILABLE"):
-        return str(state)
-    value = event.get("feedback_value")
-    if (
-        state != "CONFIRMED"
-        or value is None
-        or type(value) not in (int, float)
-        or not math.isfinite(value)
-        or not math.isfinite(target)
-    ):
-        return "INVALID"
-    try:
-        a, b = datetime.fromisoformat(sent), datetime.fromisoformat(event["feedback_at"])
-        if (
-            a.tzinfo
-            and b.tzinfo
-            and 0 < (b - a).total_seconds() <= 1
-            and abs(value - target) <= abs(target) * 2**-24
-        ):
-            return "CONFIRMED"
-    except (KeyError, TypeError, ValueError):
-        return "INVALID"
-    return "INVALID"
 
 
 def audit(run: Path, logs: list[Path]) -> list[dict[str, Any]]:
@@ -85,14 +49,9 @@ def audit(run: Path, logs: list[Path]) -> list[dict[str, Any]]:
         records = events[cmd]
         (accepted,) = records["ACCEPTED"]
         (completed,) = records["COMPLETED"]
-        if (
-            accepted["device_id"] != device
-            or accepted["request_id"] != request
-            or any(x["device_id"] != device for x in records["FEEDBACK"])
-        ):
+        if accepted["device_id"] != device or accepted["request_id"] != request:
             raise ValueError("identity mismatch")
         sent = json.loads(completed.get("detail_json") or "{}").get("dispatched_at")
-        feedback = feedback_state(records["FEEDBACK"], sent, float(accepted["requested_value"]))
         model = actual.get(cmd, [])
         applied = (
             len(model) == 4
@@ -107,11 +66,9 @@ def audit(run: Path, logs: list[Path]) -> list[dict[str, Any]]:
                 "request": request,
                 "cycle": cycle,
                 "terminal": completed["outcome"],
-                "feedback": feedback,
                 "point": accepted["point_id"],
                 "target": float(accepted["requested_value"]),
                 "sent": sent,
-                "feedback_events": [e.get("occurred_at") for e in records["FEEDBACK"]],
                 "applied": applied,
                 "model": model,
             }
@@ -128,9 +85,8 @@ if __name__ == "__main__":
     rows = audit(args.run, args.logs)
     for row in rows:
         print(json.dumps(row))
-    print(json.dumps({"count": len(rows), "feedback": Counter(r["feedback"] for r in rows)}))
+    print(json.dumps({"count": len(rows), "protocol": Counter(r["terminal"] for r in rows)}))
     if len(rows) != args.expected or any(
-        r["feedback"] != "CONFIRMED" or not r["applied"] or r["terminal"] != "CONFIRMED_SUCCESS"
-        for r in rows
+        not r["applied"] or r["terminal"] != "CONFIRMED_SUCCESS" for r in rows
     ):
         raise SystemExit(2)

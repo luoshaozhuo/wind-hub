@@ -124,8 +124,11 @@ def build_commander(
     registry.register("iec104", IEC104Driver)
 
     def session(device_id: str, target: PermitTarget | None) -> ProtocolSession:
-        driver = registry.create(*manager.device_connection(device_id))
-        return ProtocolSession(device_id, target, driver, manager.prepare_write)
+        endpoint, table, options = manager.device_connection(device_id)
+        driver = registry.create(endpoint, table, options)
+        return ProtocolSession(
+            device_id, target, driver, manager.prepare_write, protocol=table.protocol.name
+        )
 
     service = CommanderService(
         protocol_registry=registry,
@@ -134,11 +137,6 @@ def build_commander(
             current.sqlite_path,
             max_storage_bytes=current.max_storage_bytes,
             retention_seconds=current.retention_seconds,
-            operation_timeouts_ms={
-                p.id: p.operation_spec.timeout_ms
-                for p in source.config.policies
-                if p.kind == "operation"
-            },
         ),
         operation_check=operation_check,
         session_factory=session,

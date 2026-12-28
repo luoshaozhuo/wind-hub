@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 import sqlite3
 from pathlib import PurePosixPath
@@ -82,27 +81,18 @@ def _rule(row: sqlite3.Row) -> ee.Rule:
 def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.DeliverySource:
     row = db.execute(
         """
-        SELECT t.device_group,t.point_group,t.sink_id,k.topic,k.bootstrap_servers,
-               d.infrastructure_id,t.enabled AND s.enabled AND i.enabled AND c.enabled AS ready
+        SELECT t.device_group,t.point_group,
+               t.enabled AND s.enabled AND i.enabled AND c.enabled AS ready
         FROM task_delivery t JOIN serv_sink s ON t.sink_service_id=s.id
         JOIN serv_collector c ON t.collector_id=c.id AND c.farm_id=s.farm_id
         JOIN inst_sink i ON i.id=t.sink_id AND i.target_type='kafka'
         JOIN inst_sink_ext_kafka k ON k.sink_id=i.id
-        LEFT JOIN inst_dependency d ON d.sink_id=i.id
         WHERE t.id=? AND s.farm_id=? AND t.delivery_mode='reliable' AND t.data_level='business'
     """,
         (task.kafka_delivery_id, farm),
     ).fetchone()
     if row is None or (task.enabled and not row["ready"]):
         raise ValueError("evaluation requires same-farm reliable business Kafka delivery")
-    servers = json.loads(row["bootstrap_servers"])
-    if (
-        not isinstance(servers, list)
-        or not servers
-        or not row["topic"].strip()
-        or any(not isinstance(s, str) or not s.strip() or "@" in s for s in servers)
-    ):
-        raise ValueError("invalid Kafka endpoints or topic")
     binding = db.execute(
         """SELECT a.model_id,a.interval_ms*d.sampling_multiplier AS period
            FROM task_delivery d JOIN task_collector a ON d.collector_task_id=a.id
@@ -183,15 +173,12 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
     )
     return ee.DeliverySource(
         delivery_id=task.kafka_delivery_id,
-        topic=row["topic"],
-        cluster_ref=row["infrastructure_id"] or row["sink_id"],
         device_ids=sorted(devices),
         data_level="business",
         point_table_ids=sorted(
             point_table_identity(delivery_table(t, row["point_group"] or "all"))
             for t in projection.point_tables
         ),
-        bootstrap_servers=servers,
     )
 
 
@@ -230,8 +217,8 @@ def assemble_evaluator(db: sqlite3.Connection, service_id: str) -> ee.EnergyEval
     ):
         raise ValueError("invalid evaluation EnergyManager reference")
     if (
-        opt.HasField("storage_id")
-        and not db.execute(
+        not opt.HasField("storage_id")
+        or not db.execute(
             "SELECT 1 FROM serv_storage_farm WHERE storage_id=? AND farm_id=?",
             (opt.storage_id, farm),
         ).fetchone()

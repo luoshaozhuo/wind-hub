@@ -575,39 +575,26 @@ class DeliverySource(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     DELIVERY_ID_FIELD_NUMBER: _builtins.int
-    TOPIC_FIELD_NUMBER: _builtins.int
-    CLUSTER_REF_FIELD_NUMBER: _builtins.int
     DEVICE_IDS_FIELD_NUMBER: _builtins.int
     DATA_LEVEL_FIELD_NUMBER: _builtins.int
     POINT_TABLE_IDS_FIELD_NUMBER: _builtins.int
-    CREDENTIAL_REF_FIELD_NUMBER: _builtins.int
-    BOOTSTRAP_SERVERS_FIELD_NUMBER: _builtins.int
     delivery_id: _builtins.str
-    topic: _builtins.str
-    cluster_ref: _builtins.str
     data_level: _builtins.str
-    credential_ref: _builtins.str
     @_builtins.property
     def device_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     @_builtins.property
     def point_table_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
-    @_builtins.property
-    def bootstrap_servers(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
         *,
         delivery_id: _builtins.str = ...,
-        topic: _builtins.str = ...,
-        cluster_ref: _builtins.str = ...,
         device_ids: _abc.Iterable[_builtins.str] | None = ...,
         data_level: _builtins.str = ...,
         point_table_ids: _abc.Iterable[_builtins.str] | None = ...,
-        credential_ref: _builtins.str = ...,
-        bootstrap_servers: _abc.Iterable[_builtins.str] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["bootstrap_servers", b"bootstrap_servers", "cluster_ref", b"cluster_ref", "credential_ref", b"credential_ref", "data_level", b"data_level", "delivery_id", b"delivery_id", "device_ids", b"device_ids", "point_table_ids", b"point_table_ids", "topic", b"topic"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["data_level", b"data_level", "delivery_id", b"delivery_id", "device_ids", b"device_ids", "point_table_ids", b"point_table_ids"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

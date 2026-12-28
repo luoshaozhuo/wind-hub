@@ -24,7 +24,7 @@ from core.domain.ordered_record import OrderedRecord
 from sink_service.infrastructure.runtime_config import sink_plan
 
 _STREAM = "WH_HISTORY"
-_TOPICS = ("windhub-history", "windhub-evaluation")
+_TOPICS = ("windhub-history",)
 
 
 def read_layouts(path: Path) -> dict[str, frame.Layout]:
@@ -113,7 +113,7 @@ async def jetstream(end: float) -> None:
 
 
 def capture_partitions(metadata: list[dict[str, Any]]) -> list[TopicPartition]:
-    """从同一份集群元数据中取两路分区，拒绝缺失、重复或故障分区。"""
+    """从同一份集群元数据中取历史主题全部分区，拒绝缺失、重复或故障分区。"""
     result: list[TopicPartition] = []
     for topic in _TOPICS:
         rows = [r for r in metadata if r["topic"] == topic]
