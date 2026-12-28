@@ -212,7 +212,6 @@ class Protected(APIRoute):
                         "/api/coverage",
                         "/api/control/history",
                         "/api/trials",
-                        "/api/trials/{trial}",
                         "/api/trials/{trial}/rounds",
                         "/api/evaluations",
                         "/api/evaluations/{key}",
