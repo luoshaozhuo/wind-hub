@@ -464,17 +464,40 @@ def _query_settled(
     raise AssertionError(f"Commander request {request_id} did not settle, last state={last_state}")
 
 
+def _device_event(gateway: dict[str, Any], item: commander.GetCommandResultResponse) -> str:
+    """隔离联调场只读设备侧记录。不能将 Commander 的命令标识当作 PLC 载荷。"""
+    assert item.point_id and item.HasField("dispatched_at") and item.HasField("updated_at")
+    start = item.dispatched_at.ToDatetime(tzinfo=UTC)
+    end = item.updated_at.ToDatetime(tzinfo=UTC)
+    assert start <= end
+    events = [
+        e
+        for e in _events(gateway, "protocol write event")
+        if e.HasField("timestamp") and e.timestamp.ToDatetime(tzinfo=UTC) <= end
+    ]
+    task = gateway.get("task_id")
+    # 同机联调要求唯一点位、唯一写入时间窗。多设备同名点无法消歧时拒绝认定。
+    hits = [
+        event_id
+        for e in events
+        if e.source and (not task or e.source == task)
+        for event_id in _new_requests([e], e.source, item.point_id, set(), start)
+    ]
+    assert len(hits) == 1, f"missing or ambiguous device writes for {item.point_id}: {hits}"
+    return hits[0]
+
+
 def _await_applied(
     stub: generator_rpc.DataGeneratorServiceStub,
     generation_id: str,
-    command_id: str,
+    input_id: str,
     token_env: str,
     *,
     allow_overwrite: bool = False,
 ) -> generator.GetInputExecutionResponse:
     deadline = time.monotonic() + 25
     last: generator.GetInputExecutionResponse | None = None
-    request = generator.GetInputExecutionRequest(generation_id=generation_id, request_id=command_id)
+    request = generator.GetInputExecutionRequest(generation_id=generation_id, request_id=input_id)
     while (remaining := deadline - time.monotonic()) > 0:
         try:
             last = stub.GetInputExecution(
@@ -485,13 +508,13 @@ def _await_applied(
                 raise
             time.sleep(0.2)
             continue
-        assert last.request_id == command_id, last
+        assert last.request_id == input_id, last
         if last.state == "APPLIED" or (allow_overwrite and last.state == "OVERWRITTEN"):
             assert last.effective_step > 0
             return last
         assert last.state == "PENDING", last
         time.sleep(0.2)
-    raise AssertionError(f"DG did not physically apply {command_id}: {last}")
+    raise AssertionError(f"DG did not physically apply {input_id}: {last}")
 
 
 @pytest.fixture
@@ -592,7 +615,7 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         execution = _await_applied(
             generator_api,
             generation_id,
-            command.command_id,
+            _device_event(config["gateway_g2"], command),
             _inject_env(config["generator"]),
         )
     assert execution.state == "APPLIED" and execution.effective_step > 0, execution
@@ -624,6 +647,7 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
                 "commander_state": settled.state,
                 "commander_outcome": command.outcome,
                 "dg_generation_id": generation_id,
+                "device_event_id": execution.request_id,
                 "dg_effective_step": execution.effective_step,
                 "feedback_count": len(feedback),
                 "feedback_after_issued": [

@@ -1,5 +1,0 @@
-# 仅在隔离新卷初始化后叠加，缺少原标识拒绝启动。
-services:
-  gateway-g2:
-    environment:
-      WIND_HUB_GATEWAY_EXECUTION_ID: ${WIND_HUB_GATEWAY_EXECUTION_ID:?}

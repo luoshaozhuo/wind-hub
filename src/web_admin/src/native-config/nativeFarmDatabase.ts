@@ -74,7 +74,7 @@ const nativeTasks = {
     service: 'serv_commander',
     key: 'commander_id',
     detail: 't.device_id',
-    binding: 't.gateway_task_id',
+    binding: 't.control_points',
   },
   generator: {
     table: 'task_data_generator',

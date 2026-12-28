@@ -1,19 +1,14 @@
-"""Commander-authorized simulation execution with bounded in-process deduplication."""
+"""模拟设备在当前进程内接纳输入并确认生效。"""
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 
-from contracts.execution_identity import expected_execution
 from industrial_gateway.application.ports.simulation import (
-    ExecutionJournal,
     SimulationInputPort,
     SubmissionUnknownError,
 )
@@ -38,7 +33,6 @@ class SimulationCommand:
 class SimulationOutcome:
     request_id: str
     accepted: bool
-    execution_id: str
     state: str
     error_code: str = ""
     message: str = ""
@@ -54,103 +48,43 @@ class SimulationController:
         input_factory: Callable[[str], SimulationInputPort],
         *,
         capacity: int = 16384,
-        journal: ExecutionJournal | None = None,
     ) -> None:
         self._input_factory = input_factory
         self._capacity = capacity
-        self._journal = journal
+
         self._requests: dict[
-            tuple[str, str, str], tuple[SimulationCommand, str, asyncio.Task[SimulationOutcome]]
+            tuple[str, str, str], tuple[SimulationCommand, asyncio.Task[SimulationOutcome]]
         ] = {}
         self._mutex = asyncio.Lock()
         self._target_locks: dict[tuple[str, str], asyncio.Lock] = {}
 
-    @staticmethod
-    def _digest(command: SimulationCommand) -> str:
-        value = command.value
-        fields = [
-            command.device_id,
-            command.point_id,
-            type(value).__name__,
-            value.hex() if isinstance(value, bytes) else value,
-            command.expected_revision,
-            command.expires_at.astimezone(UTC).isoformat(),
-        ]
-        return hashlib.sha256(json.dumps(fields, allow_nan=False).encode()).hexdigest()
-
-    async def _stored(
-        self, key: tuple[str, str, str], command: SimulationCommand | None = None
-    ) -> SimulationOutcome | None:
-        if self._journal is None:
-            return None
-        row = await asyncio.to_thread(self._journal.lookup, key)
-        if row is None:
-            return None
-        digest, execution, generation = row
-        expected = expected_execution(key[2], key[1])
-        if expected and (execution != expected or not generation.strip()):
-            return SimulationOutcome(key[2], False, "", "UNKNOWN", "EXECUTION_BINDING_MISMATCH")
-        if command is not None and self._digest(command) != digest:
-            return SimulationOutcome(key[2], False, "", "REJECTED", "IDEMPOTENCY_CONFLICT")
-        return SimulationOutcome(
-            key[2], True, execution, "UNKNOWN", "SUBMISSION_UNKNOWN", generation_id=generation
-        )
-
-    async def replay(self, command: SimulationCommand) -> SimulationOutcome | None:
-        """Return an existing immutable request result without revalidating live state."""
-        key = (command.caller, command.gateway_id, command.request_id)
-        # SQLite 查找可能等待其他请求刷盘，不能在全局互斥区内等待磁盘。
-        stored = None if key in self._requests else await self._stored(key, command)
-        async with self._mutex:
-            existing = self._requests.get(key)
-            if existing is None:
-                return stored
-            original, _execution_id, task = existing
-            if original != command:
-                return SimulationOutcome(
-                    request_id=command.request_id,
-                    accepted=False,
-                    execution_id="",
-                    state="REJECTED",
-                    error_code="IDEMPOTENCY_CONFLICT",
-                )
-        return await asyncio.shield(task)
-
     async def execute(self, command: SimulationCommand) -> SimulationOutcome:
         key = (command.caller, command.gateway_id, command.request_id)
         self._prune_expired()
-        stored = None if key in self._requests else await self._stored(key, command)
+
         async with self._mutex:
-            # 查库期间同一请求可能已经注册，优先复用其唯一任务。
             previous = self._requests.get(key)
             if previous is not None:
-                original, execution_id, task = previous
+                original, task = previous
                 if original != command:
                     return SimulationOutcome(
                         request_id=command.request_id,
                         accepted=False,
-                        execution_id="",
                         state="REJECTED",
                         error_code="IDEMPOTENCY_CONFLICT",
                     )
             else:
-                if stored is not None:
-                    return stored
                 if len(self._requests) >= self._capacity:
                     return SimulationOutcome(
                         request_id=command.request_id,
                         accepted=False,
-                        execution_id="",
                         state="REJECTED",
                         error_code="EXECUTION_CAPACITY_EXCEEDED",
                     )
                 target = (command.gateway_id, command.device_id)
                 lock = self._target_locks.setdefault(target, asyncio.Lock())
-                execution_id = (
-                    expected_execution(command.request_id, command.gateway_id) or uuid4().hex
-                )
-                task = asyncio.create_task(self._apply(command, execution_id, lock))
-                self._requests[key] = (command, execution_id, task)
+                task = asyncio.create_task(self._apply(command, lock))
+                self._requests[key] = (command, task)
         # RPC 取消只结束客户端等待。原提交收束前不能让调用方释放实例和配置保护。
         try:
             return await asyncio.shield(task)
@@ -167,30 +101,25 @@ class SimulationController:
         async with self._mutex:
             existing = self._requests.get(key)
         if existing is None:
-            stored = await self._stored(key)
-            if stored is not None:
-                return await self._query(gateway_id, stored)
             return SimulationOutcome(
                 request_id=request_id,
                 accepted=False,
-                execution_id="",
                 state="UNKNOWN",
                 error_code="EXECUTION_NOT_OBSERVED",
             )
-        execution_id, task = existing[1], existing[2]
+        task = existing[1]
         if not task.done():
             return SimulationOutcome(
                 request_id=request_id,
                 accepted=True,
-                execution_id=execution_id,
                 state="PENDING",
             )
         if task.cancelled():
-            return SimulationOutcome(request_id, True, "", "UNKNOWN", "EXECUTION_CANCELLED")
+            return SimulationOutcome(request_id, True, "UNKNOWN", "EXECUTION_CANCELLED")
         try:
             outcome = task.result()
         except Exception as exc:
-            return SimulationOutcome(request_id, True, execution_id, "UNKNOWN", type(exc).__name__)
+            return SimulationOutcome(request_id, True, "UNKNOWN", type(exc).__name__)
         if outcome.state not in {"ACCEPTED", "UNKNOWN"} or not outcome.generation_id:
             return outcome
         return await self._query(gateway_id, outcome)
@@ -225,42 +154,26 @@ class SimulationController:
 
     def _prune_expired(self) -> None:
         """Retire only expired settled identities after the bounded replay window."""
-        threshold = datetime.now(UTC) - timedelta(minutes=10)
+        threshold = datetime.now(UTC)
         expired = [
             key
-            for key, (command, _execution_id, task) in self._requests.items()
+            for key, (command, task) in self._requests.items()
             if task.done() and command.expires_at < threshold
         ]
         for key in expired:
             del self._requests[key]
 
-    async def _apply(
-        self, command: SimulationCommand, execution_id: str, lock: asyncio.Lock
-    ) -> SimulationOutcome:
+    async def _apply(self, command: SimulationCommand, lock: asyncio.Lock) -> SimulationOutcome:
         async with lock:
             remaining = (command.expires_at - datetime.now(UTC)).total_seconds()
             if remaining <= 0:
-                return SimulationOutcome(
-                    command.request_id, False, execution_id, "REJECTED", "EXPIRED"
-                )
+                return SimulationOutcome(command.request_id, False, "REJECTED", "EXPIRED")
             client: SimulationInputPort | None = None
             try:
                 client = self._input_factory(command.gateway_id)
                 client.start()
 
-                async def reserve(generation_id: str) -> None:
-                    # 必须在写入模型前落盘。竞争失败和存储异常均禁止下发。
-                    if self._journal is not None:
-                        await asyncio.to_thread(
-                            self._journal.reserve,
-                            (command.caller, command.gateway_id, command.request_id),
-                            self._digest(command),
-                            execution_id,
-                            generation_id,
-                        )
-
                 receipt = await client.submit(
-                    before_submit=reserve if self._journal is not None else None,
                     device_id=command.device_id,
                     point_id=command.point_id,
                     value=command.value,
@@ -276,7 +189,6 @@ class SimulationController:
                     return SimulationOutcome(
                         command.request_id,
                         False,
-                        execution_id,
                         "REJECTED",
                         receipt.error_code,
                         receipt.message,
@@ -290,7 +202,6 @@ class SimulationController:
                     return SimulationOutcome(
                         command.request_id,
                         True,
-                        execution_id,
                         "UNKNOWN",
                         "NO_EFFECTIVE_STEP",
                         generation_id=receipt.generation_id,
@@ -298,7 +209,6 @@ class SimulationController:
                 return SimulationOutcome(
                     command.request_id,
                     True,
-                    execution_id,
                     "ACCEPTED",
                     effective_step=receipt.effective_step,
                     generation_id=receipt.generation_id,
@@ -313,7 +223,6 @@ class SimulationController:
                 return SimulationOutcome(
                     command.request_id,
                     True,
-                    execution_id,
                     "UNKNOWN",
                     "SUBMISSION_UNKNOWN",
                     generation_id=exc.generation_id,
@@ -322,7 +231,6 @@ class SimulationController:
                 return SimulationOutcome(
                     command.request_id,
                     False,
-                    execution_id,
                     "REJECTED",
                     type(exc).__name__,
                 )
@@ -336,7 +244,6 @@ class SimulationController:
                 return SimulationOutcome(
                     command.request_id,
                     True,
-                    execution_id,
                     "UNKNOWN",
                     type(exc).__name__,
                 )

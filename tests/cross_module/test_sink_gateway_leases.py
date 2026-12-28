@@ -136,7 +136,6 @@ async def test_sink_lease_partial_update_and_stale_generation(
                 for method, command in (
                     (client.StartGateway, operation),
                     (client.StopGateway, operation),
-                    (client.PrepareProtocolWrite, pb.ProtocolWritePermit(gateway_id="g1")),
                 ):
                     with pytest.raises(grpc.aio.AioRpcError) as denied:
                         await method(command, **options)

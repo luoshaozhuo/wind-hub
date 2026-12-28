@@ -58,7 +58,7 @@ SCENARIOS = {
         KAFKA + "test_freeze_during_stripe_wait_keeps_original_lock",
     ],
     "station": [
-        STATION + "test_station_permit_then_frame",
+        STATION + "test_station_direct_protocol_frame",
         STATION + "test_station_commander_protocol",
     ],
     "manual": [EM + "test_device_override_and_release_wait_for_feedback_across_restart"],

@@ -24,8 +24,8 @@
     "SELECT t.id FROM task_gateway t\n            JOIN serv_gateway s ON s.id=t.gateway_id\n            JOIN inst_device d ON d.id=t.device_id\n            WHERE d.farm_id<>s.farm_id LIMIT 1"
   ],
   [
-    "指令任务和网关任务的风场或设备不一致",
-    "SELECT t.id FROM task_commander t\n            JOIN serv_commander s ON s.id=t.commander_id\n            JOIN inst_device d ON d.id=t.device_id\n            JOIN task_gateway g ON g.id=t.gateway_task_id\n            JOIN serv_gateway gs ON gs.id=g.gateway_id\n            WHERE s.farm_id<>d.farm_id OR s.farm_id<>gs.farm_id\n               OR t.device_id<>g.device_id\n            LIMIT 1"
+    "指令任务必须绑定同场唯一设备及有效授权点",
+    "SELECT t.id FROM task_commander t\n            JOIN serv_commander s ON s.id=t.commander_id\n            JOIN inst_device d ON d.id=t.device_id\n            JOIN dev_model m ON m.id=d.model_id\n            WHERE s.farm_id<>d.farm_id\n               OR (t.enabled=1 AND (NOT EXISTS(SELECT 1 FROM json_each(t.control_points))\n                   OR EXISTS(SELECT 1 FROM task_commander x WHERE x.device_id=t.device_id AND x.enabled=1 AND x.id<>t.id)))\n               OR EXISTS(SELECT 1 FROM json_each(t.control_points) j\n                    WHERE j.type<>'text' OR j.value NOT IN ('continuous','discrete')\n                    OR NOT EXISTS(SELECT 1 FROM pt_member p WHERE p.table_name=m.point_table_name AND p.point_name=j.key))\n               OR (SELECT count(*) FROM json_each(t.control_points))<>(SELECT count(DISTINCT key) FROM json_each(t.control_points))\n            LIMIT 1"
   ],
   [
     "设备协议与型号点表不一致",

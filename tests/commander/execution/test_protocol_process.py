@@ -548,11 +548,11 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
 @pytest.mark.parametrize("protocol", ["modbus", "ads", "iec104"])
 async def test_late_wire_reply_after_timeout(control, protocol):
     """原生写越过执行器期限，仅终结型协议应答可以作为解除隔离的凭证。"""
-    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+    from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
 
     async with _peer(protocol, blocked=True) as (port, read, entered, release):
         driver, point = await _native(protocol, port)
-        session = ProtocolSession("WT01", None, driver, prepare_write, protocol=protocol)
+        session = ProtocolSession("WT01", driver, prepare_write, protocol=protocol)
         executor = QueuedExecutor(
             control, lambda _: session, lambda _: True, prepare_write, write_timeout=0.15
         )

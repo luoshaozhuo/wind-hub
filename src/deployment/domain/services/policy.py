@@ -48,10 +48,8 @@ def deployment_order(
 ) -> list[str]:
     dependencies = {
         "energy-manager": {"commander", "sink"},
-        "commander": {"gateway-g1", "gateway-g2"},
         "storage": {"sink"},
         "energy-evaluator": {"sink"},
-        "collector": {"gateway-g2"},
     }
     requires = {
         n: set(names).intersection(

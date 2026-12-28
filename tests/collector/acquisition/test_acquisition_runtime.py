@@ -557,6 +557,15 @@ class FakeBlockedHealthDriver(FakeDriver):
         self.release_probe = asyncio.Event()
         self.probes = 0
 
+    async def read_many(self, point_ids: tuple[str, ...]) -> tuple[ProtocolSample, ...]:
+        from dataclasses import replace
+
+        from core.application.protocol_contract import Quality
+
+        return tuple(
+            replace(item, quality=Quality.BAD) for item in await super().read_many(point_ids)
+        )
+
     async def health(self) -> ConnectionHealth:
         self.probes += 1
         if self.probes == 1:

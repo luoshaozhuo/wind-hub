@@ -34,3 +34,5 @@ class StubVariable:
 
     data_type: str
     address: dict[str, Any]
+    scale: float = 1.0
+    offset: float = 0.0

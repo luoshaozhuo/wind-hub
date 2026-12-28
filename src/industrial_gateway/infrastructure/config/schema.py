@@ -23,7 +23,6 @@ class SecurityCaller(StrictModel):
         allowed = {
             "read",
             "inject",
-            "prepare_write",
             "lifecycle",
             "diagnose",
         }
@@ -85,7 +84,7 @@ class TargetMapping(StrictModel):
 
 
 class SimulationTarget(StrictModel):
-    """Generator input binding allowed only after Commander authorization."""
+    """模拟设备内部输入端点。"""
 
     endpoint: str = Field(min_length=1)
     token_env: str = Field(pattern=r"^[A-Z_][A-Z0-9_]*$")

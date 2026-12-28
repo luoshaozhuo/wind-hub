@@ -38,8 +38,6 @@ pytestmark = [
 @pytest.mark.asyncio
 async def test_gateway_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WIND_HUB_GATEWAY_SINK_TOKEN", secrets.token_hex(32))
-    monkeypatch.setenv("WIND_HUB_GATEWAY_EXECUTION_DIR", str(tmp_path))
-    monkeypatch.delenv("WIND_HUB_GATEWAY_EXECUTION_ID", raising=False)
     build(tmp_path / "out", count=30, simulate_remote=True)
     reader = ConfigurationReader(tmp_path / "out/candidate/dcems/configuration.sqlite3")
     gd = reader.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g1")

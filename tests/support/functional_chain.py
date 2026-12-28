@@ -15,7 +15,7 @@ _FIELDS = {
     ("commander_timing", "admission"): ("T19",),
     ("commander_timing", "T20"): ("T20",),
     ("commander_timing", "T21"): ("T21",),
-    ("commander_timing", "gateway_rpc"): ("T22", "T23"),
+    ("commander_timing", "protocol_write"): ("T22", "T23"),
     ("commander_timing", "T24"): ("T24",),
     ("gateway_timing", "simulation"): ("G01", "G02"),
     ("generator_timing", "model_input"): ("G03", "G04"),
@@ -34,9 +34,13 @@ def check(trace: Path, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         key = (row["device_id"], row.get("request_id"), row.get("cycle_id"))
         cmd = owners.get(key) if signal == "submit" else row.get("command_id")
-        if cmd in ids:
+        if stage in {"gateway_timing", "generator_timing"}:
+            index[row["device_id"], stage, signal].append(row)
+        elif cmd in ids:
             index[cmd, stage, signal].append(row)
+    used = set()
     for c in commands:
+        device_event = ""
         issues = []
         details = {}
         stamps = {}
@@ -44,6 +48,21 @@ def check(trace: Path, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
         instances = defaultdict(set)
         for (stage, signal), marks in _FIELDS.items():
             rows = index[c["command"], stage, signal]
+            if stage == "gateway_timing":
+                rows = [
+                    r
+                    for r in index[c["device"], stage, signal]
+                    if r["info"].get("point") == c["point"]
+                    and stamps.get("T22", 1) <= int(r["info"].get("G01", 0)) <= stamps.get("T23", 0)
+                ]
+                if len(rows) == 1:
+                    device_event = rows[0].get("command_id", "")
+            elif stage == "generator_timing":
+                rows = [
+                    r
+                    for r in index[c["device"], stage, signal]
+                    if r.get("command_id") == device_event
+                ]
             if len(rows) != 1:
                 issues.append(f"{signal}={len(rows)}")
                 continue
@@ -72,10 +91,11 @@ def check(trace: Path, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             or any(len(v) != 1 or "" in v for v in instances.values())
         ):
             issues.append("instance-or-revision")
-        rpc = details.get("gateway_rpc", {})
+        rpc = details.get("protocol_write", {})
         gateway = details.get("simulation", {})
-        if not rpc.get("execution_id") or rpc["execution_id"] != gateway.get("execution_id"):
+        if not device_event or device_event in used or rpc.get("point") != c["point"]:
             issues.append("execution")
+        used.add(device_event)
         if not c["applied"] or any(
             [str(d.get("step")), d.get("generation_id")] != c["model"][2:]
             for d in (gateway, details.get("model_input", {}))
@@ -90,7 +110,7 @@ def check(trace: Path, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "channel"
         ] != details.get("submit", {}).get("channel"):
             issues.append("channel")
-        c.update(issues=issues, marks=stamps, execution_id=rpc.get("execution_id"))
+        c.update(issues=issues, marks=stamps, device_event_id=device_event)
     return commands
 
 

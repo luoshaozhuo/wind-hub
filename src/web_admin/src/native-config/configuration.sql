@@ -448,7 +448,7 @@ CREATE TABLE "task_commander" (
  id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
  commander_id TEXT NOT NULL REFERENCES serv_commander(id) ON DELETE RESTRICT,
  device_id TEXT NOT NULL REFERENCES inst_device(id) ON DELETE RESTRICT,
- gateway_task_id TEXT NOT NULL REFERENCES task_gateway(id) ON DELETE RESTRICT,
+ control_points TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(control_points) AND json_type(control_points)='object'),
  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
  description TEXT,
  UNIQUE(commander_id,device_id)
@@ -648,11 +648,10 @@ CREATE VIEW serv_storage_farm_view AS
 CREATE VIEW serv_storage_view AS SELECT s.* FROM serv_storage s;
 CREATE VIEW task_commander_view AS
             SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
-            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled,
-            g.gateway_id AS gateway_service_id
+            (f.enabled=1 AND s.enabled=1 AND t.enabled=1 AND d.enabled=1) AS effective_enabled
             FROM task_commander t JOIN serv_commander s ON s.id=t.commander_id
             JOIN dev_farm f ON f.id=s.farm_id
-            JOIN task_gateway g ON g.id=t.gateway_task_id;
+            JOIN inst_device d ON d.id=t.device_id;
 CREATE VIEW task_data_generator_view AS
             SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
             (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled
@@ -791,18 +790,16 @@ WHEN EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.type!='text' OR 
 BEGIN SELECT RAISE(ABORT, 'serv_storage: type_mapping'); END;
 CREATE TRIGGER task_commander_scope_insert
                 BEFORE INSERT ON task_commander BEGIN
-                SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
-                JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
-                JOIN inst_device d ON d.id=t.device_id AND d.farm_id=c.farm_id
+                SELECT RAISE(ABORT,'commander/device farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_commander c
+                JOIN inst_device d ON d.id=NEW.device_id AND d.farm_id=c.farm_id
                 WHERE c.id=NEW.commander_id AND d.id=NEW.device_id);
                 END;
 CREATE TRIGGER task_commander_scope_update
                 BEFORE UPDATE ON task_commander BEGIN
-                SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
-                JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
-                JOIN inst_device d ON d.id=t.device_id AND d.farm_id=c.farm_id
+                SELECT RAISE(ABORT,'commander/device farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_commander c
+                JOIN inst_device d ON d.id=NEW.device_id AND d.farm_id=c.farm_id
                 WHERE c.id=NEW.commander_id AND d.id=NEW.device_id);
                 END;
 CREATE TRIGGER task_data_generator_scope_insert

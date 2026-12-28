@@ -750,6 +750,7 @@ def test_chain_requires_same_model_and_execution(tmp_path):
         "cycle": "t",
         "terminal": "CONFIRMED_SUCCESS",
         "applied": True,
+        "point": "p",
         "model": ["WTG_SIM01", "APPLIED", "3", "g"],
     }
     path = tmp_path / "trace"
@@ -760,7 +761,7 @@ def test_chain_requires_same_model_and_execution(tmp_path):
             channel="q",
             step=3,
             generation_id="g",
-            execution_id="e",
+            point="p",
             state="SUCCEEDED" if signal == "T24" else "CONFIRMED",
         )
         rows.append(
@@ -769,7 +770,11 @@ def test_chain_requires_same_model_and_execution(tmp_path):
                 "device_id": "WTG_SIM01",
                 "request_id": "r",
                 "cycle_id": "t",
-                "command_id": "c" if signal != "submit" else "",
+                "command_id": "e"
+                if signal in ("simulation", "model_input")
+                else "c"
+                if signal != "submit"
+                else "",
                 "quality": "GOOD",
                 "config_hash": "h",
                 "instance_id": stage,

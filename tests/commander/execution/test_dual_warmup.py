@@ -133,7 +133,8 @@ async def test_ten_device_warmup_rejection_does_not_freeze_next_cycle(
                 state, result = await client.query("main")
         assert state.io_settled and result.state == "SUCCEEDED"
         assert all(s.one_calls == ["p", "q"] for s in sessions.values())
-        assert (peer.devices, peer.pages) == (10, 10)
+        assert peer.devices == 10
+        assert peer.pages == (0 if cause in {"blocked", "expired"} else 10)
     finally:
         await client.close()
         await executor.close()

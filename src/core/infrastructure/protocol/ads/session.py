@@ -10,6 +10,7 @@ from typing import Any, cast
 import pyads  # type: ignore[import-untyped]
 
 from core.application.errors import ProtocolError
+from core.application.write_window import may_send
 from core.infrastructure.protocol.dispatch import mark_handoff
 
 logger = logging.getLogger(__name__)
@@ -116,6 +117,8 @@ class _AdsSession:
                     return await asyncio.to_thread(method, *args, **kwargs)
 
                 def invoke() -> Any:
+                    if not may_send():
+                        raise ADSCommandNotSentError("expired before ADS submission")
                     mark_handoff()
                     return method(*args, **kwargs)
 

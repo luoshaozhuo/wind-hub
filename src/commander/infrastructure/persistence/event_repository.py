@@ -190,9 +190,9 @@ class EventRepository:
                 route,
             ) in self._db.execute("""SELECT task_id,desired,value FROM command_task
                 JOIN repository_meta ON name='route:'||task_id"""):
-                owner, device, gateway = json.loads(route)
+                owner, device, binding = json.loads(route)
                 if owner == service:
-                    result[task] = (device, gateway, bool(running))
+                    result[task] = (device, binding, bool(running))
             return result
 
     def set_task_intent(
@@ -200,7 +200,7 @@ class EventRepository:
         service: str,
         task: str,
         device: str,
-        gateway: str,
+        binding: str,
         running: bool,
         caller: str,
         request_id: str,
@@ -214,7 +214,7 @@ class EventRepository:
                 service,
                 task,
                 device,
-                gateway,
+                binding,
                 running,
                 caller,
                 request_id,

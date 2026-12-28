@@ -78,7 +78,7 @@ def _single_wtg_grid(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
     # G2 必须查找实际启动的任务 ID，发行种子中的短名称不对应此独占场景。
     gateway = db.execute(
         "SELECT g.id,g.control FROM task_gateway g JOIN task_commander c "
-        "ON c.gateway_task_id=g.id AND c.device_id=g.device_id "
+        "ON c.device_id=g.device_id "
         "WHERE g.gateway_id='gateway-g2' AND g.device_id=? AND g.enabled=1 "
         "AND c.commander_id='commander-main' AND c.enabled=1",
         (device,),

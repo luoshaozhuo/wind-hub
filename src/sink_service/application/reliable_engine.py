@@ -263,7 +263,18 @@ class ReliableDeliveryEngine:
     async def _send(self, replay: bool) -> bool:
         buf = self.buffer
         records = list(buf.flight.values())
-        first = records[0]
+        groups: dict[tuple[bytes, int], list[int]] = {}
+        for index, record in enumerate(records):
+            groups.setdefault((record.key, record.stripe), []).append(index)
+        delivered: set[int] = set()
+        rejected: dict[int, str] = {}
+        errors: list[str] = []
+
+        async def send(key: bytes, stripe: int, indices: list[int]) -> BatchOutcome:
+            return await self._adapter.write_encoded_batch(
+                tuple(records[i].payload for i in indices), key=key, stripe=stripe
+            )
+
         self._active_io = True
         started = time.monotonic()
         try:
@@ -273,13 +284,29 @@ class ReliableDeliveryEngine:
                 buf.finish(set(), replay=replay)
                 return False
             self._submitted = True
-            outcome = await self._adapter.write_encoded_batch(
-                tuple(r.payload for r in records), key=first.key, stripe=first.stripe
+            # 每个设备一个有序批次。分区队列由适配器串行排空，全部返回后再核对代次。
+            results = await asyncio.gather(
+                *(send(key, stripe, indices) for (key, stripe), indices in groups.items()),
+                return_exceptions=True,
             )
-            classify_settlement(outcome, len(records), kafka=True)
-            if outcome.delivered:
+            for indices, outcome in zip(groups.values(), results, strict=True):
+                if isinstance(outcome, BaseException):
+                    errors.append(str(outcome))
+                    rejected.update(dict.fromkeys(indices, "unknown"))
+                    continue
+                classify_settlement(outcome, len(indices), kafka=True)
+                delivered.update(indices[i] for i in outcome.delivered)
+                if outcome.native_unknown:
+                    rejected.update(dict.fromkeys(indices, "unknown"))
+                elif len(indices) == 1 and outcome.error == "PERMANENT_KAFKA_RECORD_TOO_LARGE":
+                    rejected[indices[0]] = "oversize"
+                if outcome.error:
+                    errors.append(outcome.error)
+            if delivered:
                 await self._verify_target()
-            self._record_write(outcome)
+            for outcome in results:
+                if isinstance(outcome, BatchOutcome):
+                    self._record_write(outcome)
         except asyncio.CancelledError:
             # 取消等待不能证明 Kafka 未接收。已提交部分禁止进入退出快照。
             buf.finish(set(), replay=replay, discard="unknown" if self._submitted else "")
@@ -294,7 +321,6 @@ class ReliableDeliveryEngine:
             self.reliable_write_operations_total += 1
             self._submitted = False
             self._active_io = False
-        delivered = set(outcome.delivered)
         if self._file_seq in buf.flight and list(buf.flight).index(self._file_seq) in delivered:
             self.snapshot_confirmed += 1
         for index in sorted(delivered):
@@ -307,12 +333,9 @@ class ReliableDeliveryEngine:
                     "channel": "reliable",
                 }
             )
-        discard = "unknown" if outcome.native_unknown else ""
-        if len(records) == 1 and outcome.error == "PERMANENT_KAFKA_RECORD_TOO_LARGE":
-            discard = "oversize"
-        buf.finish(delivered, replay=replay, discard=discard)
+        buf.finish(delivered, replay=replay, rejected=rejected)
         ok = len(delivered) == len(records)
-        self._writer_error = "" if ok else outcome.error or "Kafka delivery incomplete"
+        self._writer_error = "" if ok else next(iter(errors), "Kafka delivery incomplete")
         if replay and delivered:
             self._last_replay = time.monotonic()
         return ok

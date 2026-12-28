@@ -6,6 +6,7 @@ nor reads service YAML, previous revisions, or local snapshots.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -339,49 +340,38 @@ def _assemble(
         elif service_type == pb.SERVICE_COMMANDER:
             device_ids = set()
             for row in tasks:
-                gateway_task = _one(
-                    db, "SELECT * FROM task_gateway WHERE id=?", row["gateway_task_id"]
-                )
-                gateway = _one(
-                    db,
-                    "SELECT farm_id,enabled FROM serv_gateway WHERE id=?",
-                    gateway_task["gateway_id"],
-                )
                 device = _one(
                     db, "SELECT farm_id,enabled FROM inst_device WHERE id=?", row["device_id"]
                 )
+                if device["farm_id"] != service["farm_id"]:
+                    raise ValueError("Commander device crosses Farm boundary")
                 if (
-                    gateway_task["device_id"] != row["device_id"]
-                    or gateway["farm_id"] != service["farm_id"]
-                    or device["farm_id"] != service["farm_id"]
+                    row["enabled"]
+                    and db.execute(
+                        "SELECT count(*) FROM task_commander WHERE enabled=1 AND device_id=?",
+                        (row["device_id"],),
+                    ).fetchone()[0]
+                    != 1
                 ):
-                    raise ValueError("Commander control route spans an invalid Farm or device")
+                    raise ValueError("multiple active control owners")
+                points = json.loads(row["control_points"])
+                if db.execute(
+                    "SELECT count(*) FROM json_each(?)", (row["control_points"],)
+                ).fetchone()[0] != len(points):
+                    raise ValueError("duplicate control point")
+                if not isinstance(points, dict) or any(
+                    not k.strip() or v not in ("continuous", "discrete") for k, v in points.items()
+                ):
+                    raise ValueError("invalid control point policy")
                 item = config.tasks.add()
                 item.id = row["id"]
                 item.commander_id = row["commander_id"]
                 item.device_id = row["device_id"]
-                item.gateway_task_id = row["gateway_task_id"]
+                item.control_points.update(points)
                 item.enabled = bool(row["enabled"])
-                item.effective_enabled = (
-                    bool(row["enabled"])
-                    and effective
-                    and bool(gateway["enabled"])
-                    and bool(gateway_task["enabled"])
-                    and bool(device["enabled"])
-                )
-                route = config.gateway_tasks.add()
-                _gateway_task(
-                    gateway_task,
-                    route,
-                    effective and bool(gateway["enabled"]) and bool(device["enabled"]),
-                )
-                endpoint = _one(
-                    db,
-                    "SELECT hostname,port FROM serv_gateway WHERE id=?",
-                    gateway_task["gateway_id"],
-                )
-                route.gateway_hostname = endpoint["hostname"]
-                route.gateway_port = endpoint["port"]
+                item.effective_enabled = bool(row["enabled"] and effective and device["enabled"])
+                if item.effective_enabled and not points:
+                    raise ValueError("empty control point policy")
                 device_ids.add(row["device_id"])
             devices = [
                 _one(db, "SELECT * FROM inst_device WHERE id=?", name)

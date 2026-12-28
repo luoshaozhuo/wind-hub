@@ -23,6 +23,7 @@ from contracts import energy_manager_pb2_grpc as em_rpc
 from tests.e2e.test_dcems_control import (
     _await_applied,
     _command_evidence,
+    _device_event,
     _inject_env,
     _input_metadata,
     _query_settled,
@@ -296,7 +297,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
                 applied = _await_applied(
                     dg_rpc.DataGeneratorServiceStub(dg),
                     running_generation,
-                    item.command_id,
+                    _device_event(config["gateway_g2"], item),
                     _inject_env(source),
                 )
             after = _power(power, datetime.now(UTC))
@@ -309,6 +310,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
                         "cycle_id": receipt.cycle_id,
                         "request_id": receipt.request_id,
                         "command_id": item.command_id,
+                        "device_event_id": applied.request_id,
                         "step": applied.effective_step,
                         "device_id": device,
                         "remote_control": remote,

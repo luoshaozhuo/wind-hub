@@ -154,7 +154,7 @@ def save_intent(
     service: str,
     task: str,
     device: str,
-    gateway: str,
+    binding: str,
     running: bool,
     caller: str,
     request_id: str,
@@ -162,7 +162,7 @@ def save_intent(
     changed_ms: int,
 ) -> bool:
     actor = encode([service, caller]).decode()
-    reply = encode([service, task, device, gateway, bool(running), revision])
+    reply = encode([service, task, device, binding, bool(running), revision])
     digest = hashlib.sha256(reply).hexdigest()
     old = db.execute(
         "SELECT digest FROM task_receipt WHERE actor=? AND request_id=?", (actor, request_id)
@@ -179,7 +179,7 @@ def save_intent(
     )
     db.execute(
         "INSERT OR REPLACE INTO repository_meta VALUES(?,?)",
-        ("route:" + task, encode([service, device, gateway]).decode()),
+        ("route:" + task, encode([service, device, binding]).decode()),
     )
     return True
 

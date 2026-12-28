@@ -99,7 +99,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
         );
         CREATE TABLE task_commander(
             id TEXT PRIMARY KEY,commander_id TEXT,device_id TEXT,
-            gateway_task_id TEXT,enabled INTEGER,description TEXT
+            control_points TEXT,enabled INTEGER,description TEXT
         );
         CREATE TABLE inst_sink(
             id TEXT PRIMARY KEY,target_type TEXT,hostname TEXT,ip TEXT,

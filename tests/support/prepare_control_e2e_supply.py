@@ -191,7 +191,9 @@ def _database(
         command.update(
             id=f"commander:control:{index:03d}",
             device_id=device_id,
-            gateway_task_id=g2_id,
+            control_points=json.dumps(
+                {m["target_point_id"]: "continuous" for m in simulation["mappings"]}
+            ),
             description="G1->Commander->G2 real physical input",
         )
         _add(db, "task_commander", command)

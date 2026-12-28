@@ -124,11 +124,6 @@ def build_gateway_runtime(
                 token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
                 permissions=("read", "inject"),
             ),
-            SecurityCaller(
-                caller_id="commander",
-                token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
-                permissions=("read", "prepare_write"),
-            ),
         )
     )
     service = SimpleNamespace(
@@ -192,6 +187,17 @@ def build_gateway_runtime(
             variables[point.point_name] = ResolvedVariable(
                 variable_id=point.point_name,
                 data_type=_gateway_scalar_type(device.protocol, point.raw_dtype),
+                scale=point.scale * point.raw_scale_to_base / point.business_scale_to_base
+                if point.business_scale_to_base
+                else 1.0,
+                offset=(
+                    point.offset * point.raw_scale_to_base
+                    + point.raw_offset_to_base
+                    - point.business_offset_to_base
+                )
+                / point.business_scale_to_base
+                if point.business_scale_to_base
+                else 0.0,
                 address=address,
             )
             if device.protocol == "modbus":
@@ -229,6 +235,10 @@ def build_gateway_runtime(
             unit_id=slave_id if device.protocol == "modbus" else None,
             ams_net_id=opts.get("target_net_id") if device.protocol == "ads" else None,
             ams_port=device.port if device.protocol == "ads" else None,
+        )
+    if not any(v.settings.control.simulation is not None for v in servers.values()):
+        service.security = SecurityConfig(
+            callers=tuple(c for c in security.callers if c.caller_id != "generator")
         )
     return ResolvedGateway(
         service=service,

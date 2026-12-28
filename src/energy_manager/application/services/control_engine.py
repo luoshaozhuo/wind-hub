@@ -124,7 +124,8 @@ class ControlEngine:
             calculator=calculator,
             active_config=settings.active_config,
         )
-        self._capabilities: dict[tuple[str, str], tuple[object, str]] = {}
+        self._capabilities: dict[tuple[str, str], Sample] = {}
+        self._last_sample: dict[str, float] = {}
         self._events: dict[str, set[str]] = {}
         self._previous: dict[str, tuple[object, ...]] = {}
         self._allocated_at: dict[str, float] = {}
@@ -139,10 +140,20 @@ class ControlEngine:
                 raise EngineError("unconfigured source device")
             changed = self._updater.ingest(device_id, role, sample)
             if changed and role in _SAFETY_ROLES:
-                self._cycle.invalidate_candidates()
-                current = (sample.value, sample.quality)
-                if self._capabilities.get((device_id, role)) != current:
-                    self._capabilities[device_id, role] = current
+                key = (device_id, role)
+                prior = self._capabilities.get(key)
+                self._capabilities[key] = sample
+                # 同值且有效期连续的刷新不改变在途授权，原候选仍受原截止时间约束。
+                if (
+                    prior is None
+                    or type(prior.value) is not type(sample.value)
+                    or prior.value != sample.value
+                    or prior.quality != sample.quality
+                    or not prior.valid_at(sample.source_timestamp)
+                    or not sample.valid_at(sample.source_timestamp)
+                    or sample.valid_for_s != prior.valid_for_s
+                ):
+                    self._cycle.invalidate_candidates()
                     for axis in ("p", "q"):
                         self.notify(
                             axis,
@@ -293,6 +304,7 @@ class ControlEngine:
     def deactivate(self, channel: str) -> None:
         """撤销本通道的候选与旧触发记录，在途请求仍由 Commander 追踪。"""
         with self._lock:
+            self._last_sample.pop(channel, None)
             self._previous.pop(channel, None)
             self._events.pop(channel, None)
             self._cycle.deactivate(channel)
@@ -350,7 +362,20 @@ class ControlEngine:
             snapshot = self._cycle.capture(channel, slot, now=now_utc)
             if snapshot is None:
                 return None
-            return self._cycle.calculate(snapshot, measured=measured, sampled_at_s=sampled_at_s)
+            # 反馈周期可长于计算周期。同一有效输入可供独立分配槽复用，
+            # 不能对同一采样重复推进控制器，也不能用旧计算替代新目标。
+            last = self._cycle.last_calculation(channel)
+            if (
+                last is not None
+                and last.mode == selected.mode
+                and last.input_timestamp == target.timestamp
+                and now_utc < last.expires_at
+                and self._last_sample.get(channel) == sampled_at_s
+            ):
+                return None
+            result = self._cycle.calculate(snapshot, measured=measured, sampled_at_s=sampled_at_s)
+            self._last_sample[channel] = sampled_at_s
+            return result
 
     def tick_allocation(
         self,

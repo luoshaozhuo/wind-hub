@@ -300,7 +300,7 @@ const titles = computed(() => {
       'enabled',
     ],
     task_gateway: ['id', 'gateway_id', 'device_id', 'listen_host', 'listen_port', 'enabled'],
-    task_commander: ['id', 'commander_id', 'device_id', 'gateway_task_id', 'enabled'],
+    task_commander: ['id', 'commander_id', 'device_id', 'control_points', 'enabled'],
     task_data_generator: ['id', 'generator_id', 'enabled', 'description'],
   }
   const display = taskColumns[table.value]

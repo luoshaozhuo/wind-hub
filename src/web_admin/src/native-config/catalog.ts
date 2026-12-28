@@ -149,7 +149,7 @@ export const fieldTitles: Record<string, string> = {
   point_snapshot: '点表快照',
   sink_service_id: '分发服务',
   gateway_id: '网关服务',
-  gateway_task_id: '网关任务',
+  control_points: '控制点授权（点名到 continuous 或 discrete 的 JSON 对象）',
   commander_id: '指令服务',
   generator_id: '数据生成服务',
   storage_id: '存储服务',

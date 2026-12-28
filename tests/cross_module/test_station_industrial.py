@@ -840,7 +840,7 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
     """站点原始点表及工程量转换通过真实回环写帧，无 DG 查询接口。"""
     from commander.assembly import build_commander
     from commander.domain.command import AcceptedCommand, CommandSpec
-    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+    from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
     from core.application.protocol_contract import WriteOutcome
 
     build(tmp_path / "bundle", count=3, simulate_remote=True)
@@ -867,7 +867,7 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
         _, table, options = manager.device_connection(device)
         driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", port), table, options)
         session = ProtocolSession(
-            device, None, driver, manager.prepare_write, protocol=table.protocol.name
+            device, driver, manager.prepare_write, protocol=table.protocol.name
         )
         await session.connect()
         try:
@@ -888,22 +888,18 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_station_permit_then_frame(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_station_direct_protocol_frame(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """真实配置、认证 RPC 及工业帧。模拟端仅接纳，不提供执行状态查询。"""
     from dataclasses import replace
 
-    import grpc
-
     from commander.assembly import build_commander
     from commander.domain.command import AcceptedCommand, CommandSpec
-    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
-    from contracts import industrial_gateway_pb2_grpc as rpc
+    from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
     from core.application.protocol_contract import WriteOutcome
     from industrial_gateway.application.runtime import GatewayApplicationRuntime
     from industrial_gateway.application.simulation import SimulationCommand, SimulationOutcome
-    from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import (
-        GatewayGrpcService,
-    )
     from industrial_gateway.infrastructure.observability import GatewayObservability
     from industrial_gateway.infrastructure.runtime import _make_listener
 
@@ -914,24 +910,19 @@ async def test_station_permit_then_frame(tmp_path: Path, monkeypatch: pytest.Mon
     manager.start()
     device = "WTG_SIM03"
     point = "sim_reactive_power_setpoint__wtg_sim"
-    target = manager.active_settings.permit_targets[device]
-    monkeypatch.setenv(target.token_env, "x" * 40)
     gw = cfg.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g2")
     config = build_gateway_runtime(ConfigSource(gw.config_hash, gw))
-    view = config.servers[target.gateway_id]
+    key, view = next((k, v) for k, v in config.servers.items() if v.settings.device_id == device)
     port = _port()
     settings = view.settings.model_copy(
         update={"listen_host": "127.0.0.1", "listen_port": port, "desired_state": "START"}
     )
     runtime = GatewayApplicationRuntime(
-        replace(config, servers={target.gateway_id: replace(view, settings=settings)}),
+        replace(config, servers={key: replace(view, settings=settings)}),
         build_listener=_make_listener,
         build_forwarder=lambda *args: pytest.fail("unexpected G1 forwarding"),
         observability=GatewayObservability(window_seconds=60, interval_ms=1000),
     )
-    server = grpc.aio.server()
-    rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(runtime), server)
-    endpoint = f"127.0.0.1:{server.add_insecure_port('127.0.0.1:0')}"
     events = []
 
     async def before() -> None:
@@ -939,21 +930,19 @@ async def test_station_permit_then_frame(tmp_path: Path, monkeypatch: pytest.Mon
 
     async def accept(cmd: SimulationCommand) -> SimulationOutcome:
         events.append((cmd.request_id, cmd.point_id, cmd.value))
-        return SimulationOutcome(cmd.request_id, True, "exec", "ACCEPTED")
+        return SimulationOutcome(cmd.request_id, True, "ACCEPTED")
 
     runtime.protocol_input = accept
     _, table, options = manager.device_connection(device)
     driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", port), table, options)
     session = ProtocolSession(
         device,
-        replace(target, endpoint=endpoint),
         driver,
         manager.prepare_write,
         protocol=table.protocol.name,
     )
     try:
         await runtime.start()
-        await server.start()
         await session.connect()
         spec = CommandSpec(device, point, -8000.0, manager.revision)
         command = AcceptedCommand(
@@ -961,9 +950,8 @@ async def test_station_permit_then_frame(tmp_path: Path, monkeypatch: pytest.Mon
         )
         result = await session.write_authorized(command, before_send=before)
         assert result.outcome == WriteOutcome.CONFIRMED_SUCCESS and result.dispatched_at
-        assert events == ["before", ("command", point, -8000.0)]
+        assert events == ["before", (runtime.write_events[0].event_id, point, -8000.0)]
         assert len(runtime.write_events) == 1
     finally:
         await session.close()
-        await server.stop(0)
         await runtime.stop()

@@ -9,10 +9,10 @@ from typing import Any
 from commander.application.config_manager import CurrentCommanderConfigManager
 from commander.application.ports.write import OperationCheck
 from commander.application.service_lifecycle import CommanderService
-from commander.application.settings import PermitTarget, ServiceSettings
+from commander.application.settings import ServiceSettings
 from commander.infrastructure.adapters.inbound.configuration import project_commander
-from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
 from commander.infrastructure.adapters.outbound.nats_audit import NatsAuditTransport
+from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
 from commander.infrastructure.persistence.event_repository import EventRepository
 from commander.infrastructure.runtime_config import commander_plan
 from contracts.scalar_codec import decode_scalar
@@ -51,46 +51,13 @@ def build_commander(
     sqlite_path = Path(_required(params, "sqlite_path", str))
     if not sqlite_path.is_absolute():
         raise ValueError("Commander durable audit database must use an absolute path")
-    # 只有 G2 模拟设备启用额外的协议写许可。现场路由仍须外部写入围栏。
-    bindings = {
-        task.id: json.loads(str(decode_scalar(field.value)))
-        for task in dto.gateway_tasks
-        for field in task.control_parameters
-        if field.column == "control"
-    }
-    targets = {
-        route.device_id: PermitTarget(
-            gateway_id=route.gateway_task_id,
-            endpoint=route.gateway_endpoint,
-            token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
-        )
-        for route in plan.routes
-        if route.enabled and bindings[route.gateway_task_id].get("simulation") is not None
-    }
-    permitted = {
-        route.device_id: frozenset(
-            item["target_point_id"]
-            for item in bindings[route.gateway_task_id]["mappings"]
-            if bindings[route.gateway_task_id]["enabled"]
-        )
-        for route in plan.routes
-        if route.enabled and route.device_id in targets
-    }
     settings = ServiceSettings(
-        permitted_points=permitted,
         continuous_outputs=frozenset(
-            (route.device_id, point.point_name)
-            for route in plan.routes
-            if route.enabled
-            for point in route.points
-            if point.business_point_name
-            in {
-                "active_power_setpoint",
-                "reactive_power_setpoint",
-                "sim_active_power_setpoint",
-                "sim_reactive_power_setpoint",
-            }
-            and (route.device_id not in permitted or point.point_name in permitted[route.device_id])
+            (task.device_id, name)
+            for task in dto.tasks
+            if task.effective_enabled
+            for name, kind in task.control_points.items()
+            if kind == "continuous"
         ),
         queue_timeout=_required(params, "queue_default_ms", int) / 1000,
         connect_timeout=_required(params, "connect_ms", int) / 1000,
@@ -118,7 +85,6 @@ def build_commander(
         persistence_max_events=_required(params, "persistence_max_events", int),
         max_request_id_bytes=_required(params, "max_request_id_bytes", int),
         accept_commit_timeout=_required(params, "accept_commit_timeout_ms", int) / 1000,
-        permit_targets=targets,
         service_id=plan.service_id,
     )
     manager = CurrentCommanderConfigManager(project_commander(source), settings)
@@ -130,11 +96,11 @@ def build_commander(
     registry.register("ads", ADSDriver)
     registry.register("iec104", IEC104Driver)
 
-    def session(device_id: str, target: PermitTarget | None) -> ProtocolSession:
+    def session(device_id: str) -> ProtocolSession:
         endpoint, table, options = manager.device_connection(device_id)
         driver = registry.create(endpoint, table, options)
         return ProtocolSession(
-            device_id, target, driver, manager.prepare_write, protocol=table.protocol.name
+            device_id, driver, manager.prepare_write, protocol=table.protocol.name
         )
 
     service = CommanderService(

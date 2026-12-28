@@ -112,7 +112,6 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
                 "ReadVariables",
                 "ClaimTargets",
                 "UpdateVariables",
-                "PrepareProtocolWrite",
             ],
             protocols=["modbus_tcp"],
             features=[

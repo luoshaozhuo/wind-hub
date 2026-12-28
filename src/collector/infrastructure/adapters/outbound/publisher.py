@@ -334,7 +334,7 @@ class CollectorPublisher:
         for batch in batches:
             # 单个事件循环中无等待地替换最旧待发送帧，绝不操作在途帧。
             if self._queue.full():
-                self._queue.get_nowait()
+                evicted = self._queue.get_nowait()
                 self._queue.task_done()
                 self.last_error = "batch queue capacity exhausted"
                 self.backpressure += 1
@@ -347,7 +347,7 @@ class CollectorPublisher:
                         "WARNING",
                         "nats",
                         "BACKPRESSURE",
-                        f"batch queue full for {device_id}",
+                        f"evicted device={evicted.device_id} batch={evicted.batch_id}",
                     )
             self._queue.put_nowait(batch)
 

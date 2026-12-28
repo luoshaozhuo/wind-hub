@@ -1,4 +1,4 @@
-"""十个服务的 91 项 RPC，固定方法路径、消息类型和流式方向。"""
+"""十个服务的 90 项 RPC，固定方法路径、消息类型和流式方向。"""
 
 from __future__ import annotations
 
@@ -387,11 +387,6 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
                 "windhub.gateway.ClaimTargetsRequest",
                 "windhub.gateway.ClaimTargetsResponse",
             ),
-            (
-                "PrepareProtocolWrite",
-                "windhub.gateway.ProtocolWritePermit",
-                "windhub.gateway.PermitResponse",
-            ),
         ],
     ),
     data_generator_pb2: (
@@ -471,9 +466,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_91() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 91
-    assert len(_all_methods()) == 91
+def test_rpc_total_is_90() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 90
+    assert len(_all_methods()) == 90
 
 
 def test_data_generator_rpc_count_is_nine() -> None:
@@ -506,7 +501,7 @@ def test_commander_message_and_field_counts() -> None:
     # Commander v2_29 增加任务控制、操作标识和独立反馈。
     messages = commander_pb2.DESCRIPTOR.message_types_by_name
     assert len(messages) == 18
-    assert sum(len(message.fields) for message in messages.values()) == 75
+    assert sum(len(message.fields) for message in messages.values()) == 72
 
 
 def test_commander_has_no_manual_release_contract() -> None:

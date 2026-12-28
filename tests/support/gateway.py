@@ -117,6 +117,11 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         self._gate.max_inflight[gate_key] = max(current, self._gate.max_inflight.get(gate_key, 0))
         abort = self.rpc_aborts.get(key)
         if abort is not None:
+            if abort == grpc.StatusCode.FAILED_PRECONDITION:
+                import hashlib
+
+                proof = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+                context.set_trailing_metadata((("windhub-admission-denied", proof),))
             await context.abort(abort, "injected commander failure")
         command_id = f"cmd-{len(self.calls) + 1:04d}-{request.device_id}-{request.point_id}"
         self.calls.append(
@@ -137,6 +142,7 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
             state = "ACCEPTED" if is_accepted else "REJECTED"
             omit_id = is_accepted and key in self.accepted_without_id
             return cpb.SubmitCommandResponse(
+                request_id=request.request_id,
                 command_id="" if omit_id else (command_id if is_accepted else ""),
                 accepted=is_accepted,
                 state=state,

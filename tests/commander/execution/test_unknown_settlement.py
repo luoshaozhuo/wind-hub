@@ -125,7 +125,7 @@ async def test_late_original_protocol_response_isolation(control, mode):
     import asyncio
     from datetime import UTC, datetime
 
-    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+    from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
     from core.application.protocol_contract import ProtocolWriteResult, WriteOutcome
     from tests.commander.component_helpers import prepare_write
 
@@ -151,7 +151,7 @@ async def test_late_original_protocol_response_isolation(control, mode):
 
     raw = Driver(close_error=RuntimeError("close failed") if mode == "close_failed" else None)
     target = ProtocolSession(
-        "WT01", None, raw, prepare_write, protocol=mode if mode in {"ads", "iec104"} else "modbus"
+        "WT01", raw, prepare_write, protocol=mode if mode in {"ads", "iec104"} else "modbus"
     )
     peer = FakeSession()
     executor = build_executor(control, {"WT01": target, "WT02": peer}, write_timeout=0.05)

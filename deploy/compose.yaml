@@ -108,10 +108,6 @@ services:
     restart: unless-stopped
 
   sink:
-    depends_on:
-      gateway-g1:
-        condition: service_started
-        required: false
     image: *windhub-image
     command: ["serve", "sink"]
     environment:
@@ -181,7 +177,6 @@ services:
       WIND_HUB_COMMANDER_REDIS_PASSWORD: ${WIND_HUB_COMMANDER_REDIS_PASSWORD-}
       WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
       WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN: ${WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN-}
-      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
     networks: [windhub, device_field]
     volumes:
       - commander-data:/app/data/commander
@@ -236,6 +231,7 @@ services:
     restart: always
 
   gateway-g1:
+    profiles: [external-control]
     image: *windhub-image
     hostname: gateway-g1
     command: ["serve", "gateway"]
@@ -248,19 +244,15 @@ services:
       SERVICE_ID: ${G1_SERVICE_ID:-gateway-g1}
       WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
       WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
-      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
-      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
       WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
-      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
     networks:
       windhub: {}
       plant_control:
-        ipv4_address: ${G1_PLANT_IP:?}
+        ipv4_address: ${G1_PLANT_IP-}
     restart: unless-stopped
 
   gateway-g2:
-    volumes:
-      - gateway-executions:/app/data/gateway
+    profiles: [simulation]
     image: *windhub-image
     hostname: gateway-g2
     command: ["serve", "gateway"]
@@ -271,20 +263,18 @@ services:
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
       WIND_HUB_TRACE_FARM_ID: ${WIND_HUB_TRACE_FARM_ID-}
       SERVICE_ID: ${G2_SERVICE_ID:-gateway-g2}
-      WIND_HUB_GATEWAY_EXECUTION_DIR: /app/data/gateway
       WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
       WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
-      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
       WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
-      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
       WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
     networks:
       windhub: {}
       device_field:
-        ipv4_address: ${G2_DEVICE_IP:?}
+        ipv4_address: ${G2_DEVICE_IP-}
     restart: unless-stopped
 
   data-generator:
+    profiles: [simulation]
     image: *windhub-image
     hostname: data-generator
     command: ["serve", "data-generator"]
@@ -298,7 +288,6 @@ services:
       WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
       WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
       WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
-      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
     networks: [windhub]
     volumes:
       - generator-data:/app/data/data-generator
@@ -375,7 +364,6 @@ networks:
     name: plant_control
 
 volumes:
-  gateway-executions: {}
   web-work:
   web-audit:
   web-business:

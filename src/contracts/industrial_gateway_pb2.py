@@ -23,50 +23,45 @@ _sym_db = _symbol_database.Default()
 
 
 from contracts import common_pb2 as contracts_dot_common__pb2
-from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\"contracts/industrial_gateway.proto\x12\x0fwindhub.gateway\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"L\n\x13ListGatewaysRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"\x9b\x01\n\x07Gateway\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x02 \x01(\t\x12\x17\n\x0fmapping_summary\x18\x03 \x01(\t\x12\x15\n\rdesired_state\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\x12\x10\n\x08revision\x18\x06 \x01(\t\x12\x12\n\nlast_error\x18\x07 \x01(\t\"[\n\x14ListGatewaysResponse\x12*\n\x08gateways\x18\x01 \x03(\x0b\x32\x18.windhub.gateway.Gateway\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"?\n\x12GetGatewayResponse\x12)\n\x07gateway\x18\x01 \x01(\x0b\x32\x18.windhub.gateway.Gateway\"a\n\x14ListVariablesRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x0e\n\x06\x66ilter\x18\x02 \x01(\t\x12\x11\n\tpage_size\x18\x03 \x01(\r\x12\x12\n\npage_token\x18\x04 \x01(\t\"\x93\x01\n\x08Variable\x12\x13\n\x0bvariable_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x11\n\tdata_type\x18\x03 \x01(\t\x12\x10\n\x08readable\x18\x04 \x01(\x08\x12\x10\n\x08writable\x18\x05 \x01(\x08\x12-\n\x07\x61\x64\x64ress\x18\x06 \x03(\x0b\x32\x1c.windhub.common.AddressField\"^\n\x15ListVariablesResponse\x12,\n\tvariables\x18\x01 \x03(\x0b\x32\x19.windhub.gateway.Variable\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"@\n\x14ReadVariablesRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x14\n\x0cvariable_ids\x18\x02 \x03(\t\"S\n\x15ReadVariablesResponse\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12&\n\x06values\x18\x02 \x03(\x0b\x32\x16.windhub.common.Sample\"Q\n\x0eVariableUpdate\x12\x13\n\x0bvariable_id\x18\x01 \x01(\t\x12*\n\x05value\x18\x02 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\"r\n\x16UpdateVariablesRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12/\n\x06values\x18\x02 \x03(\x0b\x32\x1f.windhub.gateway.VariableUpdate\x12\x13\n\x0blease_token\x18\x03 \x01(\t\"\x88\x01\n\x13\x43laimTargetsRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12\x14\n\x0cvariable_ids\x18\x03 \x03(\t\x12\x0e\n\x06\x61\x63tion\x18\x04 \x01(\t\x12\x13\n\x0blease_token\x18\x05 \x01(\t\x12\x10\n\x08lease_ms\x18\x06 \x01(\r\"b\n\x14\x43laimTargetsResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x13\n\x0blease_token\x18\x02 \x01(\t\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\"a\n\x14VariableUpdateResult\x12\x13\n\x0bvariable_id\x18\x01 \x01(\t\x12\x0f\n\x07success\x18\x02 \x01(\x08\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\"Q\n\x17UpdateVariablesResponse\x12\x36\n\x07results\x18\x01 \x03(\x0b\x32%.windhub.gateway.VariableUpdateResult\"\x8a\x02\n\x13ProtocolWritePermit\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x10\n\x08point_id\x18\x03 \x01(\t\x12*\n\x05value\x18\x04 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\x12\x12\n\nrequest_id\x18\x05 \x01(\t\x12\x19\n\x11\x65xpected_revision\x18\x06 \x01(\t\x12.\n\nexpires_at\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12/\n\nwire_value\x18\x08 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\"6\n\x0ePermitResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x32\xcb\x06\n\x18IndustrialGatewayService\x12[\n\x0cListGateways\x12$.windhub.gateway.ListGatewaysRequest\x1a%.windhub.gateway.ListGatewaysResponse\x12K\n\nGetGateway\x12\x18.windhub.common.ObjectId\x1a#.windhub.gateway.GetGatewayResponse\x12Q\n\x0cStartGateway\x12 .windhub.common.OperationRequest\x1a\x1f.windhub.common.OperationResult\x12P\n\x0bStopGateway\x12 .windhub.common.OperationRequest\x1a\x1f.windhub.common.OperationResult\x12^\n\rListVariables\x12%.windhub.gateway.ListVariablesRequest\x1a&.windhub.gateway.ListVariablesResponse\x12^\n\rReadVariables\x12%.windhub.gateway.ReadVariablesRequest\x1a&.windhub.gateway.ReadVariablesResponse\x12\x64\n\x0fUpdateVariables\x12\'.windhub.gateway.UpdateVariablesRequest\x1a(.windhub.gateway.UpdateVariablesResponse\x12[\n\x0c\x43laimTargets\x12$.windhub.gateway.ClaimTargetsRequest\x1a%.windhub.gateway.ClaimTargetsResponse\x12]\n\x14PrepareProtocolWrite\x12$.windhub.gateway.ProtocolWritePermit\x1a\x1f.windhub.gateway.PermitResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\"contracts/industrial_gateway.proto\x12\x0fwindhub.gateway\x1a\x16\x63ontracts/common.proto\"L\n\x13ListGatewaysRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"\x9b\x01\n\x07Gateway\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x02 \x01(\t\x12\x17\n\x0fmapping_summary\x18\x03 \x01(\t\x12\x15\n\rdesired_state\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\x12\x10\n\x08revision\x18\x06 \x01(\t\x12\x12\n\nlast_error\x18\x07 \x01(\t\"[\n\x14ListGatewaysResponse\x12*\n\x08gateways\x18\x01 \x03(\x0b\x32\x18.windhub.gateway.Gateway\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"?\n\x12GetGatewayResponse\x12)\n\x07gateway\x18\x01 \x01(\x0b\x32\x18.windhub.gateway.Gateway\"a\n\x14ListVariablesRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x0e\n\x06\x66ilter\x18\x02 \x01(\t\x12\x11\n\tpage_size\x18\x03 \x01(\r\x12\x12\n\npage_token\x18\x04 \x01(\t\"\x93\x01\n\x08Variable\x12\x13\n\x0bvariable_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x11\n\tdata_type\x18\x03 \x01(\t\x12\x10\n\x08readable\x18\x04 \x01(\x08\x12\x10\n\x08writable\x18\x05 \x01(\x08\x12-\n\x07\x61\x64\x64ress\x18\x06 \x03(\x0b\x32\x1c.windhub.common.AddressField\"^\n\x15ListVariablesResponse\x12,\n\tvariables\x18\x01 \x03(\x0b\x32\x19.windhub.gateway.Variable\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"@\n\x14ReadVariablesRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x14\n\x0cvariable_ids\x18\x02 \x03(\t\"S\n\x15ReadVariablesResponse\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12&\n\x06values\x18\x02 \x03(\x0b\x32\x16.windhub.common.Sample\"Q\n\x0eVariableUpdate\x12\x13\n\x0bvariable_id\x18\x01 \x01(\t\x12*\n\x05value\x18\x02 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\"r\n\x16UpdateVariablesRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12/\n\x06values\x18\x02 \x03(\x0b\x32\x1f.windhub.gateway.VariableUpdate\x12\x13\n\x0blease_token\x18\x03 \x01(\t\"\x88\x01\n\x13\x43laimTargetsRequest\x12\x12\n\ngateway_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12\x14\n\x0cvariable_ids\x18\x03 \x03(\t\x12\x0e\n\x06\x61\x63tion\x18\x04 \x01(\t\x12\x13\n\x0blease_token\x18\x05 \x01(\t\x12\x10\n\x08lease_ms\x18\x06 \x01(\r\"b\n\x14\x43laimTargetsResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x13\n\x0blease_token\x18\x02 \x01(\t\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\"a\n\x14VariableUpdateResult\x12\x13\n\x0bvariable_id\x18\x01 \x01(\t\x12\x0f\n\x07success\x18\x02 \x01(\x08\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\"Q\n\x17UpdateVariablesResponse\x12\x36\n\x07results\x18\x01 \x03(\x0b\x32%.windhub.gateway.VariableUpdateResult2\xec\x05\n\x18IndustrialGatewayService\x12[\n\x0cListGateways\x12$.windhub.gateway.ListGatewaysRequest\x1a%.windhub.gateway.ListGatewaysResponse\x12K\n\nGetGateway\x12\x18.windhub.common.ObjectId\x1a#.windhub.gateway.GetGatewayResponse\x12Q\n\x0cStartGateway\x12 .windhub.common.OperationRequest\x1a\x1f.windhub.common.OperationResult\x12P\n\x0bStopGateway\x12 .windhub.common.OperationRequest\x1a\x1f.windhub.common.OperationResult\x12^\n\rListVariables\x12%.windhub.gateway.ListVariablesRequest\x1a&.windhub.gateway.ListVariablesResponse\x12^\n\rReadVariables\x12%.windhub.gateway.ReadVariablesRequest\x1a&.windhub.gateway.ReadVariablesResponse\x12\x64\n\x0fUpdateVariables\x12\'.windhub.gateway.UpdateVariablesRequest\x1a(.windhub.gateway.UpdateVariablesResponse\x12[\n\x0c\x43laimTargets\x12$.windhub.gateway.ClaimTargetsRequest\x1a%.windhub.gateway.ClaimTargetsResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'contracts.industrial_gateway_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_LISTGATEWAYSREQUEST']._serialized_start=112
-  _globals['_LISTGATEWAYSREQUEST']._serialized_end=188
-  _globals['_GATEWAY']._serialized_start=191
-  _globals['_GATEWAY']._serialized_end=346
-  _globals['_LISTGATEWAYSRESPONSE']._serialized_start=348
-  _globals['_LISTGATEWAYSRESPONSE']._serialized_end=439
-  _globals['_GETGATEWAYRESPONSE']._serialized_start=441
-  _globals['_GETGATEWAYRESPONSE']._serialized_end=504
-  _globals['_LISTVARIABLESREQUEST']._serialized_start=506
-  _globals['_LISTVARIABLESREQUEST']._serialized_end=603
-  _globals['_VARIABLE']._serialized_start=606
-  _globals['_VARIABLE']._serialized_end=753
-  _globals['_LISTVARIABLESRESPONSE']._serialized_start=755
-  _globals['_LISTVARIABLESRESPONSE']._serialized_end=849
-  _globals['_READVARIABLESREQUEST']._serialized_start=851
-  _globals['_READVARIABLESREQUEST']._serialized_end=915
-  _globals['_READVARIABLESRESPONSE']._serialized_start=917
-  _globals['_READVARIABLESRESPONSE']._serialized_end=1000
-  _globals['_VARIABLEUPDATE']._serialized_start=1002
-  _globals['_VARIABLEUPDATE']._serialized_end=1083
-  _globals['_UPDATEVARIABLESREQUEST']._serialized_start=1085
-  _globals['_UPDATEVARIABLESREQUEST']._serialized_end=1199
-  _globals['_CLAIMTARGETSREQUEST']._serialized_start=1202
-  _globals['_CLAIMTARGETSREQUEST']._serialized_end=1338
-  _globals['_CLAIMTARGETSRESPONSE']._serialized_start=1340
-  _globals['_CLAIMTARGETSRESPONSE']._serialized_end=1438
-  _globals['_VARIABLEUPDATERESULT']._serialized_start=1440
-  _globals['_VARIABLEUPDATERESULT']._serialized_end=1537
-  _globals['_UPDATEVARIABLESRESPONSE']._serialized_start=1539
-  _globals['_UPDATEVARIABLESRESPONSE']._serialized_end=1620
-  _globals['_PROTOCOLWRITEPERMIT']._serialized_start=1623
-  _globals['_PROTOCOLWRITEPERMIT']._serialized_end=1889
-  _globals['_PERMITRESPONSE']._serialized_start=1891
-  _globals['_PERMITRESPONSE']._serialized_end=1945
-  _globals['_INDUSTRIALGATEWAYSERVICE']._serialized_start=1948
-  _globals['_INDUSTRIALGATEWAYSERVICE']._serialized_end=2791
+  _globals['_LISTGATEWAYSREQUEST']._serialized_start=79
+  _globals['_LISTGATEWAYSREQUEST']._serialized_end=155
+  _globals['_GATEWAY']._serialized_start=158
+  _globals['_GATEWAY']._serialized_end=313
+  _globals['_LISTGATEWAYSRESPONSE']._serialized_start=315
+  _globals['_LISTGATEWAYSRESPONSE']._serialized_end=406
+  _globals['_GETGATEWAYRESPONSE']._serialized_start=408
+  _globals['_GETGATEWAYRESPONSE']._serialized_end=471
+  _globals['_LISTVARIABLESREQUEST']._serialized_start=473
+  _globals['_LISTVARIABLESREQUEST']._serialized_end=570
+  _globals['_VARIABLE']._serialized_start=573
+  _globals['_VARIABLE']._serialized_end=720
+  _globals['_LISTVARIABLESRESPONSE']._serialized_start=722
+  _globals['_LISTVARIABLESRESPONSE']._serialized_end=816
+  _globals['_READVARIABLESREQUEST']._serialized_start=818
+  _globals['_READVARIABLESREQUEST']._serialized_end=882
+  _globals['_READVARIABLESRESPONSE']._serialized_start=884
+  _globals['_READVARIABLESRESPONSE']._serialized_end=967
+  _globals['_VARIABLEUPDATE']._serialized_start=969
+  _globals['_VARIABLEUPDATE']._serialized_end=1050
+  _globals['_UPDATEVARIABLESREQUEST']._serialized_start=1052
+  _globals['_UPDATEVARIABLESREQUEST']._serialized_end=1166
+  _globals['_CLAIMTARGETSREQUEST']._serialized_start=1169
+  _globals['_CLAIMTARGETSREQUEST']._serialized_end=1305
+  _globals['_CLAIMTARGETSRESPONSE']._serialized_start=1307
+  _globals['_CLAIMTARGETSRESPONSE']._serialized_end=1405
+  _globals['_VARIABLEUPDATERESULT']._serialized_start=1407
+  _globals['_VARIABLEUPDATERESULT']._serialized_end=1504
+  _globals['_UPDATEVARIABLESRESPONSE']._serialized_start=1506
+  _globals['_UPDATEVARIABLESRESPONSE']._serialized_end=1587
+  _globals['_INDUSTRIALGATEWAYSERVICE']._serialized_start=1590
+  _globals['_INDUSTRIALGATEWAYSERVICE']._serialized_end=2338
 # @@protoc_insertion_point(module_scope)

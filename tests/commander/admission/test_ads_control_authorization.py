@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from unittest.mock import Mock
 
 import pytest
@@ -40,24 +39,9 @@ def _source(*, with_mapping: bool = True, has_symbol: bool = True) -> ConfigSour
     )
     route = response.commander.tasks.add()
     route.device_id = "WTG_ADS"
-    route.gateway_task_id = "gateway-sim:ads"
     route.effective_enabled = True
-    gateway = response.commander.gateway_tasks.add()
-    gateway.id = "gateway-sim:ads"
     if with_mapping:
-        param = gateway.control_parameters.add()
-        param.column = "control"
-        param.value.string_value = json.dumps(
-            {
-                "enabled": True,
-                "mappings": [
-                    {
-                        "variable_id": "active_power_setpoint",
-                        "target_point_id": "active_power_setpoint",
-                    }
-                ],
-            }
-        )
+        route.control_points["active_power_setpoint"] = "continuous"
     return ConfigSource(config_hash="a" * 64, config=response)
 
 
@@ -66,7 +50,7 @@ def _manager(
 ) -> CurrentCommanderConfigManager:
     manager = CurrentCommanderConfigManager(
         project_commander(_source(with_mapping=with_mapping, has_symbol=has_symbol)),
-        Mock(spec=ServiceSettings, permitted_points={}),
+        Mock(spec=ServiceSettings),
     )
     manager.start()
     return manager
@@ -83,8 +67,8 @@ def test_ads_symbol_target_is_authorized_but_measurement_symbol_is_not() -> None
     )
 
 
-def test_ads_missing_gateway_allowlist_fails_before_admission() -> None:
-    with pytest.raises(ValueError, match="mapping is missing"):
+def test_ads_missing_device_allowlist_fails_before_admission() -> None:
+    with pytest.raises(ValueError, match="missing control point"):
         _manager(with_mapping=False)
 
 
@@ -115,7 +99,7 @@ async def test_route_change_requires_restart_and_preserves_original_command(cont
     source.config.config_hash = "b" * 64
     fresh = CurrentCommanderConfigManager(
         project_commander(ConfigSource(config_hash="b" * 64, config=source.config)),
-        Mock(spec=ServiceSettings, permitted_points={}),
+        Mock(spec=ServiceSettings),
     )
     fresh.start()
     assert fresh.revision == "b" * 64
@@ -179,12 +163,6 @@ def test_overlapping_ads_targets_rejected() -> None:
     route.CopyFrom(source.config.commander.tasks[0])
     route.device_id = second.device_id
     route.id = "second"
-    route.gateway_task_id = "second"
-    gateway = source.config.commander.gateway_tasks.add()
-    gateway.CopyFrom(source.config.commander.gateway_tasks[0])
-    gateway.id = "second"
-    manager = CurrentCommanderConfigManager(
-        project_commander(source), Mock(spec=ServiceSettings, permitted_points={})
-    )
+    manager = CurrentCommanderConfigManager(project_commander(source), Mock(spec=ServiceSettings))
     with pytest.raises(ValueError, match="overlapping"):
         manager.start()

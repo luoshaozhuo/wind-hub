@@ -110,6 +110,7 @@ class CommanderClient:
         self._metadata = (("authorization", f"Bearer {token}"),)
         self._timeout = timeout_s
         self._channel: grpc.aio.Channel | None = None
+        self._units: dict[CommandBinding, str] = {}
         self._stub: cmd_grpc.CommanderServiceStub | None = None
         self._tracked: dict[str, TrackedRequest] = {}
         self._unresolved: set[str] = set()
@@ -192,7 +193,9 @@ class CommanderClient:
         restored: dict[str, TrackedRequest] = {}
         try:
             self._journal_path.parent.mkdir(parents=True, exist_ok=True)
-            journal = sqlite3.connect(self._journal_path, isolation_level=None, timeout=2.0)
+            journal = sqlite3.connect(
+                self._journal_path, isolation_level=None, timeout=2.0, check_same_thread=False
+            )
             journal.row_factory = sqlite3.Row
             journal.execute("PRAGMA journal_mode=WAL")
             journal.execute("PRAGMA synchronous=FULL")
@@ -276,6 +279,7 @@ class CommanderClient:
         if self._channel is not None:
             await self._channel.close()
             self._channel = None
+            self._units.clear()
             self._stub = None
         if self._journal is not None:
             self._manual = None
@@ -327,6 +331,10 @@ class CommanderClient:
                 raise CommanderAdapterError("Commander device identity or availability mismatch")
             if any(device.device.revision != item.expected_revision for item in group):
                 raise CommanderAdapterError("Commander device revision differs from applied config")
+            # 同一配置修订的点表不可变，仍逐设备检查可用性和实际修订。
+            if all(item in self._units for item in group):
+                units.update((item, self._units[item]) for item in group)
+                return
             token = ""
             wanted = {item.point_id for item in group}
             found: dict[str, common.PointMetadata] = {}
@@ -382,6 +390,8 @@ class CommanderClient:
                     if not task.done():
                         task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
+        if self._stub is stub:
+            self._units = units.copy()
         return units
 
     @property
@@ -545,7 +555,22 @@ class CommanderClient:
             else:
                 if self.trials:
                     self.trials.fence(request_key, joint.expires_at)
-                self._persist(pending, new=True)
+                # 在同一提交锁内等待落盘。取消时先收回线程，绝不在退出后发出 RPC。
+                durable = asyncio.create_task(asyncio.to_thread(self._persist, pending, new=True))
+                try:
+                    await asyncio.shield(durable)
+                except asyncio.CancelledError:
+                    await durable
+                    self._settle(request_key, None)
+                    raise
+                try:
+                    if self.validate_submission:
+                        self.validate_submission(joint, time.time())
+                    if self._check_scope(joint, manual) != isolated:
+                        raise CommanderAdapterError("control scope changed during commit")
+                except Exception:
+                    self._settle(request_key, None)
+                    raise
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
             # 串行处理提交回执和查询，避免迟到的受理回执覆盖已结算的查询。
@@ -674,14 +699,17 @@ class CommanderClient:
             previous = self._tracked.get(request_id)
             if previous is None or request_id not in self._unresolved:
                 raise CommanderAdapterError("unknown Commander request identity")
-            self._isolations.pop(request_id, None)
-            result = await _rpc_reply(
-                stub.GetRequestResult(
-                    cmd.GetRequestResultRequest(request_id=request_id),
-                    timeout=self._timeout,
-                    metadata=self._metadata,
-                )
+        result = await _rpc_reply(
+            stub.GetRequestResult(
+                cmd.GetRequestResultRequest(request_id=request_id),
+                timeout=self._timeout,
+                metadata=self._metadata,
             )
+        )
+        async with self._lock:
+            if self._stub is not stub or self._tracked.get(request_id) is not previous:
+                raise CommanderAdapterError("stale Commander query")
+            self._isolations.pop(request_id, None)
             if result.request_id != request_id:
                 raise CommanderAdapterError("Commander result identity mismatch")
             ids = tuple(item.command_id for item in result.commands)

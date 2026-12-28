@@ -451,7 +451,6 @@ async def test_termination_requires_execution_proof(applied: bool) -> None:
 @pytest.mark.parametrize("confirmation", ["act_con", "act_term"])
 @pytest.mark.parametrize("mode", ["direct", "select_execute"])
 async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmation: str) -> None:
-    from datetime import UTC, datetime, timedelta
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, Mock
 
@@ -465,7 +464,12 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
 
     port = free_port()
     mapping = SimpleNamespace(variable_id="p", target_point_id="p")
-    control = SimpleNamespace(enabled=True, simulation=True, mappings=[mapping])
+    control = SimpleNamespace(
+        enabled=True,
+        simulation=True,
+        mappings=[mapping],
+        target=SimpleNamespace(request_timeout_ms=3000),
+    )
     settings = SimpleNamespace(
         device_id="wt",
         desired_state="START",
@@ -507,23 +511,21 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
     try:
         await driver.connect()
         for index, value in enumerate((500.0, 500.0, 510.0)):
-            key = str(index)
-            command = SimulationCommand(
-                "c", "g", "wt", "p", value, key, "rev", datetime.now(UTC) + timedelta(seconds=3)
-            )
-            instance.permits["p"] = (command, value)
-            accept = AsyncMock(
-                return_value=SimulationOutcome(key, True, key, "ACCEPTED", generation_id="gen")
-            )
-            applied = AsyncMock(
-                return_value=SimulationOutcome(key, True, key, "APPLIED", generation_id="gen")
-            )
+
+            def receipt(cmd: SimulationCommand, state: str) -> SimulationOutcome:
+                return SimulationOutcome(cmd.request_id, True, state, generation_id="gen")
+
+            accept = AsyncMock(side_effect=lambda cmd: receipt(cmd, "ACCEPTED"))
+            applied = AsyncMock(side_effect=lambda cmd: receipt(cmd, "APPLIED"))
             runtime.protocol_input = accept
             runtime.protocol_result = applied
             result = await driver.write_one(ProtocolWrite("p", value))
             assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
             assert result.termination_confirmed == (confirmation == "act_term")
-            accept.assert_awaited_once_with(command)
+            accept.assert_awaited_once()
+            command = accept.await_args.args[0]
+            assert command.value == value and command.point_id == "p"
+            assert command.request_id == runtime.write_events[index].event_id
             assert applied.await_count == int(confirmation == "act_term")
         if mode == "select_execute":
 

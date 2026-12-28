@@ -39,7 +39,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/data_generator/models/test_late_command_process.py"
         "::test_commander_kill_before_physical_step",
         "tests/commander/audit/test_persistence_service_health.py"
-        "::test_cold_native_route_stays_unready_without_authority",
+        "::test_cold_native_route_without_gateway",
     ),
     "CLI-TC-04": (
         "tests/commander/execution/test_cli_receipt.py"
@@ -61,7 +61,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "GW-TC-04": (
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
-        "::test_simulation_command_replay_and_execution_evidence",
+        "::test_no_simulation_permit_rpc",
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),

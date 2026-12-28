@@ -1,4 +1,4 @@
-"""Authenticated Data Generator input adapter for Commander-authorized simulation.
+"""Authenticated Data Generator input adapter for protocol-driven simulation.
 
 The adapter does not retry ambiguous submissions. The application layer owns
 request identity, ordering, and transport uncertainty.
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import Awaitable, Callable
 
 import grpc
 
@@ -70,7 +69,6 @@ class GeneratorRpcClient:
         request_id: str,
         timeout: float,
         expires_ns: int,
-        before_submit: Callable[[str], Awaitable[None]] | None = None,
     ) -> SimulationInputReceipt:
         """Resolve and verify the Generation before each single outbound submit."""
         if not device_id.strip() or not point_id.strip() or not request_id.strip() or timeout <= 0:
@@ -103,41 +101,7 @@ class GeneratorRpcClient:
             ):
                 raise ValueError("Generation binding changed or does not match scenario")
 
-            # Discover from the server, not from a second Gateway-side input whitelist.
-            token = ""
-            seen_tokens: set[str] = set()
-            writable = False
-            for _ in range(100):
-                listing = await stub.ListVariables(
-                    dg.ListVariablesRequest(
-                        generation_id=generation_id,
-                        device_id=device_id,
-                        page_size=500,
-                        page_token=token,
-                    ),
-                    timeout=remaining(),
-                    metadata=self._metadata,
-                )
-                if listing.generation_state != "RUNNING":
-                    raise ValueError("Generation is no longer running")
-                for item in listing.variables:
-                    if item.point_id == point_id:
-                        if not item.writable or item.role != "INPUT":
-                            raise PermissionError("Generator model input is not writable")
-                        writable = True
-                        break
-                if writable or not listing.next_page_token:
-                    break
-                token = listing.next_page_token
-                if token in seen_tokens:
-                    raise ValueError("Generator variable pagination repeated a token")
-                seen_tokens.add(token)
-            else:
-                raise ValueError("Generator variable catalog pagination limit exceeded")
-            if not writable:
-                raise ValueError("control point is not an authorized Generator input")
-            if before_submit is not None:
-                await before_submit(generation_id)
+            # UpdateVariables 原子校验输入权限与类型，避免每帧再遍历模型点表。
             write_timeout = remaining()
         except (grpc.aio.AioRpcError, TimeoutError) as exc:
             # 本次只执行了只读发现，尚未调用 UpdateVariables。

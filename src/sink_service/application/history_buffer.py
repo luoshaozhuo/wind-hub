@@ -160,7 +160,8 @@ class HistoryBuffer:
         limit = min(16, max(1, int(self.budget.rate / 10))) if replay and not draining else 128
         while pending and len(self.flight) < limit:
             seq, r = next(iter(pending.items()))
-            if self.flight and r.key != next(iter(self.flight.values())).key:
+            # 磁盘快照未核销前按原键回放。正常供数按窗口并行。
+            if replay and self.flight and r.key != next(iter(self.flight.values())).key:
                 break
             pending.popitem(last=False)
             if pending is self.current:
@@ -174,13 +175,20 @@ class HistoryBuffer:
             self.next_replay = now + len(self.flight) / self.budget.rate
         return replay
 
-    def finish(self, delivered: set[int], *, replay: bool, discard: str = "") -> None:
+    def finish(
+        self,
+        delivered: set[int],
+        *,
+        replay: bool,
+        discard: str = "",
+        rejected: dict[int, str] | None = None,
+    ) -> None:
         for index, (seq, r) in reversed(list(enumerate(self.flight.items()))):
             if index in delivered:
                 self.used -= r.size
                 self.replayed += int(replay)
-            elif discard:
-                self.drop(r, discard)
+            elif discard or (rejected and index in rejected):
+                self.drop(r, discard or (rejected or {})[index])
                 self.used -= r.size
             else:
                 self.history[seq] = r

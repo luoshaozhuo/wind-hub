@@ -15,6 +15,8 @@ class ResolvedVariable:
     variable_id: str
     data_type: str
     address: Mapping[str, Any]
+    scale: float = 1.0
+    offset: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

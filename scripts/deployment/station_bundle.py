@@ -706,6 +706,16 @@ def configure(
     if not simulate_remote:
         ctrl["mappings"] = [m for m in ctrl["mappings"] if not m["variable_id"].startswith("wtg_")]
     db.execute("UPDATE task_gateway SET control=? WHERE id=?", (json.dumps(ctrl), first))
+    points = {
+        item["target_point_id"]: (
+            "continuous" if item["target_point_id"].startswith("sim_") else "discrete"
+        )
+        for item in ctrl["mappings"]
+    }
+    db.execute(
+        "UPDATE task_commander SET control_points=? WHERE id='commander-sim:WTG_SIM01'",
+        (json.dumps(points),),
+    )
     for i, device in enumerate(devices[1:], 2):
         port = 15400 + i
         _copy(
@@ -721,7 +731,6 @@ def configure(
             "commander-sim:WTG_SIM01",
             id="command-" + device,
             device_id=device,
-            gateway_task_id=gateway,
             description="风机执行",
         )
         for section in ("devices", "gateways"):

@@ -12,6 +12,7 @@ from pymodbus.client import AsyncModbusTcpClient
 
 from core.application.errors import ProtocolConnectionError, ProtocolError
 from core.application.protocol_contract import WriteOutcome
+from core.application.write_window import may_send
 from core.infrastructure.protocol.dispatch import mark_handoff
 
 from .config import ModbusConfig
@@ -204,6 +205,8 @@ class _ModbusSession:
             raise ValueError("multi-coil write is unsupported")
 
         async def request(client: AsyncModbusTcpClient) -> Any:
+            if not may_send():
+                raise _ModbusCommandNotSentError("expired before Modbus submission")
             if expected == 5:
                 return await client.write_coil(address, bool(values[0]), device_id=slave_id)
             if expected == 6:

@@ -27,6 +27,7 @@ from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
     _command_evidence,
+    _device_event,
     _events,
     _inject_env,
     _input_metadata,
@@ -588,11 +589,10 @@ def test_oem_control_physical_response_and_recovery_matrix(
                 assert item.state == "SUCCEEDED"
                 assert item.outcome == "CONFIRMED_SUCCESS" and item.io_settled
                 assert item.command_id
-                # The Commander ID is propagated to physical model execution.
                 applied = _await_applied(
                     dg_stub,
                     running_generation,
-                    item.command_id,
+                    _device_event(live_e2e["gateway_g2"], item),
                     _inject_env(generator),
                 )
                 assert applied.state == "APPLIED" and applied.effective_step > 0

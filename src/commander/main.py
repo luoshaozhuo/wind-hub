@@ -53,7 +53,7 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
         token = os.environ.get(reference, "")
         # No implicit EnergyManager identity before deployment has provisioned
         # its own token. Existing Commander roles remain operational.
-        if caller in {"energy_manager", "task_manager", "web_operator"} and not token:
+        if caller in {"gateway", "energy_manager", "task_manager", "web_operator"} and not token:
             continue
         if (
             len(token) < 32
@@ -153,10 +153,6 @@ async def serve() -> None:
     try:
         await service.start()
         service_started = True
-        service.enable_startup_fencing()
-        # Production routes use the configured authorized Gateway exclusively.
-        if service.startup_native_devices():
-            raise RuntimeError("unfenced native control is forbidden")
         if os.getenv("WIND_HUB_STORAGE_COMMANDER_TOKEN"):
             archive = await start_archive(plan, common_service.runtime_instance_id, finish_archive)
         await server.start()

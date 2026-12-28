@@ -6,8 +6,7 @@ import hmac
 import logging
 import os
 from datetime import UTC, datetime
-from pathlib import Path
-from time import perf_counter
+from time import perf_counter, time_ns
 from typing import Any
 from uuid import uuid4
 
@@ -18,17 +17,18 @@ from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as pb
 from contracts import industrial_gateway_pb2_grpc as rpc
 from contracts.scalar_codec import decode_scalar, encode_scalar
+from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.ports.simulation import SimulationInputPort
 from industrial_gateway.application.runtime import GatewayInstance
 from industrial_gateway.application.simulation import (
     SimulationCommand,
     SimulationController,
+    SimulationOutcome,
 )
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
     GeneratorRpcClient,
 )
-from industrial_gateway.infrastructure.execution_journal import SQLiteExecutionJournal
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
 
 _PAGE_LIMIT = 500
@@ -110,26 +110,36 @@ def _page(keys: list[str], page_size: int, page_token: str) -> tuple[list[str], 
 
 
 class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
-    """网关管理和一次性协议写许可。"""
+    """网关管理和设备模拟输入。"""
 
     def __init__(self, runtime: GatewayRuntime) -> None:
         self._runtime = runtime
-        directory = os.getenv("WIND_HUB_GATEWAY_EXECUTION_DIR")
-        if not directory and "WIND_HUB_GATEWAY_EXECUTION_ID" in os.environ:
-            raise ValueError("gateway execution volume required")
-        self._simulation = SimulationController(
-            self._simulation_client,
-            journal=SQLiteExecutionJournal(
-                Path(directory), os.getenv("WIND_HUB_GATEWAY_EXECUTION_ID")
-            )
-            if directory
-            else None,
-        )
-
-        runtime.protocol_input = self._simulation.execute
+        self._simulation = SimulationController(self._simulation_client)
+        runtime.protocol_input = self._submit_input
         runtime.protocol_result = lambda command: self._simulation.result(
             caller=command.caller, gateway_id=command.gateway_id, request_id=command.request_id
         )
+
+    async def _submit_input(self, command: SimulationCommand) -> SimulationOutcome:
+        begin = time_ns()
+        outcome = await self._simulation.execute(command)
+        if archive := timing_sink("GATEWAY"):
+            archive.timing(
+                device=command.device_id,
+                signal="simulation",
+                at=begin,
+                command=command.request_id,
+                revision=command.expected_revision,
+                detail={
+                    "G01": str(begin),
+                    "G02": str(time_ns()),
+                    "point": command.point_id,
+                    "step": outcome.effective_step,
+                    "generation_id": outcome.generation_id,
+                },
+                abnormal=not outcome.accepted,
+            )
+        return outcome
 
     def _simulation_client(self, gateway_id: str) -> SimulationInputPort:
         instance = self._runtime.instances[gateway_id]
@@ -466,53 +476,3 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             observations.record(request.gateway_id, "updated_variables_total", successes)
         observations.latency(request.gateway_id, (perf_counter() - start) * 1000)
         return pb.UpdateVariablesResponse(results=results)
-
-    async def PrepareProtocolWrite(  # noqa: N802
-        self, request: pb.ProtocolWritePermit, context: grpc.aio.ServicerContext[Any, Any]
-    ) -> pb.PermitResponse:
-        """只登记一次性许可；模型输入必须由协议监听器触发。"""
-        await _authorize(context, self._runtime, "prepare_write")
-        instance = await self._instance(request.gateway_id, context)
-        if (
-            not request.request_id.strip()
-            or not request.HasField("expires_at")
-            or not request.value.WhichOneof("kind")
-            or not request.wire_value.WhichOneof("kind")
-            or request.device_id != instance.config.settings.device_id
-        ):
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid permit")
-        command = SimulationCommand(
-            caller=_trusted_identity(context, self._runtime),
-            gateway_id=request.gateway_id,
-            device_id=request.device_id,
-            point_id=request.point_id,
-            value=decode_scalar(request.value),
-            request_id=request.request_id,
-            expected_revision=request.expected_revision,
-            expires_at=request.expires_at.ToDatetime(tzinfo=UTC),
-        )
-        async with self._runtime.simulation_slot(instance) as accepting:
-            await _authorize(context, self._runtime, "prepare_write")
-            control = instance.config.settings.control
-            if (
-                not accepting
-                or self._runtime.instances.get(request.gateway_id) is not instance
-                or self._runtime.config.revision != command.expected_revision
-                or command.caller != _trusted_identity(context, self._runtime)
-                or instance.lifecycle.status.actual.value != "RUNNING"
-                or not control.enabled
-                or control.simulation is None
-            ):
-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "inactive route")
-            if request.point_id not in {m.target_point_id for m in control.mappings}:
-                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "unmapped target")
-            now = datetime.now(UTC)
-            active = instance.permits.get(command.point_id)
-            ok = (
-                command.expires_at > now
-                and (not active or active[0].expires_at <= now)
-                and await self._simulation.replay(command) is None
-            )
-            if ok:
-                instance.permits[command.point_id] = (command, decode_scalar(request.wire_value))
-            return pb.PermitResponse(request_id=command.request_id, accepted=ok)

@@ -26,7 +26,7 @@ class JournalPort(Protocol):
         service: str,
         task: str,
         device: str,
-        gateway: str,
+        binding: str,
         running: bool,
         caller: str,
         request_id: str,

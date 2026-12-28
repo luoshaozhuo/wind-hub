@@ -120,3 +120,22 @@ async def test_modbus_queued_write_not_submitted_is_confirmed_failure() -> None:
         assert outcome is WriteOutcome.CONFIRMED_FAILURE
     finally:
         await session.close()
+
+
+@pytest.mark.asyncio
+async def test_expired_window_prevents_native_frame(modbus_server) -> None:
+    from core.application.write_window import write_window
+
+    driver = modbus_driver(modbus_server.port)
+    await driver.connect()
+    try:
+        with write_window(lambda: False):
+            result = await driver.write_one(ProtocolWrite("command", 12.5))
+            assert result.outcome is WriteOutcome.CONFIRMED_FAILURE
+            assert modbus_server.write_count == 0
+        assert (
+            await driver.write_one(ProtocolWrite("command", 12.5))
+        ).outcome is WriteOutcome.CONFIRMED_SUCCESS
+        assert modbus_server.write_count == 1
+    finally:
+        await driver.close()

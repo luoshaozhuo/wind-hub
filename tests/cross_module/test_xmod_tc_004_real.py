@@ -20,6 +20,7 @@ from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
     _command_evidence,
+    _device_event,
     _events,
     _inject_env,
     _input_metadata,
@@ -128,7 +129,12 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                 and result.command_id
             ), result
             execution = _await_applied(
-                api, started.generation_id, result.command_id, _inject_env(generator)
+                api,
+                started.generation_id,
+                _device_event(
+                    {**int_manifest["roles"]["gateway_g2"], **int_segment["gateway_g2"]}, result
+                ),
+                _inject_env(generator),
             )
             assert execution.state == "APPLIED" and execution.effective_step > 0
             feedback = _verified_feedback(
@@ -149,6 +155,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                 "gateway_ingress": ingress["gateway_id"],
                 "request_id": request_id,
                 "command_id": result.command_id,
+                "device_event_id": execution.request_id,
                 "physical_generation_id": started.generation_id,
                 "effective_step": execution.effective_step,
                 "feedback_count": len(feedback),

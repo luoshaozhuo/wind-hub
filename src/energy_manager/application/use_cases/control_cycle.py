@@ -192,6 +192,9 @@ class ControlCycleUseCase(Generic[ResultT]):
         if selected is None:
             self._engine.deactivate(channel)
             return None
+        # 旧写完成隔离后必须等新状态槽。空快照不能消耗新目标的计算槽。
+        if not self._engine.current_states():
+            return None
         t13 = time.time_ns()
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
         t14 = time.time_ns()

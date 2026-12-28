@@ -1135,3 +1135,28 @@ async def test_producer_close_respects_settlement_ownership(handoff):
         await asyncio.wait_for(closing, 1)
     producer.stop.assert_awaited_once()
     assert output._producer is None
+
+
+async def test_interleaved_device_window_is_ordered_and_settled_per_key(engine):
+    from sink_service.application.history_buffer import Record
+
+    entered = asyncio.Event()
+    calls = {}
+
+    async def write(payloads, *, key, stripe):
+        calls[key] = payloads
+        if len(calls) == 2:
+            entered.set()
+        await asyncio.wait_for(entered.wait(), 2)
+        if key == b"a":
+            return BatchOutcome((0, 1), (0, 1))
+        return BatchOutcome((), (), "temporarily unavailable")
+
+    engine._adapter.write_encoded_batch = write
+    for i, key in enumerate((b"a", b"b", b"a")):
+        record = Record(key, int(key == b"b"), bytes([i]), time.time(), key.decode(), str(i), 1)
+        assert engine.buffer.admit(record, time.monotonic())
+    assert not await send_one(engine)
+    assert calls == {b"a": (bytes([0]), bytes([2])), b"b": (bytes([1]),)}
+    assert [r.sample for r in engine.buffer.history.values()] == ["1"]
+    assert engine.delivered_total == 2

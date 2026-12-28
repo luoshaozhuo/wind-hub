@@ -11,7 +11,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
@@ -72,7 +72,6 @@ class GatewayInstance:
     store: VariableStore
     protocol_server: ProtocolListenerPort | None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    permits: dict[str, tuple[SimulationCommand, Scalar]] = field(default_factory=dict)
 
 
 class GatewayApplicationRuntime:
@@ -129,10 +128,19 @@ class GatewayApplicationRuntime:
                 instance.lock.release()
 
     async def _write_input(
-        self, server_id: str, store: VariableStore, variable: str, raw: Scalar, revision: str
+        self,
+        server_id: str,
+        store: VariableStore,
+        variable: str,
+        raw: Scalar,
+        revision: str,
+        event_id: str,
     ) -> ExecutionCheck | None:
-        """以工业帧消费许可。旧监听器、错误地址和过期许可均不得提交。"""
+        """按设备点表还原工程值。旧监听器与过期输入均不得提交。"""
         instance = self.instances[server_id]
+        deadline = datetime.now(UTC) + timedelta(
+            milliseconds=instance.config.settings.control.target.request_timeout_ms
+        )
         async with self.simulation_slot(instance) as accepting:
             if (
                 not accepting
@@ -143,29 +151,32 @@ class GatewayApplicationRuntime:
                 or self.config.revision != revision
             ):
                 raise RuntimeError("inactive protocol target")
-            (target,) = [
-                m.target_point_id
-                for m in instance.config.settings.control.mappings
-                if m.variable_id == variable
+            (mapping,) = [
+                m for m in instance.config.settings.control.mappings if m.variable_id == variable
             ]
-            permit = instance.permits.pop(target, None)
-            if permit is None:
-                raise PermissionError("write permit required")
-            command, expected = permit
-            dtype = instance.config.variables[variable].data_type
+            settings = instance.config.settings
+            spec = instance.config.variables[variable]
+            value = raw
             if (
-                dtype == "float32"
-                and isinstance(expected, int | float)
-                and not isinstance(expected, bool)
+                isinstance(raw, int | float)
+                and not isinstance(raw, bool)
+                and (spec.scale != 1 or spec.offset != 0)
             ):
-                expected = struct.unpack(">f", struct.pack(">f", expected))[0]
-            if (
-                command.expires_at <= datetime.now(UTC)
-                or command.expected_revision != revision
-                or isinstance(raw, bool) != isinstance(expected, bool)
-                or raw != expected
-            ):
-                raise PermissionError("expired or mismatched write permit")
+                value = float(raw) * spec.scale + spec.offset
+                if not math.isfinite(value):
+                    raise ValueError("non-finite device input")
+            command = SimulationCommand(
+                caller="device",
+                gateway_id=server_id,
+                device_id=settings.device_id,
+                point_id=mapping.target_point_id,
+                value=value,
+                request_id=event_id,
+                expected_revision=revision,
+                expires_at=deadline,
+            )
+            if datetime.now(UTC) >= deadline:
+                raise TimeoutError("device input expired in queue")
             outcome = await self.protocol_input(command)
             if (
                 not outcome.accepted
@@ -187,10 +198,8 @@ class GatewayApplicationRuntime:
                         if (
                             self.instances.get(server_id) is not instance
                             or self.config.revision != revision
-                            or not outcome.execution_id
                             or not outcome.generation_id
                             or result.request_id != command.request_id
-                            or result.execution_id != outcome.execution_id
                             or result.generation_id != outcome.generation_id
                         ):
                             return False
@@ -279,7 +288,7 @@ class GatewayApplicationRuntime:
                 return None
             if resolved.settings.control.simulation is not None:
                 return await self._write_input(
-                    server_id, store, variable_id, value, self.config.revision
+                    server_id, store, variable_id, value, self.config.revision, event_id
                 )
             forwarder = self.forwarders.get(server_id)
             if forwarder is None:
@@ -349,8 +358,7 @@ class GatewayApplicationRuntime:
             # 即使只切换全局修订、复用原实例，也须等旧提交结束。新接纳已被阻止。
             for instance in self.instances.values():
                 async with instance.lock:
-                    if new_config.revision != self.config.revision:
-                        instance.permits.clear()
+                    pass  # 已接纳的输入收束后才能替换配置。
             restart = any(
                 (
                     self._process_service.grpc != new_config.service.grpc,
@@ -613,7 +621,6 @@ class GatewayApplicationRuntime:
         instance = self.instances[server_id]
         async with instance.lock:
             instance.lifecycle.request_stop()
-            instance.permits.clear()
             if instance.protocol_server is None:
                 if instance.lifecycle.status.actual is not ActualState.STOPPED:
                     instance.lifecycle.mark_stopped()

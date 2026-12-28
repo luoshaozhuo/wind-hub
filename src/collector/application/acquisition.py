@@ -63,6 +63,7 @@ class DeviceWorker:
     telemetry: CollectorTelemetry | None = None
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     _monitor: asyncio.Task[None] | None = None
+    _good_until: float = field(default=0.0, init=False)
     _poll: asyncio.Task[None] | None = None
     _subscription: SubscriptionHandle | None = None
     _listener: ListenHandle | None = None
@@ -119,7 +120,16 @@ class DeviceWorker:
                     # Queue health checks behind a bounded read. Sampling _inflight
                     # before acquiring the lock can starve a watchdog at the poll rate.
                     if not self._needs_reconnect:
-                        if self.driver.is_open() and not await self._check_health():
+                        if (
+                            self.driver.is_open()
+                            and not (
+                                self.plan.mode == "poll"
+                                and self._poll is not None
+                                and not self._poll.done()
+                                and time.monotonic() < self._good_until
+                            )
+                            and not await self._check_health()
+                        ):
                             await self._recover()
                         if (
                             self._inflight is not None and not self._inflight.done()
@@ -207,6 +217,7 @@ class DeviceWorker:
             self._wake.clear()
 
     async def _recover(self) -> None:
+        self._good_until = 0.0
         """Release the old acquisition handle before reconnecting."""
         self.actual_state = "RECOVERING"
         if self._recovery_started is None:
@@ -465,7 +476,9 @@ class DeviceWorker:
                     if pending is not None and pending.done():
                         pending.result()
                         pending = None
+                    queued_ns = time.monotonic_ns()
                     async with self._lock:
+                        acquired_ns = time.monotonic_ns()
                         if self._needs_reconnect or self._closed or self.desired_state != "START":
                             return
                         # A poll slot is a scheduling target, not the protocol I/O
@@ -500,7 +513,17 @@ class DeviceWorker:
                             # 不能把上周期的值带入，也不能抹掉本周期已返回的其他点。
                             samples = tuple(by_point[key] for key in point_ids if key in by_point)
                     read_finished = time.monotonic()
+                    self._good_until = (
+                        read_finished + 2 * self.plan.interval
+                        if len(samples) == len(point_ids)
+                        and all(s.quality is Quality.GOOD for s in samples)
+                        and read_finished < next_slot
+                        else 0.0
+                    )
                     if self.telemetry is not None:
+                        self.telemetry.observe_milliseconds(
+                            prefix + "lock_ms", (acquired_ns - queued_ns) / 1e6
+                        )
                         self.telemetry.observe_milliseconds(
                             prefix + "read_ms", (read_finished - started) * 1000
                         )
@@ -508,14 +531,15 @@ class DeviceWorker:
                     if read_finished >= next_slot:
                         logger.warning(
                             "Late acquisition device=%s protocol=%s points=%d slot=%s "
-                            "wake_delay_ms=%.3f setup_ms=%.3f "
+                            "wake_delay_ms=%.3f lock_ms=%.3f setup_ms=%.3f "
                             "io_ms=%.3f decode_ms=%.3f late_ms=%.3f",
                             self.plan.device.device_id,
                             self.plan.point_table.protocol.name,
                             len(point_ids),
                             cycle_time.isoformat(),
                             (started - next_slot + self.plan.interval) * 1000,
-                            (read_mono / 1e9 - started) * 1000,
+                            (acquired_ns - queued_ns) / 1e6,
+                            (read_mono - acquired_ns) / 1e6,
                             duration_ns / 1e6,
                             (read_finished - (read_mono + duration_ns) / 1e9) * 1000,
                             (read_finished - next_slot) * 1000,

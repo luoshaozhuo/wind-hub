@@ -403,11 +403,11 @@ def _put_gateway(
     )
 
 
-def _put_commander(db: sqlite3.Connection, *, device_id: str, gateway_task_id: str) -> None:
+def _put_commander(db: sqlite3.Connection, *, device_id: str) -> None:
     identity = f"commander-sim:{device_id}"
-    wanted = (_COMMANDER_SERVICE, device_id, gateway_task_id, 1)
+    wanted = (_COMMANDER_SERVICE, device_id, json.dumps({"active_power_setpoint": "continuous"}), 1)
     existing = db.execute(
-        "SELECT commander_id,device_id,gateway_task_id,enabled " "FROM task_commander WHERE id=?",
+        "SELECT commander_id,device_id,control_points,enabled " "FROM task_commander WHERE id=?",
         (identity,),
     ).fetchone()
     if existing is not None:
@@ -416,7 +416,7 @@ def _put_commander(db: sqlite3.Connection, *, device_id: str, gateway_task_id: s
         return
     db.execute(
         "INSERT INTO task_commander "
-        "(id,commander_id,device_id,gateway_task_id,enabled,description) "
+        "(id,commander_id,device_id,control_points,enabled,description) "
         "VALUES (?,?,?,?,?,?)",
         (identity, *wanted, "isolated E2E: physical G2 route"),
     )
@@ -582,7 +582,7 @@ def provision(
                 "UPDATE task_gateway SET control=?, enabled=1 WHERE id=?",
                 (json.dumps(outbound, separators=(",", ":"), sort_keys=True), g2_task),
             )
-        _put_commander(db, device_id=device_id, gateway_task_id=g2_task)
+        _put_commander(db, device_id=device_id)
     modbus_task = "gateway-sim:gw-wtg-sim01"
     existing = db.execute(
         "SELECT control,enabled FROM task_gateway "

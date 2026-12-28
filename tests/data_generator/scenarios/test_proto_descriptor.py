@@ -213,10 +213,9 @@ def test_industrial_gateway_service_has_ten_unary_methods() -> None:
         "ReadVariables": (gw.ReadVariablesRequest, gw.ReadVariablesResponse),
         "UpdateVariables": (gw.UpdateVariablesRequest, gw.UpdateVariablesResponse),
         "ClaimTargets": (gw.ClaimTargetsRequest, gw.ClaimTargetsResponse),
-        "PrepareProtocolWrite": (gw.ProtocolWritePermit, gw.PermitResponse),
     }
     assert {method.name for method in service.methods} == set(expected)
-    assert len(service.methods) == 9
+    assert len(service.methods) == 8
     for method in service.methods:
         request_type, response_type = expected[method.name]
         assert not method.client_streaming and not method.server_streaming

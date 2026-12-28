@@ -18,15 +18,12 @@ from commander.application.metrics import CommandMetrics
 from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.queued_executor import QueuedExecutor
 from commander.application.service_lifecycle import CommanderService
-from commander.application.settings import PermitTarget
 from commander.domain.command import AcceptedCommand, CommandSpec
 from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
-from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
 from commander.infrastructure.persistence.event_repository import EventRepository
 from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_rpc
-from contracts import industrial_gateway_pb2 as gw
-from contracts import industrial_gateway_pb2_grpc as gr
 from core.domain import ConnectionEndpoint
 from core.infrastructure.protocol import ModbusDriver
 from tests.commander.component_helpers import prepare_write
@@ -58,7 +55,7 @@ def _command(command_id: str, *, ttl_seconds: float = 5.0) -> AcceptedCommand:
 
 
 @asynccontextmanager
-async def _dispatcher(path: Path, target: tuple[PermitTarget, int], *, write_timeout: float = 15):
+async def _dispatcher(path: Path, target: int, *, write_timeout: float = 15, pause=None):
     loop = asyncio.get_running_loop()
     with ThreadPoolExecutor(max_workers=1) as writer:
         journal = await loop.run_in_executor(writer, EventRepository, path)
@@ -71,7 +68,7 @@ async def _dispatcher(path: Path, target: tuple[PermitTarget, int], *, write_tim
         control = CommandControl(journal, writer, buffer)
         executor = QueuedExecutor(
             control,
-            lambda device: _session(device, *target),
+            lambda device: _session(device, target, pause),
             lambda spec: spec.device_id == DEVICE_ID,
             prepare_write,
             initially_blocked=blocked,
@@ -85,9 +82,9 @@ async def _dispatcher(path: Path, target: tuple[PermitTarget, int], *, write_tim
             await loop.run_in_executor(writer, journal.close)
 
 
-def _run_until_killed(path: Path, target: tuple[PermitTarget, int]) -> None:
+def _run_until_killed(path: Path, target: int, pause=None) -> None:
     async def run() -> None:
-        async with _dispatcher(path, target) as (executor, _):
+        async with _dispatcher(path, target, pause=pause) as (executor, _):
             await executor.accept(
                 [_command("old", ttl_seconds=20).spec], caller_id="em", request_id="old"
             )
@@ -138,37 +135,32 @@ async def _verify_recovered_rpc(
         await server.stop(None)
 
 
-def _session(device, target, port):
+def _session(device, port, pause):
     table = make_table(
         "modbus", make_point(POINT_ID, register_type="holding", address=0, data_type="uint16")
     )
     driver = ModbusDriver(
         ConnectionEndpoint("127.0.0.1", port), table, {"slave_id": 7, "timeout": 5.0}
     )
-    return ProtocolSession(device, target, driver, prepare_write, protocol="modbus")
+    if pause is not None:
+
+        async def blocked(write):
+            pause.set()
+            await asyncio.Event().wait()
+
+        driver.write_one = blocked
+    return ProtocolSession(device, driver, prepare_write, protocol="modbus")
 
 
 @pytest.mark.parametrize("pending", [False, True])
-async def test_kill_during_gateway_write_and_reconcile(tmp_path, monkeypatch, pending):
-    """在许可返回前或实际写帧后强杀。没有安全交接凭据必须维持隔离。"""
+async def test_kill_during_gateway_write_and_reconcile(tmp_path, pending):
+    """驱动交付前、实际写帧后分别强杀。没有安全交接凭据必须维持隔离。"""
     from industrial_gateway.application.variable_store import VariableStore
     from tests.industrial_gateway.lifecycle.test_reload_diagnostics import _listener, _view
 
     reached = asyncio.Event()
     release = asyncio.Event()
-    requests = []
     writes = []
-
-    class Permit(gr.IndustrialGatewayServiceServicer):
-        async def GetGateway(self, request, context):  # noqa: N802
-            return gw.GetGatewayResponse(gateway=gw.Gateway(revision="r"))
-
-        async def PrepareProtocolWrite(self, request, context):  # noqa: N802
-            requests.append(request.request_id)
-            if not pending:
-                reached.set()
-                await release.wait()
-            return gw.PermitResponse(request_id=request.request_id, accepted=True)
 
     async def hold(point, value):
         writes.append(value)
@@ -177,32 +169,31 @@ async def test_kill_during_gateway_write_and_reconcile(tmp_path, monkeypatch, pe
 
     port = free_port()
     plc = _listener("test", _view(port), VariableStore({"power": "uint16"}), hold)
-    server = grpc.aio.server()
-    gr.add_IndustrialGatewayServiceServicer_to_server(Permit(), server)
-    endpoint = f"127.0.0.1:{server.add_insecure_port('127.0.0.1:0')}"
-    await server.start()
     await plc.start()
-    monkeypatch.setenv("TEST_CONTROL_TOKEN", "x" * 40)
-    target = (PermitTarget(GATEWAY_ID, endpoint, "TEST_CONTROL_TOKEN"), port)
+    target = port
     path = tmp_path / "commands.db"
+    pause = None if pending else multiprocessing.get_context("spawn").Event()
     process = multiprocessing.get_context("spawn").Process(
-        target=_run_until_killed, args=(path, target)
+        target=_run_until_killed, args=(path, target, pause)
     )
     process.start()
     try:
-        await asyncio.wait_for(reached.wait(), 10)
+        if pause is not None:
+            assert await asyncio.to_thread(pause.wait, 10)
+        else:
+            await asyncio.wait_for(reached.wait(), 10)
         process.kill()
         await asyncio.to_thread(process.join, 5)
         assert process.exitcode and process.exitcode < 0
         release.set()
         async with _dispatcher(path, target) as (executor, control):
             assert not await executor.isolate_device(DEVICE_ID)
-            await _verify_recovered_rpc(executor, control, requests[0], False)
-            assert len(requests) == 1 and writes == ([1500] if pending else [])
+            (old,) = await control.get_request("old", "em")
+            await _verify_recovered_rpc(executor, control, old.command.command_id, False)
+            assert writes == ([1500] if pending else [])
     finally:
         release.set()
         if process.is_alive():
             process.kill()
             process.join(3)
         await plc.stop()
-        await server.stop(0)

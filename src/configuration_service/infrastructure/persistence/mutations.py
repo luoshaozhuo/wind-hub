@@ -147,15 +147,22 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             """,
         ),
         (
-            "Commander Task and routed Gateway must control same Farm/device",
+            "Commander Task requires a unique device and valid control points in its Farm",
             """
             SELECT t.id FROM task_commander t
             JOIN serv_commander s ON s.id=t.commander_id
             JOIN inst_device d ON d.id=t.device_id
-            JOIN task_gateway g ON g.id=t.gateway_task_id
-            JOIN serv_gateway gs ON gs.id=g.gateway_id
-            WHERE s.farm_id<>d.farm_id OR s.farm_id<>gs.farm_id
-               OR t.device_id<>g.device_id
+            JOIN dev_model m ON m.id=d.model_id
+            WHERE s.farm_id<>d.farm_id
+               OR (t.enabled=1 AND (NOT EXISTS(SELECT 1 FROM json_each(t.control_points))
+                   OR EXISTS(SELECT 1 FROM task_commander x
+                        WHERE x.device_id=t.device_id AND x.enabled=1 AND x.id<>t.id)))
+               OR EXISTS(SELECT 1 FROM json_each(t.control_points) j
+                    WHERE j.type<>'text' OR j.value NOT IN ('continuous','discrete')
+                    OR NOT EXISTS(SELECT 1 FROM pt_member p
+                        WHERE p.table_name=m.point_table_name AND p.point_name=j.key))
+               OR (SELECT count(*) FROM json_each(t.control_points))<>
+                  (SELECT count(DISTINCT key) FROM json_each(t.control_points))
             LIMIT 1
             """,
         ),

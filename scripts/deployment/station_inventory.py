@@ -72,7 +72,7 @@ def preview(
                     db.execute("UPDATE inst_device SET enabled=0 WHERE farm_id!='simulation'")
                     db.execute(
                         "DELETE FROM task_gateway WHERE gateway_id='gateway-g2' "
-                        "AND id NOT IN (SELECT gateway_task_id FROM task_commander)"
+                        "AND device_id NOT IN (SELECT device_id FROM task_commander)"
                     )
                     db.execute(
                         "UPDATE task_gateway SET control=? WHERE gateway_id='gateway-g2' "

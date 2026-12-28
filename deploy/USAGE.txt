@@ -259,12 +259,12 @@ compose 使用 doc、nodes、baseline，另配 images 与 topology。各 binding
 填写受管服务名，第三方实例由 infrastructure 按服务名映射到类型。启用评价服务时
 同时设置 enable_evaluator。单个风场当前支持一个受管引擎，保留容器引擎的权限隔离。
 
-G2 仿真执行关联
-   标准 Compose 为 gateway-g2 独占挂载 gateway-executions 至
-   WIND_HUB_GATEWAY_EXECUTION_DIR=/app/data/gateway，运行账户必须可写。
-   自定义部署须提供同等持久卷和变量，否则仅有进程内查询能力，不具备重启复核资格。
-   启动前核对原卷身份，禁止空卷替换或多实例共享。保留 execution.sqlite3，
-   监测磁盘增长，未完成归档和责任核销前不得清理。卷丢失时隔离停控，禁止重发。
+现场控制及联调
+   Collector、Commander 分别直连设备。启用外部控制时指定 --profile external-control，
+   联调设备仿真时指定 --profile simulation，并按网络规划填写相应 G1、G2 地址。
+   旧库停服备份后执行 python scripts/migrate_control_tasks.py OLD NEW，核对新库设备、
+   授权点和控制权后切换。升级所有契约消费者，保留原库和原命令账本，核实旧进程退出。
+   禁止在命令未决时切换控制权或用新账本绕过隔离。
 
 统一采集部署
 空卷从只读种子初始化。已有库结构或任务绑定不匹配时拒绝启动。保留原卷、消息位点和待确认责任。

@@ -645,15 +645,18 @@ def test_outage_queries_command_and_real_execution_identity(
 
     config = {
         "commander": {"endpoint": "test", "gateway_query_token_env": "query"},
+        "gateway_g2": {},
         "generator": {"endpoint": "test", "token_env": "dg"},
     }
     response = cmd.GetRequestResultResponse(request_id="req", state="FAILED", io_settled=True)
     response.commands.add(command_id="id", error_code="EXECUTION_FAILED", message="not-for-report")
+    response.commands[0].dispatched_at.FromSeconds(1)
+    monkeypatch.setattr(safety, "_device_event", Mock(return_value="device-write"))
     commander = Mock()
     commander.GetRequestResult.return_value = response
     generator = Mock()
     generator.GetInputExecution.return_value = dg.GetInputExecutionResponse(
-        request_id="id", state="APPLIED", effective_step=22
+        request_id="device-write", state="APPLIED", effective_step=22
     )
     monkeypatch.setattr(grpc, "insecure_channel", MagicMock())
     monkeypatch.setattr(cmd_rpc, "CommanderServiceStub", Mock(return_value=commander))
@@ -665,7 +668,7 @@ def test_outage_queries_command_and_real_execution_identity(
     assert record["commands"][0]["effective_step"] == 22
     assert commander.GetRequestResult.call_args.args[0].request_id == "req"
     assert generator.GetInputExecution.call_args.args[0] == dg.GetInputExecutionRequest(
-        generation_id="gen", request_id="id"
+        generation_id="gen", request_id="device-write"
     )
     commander.SubmitCommand.assert_not_called()
     generator.UpdateVariables.assert_not_called()

@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock
 import grpc
 import pytest
 
-from commander.application.settings import PermitTarget
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
@@ -133,14 +132,14 @@ def _generator(pipe, root, params, weather):
 
 def _gateway(pipe, dg_port):
     async def run():
-        caller = SimpleNamespace(
-            caller_id="commander", token_env=_GW_TOKEN, permissions=("read", "prepare_write")
-        )
+        caller = SimpleNamespace(caller_id="commander", token_env=_GW_TOKEN, permissions=("read",))
         view = _view(free_port())
+        view.protocol = "modbus"
         view.settings.device_id = DEVICE_ID
         view.settings.listen_host = "127.0.0.1"
         view.settings.control = SimpleNamespace(
             enabled=True,
+            target=SimpleNamespace(request_timeout_ms=5000),
             mappings=(SimpleNamespace(target_point_id=POINT_ID, variable_id="power"),),
             simulation=SimpleNamespace(
                 endpoint=f"127.0.0.1:{dg_port}",
@@ -204,14 +203,7 @@ async def test_commander_kill_before_physical_step(
         generator = launch(_generator, tmp_path, make_params("turbine"), make_weather_config())
         gateway = launch(_gateway, await receive(generator))
         rpc_port, port = await receive(gateway)
-        target = (
-            PermitTarget(
-                gateway_id=GATEWAY_ID,
-                endpoint=f"127.0.0.1:{rpc_port}",
-                token_env=_GW_TOKEN,
-            ),
-            port,
-        )
+        target = port
         path = tmp_path / "commander.sqlite3"
         commander = context.Process(target=_run_until_killed, args=(path, target))
         commander.start()
@@ -221,14 +213,18 @@ async def test_commander_kill_before_physical_step(
         assert commander.exitcode == -signal.SIGKILL
         async with _dispatcher(path, target) as (executor, control):
             assert not await executor.isolate_device(DEVICE_ID)
-            await _verify_recovered_rpc(executor, control, identity, False)
+            (old,) = await control.get_request("old", "em")
+            assert old.command.command_id != identity
+            await _verify_recovered_rpc(executor, control, old.command.command_id, False)
             with pytest.raises(RuntimeError, match="device unavailable"):
                 await executor.accept([_command("next").spec], caller_id="em", request_id="next")
             generator.send("advance")
             sequence, completed, value = await receive(generator)
             assert sequence == completed and sequence >= effective_step and value == 1500.0
             assert not await executor.isolate_device(DEVICE_ID)
-            await _verify_recovered_rpc(executor, control, identity, False)
+            (old,) = await control.get_request("old", "em")
+            assert old.command.command_id != identity
+            await _verify_recovered_rpc(executor, control, old.command.command_id, False)
             generator.send("evidence")
             assert await receive(generator) == ([identity], 1, 0)
     finally:

@@ -113,7 +113,7 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
                 "durable-command-journal",
                 "unknown-result-fencing",
                 "current-configuration",
-                "gateway-only-command-routing",
+                "device-protocol-routing",
             ],
         )
 

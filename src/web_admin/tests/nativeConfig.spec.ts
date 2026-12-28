@@ -451,7 +451,7 @@ describe('authorable native SQLite', () => {
       id: 'qa_command',
       commander_id: 'qa_commander',
       device_id: 'qa_device',
-      gateway_task_id: 'qa_gateway_task',
+      control_points: '{}',
     })
     await write('serv_data_generator', {
       ...defaults.serv_data_generator,

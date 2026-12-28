@@ -114,7 +114,7 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
             target=ControlTarget(
                 kind="commander",
                 endpoint="127.0.0.1:50052",
-                token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
+                token_env="WIND_HUB_COMMANDER_GATEWAY_TOKEN",
             ),
             mappings=(
                 TargetMapping(

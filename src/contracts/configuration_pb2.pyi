@@ -1751,31 +1751,52 @@ Global___RuntimeGatewayTask: _TypeAlias = RuntimeGatewayTask  # noqa: Y015
 class RuntimeCommanderTask(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
+    @_typing.final
+    class ControlPointsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.str
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: _builtins.str = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
     ID_FIELD_NUMBER: _builtins.int
     COMMANDER_ID_FIELD_NUMBER: _builtins.int
     DEVICE_ID_FIELD_NUMBER: _builtins.int
-    GATEWAY_TASK_ID_FIELD_NUMBER: _builtins.int
+    CONTROL_POINTS_FIELD_NUMBER: _builtins.int
     ENABLED_FIELD_NUMBER: _builtins.int
     EFFECTIVE_ENABLED_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     commander_id: _builtins.str
     device_id: _builtins.str
-    gateway_task_id: _builtins.str
     enabled: _builtins.bool
     effective_enabled: _builtins.bool
+    @_builtins.property
+    def control_points(self) -> _containers.ScalarMap[_builtins.str, _builtins.str]: ...
     def __init__(
         self,
         *,
         id: _builtins.str = ...,
         commander_id: _builtins.str = ...,
         device_id: _builtins.str = ...,
-        gateway_task_id: _builtins.str = ...,
+        control_points: _abc.Mapping[_builtins.str, _builtins.str] | None = ...,
         enabled: _builtins.bool = ...,
         effective_enabled: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["commander_id", b"commander_id", "device_id", b"device_id", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "gateway_task_id", b"gateway_task_id", "id", b"id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["commander_id", b"commander_id", "control_points", b"control_points", "device_id", b"device_id", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1984,7 +2005,6 @@ class CommanderRuntimeConfig(_message.Message):
     FARM_FIELD_NUMBER: _builtins.int
     SERVICE_PARAMETERS_FIELD_NUMBER: _builtins.int
     TASKS_FIELD_NUMBER: _builtins.int
-    GATEWAY_TASKS_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
     POINT_TABLES_FIELD_NUMBER: _builtins.int
     @_builtins.property
@@ -1996,8 +2016,6 @@ class CommanderRuntimeConfig(_message.Message):
     @_builtins.property
     def tasks(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeCommanderTask]: ...
     @_builtins.property
-    def gateway_tasks(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeGatewayTask]: ...
-    @_builtins.property
     def devices(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeDevice]: ...
     @_builtins.property
     def point_tables(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimePointTable]: ...
@@ -2008,13 +2026,12 @@ class CommanderRuntimeConfig(_message.Message):
         farm: Global___RuntimeFarm | None = ...,
         service_parameters: Global___ResourceRecord | None = ...,
         tasks: _abc.Iterable[Global___RuntimeCommanderTask] | None = ...,
-        gateway_tasks: _abc.Iterable[Global___RuntimeGatewayTask] | None = ...,
         devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
         point_tables: _abc.Iterable[Global___RuntimePointTable] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["farm", b"farm", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farm", b"farm", "gateway_tasks", b"gateway_tasks", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farm", b"farm", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

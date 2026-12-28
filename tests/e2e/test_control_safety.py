@@ -27,6 +27,7 @@ from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
     _command_evidence,
+    _device_event,
     _events,
     _inject_env,
     _login,
@@ -413,6 +414,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             {
                 "command_id": command.command_id,
                 "request_id": owners[command.command_id],
+                "device_event_id": _device_event(config["gateway_g2"], command),
                 "device_id": command.device_id,
                 "point_id": command.point_id,
                 "settled": command.io_settled,
@@ -426,7 +428,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             result = _await_applied(
                 rpc,
                 running_generation,
-                record["command_id"],
+                record["device_event_id"],
                 _inject_env(config["generator"]),
                 allow_overwrite=True,
             )
@@ -525,16 +527,20 @@ def _outage_results(
             except grpc.RpcError as exc:
                 record["query"] = exc.code().name
                 continue
-            for item in record["commands"]:
+            for item, command in zip(record["commands"], result.commands, strict=True):
+                if not command.HasField("dispatched_at"):
+                    item["dg_query"] = "NO_DISPATCH_EVIDENCE"
+                    continue
                 try:
+                    item["device_event_id"] = _device_event(config["gateway_g2"], command)
                     execution = generator.GetInputExecution(
                         dg.GetInputExecutionRequest(
-                            generation_id=generation, request_id=item["command_id"]
+                            generation_id=generation, request_id=item["device_event_id"]
                         ),
                         metadata=_metadata(_inject_env(source)),
                         timeout=2,
                     )
-                    assert execution.request_id == item["command_id"]
+                    assert execution.request_id == item["device_event_id"]
                     item["dg_state"] = execution.state
                     item["effective_step"] = execution.effective_step
                 except grpc.RpcError as exc:

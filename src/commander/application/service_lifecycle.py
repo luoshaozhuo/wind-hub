@@ -24,7 +24,7 @@ from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.ports.journal import JournalMetrics, JournalPort
 from commander.application.ports.write import OperationCheck, WriteSession
 from commander.application.queued_executor import QueuedExecutor
-from commander.application.settings import PermitTarget, ServiceSettings
+from commander.application.settings import ServiceSettings
 from commander.domain.command import CommandSpec
 from core.application.protocol_registry import ProtocolRegistry
 
@@ -87,7 +87,7 @@ class CommanderService:
         audit_transport: AuditTransport,
         journal_factory: Callable[[ServiceSettings], JournalPort],
         operation_check: OperationCheck | None = None,
-        session_factory: Callable[[str, PermitTarget | None], WriteSession] | None = None,
+        session_factory: Callable[[str], WriteSession] | None = None,
         configuration_manager: CurrentCommanderConfigManager,
     ) -> None:
         self._desired: set[str] = set()
@@ -118,8 +118,6 @@ class CommanderService:
         self._storage_admission_limit = 0.0
         self._shutdown_grace = 10.0
         self._lifecycle_lock = asyncio.Lock()
-        self._startup_fencing_enforced = False
-        self._startup_native: frozenset[str] = frozenset()
         self._metrics = CommandMetrics()
         self._events: deque[RuntimeEvent] = deque(maxlen=1000)
 
@@ -171,29 +169,6 @@ class CommanderService:
         if self._executor is None:
             raise RuntimeError("executor is not initialized")
         return self._executor
-
-    def enable_startup_fencing(self) -> None:
-        """Production transport must fence native writers before opening gRPC."""
-        self._startup_fencing_enforced = True
-
-    def startup_native_devices(self) -> tuple[tuple[str, str], ...]:
-        """Refresh native identities from the currently applied configuration."""
-        manager = self.config_manager
-        self._startup_native = frozenset(
-            str(device_id)
-            for device_id, device in manager.snapshot.site.devices.items()
-            if device.enabled and str(device_id) not in manager.active_settings.permit_targets
-        )
-        return tuple(
-            (device_id, manager.device_revision(device_id) or "")
-            for device_id in sorted(self._startup_native)
-        )
-
-    def _native_fence_permits(self, device_id: str) -> bool:
-        return (
-            not self._startup_fencing_enforced
-            or device_id in self.config_manager.active_settings.permit_targets
-        )
 
     async def start(self) -> None:
         async with self._lifecycle_lock:
@@ -248,35 +223,19 @@ class CommanderService:
             def create_session(device_id: str) -> WriteSession:
                 if self._session_factory is None:
                     raise RuntimeError("no authorized protocol driver")
-                return self._session_factory(device_id, settings.permit_targets.get(device_id))
-
-            self._startup_native = frozenset(
-                str(device_id)
-                for device_id, device in manager.snapshot.site.devices.items()
-                if device.enabled and str(device_id) not in settings.permit_targets
-            )
+                return self._session_factory(device_id)
 
             self._desired.clear()
             self._running_devices.clear()
             intents = await loop.run_in_executor(writer, journal.task_intents, settings.service_id)
-            for task, (device, gateway, enabled) in manager.task_routes().items():
-                if intents.get(task) == (device, gateway, True):
+            for task, (device, binding, enabled) in manager.task_routes().items():
+                if intents.get(task) == (device, binding, True):
                     self._desired.add(task)
-                    if (
-                        enabled
-                        and device not in recovered_devices
-                        and (
-                            not self._startup_fencing_enforced or device in settings.permit_targets
-                        )
-                    ):
+                    if enabled and device not in recovered_devices:
                         self._running_devices.add(device)
 
             def authorize_fenced(spec: CommandSpec) -> bool:
-                return (
-                    spec.device_id in self._running_devices
-                    and manager.authorized(spec)
-                    and self._native_fence_permits(spec.device_id)
-                )
+                return spec.device_id in self._running_devices and manager.authorized(spec)
 
             executor = QueuedExecutor(
                 control,
@@ -371,7 +330,7 @@ class CommanderService:
             )
         if device not in self._running_devices:
             return True, desired, "DRAINING" if pending else "STOPPED", pending, "NOT_RUNNING"
-        if device in self.executor.blocked_devices() or not self._native_fence_permits(device):
+        if device in self.executor.blocked_devices():
             return True, desired, "BLOCKED", pending, "DEVICE_ISOLATED"
         return True, desired, "RUNNING", pending, ""
 
@@ -390,13 +349,12 @@ class CommanderService:
                 raise ValueError("invalid task action")
             if revision != manager.revision:
                 raise RuntimeError("configuration revision changed")
-            device, gateway, enabled = manager.task_routes()[task_id]
+            device, binding, enabled = manager.task_routes()[task_id]
             executor = self.executor
             if running and (
                 not enabled
                 or not executor.accepting_commands
                 or device in executor.blocked_devices()
-                or not self._native_fence_permits(device)
                 or (device not in self._running_devices and executor.task_pending(device))
             ):
                 raise RuntimeError("task cannot start while disabled, blocked or draining")
@@ -408,7 +366,7 @@ class CommanderService:
                 manager.active_settings.service_id,
                 task_id,
                 device,
-                gateway,
+                binding,
                 running,
                 caller,
                 request_id,
@@ -447,7 +405,6 @@ class CommanderService:
         if self._config is None or self._state not in (ServiceState.READY, ServiceState.DEGRADED):
             raise RuntimeError("service not ready")
         report = await self._config.reload()
-        self.startup_native_devices()
         self._restart_required = report.restart_required
         self._event("INFO", f"Config applied: {report.revision}")
         self._state = (
@@ -473,7 +430,6 @@ class CommanderService:
             ready=(
                 self._state is ServiceState.READY
                 and not blocked
-                and all(self._native_fence_permits(name) for name in self._startup_native)
                 and operational
                 and self._executor is not None
                 and self._executor.accepting_commands
@@ -547,11 +503,6 @@ class CommanderService:
             blocked = self._executor.blocked_devices()
             if self._config is not None:
                 blocked |= self._config.blocked_devices()
-            if self._startup_fencing_enforced and any(
-                not self._native_fence_permits(name) for name in self._startup_native
-            ):
-                self._state = ServiceState.DEGRADED
-                logger.error("Commander direct native route is not authorized")
             if not self._executor.operational:
                 self._state = ServiceState.FAILED
                 logger.error("Commander dispatcher unavailable")
@@ -564,7 +515,6 @@ class CommanderService:
                 logger.error("Commander audit delivery unhealthy or retrying")
             elif (
                 blocked
-                or any(not self._native_fence_permits(name) for name in self._startup_native)
                 or not self._executor.accepting_commands
                 or (
                     self._persistence is not None

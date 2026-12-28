@@ -35,6 +35,7 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from core.application.write_window import may_send
 from core.domain import ConnectionEndpoint, PointTable, ProtocolOptions
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
@@ -515,6 +516,10 @@ class IEC104Driver:
                 if not session.is_open:
                     raise ProtocolConnectionError("IEC104 session is closing")
                 try:
+                    if not may_send():
+                        return ProtocolWriteResult(
+                            write.point, WriteOutcome.CONFIRMED_FAILURE, "EXPIRED"
+                        )
                     selected: object | None = None
                     if point.command_mode == "select_execute":
                         selected = command._replace(select=True)

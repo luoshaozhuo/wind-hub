@@ -24,7 +24,7 @@ class CommanderInput:
     config_hash: str
     snapshot: SharedDomainSnapshot
     tasks: dict[str, tuple[str, str, bool]]
-    ads_control_points: dict[str, frozenset[str]]
+    control_points: dict[str, frozenset[str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +48,7 @@ class CurrentCommanderConfigManager:
         self._settings = settings
         self._snapshot: SharedDomainSnapshot | None = None
         self._routes = frozenset(device for device, _, enabled in source.tasks.values() if enabled)
-        self._ads_control_points = source.ads_control_points
+        self._control_points = source.control_points
 
     def start(self) -> ServiceSettings:
         if self._snapshot is not None:
@@ -119,9 +119,6 @@ class CurrentCommanderConfigManager:
         """反映 Commander 真正可下发的活动点位，而非单纯协议 Symbol 可写性。"""
         if device_id not in self._routes:
             return False
-        permitted = self._settings.permitted_points.get(device_id)
-        if permitted is not None and point_id not in permitted:
-            return False
         device = self.snapshot.site.devices.get(DeviceId(device_id))
         if device is None or not device.enabled:
             return False
@@ -130,9 +127,7 @@ class CurrentCommanderConfigManager:
         point = table.points.get(point_id)
         if point is None or point.access not in {PointAccess.WRITE, PointAccess.READ_WRITE}:
             return False
-        return table.protocol.name != "ads" or point_id in self._ads_control_points.get(
-            device_id, frozenset()
-        )
+        return point_id in self._control_points.get(device_id, frozenset())
 
     def authorized(self, spec: CommandSpec) -> bool:
         if spec.config_reference != self.revision or not self.point_writable(

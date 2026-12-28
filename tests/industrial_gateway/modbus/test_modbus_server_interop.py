@@ -315,7 +315,7 @@ def _control_runtime(port: int) -> GatewayApplicationRuntime:
             target=ControlTarget(
                 kind="commander",
                 endpoint="127.0.0.1:50052",
-                token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
+                token_env="WIND_HUB_COMMANDER_GATEWAY_TOKEN",
                 request_timeout_ms=250,
             ),
             mappings=(TargetMapping(variable_id="status_word", target_point_id="target"),),

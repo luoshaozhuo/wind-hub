@@ -2,17 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-
-
-@dataclass(frozen=True, slots=True)
-class PermitTarget:
-    """G2 的许可端点。协议数据由独立工业连接传输。"""
-
-    gateway_id: str
-    endpoint: str
-    token_env: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +34,5 @@ class ServiceSettings:
     persistence_max_events: int = 100_000
     max_request_id_bytes: int = 128
     accept_commit_timeout: float = 10.0
-    permit_targets: dict[str, PermitTarget] = field(default_factory=dict)
-    permitted_points: dict[str, frozenset[str]] = field(default_factory=dict)
     continuous_outputs: frozenset[tuple[str, str]] = frozenset()
     service_id: str = "commander"

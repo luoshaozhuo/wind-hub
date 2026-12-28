@@ -29,13 +29,10 @@ class CommanderPoint:
 
 @dataclass(frozen=True, slots=True)
 class CommanderRoute:
-    """Immutable control path; Gateway management endpoint is not a device IP."""
+    """设备协议路由，端点来自当前设备配置。"""
 
     task_id: str
     device_id: str
-    gateway_task_id: str
-    gateway_endpoint: str
-    gateway_listen_address: str
     protocol: str
     enabled: bool
     points: tuple[CommanderPoint, ...]
@@ -62,30 +59,25 @@ def commander_plan(source: CurrentRuntimeConfig) -> CommanderPlan:
     if dto.service.service_id != response.service_id or dto.service.farm_id != dto.farm.farm_id:
         raise ValueError("Commander identity or Farm mismatch")
     devices = {device.device_id: device for device in dto.devices}
-    gateway_tasks = {task.id: task for task in dto.gateway_tasks}
     tables = {table.table_name: table for table in dto.point_tables}
-    if (
-        len(devices) != len(dto.devices)
-        or len(gateway_tasks) != len(dto.gateway_tasks)
-        or len(tables) != len(dto.point_tables)
-    ):
+    if len(devices) != len(dto.devices) or len(tables) != len(dto.point_tables):
         raise ValueError("Commander routing closure has duplicate identities")
     routes = []
     used_devices: set[str] = set()
     for task in dto.tasks:
-        if task.commander_id != response.service_id or task.device_id in used_devices:
+        if task.commander_id != response.service_id or (
+            task.effective_enabled and task.device_id in used_devices
+        ):
             raise ValueError("Commander Task has incorrect ownership or duplicate device")
-        used_devices.add(task.device_id)
+        if task.effective_enabled:
+            used_devices.add(task.device_id)
         device = devices.get(task.device_id)
-        gateway = gateway_tasks.get(task.gateway_task_id)
-        if device is None or gateway is None:
-            raise ValueError("Commander route refers to unresolved device or Gateway Task")
-        if device.farm_id != dto.farm.farm_id or gateway.device_id != device.device_id:
-            raise ValueError("Commander/Gateway device or Farm mismatch")
-        if not gateway.gateway_hostname or not 1 <= gateway.gateway_port <= 65535:
-            raise ValueError("Commander Gateway management endpoint is missing")
-        if task.effective_enabled and not (device.enabled and gateway.effective_enabled):
-            raise ValueError("enabled Commander route references disabled resources")
+        if device is None or device.farm_id != dto.farm.farm_id:
+            raise ValueError("Commander device or Farm mismatch")
+        if task.effective_enabled and (not device.enabled or not task.control_points):
+            raise ValueError("active control requires enabled device and authorized points")
+        if any(kind not in {"continuous", "discrete"} for kind in task.control_points.values()):
+            raise ValueError("invalid control point type")
         table = tables.get(device.point_table_name)
         if table is None or table.protocol != device.protocol:
             raise ValueError("Commander Device has invalid PointTable binding")
@@ -114,15 +106,14 @@ def commander_plan(source: CurrentRuntimeConfig) -> CommanderPlan:
                     address=addresses,
                 )
             )
+        if not set(task.control_points).issubset(names):
+            raise ValueError("unknown control point")
         if task.effective_enabled and not points:
             raise ValueError("enabled Commander route has no configured points")
         routes.append(
             CommanderRoute(
                 task_id=task.id,
                 device_id=task.device_id,
-                gateway_task_id=gateway.id,
-                gateway_endpoint=f"{gateway.gateway_hostname}:{gateway.gateway_port}",
-                gateway_listen_address=f"{gateway.listen_host}:{gateway.listen_port}",
                 protocol=device.protocol,
                 enabled=bool(task.effective_enabled and device.enabled),
                 points=tuple(points),

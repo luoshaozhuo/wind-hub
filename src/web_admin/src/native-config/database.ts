@@ -315,7 +315,6 @@ function copyFarmSettings(db: Database, source: string, id: string) {
     'id',
     'commander_id',
     'device_id',
-    'gateway_task_id',
   ])
   copy('task_collector', `collector_id IN (${owned('serv_collector')})`, ['id', 'collector_id'])
   copy('task_data_generator', `generator_id IN (${owned('serv_data_generator')})`, [

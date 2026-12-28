@@ -23,6 +23,7 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from core.application.write_window import write_window
 
 
 class SerialWriteError(Exception):
@@ -143,11 +144,24 @@ class CommandWriter:
                 started_count[0] = len(progress) + 1
 
             try:
-                if isinstance(session, AuthorizedWriteSession):
-                    result = await session.write_authorized(command, before_send=check)
-                else:
-                    await check()
-                    result = await session.write_one(write)
+
+                def valid(
+                    deadline: float = write_deadline, item: AcceptedCommand = command
+                ) -> bool:
+                    return (
+                        not stop_unstarted.is_set()
+                        and self._clock() < deadline
+                        and (
+                            item.spec.expires_at is None or datetime.now(UTC) < item.spec.expires_at
+                        )
+                    )
+
+                with write_window(valid):
+                    if isinstance(session, AuthorizedWriteSession):
+                        result = await session.write_authorized(command, before_send=check)
+                    else:
+                        await check()
+                        result = await session.write_one(write)
             except SendDeniedError as exc:
                 raise SerialWriteError(tuple(progress), exc, current_unconfirmed=False) from exc
             except Exception as exc:

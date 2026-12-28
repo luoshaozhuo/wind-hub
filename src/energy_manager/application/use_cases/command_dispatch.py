@@ -71,11 +71,9 @@ class CommandDispatchUseCase(Generic[ResultT]):
         """返回停机收束的接纳与查询结果，供运行器按原身份发布。"""
         if self._poll is not None:
             await asyncio.shield(self._poll)
-            return None, self._collect_query()
         if self._submission is not None:
             await asyncio.shield(self._submission)
-            return self.collect_submission(), ()
-        return None, ()
+        return self.collect_submission(), self._collect_query() if self._poll is not None else ()
 
     def collect_submission(self) -> DispatchReceipt | None:
         task = self._submission
@@ -96,8 +94,10 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._submitted.clear()
 
     def _blocked(self) -> bool:
-        return self.busy or bool(
-            self._commander.unresolved and not self._commander.isolated_devices
+        # 已经明确隔离的设备在联合分配中排除，慢查询不再占用其他设备的发送槽。
+        return self._submission is not None or bool(
+            (self._poll is not None or self._commander.unresolved)
+            and not self._commander.isolated_devices
         )
 
     async def submit_due(self, *, now_utc: float, now_monotonic: float) -> DispatchReceipt | None:
