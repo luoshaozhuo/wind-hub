@@ -967,3 +967,34 @@ async def test_realtime_stop_discards_unsent_before_restart() -> None:
         assert engine.confirmed_samples == ()
     finally:
         await engine.stop()
+
+
+async def test_overwritten_tail_gets_a_turn_without_writing_stale_samples(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """每次首批写入时刷新三点，原尾点只能以新身份进入后续批次。"""
+    monkeypatch.setattr(realtime, "_BATCH_SIZE", 2)
+
+    class RefreshingWriter(RecordingWriter):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            result = await super().write_batch(samples)
+            refresh(len(self.batches))
+            return result
+
+    writer = RefreshingWriter()
+    engine = _engine(writer)
+
+    def refresh(version: int) -> None:
+        for point in ("a", "b", "c"):
+            assert engine.offer(_sample(f"{point}-{version}", point=point))
+
+    await engine.start()
+    try:
+        refresh(0)
+        await _wait_until(lambda: len(writer.batches) >= 3)
+    finally:
+        await engine.stop()
+    assert [s.sample_id for s in writer.batches[0]] == ["a-0", "b-0"]
+    assert "c-1" in {s.sample_id for s in writer.batches[1]}
+    for version, batch in enumerate(writer.batches):
+        assert all(s.sample_id == f"{s.point_id}-{version}" for s in batch)

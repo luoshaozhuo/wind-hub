@@ -16,6 +16,8 @@ from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.output import BatchWriter
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
+_BATCH_SIZE = 500
+
 
 class RealtimeEngine:
     """One serial output owner; callbacks only replace the newest cached sample."""
@@ -420,7 +422,11 @@ class RealtimeEngine:
                 )
             ]
             self._retry_pending = False
-            for index in range(0, len(items), 500):
+            # 前批 I/O 期间尾批旧值可能持续被覆盖。仅多批时让最久未确认的点优先，
+            # 同龄点保留键序，仍在实际发送前逐点检查身份和时效。
+            if len(items) > _BATCH_SIZE:
+                items.sort(key=lambda s: self._sent_at.get(self._key(s), float("-inf")))
+            for index in range(0, len(items), _BATCH_SIZE):
                 if self._stop.is_set():
                     return
                 now = datetime.now(UTC)
@@ -439,7 +445,7 @@ class RealtimeEngine:
                         and sample.max_staleness_ms is not None
                     )
                     else sample
-                    for sample in items[index : index + 500]
+                    for sample in items[index : index + _BATCH_SIZE]
                     if self._writable(sample, now, tick)
                 )
                 if not batch:
