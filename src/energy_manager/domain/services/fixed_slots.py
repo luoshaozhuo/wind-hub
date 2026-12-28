@@ -67,8 +67,5 @@ class FixedSlotClock:
             raise ValueError("monotonic time must be finite")
         if now < self._anchor:
             return self._anchor
-        next_index = max(
-            self._last_seen + 1,
-            math.floor((now - self._anchor) / self._period) + 1,
-        )
-        return self._anchor + next_index * self._period
+        # 业务处理可能跨过边界。未认领的当前槽立即唤醒，由 claim 跳过旧槽。
+        return max(now, self._anchor + (self._last_seen + 1) * self._period)

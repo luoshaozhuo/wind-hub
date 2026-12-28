@@ -179,3 +179,66 @@ async def test_expired_preflight_does_not_occupy_next_tick() -> None:
         assert calls == [1.2] and not dispatch.busy
     finally:
         submission_trace.reset(token)
+
+
+async def test_completed_query_does_not_consume_next_poll():
+    from unittest.mock import AsyncMock
+
+    engine = Mock()
+    remote = Mock(unresolved=frozenset({"unsettled"}), isolated_devices=frozenset())
+    gate = asyncio.Event()
+
+    async def poll():
+        await gate.wait()
+        return ()
+
+    remote.poll_unresolved = AsyncMock(side_effect=poll)
+    dispatch = CommandDispatchUseCase(engine, remote, ())
+    await dispatch.query_due(now_monotonic=0)
+    gate.set()
+    await asyncio.sleep(0)
+    await dispatch.query_due(now_monotonic=0.2)
+    assert remote.poll_unresolved.await_count == 2
+    await dispatch.drain()
+
+
+async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
+    from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase
+
+    remote = Mock(unresolved=frozenset(), pending_setpoints=())
+    gate = asyncio.Event()
+    ids = iter(("old", "current"))
+
+    async def submit(*args, **kwargs):
+        trace = submission_trace.get()
+        trace.request_id = next(ids)
+        trace.rpc_started = True
+        await gate.wait()
+        return Mock(accepted=True, request_id=trace.request_id)
+
+    remote.submit = submit
+    engine = Mock()
+    engine.control_evidence.side_effect = [{"slot_index": 4}, {"slot_index": 5}]
+    engine.tick_send.return_value.deadline = 2
+    inputs = Mock()
+    inputs.selected.return_value = None
+    usecase = ControlCycleUseCase(
+        engine=engine,
+        inputs=inputs,
+        mode_signals=Mock(),
+        commander=remote,
+        commands=(),
+        internal_modes=(),
+        targets=Mock(),
+    )
+    first = await usecase.execute(now_utc=1, now_monotonic=1)
+    assert first.decisions[0].reason == "SUBMITTING"
+    gate.set()
+    await asyncio.sleep(0)
+    second = await usecase.execute(now_utc=1.2, now_monotonic=1.2)
+    assert [(d.slot["slot_index"], d.request, d.reason) for d in second.decisions] == [
+        (4, "old", "SUBMITTED"),
+        (5, "current", "SUBMITTING"),
+    ]
+    receipt, _ = await usecase.drain()
+    assert receipt.request.request_id == "current"

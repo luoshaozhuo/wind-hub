@@ -110,26 +110,28 @@ def tracking(
         gap,
         previous if previous is not None and left - previous <= gap else None,
     )
-    if report.status != "COMPLETE":
-        return report
-    if previous is None or left - previous > gap:
-        return Segment("PARTIAL", "MISSING_PREDECESSOR", report.samples)
+    # 分钟头尾的未知不能吞掉段内证据完整的阶跃，也不能外推该段完整。
+    if report.status == "COMPLETE" and (previous is None or left - previous > gap):
+        report.status, report.reason = "PARTIAL", "MISSING_PREDECESSOR"
     candidates = []
     for (before, old, _), (at, new, _) in zip(rows, rows[1:], strict=False):
         if left <= at < right:
             a, b = old.get("target"), new.get("target")
-            if a is None or b is None or at - before > gap:
-                return Segment("PARTIAL", "TRIGGER_GAP", report.samples)
+            if a is None or b is None or not 0 < at - before <= gap:
+                if report.status == "COMPLETE":
+                    report.status, report.reason = "PARTIAL", "TRIGGER_GAP"
+                continue
             if abs(a - b) > plan.limits.step_min:
                 candidates.append(at)
-    report.events = len(candidates)
+    if report.status == "COMPLETE":
+        report.events = len(candidates)
     for at in candidates:
         start, end = bounds(plan, at, at + 1)
         data = [r for r in rows if start <= r[0] <= end]
         if not data or data[-1][0] < at + 1 + (plan.limits.observe_ms + plan.timing.late_ms) * 1000:
             report.pending += 1
-            report.status = "PENDING"
-            report.reason = "OBSERVATION"
+            if report.status == "COMPLETE":
+                report.status, report.reason = "PENDING", "OBSERVATION"
             continue
         try:
             events = calculate(plan, at, at + 1, data)
@@ -270,7 +272,10 @@ class Scanner:
                 "SELECT * FROM ee_coverage WHERE farm=? AND task=? AND target=? AND binding_hash=?"
             )
             latest = ledger.db.execute(base + " ORDER BY first DESC LIMIT 1", key).fetchone()
-            start = max(plan.timing.effective_from_ms * 1000, self.started)
+            initial = self.started
+            if isinstance(plan, Tracking):
+                initial -= initial % MINUTE
+            start = max(plan.timing.effective_from_ms * 1000, initial)
             prior = None
             if latest:
                 start = latest["last"] if latest["last"] % MINUTE == 0 else latest["first"]

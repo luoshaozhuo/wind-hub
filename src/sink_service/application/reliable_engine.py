@@ -102,6 +102,9 @@ class ReliableDeliveryEngine:
         """原子替换成功后才允许推进源确认。"""
         raise NotImplementedError
 
+    async def _reclaim_confirmed(self) -> None:
+        """持久化实现按同代 Durable 连续确认下界回收。"""
+
     async def _retry_pause(self, seconds: float) -> None:
         """A STOP must not wait for the full transient backoff."""
         with contextlib.suppress(TimeoutError):
@@ -292,6 +295,8 @@ class ReliableDeliveryEngine:
             if self._stop.is_set() and time.monotonic() >= self._drain_until:
                 buf.finish(set(), replay=replay)
                 return False
+            if len(self._receipts) + len(positions) > 2 * self._reliable["pull_max_messages"]:
+                await self._reclaim_confirmed()
             window = self._receipts.copy()
             for j, r in enumerate(records):
                 if j in positions:
@@ -312,10 +317,12 @@ class ReliableDeliveryEngine:
                 raise RuntimeError("reliable receipt window exhausted")
             if window != self._receipts:
                 await self._checkpoint(window)
+                if self._stop.is_set() and time.monotonic() >= self._drain_until:
+                    # 此处尚未调用适配器，撤回本次新增的写前凭据。
+                    await self._checkpoint(self._receipts)
+                    buf.finish(set(), replay=replay)
+                    return False
                 self._receipts = window
-            if self._stop.is_set() and time.monotonic() >= self._drain_until:
-                buf.finish(set(), replay=replay)
-                return False
             self._submitted = True
             # 每个设备一个有序批次。分区队列由适配器串行排空，全部返回后再核对代次。
             results = await asyncio.gather(

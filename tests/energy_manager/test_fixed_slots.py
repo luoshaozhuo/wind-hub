@@ -57,3 +57,15 @@ def test_early_wake_cannot_consume_future_slot() -> None:
     assert clock.due_after(now=12) == 14
     periodic = clock.claim(now=14, busy=False)
     assert periodic and periodic.index == 2 and periodic.missed_before == 0
+
+
+def test_publish_crossing_boundary_wakes_without_skipping_live_slot():
+    clock = FixedSlotClock(anchor=10, period=0.2)
+    assert clock.claim(now=10.01, busy=False).index == 0
+    assert clock.due_after(now=10.21) == 10.21
+    live = clock.claim(now=10.21, busy=False)
+    assert live.index == 1 and live.missed_before == 0
+    assert clock.due_after(now=10.83) == 10.83
+    late = clock.claim(now=10.83, busy=False)
+    assert late.index == 4 and late.missed_before == 2
+    assert clock.claim(now=10.84, busy=False) is None

@@ -60,6 +60,15 @@ class ChannelCycle:
 
 
 @dataclass(frozen=True, slots=True)
+class SlotDecision:
+    at_ns: int
+    reason: str
+    slot: Mapping[str, int | float]
+    request: str = ""
+    failure: Mapping[str, object] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ControlCycleResult(Generic[ResultT]):
     publish_farm: bool
     farm_samples: Mapping[str, Sample]
@@ -67,11 +76,9 @@ class ControlCycleResult(Generic[ResultT]):
     dispatched: DispatchReceipt | None
     queried: tuple[tuple[TrackedRequest, ResultT], ...]
     errors: tuple[tuple[str, Exception], ...]
-    decision: str = ""
-    decision_ns: int = 0
+    decisions: tuple[SlotDecision, ...] = ()
     state_ns: int = 0
     captured_at: float = 0.0
-    send_failure: Mapping[str, object] | None = None
 
 
 class ControlCycleUseCase(Generic[ResultT]):
@@ -96,8 +103,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
         self._commander = commander
         self._dispatcher = CommandDispatchUseCase(engine, commander, commands, wake)
-        self._trace: SubmissionTrace | None = None
-        self._dispatch_ns = 0
+        self._pending: tuple[SubmissionTrace, Mapping[str, int | float]] | None = None
         self._measurements: dict[str, Sample] = {}
 
     @property
@@ -281,66 +287,66 @@ class ControlCycleUseCase(Generic[ResultT]):
         # A failed state/target/allocation phase must never dispatch an old
         # candidate. Invalidate old candidates even if the next cycle recovers;
         # query still resolves earlier UNKNOWN requests.
-        send_failure = None
-        decision_ns = time.time_ns()
-        decision = ""
+        decisions: list[SlotDecision] = []
         blocked = any(scope != "query" for scope, _ in errors) or inhibit_dispatch
-        if blocked and self._engine.send_due(now_monotonic):
-            self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc, busy=True)
-            decision = "SAFETY_BLOCKED"
         if blocked:
             self._engine.invalidate_candidates()
-        # 收回上槽回执和发起本槽提交可以在同一次唤醒完成。
+        # 先收取旧提交。它与本次控制决策是两个事实，不共享槽号或请求号。
+        slot = self._engine.control_evidence(now_monotonic) if publish_farm else {}
         for collecting in (True, False):
             if collecting:
-                if self._trace is None:
+                if self._pending is None:
                     continue
-                trace = self._trace
-            elif blocked or not publish_farm or self._trace is not None:
+                trace, origin = self._pending
+            elif not publish_farm:
+                continue
+            elif blocked or self._pending is not None:
+                if self._engine.send_due(now_monotonic):
+                    self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc, busy=True)
+                reason = "SAFETY_BLOCKED" if blocked else "IN_FLIGHT"
+                decisions.append(SlotDecision(time.time_ns(), reason, slot))
                 continue
             else:
-                trace = SubmissionTrace()
+                trace, origin = SubmissionTrace(), slot
             token = submission_trace.set(trace)
             try:
                 if collecting:
-                    decision_ns = self._dispatch_ns
                     if self._dispatcher.discard_expired(trace, now_monotonic):
-                        self._trace = None
-                        decision = "DROPPED_EXPIRED"
-                        continue
-                    dispatched = self._dispatcher.collect_submission()
-                    if dispatched is not None:
-                        self._trace = None
-                        decision = self._dispatcher.reason
-                    elif self._engine.send_due(now_monotonic):
-                        self._engine.tick_send(
-                            now_monotonic=now_monotonic, now_utc=now_utc, busy=True
+                        self._pending = None
+                        decisions.append(
+                            SlotDecision(
+                                time.time_ns(), "DROPPED_EXPIRED", origin, trace.request_id
+                            )
                         )
-                        decision = "IN_FLIGHT"
+                        continue
+                    receipt = self._dispatcher.collect_submission()
+                    if receipt is None:
+                        continue
+                    self._pending = None
                 else:
-                    started = time.time_ns()
                     receipt = await self._dispatcher.submit_due(
                         now_utc=now_utc,
                         now_monotonic=now_monotonic,
                         defer_collection=dispatched is not None,
                     )
-                    if receipt is not None:
-                        dispatched = receipt
                     if self._dispatcher.reason == "SUBMISSION_UNCONFIRMED":
-                        self._trace = trace
-                        self._dispatch_ns = started
-                    if not decision:
-                        decision = "SUBMITTING" if self._trace else self._dispatcher.reason
-                        decision_ns = started
+                        self._pending = (trace, origin)
+                if receipt is not None:
+                    dispatched = receipt
+                reason = "SUBMITTING" if self._pending else self._dispatcher.reason
+                request = receipt.request.request_id if receipt else trace.request_id
+                decisions.append(
+                    SlotDecision(time.time_ns(), reason or "NO_VALID_CANDIDATE", origin, request)
+                )
             except Exception as exc:
-                self._trace = None
-                decision = (
+                self._pending = None
+                reason = (
                     "CANDIDATE_SUPERSEDED"
                     if isinstance(exc, CandidateSupersededError) and not trace.rpc_started
                     else "SEND_ERROR"
                 )
                 errors.append(("send", exc))
-                send_failure = {
+                failure = {
                     "failure_stage": trace.stage,
                     "exception_type": type(exc).__name__,
                     "failed_ns": str(time.time_ns()),
@@ -348,6 +354,9 @@ class ControlCycleUseCase(Generic[ResultT]):
                     "attempt_id": trace.request_id,
                     "boundaries": dict(trace.marks),
                 }
+                decisions.append(
+                    SlotDecision(time.time_ns(), reason, origin, trace.request_id, failure)
+                )
             finally:
                 submission_trace.reset(token)
         return ControlCycleResult(
@@ -357,9 +366,7 @@ class ControlCycleUseCase(Generic[ResultT]):
             dispatched=dispatched,
             queried=queried,
             errors=tuple(errors),
-            decision=decision,
-            decision_ns=decision_ns,
-            send_failure=send_failure,
+            decisions=tuple(decisions),
             state_ns=state_ns if publish_farm else 0,
             captured_at=now_utc,
         )

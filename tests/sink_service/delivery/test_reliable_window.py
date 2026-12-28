@@ -1247,3 +1247,166 @@ async def test_invalid_reprojection_cannot_ack_pending_receipt(engine, tmp_path)
     engine._dead_letter.assert_not_awaited()
     msg.ack.assert_not_awaited()
     msg.retry.assert_awaited_once()
+
+
+@pytest.mark.parametrize("normal,corrupt", [(True, False), (False, False), (True, True)])
+async def test_source_handoff_requires_durable_proof(engine, tmp_path, normal, corrupt):
+    from dataclasses import replace
+
+    worker = _worker()
+    worker._reliable = {"delivery-rel": engine}
+    engine.buffer.budget = replace(engine.buffer.budget, drain_ms=15)
+    engine.target_binding = (tmp_path, "site")
+    engine._source_epoch = "stream/durable"
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def held(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return BatchOutcome((0,), (0,))
+
+    engine._adapter.write_encoded_batch = AsyncMock(side_effect=held)
+    msg = _source(1)
+    assert await engine._process_window([msg], 0.1)
+    engine._task = asyncio.create_task(send_one(engine))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        if corrupt:
+            engine._receipt_store.save({})
+        stopping = worker.drain_reliable(
+            tmp_path / "marker", time.monotonic() + 0.4, normal_stop=normal
+        )
+        if normal and not corrupt:
+            await stopping
+            assert worker.handoff_count == 1
+            assert engine._receipt_store.load()[2][0] == "pending"
+        else:
+            with pytest.raises(RuntimeError, match="UNSETTLED"):
+                await stopping
+            assert not worker.handoff_count
+        msg.ack.assert_not_awaited()
+    finally:
+        release.set()
+        await engine._task
+
+
+async def test_receipt_pressure_uses_contiguous_ack_floor_only(engine, tmp_path):
+    engine.target_binding = (tmp_path, "site")
+    engine._source_epoch = "stream/durable"
+    engine._reliable["pull_max_messages"] = 1024
+    await engine._verify_target()
+    rows = {seq: ("confirmed", "b" * 64) for seq in range(1, 2049)}
+    engine._receipt_store.save(rows)
+    engine._receipts = rows
+    js = engine._client = Mock()
+    js.jetstream.return_value = js
+    js.stream_info = AsyncMock(return_value=SimpleNamespace(created="stream"))
+    info = SimpleNamespace(created="durable", ack_floor=SimpleNamespace(stream_seq=2048))
+    js.consumer_info = AsyncMock(return_value=info)
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    msg = _source(2048)
+    assert await engine._process_window([msg], 0.1)
+    assert await send_one(engine)
+    msg.ack.assert_awaited_once()
+    assert engine._receipt_store.load() == {}
+    rows[7] = ("pending", "a" * 64)
+    info.ack_floor.stream_seq = 2047
+    assert await engine._retained(rows) == {7: rows[7], 2048: rows[2048]}
+    info.created = "other"
+    with pytest.raises(RuntimeError, match="generation"):
+        await engine._retained(rows)
+
+
+@pytest.mark.parametrize("valid", [True, False])
+async def test_operator_readback_is_bound_and_never_republishes(
+    engine, tmp_path, monkeypatch, valid
+):
+    import hashlib
+
+    import aiokafka
+
+    from sink_service.infrastructure.receipt_recovery import reconcile
+
+    engine.scope = "route"
+    engine.target_binding = (tmp_path, "farm")
+    engine._source_epoch = "stream/durable"
+    await engine._verify_target()
+    store = engine._receipt_store
+    digest = hashlib.sha256(b"record").hexdigest()
+    store.save({9: ("pending", digest)})
+    (tmp_path / ".ownership.lock").touch()
+    proof = tmp_path / "proof.json"
+    proof.write_text(
+        json.dumps(
+            {
+                "binding": store.binding,
+                "entries": [{"sequence": 9, "partition": 0, "offset": 2, "sha256": digest}],
+            }
+        )
+    )
+    kafka = Mock(
+        start=AsyncMock(),
+        stop=AsyncMock(),
+        getone=AsyncMock(
+            return_value=SimpleNamespace(
+                topic=engine._topic,
+                partition=0,
+                offset=2,
+                value=b"record" if valid else b"conflicting",
+            )
+        ),
+    )
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", Mock(return_value=kafka))
+    monkeypatch.setattr(
+        "sink_service.infrastructure.adapters.outbound.kafka_identity.topic_identity",
+        AsyncMock(return_value=("cluster", "topic-id")),
+    )
+    args = (tmp_path, "farm", engine._definition.delivery_id, ["server"], "AR329-TEST", proof)
+    marker = tmp_path / "old.owner"
+    marker.touch()
+    with pytest.raises(RuntimeError, match="ownership"):
+        await reconcile(*args)
+    marker.unlink()
+    if valid:
+        assert await reconcile(*args) == 1
+        assert store.load() == {9: ("confirmed", digest)}
+    else:
+        with pytest.raises(RuntimeError, match="readback"):
+            await reconcile(*args)
+        assert store.load() == {9: ("pending", digest)}
+    kafka.stop.assert_awaited_once()
+    kafka.commit.assert_not_called()
+
+
+@pytest.mark.real_service
+async def test_cold_restart_reclaims_only_acknowledged_sources(engine, nats_service, tmp_path):
+    """真实 Durable 用乱序 ACK 验证首次加载和后续连续下界推进。"""
+    name = f"REC_{uuid4().hex}"
+    durable = engine._durable_id(engine._definition.delivery_id)
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
+        stream = await js.add_stream(name=name, subjects=[name], storage=StorageType.FILE)
+        stack.push_async_callback(js.delete_stream, name)
+        consumer = await js.add_consumer(name, config=ConsumerConfig(durable_name=durable))
+        engine._client = client
+        engine._nats = {**engine._nats, "reliable_stream": name}
+        engine._source_epoch = f"{stream.created}/{consumer.created}"
+        engine.target_binding = (tmp_path, "site")
+        await engine._verify_target()
+        for i in range(3):
+            await js.publish(name, bytes([i]))
+        pull = BoundedPull(client, name, durable, messages=3, size=10000, wait_ms=1000)
+        first, second, third = await pull.fetch()
+        rows = {1: ("confirmed", "1" * 64), 2: ("confirmed", "2" * 64), 3: ("pending", "3" * 64)}
+        engine._receipt_store.save(rows)
+        await second.ack(timeout=2)
+        engine._receipt_store = None
+        await engine._verify_target()
+        assert engine._receipts == rows
+        await first.ack(timeout=2)
+        await engine._reclaim_confirmed()
+        assert engine._receipt_store.load() == {3: rows[3]}
+        assert (await js.consumer_info(name, durable)).num_ack_pending == 1
+        await third.extend()

@@ -329,20 +329,23 @@ class EnergyCycleRunner:
                 now_utc = result.captured_at
                 if result.state_ns:
                     self._state_ns = result.state_ns
-                if self._archive and result.decision:
+                for decision in result.decisions:
+                    if not self._archive:
+                        break
                     self._archive.timing(
                         device=self._farm,
                         signal="decision",
-                        at=result.decision_ns,
+                        at=decision.at_ns,
                         revision=self._engine.config_hash(),
-                        request=result.dispatched.request.request_id if result.dispatched else "",
+                        request=decision.request,
                         detail={
-                            "decision": result.decision,
-                            **(result.send_failure or {}),
+                            "decision": decision.reason,
+                            **decision.slot,
+                            **(decision.failure or {}),
                             "errors": [scope for scope, _ in result.errors],
                             "missed": dict(self._engine.missed_slots()),
                         },
-                        abnormal=result.decision
+                        abnormal=decision.reason
                         in {
                             "IN_FLIGHT",
                             "DROPPED_EXPIRED",

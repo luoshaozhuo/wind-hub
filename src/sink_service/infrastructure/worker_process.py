@@ -240,7 +240,7 @@ class SinkDataWorker:
                         "Handoff retains %d producer close operations until exit",
                         len(pending_close),
                     )
-            _LOG.warning("Reliable snapshot contains %d unconfirmed records", transferred)
+            _LOG.warning("Reliable handoff retains %d unconfirmed records", transferred)
             return
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:

@@ -295,6 +295,20 @@ class ControlEngine:
                 records, config_hash=self._settings.active_config.config_hash
             )
 
+    def control_evidence(self, now: float) -> dict[str, int | float]:
+        """只读当次控制认领，不因查询完成或结果通知改变槽归属。"""
+        slot = self._slot
+        if slot is None:
+            return {}
+        return {
+            "generation": self._slots.generation,
+            "slot_index": slot.index,
+            "due_monotonic": slot.due_at,
+            "deadline_monotonic": slot.deadline,
+            "claimed_monotonic": now,
+            "skipped_before": slot.missed_before,
+        }
+
     def send_due(self, now: float) -> bool:
         slot = self._slot
         return (

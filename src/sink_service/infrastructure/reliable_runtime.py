@@ -178,6 +178,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.target_binding: tuple[Path, str] | None = None
         self._target_epoch: tuple[str, str] | None = None
         self._receipt_store: DeliveryReceipts | None = None
+        self._receipt_lock = asyncio.Lock()
         self.snapshot: HistorySnapshot | None = None
         self.scope = ""
         self.demand = (
@@ -285,31 +286,59 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise RuntimeError("Kafka generation mismatch")
 
         if self.target_binding and self._receipt_store is None:
-            directory, service = self.target_binding
-            if not all(part and part != "None" for part in self._source_epoch.split("/")):
-                raise RuntimeError("missing source generation")
-            binding = json.dumps(
-                [
-                    self.scope,
-                    self._nats["reliable_stream"],
-                    self._source_epoch,
-                    self._definition.sink_id,
-                    self._topic,
-                    target,
-                ],
-                separators=(",", ":"),
-            )
-            store = DeliveryReceipts(
-                directory,
-                service,
-                self._definition.delivery_id,
-                binding,
-                2 * self._reliable["pull_max_messages"],
-            )
-            rows = await asyncio.to_thread(store.load)
-            if self._receipt_store is None:
-                self._receipts = rows
-                self._receipt_store = store
+            async with self._receipt_lock:
+                if self._receipt_store is None:
+                    await self._load_receipts(target)
+
+    async def _load_receipts(self, target: tuple[str, str]) -> None:
+        if self.target_binding is None:
+            raise RuntimeError("missing target binding")
+        directory, service = self.target_binding
+        if not all(part and part != "None" for part in self._source_epoch.split("/")):
+            raise RuntimeError("missing source generation")
+        binding = json.dumps(
+            [
+                self.scope,
+                self._nats["reliable_stream"],
+                self._source_epoch,
+                self._definition.sink_id,
+                self._topic,
+                target,
+            ],
+            separators=(",", ":"),
+        )
+        store = DeliveryReceipts(
+            directory,
+            service,
+            self._definition.delivery_id,
+            binding,
+            2 * self._reliable["pull_max_messages"],
+        )
+        rows = await asyncio.to_thread(store.load)
+        retained = await self._retained(rows)
+        if retained != rows:
+            await asyncio.to_thread(store.save, retained)
+        self._receipts = retained
+        self._receipt_store = store
+
+    async def _retained(self, rows: dict[int, tuple[str, str]]) -> dict[int, tuple[str, str]]:
+        """只有同代源的连续确认下界才可证明确认回包遗失的消息已结清。"""
+        if self._client is None or not any(v[0] == "confirmed" for v in rows.values()):
+            return rows
+        js = self._client.jetstream()
+        name = self._nats["reliable_stream"]
+        stream = await js.stream_info(name)
+        info = await js.consumer_info(name, self._durable_id(self._definition.delivery_id))
+        if f"{stream.created}/{info.created}" != self._source_epoch:
+            raise RuntimeError("reliable source generation changed")
+        floor = info.ack_floor.stream_seq if info.ack_floor else 0
+        return {seq: row for seq, row in rows.items() if seq > floor or row[0] != "confirmed"}
+
+    async def _reclaim_confirmed(self) -> None:
+        retained = await self._retained(self._receipts)
+        if retained != self._receipts:
+            await self._checkpoint(retained)
+            self._receipts = retained
 
     async def _checkpoint(self, rows: dict[int, tuple[str, str]]) -> None:
         if self._receipt_store is not None:
@@ -553,7 +582,15 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             # 保留完整原字节。只有进程退出后才可由同目标的新实例重读。
             frozen = tuple(replace(item, unconfirmed=True) for item in buf.flight.values())
             if not await self._save_snapshot(
-                (*frozen, *buf.history.values(), *buf.current.values()), deadline
+                (
+                    *frozen,
+                    *(
+                        r
+                        for r in (*buf.history.values(), *buf.current.values())
+                        if r.source is None
+                    ),
+                ),
+                deadline,
             ):
                 return False
             self.handoff_count = len(frozen)
@@ -567,6 +604,26 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         items = tuple(item for item in items if item.source is None)
         if items and not await self._save_snapshot(items, deadline):
             return False
+        if normal_stop and pending and self._receipt_store and self._submitted:
+            # 只在真实原生调用尚未返回且整组有同代持久证据时交回来源。
+            flight = tuple(buf.flight.values())
+            if flight and all(r.source is not None for r in flight):
+                try:
+                    saved = await asyncio.to_thread(self._receipt_store.load)
+                except (ValueError, OSError):
+                    _LOG.exception("source handoff receipt unavailable")
+                    return False
+                if (
+                    self._submitted
+                    and tuple(buf.flight) == pending
+                    and all(
+                        saved.get(r.stream_sequence, ("", ""))[1]
+                        == hashlib.sha256(r.payload).hexdigest()
+                        for r in flight
+                    )
+                ):
+                    self.handoff_count = len(flight)
+                    return True
         if pending and self._task is not None:
             await asyncio.wait({self._task}, timeout=max(0.0, deadline - time.monotonic()))
             # 冻结后才明确失败的部分已回到历史队列。仅补存这些原序号，不重发未知项。

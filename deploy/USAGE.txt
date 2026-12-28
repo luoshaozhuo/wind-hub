@@ -262,10 +262,21 @@ compose 使用 doc、nodes、baseline，另配 images 与 topology。各 binding
 现场控制及联调
    Collector、Commander 分别直连设备。启用外部控制时指定 --profile external-control，
    联调设备仿真时指定 --profile simulation，并按网络规划填写相应 G1、G2 地址。
-   旧库停服备份后执行 python scripts/migrate_control_tasks.py OLD NEW，核对新库设备、
+   停服备份后运行 PYTHONPATH=src python scripts/migrate_control_tasks.py OLD NEW。旧分阶段 EM 库须另加 --control-period-s 0.2 并确认控制周期。已迁移库禁止再传该选项。核对新库设备、
    授权点和控制权后切换。升级所有契约消费者，保留原库和原命令账本，核实旧进程退出。
    禁止在命令未决时切换控制权或用新账本绕过隔离。
 
 统一采集部署
 空卷从只读种子初始化。已有库结构或任务绑定不匹配时拒绝启动。保留原卷、消息位点和待确认责任。
 服务名为 collector，实时与可靠出口由分发任务选择。恢复前核对配置、设备及消息代际，禁止覆盖原件。
+
+隔离场启动
+在实际项目目录用相同的 project、profile、-f 和环境配置执行 docker compose config --format json | python scripts/check_local_compose.py。
+仅检查通过才启动。启动后独立检查端口映射。不得依赖发现通配监听后再停机。
+候选库须先经 python scripts/rehearse_configuration_schema.py --source NEW 验证，再核对配置装配、权限和启用任务。切换失败停服恢复原程序和原库。
+
+Kafka 未决凭据离线核销
+仅限已停服且原生责任已独立核实的实例。保全原卷与凭据，只在独占目录、无 owner 文件并获得工单后执行。
+PYTHONPATH=src python -m sink_service.infrastructure.receipt_recovery --directory DIR --service SERVICE --delivery DELIVERY --server HOST:PORT --ticket TICKET --evidence PROOF
+PROOF 为 JSON 对象。binding 取原凭据的完整字符串。entries 为逐条对象数组，sequence 为原流序号，sha256 为原编码摘要，partition 与 offset 为经核对的同代 Kafka 实际位点。
+只读客户端须可访问目标。核验成功仅标记 confirmed，来源重投仍须再次匹配。无证据、目标不可读或代次冲突保持未决，禁止删卷、清除围栏或推测未写。

@@ -417,3 +417,25 @@ def test_step_window_uses_measured_edges(late, count):
     changed = [(t, v if int(ref) < 100 else {**v, "target": 10.0}, ref) for t, v, ref in rows]
     cut = scan(changed).facts[0].detail.summary
     assert (cut.original_verdict, cut.reason) == ("INCOMPLETE", "TRUNCATED")
+
+
+def test_startup_recovers_early_step_without_certifying_missing_minute(tmp_path):
+    from energy_evaluator.infrastructure.storage_scan import tracking
+
+    with closing(Ledger(tmp_path / "early")) as ledger:
+        scanner, binding = setup(ledger, Mock())
+        scanner.started = 68_000_000
+        job = scanner.schedule(binding, source, dev, 95_000_000)[0]
+        assert job.left == 60_000_000
+        rows = [r for r in data((650,)) if r[0] >= 62_000_000]
+        report = tracking(binding, binding.plan, rows, job.left, job.right)
+        assert report.status == "PARTIAL" and report.reason == "LEADING_GAP"
+        assert report.events is None and len(report.facts) == 1
+        scanner.save(job, report, 95_000_000)
+        assert (
+            ledger.db.execute("SELECT count(*) FROM ee_event WHERE source='ONLINE'").fetchone()[0]
+            == 1
+        )
+        assert scanner.tasks.states["a"].watermark_ms is None
+        missing = [r for r in rows if r[0] != 65_100_000]
+        assert not tracking(binding, binding.plan, missing, job.left, job.right).facts

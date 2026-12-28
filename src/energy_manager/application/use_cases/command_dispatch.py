@@ -168,10 +168,10 @@ class CommandDispatchUseCase(Generic[ResultT]):
         due = self._engine.tick_query(
             now_monotonic=now_monotonic, busy=self._poll is not None and not self._poll.done()
         )
-        if self._poll is not None:
-            return self._collect_query()
-        if due is not None and self._commander.unresolved:
+        completed = self._collect_query()
+        if due is not None and self._poll is None and self._commander.unresolved:
             self._poll = asyncio.create_task(self._commander.poll_unresolved())
             self._poll.add_done_callback(self._notify)
-            await asyncio.sleep(0)
-        return self._collect_query()
+            if not completed:
+                await asyncio.sleep(0)
+        return completed or self._collect_query()

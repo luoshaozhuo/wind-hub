@@ -279,7 +279,13 @@ def approve_window(
     return hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
 
 
-async def confirm_offset(servers: list[str], match: dict[str, Any], payload: bytes) -> None:
+async def confirm_offset(
+    servers: list[str],
+    match: dict[str, Any],
+    payload: bytes | None = None,
+    *,
+    expected_sha256: str | None = None,
+) -> None:
     """用无消费组只读客户端复核实际记录，不提交任何位点。"""
     from aiokafka import AIOKafkaConsumer, TopicPartition
 
@@ -292,6 +298,8 @@ async def confirm_offset(servers: list[str], match: dict[str, Any], payload: byt
         ):
             raise RuntimeError("Kafka generation mismatch")
 
+    if (payload is None) == (expected_sha256 is None):
+        raise ValueError("exactly one expected payload or digest required")
     tp = TopicPartition(match["topic"], match["partition"])
     client = AIOKafkaConsumer(
         bootstrap_servers=servers,
@@ -308,11 +316,20 @@ async def confirm_offset(servers: list[str], match: dict[str, Any], payload: byt
             client.seek(tp, match["offset"])
             value = await client.getone(tp)
             await check()
-            if (value.topic, value.partition, value.offset) != (
-                tp.topic,
-                tp.partition,
-                match["offset"],
-            ) or value.value != payload:
+            if (
+                (value.topic, value.partition, value.offset)
+                != (
+                    tp.topic,
+                    tp.partition,
+                    match["offset"],
+                )
+                or not isinstance(value.value, bytes)
+                or (
+                    value.value != payload
+                    if payload is not None
+                    else hashlib.sha256(value.value).hexdigest() != expected_sha256
+                )
+            ):
                 raise RuntimeError("reliable settlement Kafka readback mismatch")
     finally:
         await client.stop()
