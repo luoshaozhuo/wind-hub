@@ -1,0 +1,14 @@
+docs/design/Commander_软件设计.md: OK
+docs/design/EnergyManager_软件设计.md: OK
+docs/design/Configuration_Service_软件设计.md: OK
+docs/design/Data_Generator_软件设计.md: OK
+docs/design/industrial_gateway_软件设计.md: OK
+docs/design/Storage_Service_软件设计.md: OK
+docs/design/Sink_Service_软件设计.md: OK
+docs/design/EnergyEvaluator_软件设计.md: OK
+docs/design/Web_Server_软件设计.md: OK
+docs/design/Web_App_页面设计规范.md: OK
+docs/design/Deployment_软件设计.md: OK
+docs/design/CLI_软件设计.md: OK
+docs/design/wind-hub_总体逻辑架构设计.md: OK
+docs/design/wind-hub_系统集成与生产验收测试设计.md: OK

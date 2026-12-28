@@ -1,0 +1,1 @@
+Counter({('p', 'ALLOCATED'): 3260, ('q', 'ALLOCATED'): 3260, ('p', 'DEVICE_DISABLED'): 20, ('q', 'DEVICE_DISABLED'): 10})
