@@ -419,6 +419,12 @@ class ControlEngine:
                 settings=config,
                 specials={
                     **self._settings.special_commands,
+                    # 先按当前通道授权排除退出设备，保留联合下发前的独立复核。
+                    **{
+                        (device_id, channel): SpecialCommand(device_id, channel, disabled=True)
+                        for device_id in (s.definition.device_id for s in snapshot.states)
+                        if not self._inputs.device_enabled(device_id, channel)
+                    },
                     **{
                         (device, ch): SpecialCommand(device, ch, manual=True, confirmed_value=value)
                         for (device, ch), value in self._manual.items()

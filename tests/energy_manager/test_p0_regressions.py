@@ -692,9 +692,9 @@ def test_large_reservations_are_checked_before_interval_clipping() -> None:
         model.rectangle(CapabilityPolicy.RESERVED_CAPACITY, p_reserve=9e299, q_reserve=9e299)
 
 
-@pytest.mark.parametrize("isolate", [False, True])
+@pytest.mark.parametrize("isolate", [False, True, "disabled"])
 def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
-    isolate: bool,
+    isolate: bool | str,
 ) -> None:
     """同一设备完整 P/Q 双槽，配置仅换 Hash 时保留在途区间、积分和滤波状态。"""
     from energy_manager.application.dto.control_input import (
@@ -792,6 +792,25 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
     from energy_manager.application.services.control_engine import CandidateSupersededError
 
     engine.validate_submission(joint, NOW + 1.01)
+    if isolate == "disabled":
+        inputs.set_device_enabled("wtg", "p", False)
+        assert engine.tick_state(now_monotonic=2, now_utc=NOW + 2)
+        for ch in ("p", "q"):
+            assert engine.tick_target(
+                ch,
+                now_monotonic=2,
+                now_utc=NOW + 2,
+                sampled_at_s=NOW + 2,
+                measured={"p_filt": 20.0, "q_filt": 0.0},
+            )
+            allocation = engine.tick_allocation(ch, now_monotonic=2, now_utc=NOW + 2)
+            assert allocation
+            if ch == "p":
+                assert not allocation.plan.setpoints()
+                assert allocation.plan.devices[0].reason == "DEVICE_DISABLED"
+            else:
+                assert allocation.plan.setpoints() == {"wtg": pytest.approx(-4)}
+        return
     if isolate:
         engine.isolate_devices(frozenset({"wtg"}))
         with pytest.raises(CandidateSupersededError):

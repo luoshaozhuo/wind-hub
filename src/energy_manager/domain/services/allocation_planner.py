@@ -61,6 +61,7 @@ class SpecialCommand:
     manual: bool = False
     confirmed_value: float | None = None
     io_isolated: bool = False
+    disabled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +147,12 @@ def _plan_channel(
             raise PlanningError(f"{ident}: special command binding mismatch")
         if special and special.io_isolated:
             result_items[ident] = PlannedDevice(ident, channel, False, None, actual, "IO_UNSETTLED")
+            fixed_total += actual
+            continue
+        if special and special.disabled:
+            result_items[ident] = PlannedDevice(
+                ident, channel, False, None, actual, "DEVICE_DISABLED"
+            )
             fixed_total += actual
             continue
         if special and special.manual:
