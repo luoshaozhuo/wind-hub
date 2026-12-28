@@ -80,6 +80,9 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
     end = start + timedelta(seconds=10)
     timeout = time.monotonic() + 90
     result: dict[str, Any] | None = None
+    last_comparison: dict[str, Any] = {}
+    original: list[dict[str, Any]] = []
+    samples: list[dict[str, Any]] = []
     time.sleep(10)
     while time.monotonic() < timeout:
         original = _truth(source, generation_id, beginning)
@@ -113,6 +116,7 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
             )
             for rows in (samples, sql_rows)
         )
+        last_comparison = {"rpc": formal, "sql": independent, "sql_count": len(sql_rows)}
         if all(
             check["coverage_fraction"] == 1.0
             and not check["duplicate_persisted"]
@@ -136,6 +140,19 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
             }
             break
         time.sleep(2)
+    if result is None:
+        diagnostic = {
+            "level": level,
+            "start": start,
+            "end": end,
+            "anchor": anchor,
+            "source": len(original),
+            "rpc": len(samples),
+            "last_comparison": last_comparison,
+        }
+        (evidence_dir / f"storage-{level.lower()}-failure.json").write_text(
+            json.dumps(diagnostic, default=str), encoding="utf-8"
+        )
     assert result is not None, (
         f"{level} level not independently persisted with correct physical "
         "identity/value/quality/timestamp mapping"

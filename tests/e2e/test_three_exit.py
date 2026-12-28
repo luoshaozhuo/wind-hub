@@ -58,7 +58,7 @@ def _sample(
 ) -> dict[str, Any]:
     assert type(value) is int or type(value) is float, value
     assert math.isfinite(float(value))
-    assert quality in ("GOOD", "good", 1, "1"), quality
+    assert quality in ("GOOD", "good", 1, "1"), (device_id, point_id, timestamp, quality)
     assert isinstance(device_id, str) and device_id
     assert isinstance(point_id, str) and point_id
     return {

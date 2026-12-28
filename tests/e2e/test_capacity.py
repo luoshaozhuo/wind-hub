@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -195,6 +196,7 @@ def test_capacity_scenario_against_independent_persisted_points(
                 metadata,
                 response.generation_id,
             )
+            window_start = datetime.now(UTC)
             start = time.monotonic()
             next_sample = start + 1
             while time.monotonic() - start < seconds:
@@ -235,12 +237,26 @@ def test_capacity_scenario_against_independent_persisted_points(
                     }
                 )
             # All three outputs still have to be live during the load.
-            observed = {
-                "redis": _redis(config["redis"]),
-                "tdengine": _tdengine(config["tdengine"]),
-                "dcems": _dcems(config["dcems"]),
-            }
-            assert all(observed.values()), "one or more outlets went silent under load"
+            # 同一时段并发取三个出口，保留每个出口的失败信息及末样本时标。
+            outlets = {"redis": _redis, "tdengine": _tdengine, "dcems": _dcems}
+            report: dict[str, Any] = {}
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = {k: pool.submit(reader, config[k]) for k, reader in outlets.items()}
+                for key, future in futures.items():
+                    try:
+                        rows = future.result()
+                        report[key] = {
+                            "count": len(rows),
+                            "last": max((r["time"] for r in rows), default=None),
+                        }
+                    except Exception as exc:
+                        report[key] = {"count": 0, "error_type": type(exc).__name__}
+            (evidence_dir / f"capacity-{device_count}-outlets.json").write_text(
+                json.dumps(report, default=str), encoding="utf-8"
+            )
+            assert all(
+                item["count"] and item["last"] >= window_start for item in report.values()
+            ), report
         finally:
             stopped = client.StopGeneration(
                 generator.StopGenerationRequest(generation_id=response.generation_id),

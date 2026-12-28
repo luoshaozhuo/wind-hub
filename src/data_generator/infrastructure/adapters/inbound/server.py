@@ -249,8 +249,50 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         ppc_owned = (
             physical is not None and physical.controller_modes.get(request.device_id) == "ppc"
         )
+        # 二次分页通常只含少量天气输入。先取有序键，再构造当前页的消息。
+        weather = WEATHER_INPUTS if physical and request.device_id in physical.weather_refs else {}
+        keys = sorted(
+            [(str(key), False) for key in table.points] + [(key, True) for key in weather]
+        )
+        digest = hashlib.sha256(
+            f"{request.generation_id}:{request.device_id}:{state.bound_settings.revision}".encode()
+        ).hexdigest()[:20]
+        try:
+            if request.page_token:
+                version, offset_text = request.page_token.split(":", 1)
+                if version != digest:
+                    raise ValueError("stale page token")
+                offset = int(offset_text)
+            else:
+                offset = 0
+            if offset < 0 or offset > len(keys):
+                raise ValueError("invalid page offset")
+        except ValueError:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid page token")
+            raise RuntimeError("gRPC abort returned") from None
+        limit = min(request.page_size or 100, 500)
+        end = min(offset + limit, len(keys))
         entries: list[dg.ModelVariable] = []
-        for point_id, point in table.points.items():
+        for point_id, is_weather in keys[offset:end]:
+            if is_weather:
+                name = point_id
+                weather_input = weather[name]
+                item = dg.ModelVariable(
+                    point_id=name,
+                    data_type=weather_input.data_type,
+                    unit=weather_input.unit,
+                    role="INPUT",
+                    writable=(state.actual_state == "RUNNING" and name != "turbulence_intensity"),
+                    source="WEATHER_INPUT",
+                    description=weather_input.description,
+                )
+                if weather_input.minimum is not None:
+                    item.minimum = weather_input.minimum
+                if weather_input.maximum is not None:
+                    item.maximum = weather_input.maximum
+                entries.append(item)
+                continue
+            point = table.points[point_id]
             business = shared.business_points[point.business_point_id]
             # 点名与物理模型输入键的桥接（与 update_inputs 一致）。
             variable_id = str(
@@ -283,44 +325,9 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                 if spec.maximum is not None:
                     item.maximum = spec.maximum
             entries.append(item)
-        if physical and request.device_id in physical.weather_refs:
-            for name, spec in WEATHER_INPUTS.items():
-                item = dg.ModelVariable(
-                    point_id=name,
-                    data_type=spec.data_type,
-                    unit=spec.unit,
-                    role="INPUT",
-                    writable=(state.actual_state == "RUNNING" and name != "turbulence_intensity"),
-                    source="WEATHER_INPUT",
-                    description=spec.description,
-                )
-                if spec.minimum is not None:
-                    item.minimum = spec.minimum
-                if spec.maximum is not None:
-                    item.maximum = spec.maximum
-                entries.append(item)
-        entries.sort(key=lambda item: item.point_id)
-        digest = hashlib.sha256(
-            f"{request.generation_id}:{request.device_id}:{state.bound_settings.revision}".encode()
-        ).hexdigest()[:20]
-        try:
-            if request.page_token:
-                version, offset_text = request.page_token.split(":", 1)
-                if version != digest:
-                    raise ValueError("stale page token")
-                offset = int(offset_text)
-            else:
-                offset = 0
-            if offset < 0 or offset > len(entries):
-                raise ValueError("invalid page offset")
-        except ValueError:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid page token")
-            raise RuntimeError("gRPC abort returned") from None
-        limit = min(request.page_size or 100, 500)
-        end = min(offset + limit, len(entries))
         return dg.ListVariablesResponse(
-            variables=entries[offset:end],
-            next_page_token=f"{digest}:{end}" if end < len(entries) else "",
+            variables=entries,
+            next_page_token=f"{digest}:{end}" if end < len(keys) else "",
             point_table_version=str(model.point_table_id).rsplit("@", 1)[-1],
             generation_state=state.actual_state,
         )

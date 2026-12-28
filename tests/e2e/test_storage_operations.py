@@ -95,20 +95,21 @@ def test_all_four_storage_aggregates_match_real_persisted_samples(
 ) -> None:
     generation_id, since = physical_history
     config = live_e2e["storage"]
+    # 以已持久化的最末时标固定半开区间，四次查询不再读入后续新增槽。
+    start = since - timedelta(seconds=2)
+    baseline = _storage(config, start, datetime.now(UTC))
+    assert baseline
+    end = max(row["time"] for row in baseline) + timedelta(milliseconds=1)
+    persisted = _storage(config, start, end)
+    assert persisted and all(start <= row["time"] < end for row in persisted)
     selector = storage.StorageFilter(
         wind_farm_id=config["wind_farm_id"],
         device_ids=[config["device_id"]],
         point_ids=[config["point_id"]],
         data_level=storage.STORAGE_DATA_LEVEL_PROTOCOL,
-        start_time=_timestamp(since - timedelta(seconds=2)),
-        end_time=_timestamp(since + timedelta(minutes=3)),
+        start_time=_timestamp(start),
+        end_time=_timestamp(end),
     )
-    persisted = _storage(
-        config,
-        since - timedelta(seconds=2),
-        since + timedelta(minutes=3),
-    )
-    assert persisted
     operations = {
         "COUNT": storage.STORAGE_AGGREGATION_COUNT,
         "MIN": storage.STORAGE_AGGREGATION_MIN,
