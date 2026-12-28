@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import struct
 from contextlib import closing
@@ -71,6 +72,20 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
         assert all(x["tdengine"]["sql"].startswith("SELECT ") for x in rows)
     if profile == "storage_levels":
         assert len({v["tdengine_sql"] for v in data["storage_levels"].values()}) == 3
+        for name, entry in data["storage_levels"].items():
+            assert (" AS DOUBLE)" in entry["tdengine_sql"]) == (name != "RAW")
+    if profile == "control":
+        with closing(sqlite3.connect(source)) as db:
+            controls = {
+                gateway: json.loads(raw)
+                for gateway, raw in db.execute(
+                    "SELECT gateway_id,control FROM task_gateway WHERE enabled=1 "
+                    "AND device_id IN ('WTG_SIM01','DCEMS_G1_MODBUS')"
+                )
+            }
+        assert controls["gateway-g1"]["target"]["kind"] == "commander"
+        assert controls["gateway-g1"].get("simulation") is None
+        assert controls["gateway-g2"]["simulation"]["scenario_id"]
     if profile == "capacity":
         assert data["generator"]["device_id"] == "WTG_CAP001"
         with closing(sqlite3.connect(source)) as db:

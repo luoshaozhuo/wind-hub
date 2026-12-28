@@ -71,6 +71,13 @@ def cases(
                     for i, c in enumerate(physical.columns)
                     if c.point_id == point
                 )
+                # REST 会把 FLOAT 输出为最短十进制。查询时无损提升以和 RPC 的
+                # 二进制浮点展开值严格比较，RAW 仍按原寄存器字节解码。
+                value_column = (
+                    level_column
+                    if level is WideDataLevel.RAW
+                    else f"CAST({level_column} AS DOUBLE)"
+                )
                 levels[level.name] = {
                     "level": level.name,
                     "source_device_id": device,
@@ -82,7 +89,7 @@ def cases(
                     "min_coverage": 1.0,
                     "quality_point_index": level_index,
                     "tdengine_sql": (
-                        f"SELECT device_id,'{point}',ts,{level_column},quality "
+                        f"SELECT device_id,'{point}',ts,{value_column},quality "
                         f"FROM {physical.database_name('simulation')}.{physical.supertable_name()} "
                         f"WHERE device_id='{device}' ORDER BY ts DESC LIMIT 2048"
                     ),
