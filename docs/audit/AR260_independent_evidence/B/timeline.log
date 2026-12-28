@@ -1,0 +1,3 @@
+Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 2016}) longest 0
+SUCCEEDED 2016 676.016 925.575 956.481
+same config & point, <500ms, dispatch after event, same step Counter()

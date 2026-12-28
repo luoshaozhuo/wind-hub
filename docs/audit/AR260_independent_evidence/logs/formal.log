@@ -1,0 +1,40 @@
+==> cross-module-test
+FAILED tests/cross_module/test_functional_worlds.py::test_automatic_feedback_uses_independent_simulated_telemetry[True]
+FAILED tests/cross_module/test_functional_worlds.py::test_automatic_feedback_uses_independent_simulated_telemetry[False]
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+5 failed, 169 passed, 1 warning in 643.28s (0:10:43)
+[FAIL] cross-module-test: {'tests': 174, 'failures': 5, 'errors': 0, 'skipped': 0, 'blocked': 0}
+==> full-chain-e2e
+FAILED tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[30]
+FAILED tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[100]
+FAILED tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[300]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-02]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-03]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-04]
+FAILED tests/e2e/test_control_safety.py::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity
+FAILED tests/e2e/test_control_safety.py::test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input
+FAILED tests/e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback
+FAILED tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[nats]
+FAILED tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[tdengine]
+FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02]
+FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03]
+FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05]
+FAILED tests/e2e/test_soak.py::test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds
+FAILED tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]
+FAILED tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]
+ERROR tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]
+ERROR tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]
+17 failed, 31 passed, 2 errors in 2937.08s (0:48:57)
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 11, 'errors': 0, 'skipped': 0, 'blocked': 8}
+==> system-safety
+168 passed, 3759 deselected, 1 warning in 123.68s (0:02:03)
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+TECHNICAL_SYSTEM_EXECUTION = FAIL
+ALL_MODULES_ACCEPTED = NO
+ARCHITECTURE_REVIEW = BLOCKED
+CROSS_MODULE_TEST = FAIL
+SYSTEM_SAFETY = PASS
+PRODUCTION_READINESS = NO
+GATE RESULT: FAIL

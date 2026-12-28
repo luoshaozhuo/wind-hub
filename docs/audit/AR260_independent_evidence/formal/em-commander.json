@@ -1,0 +1,17 @@
+{
+  "request_id": "7b317aaec38b4129b1a1c1c43a3d0610",
+  "state": "SUCCEEDED",
+  "io_settled": true,
+  "commands": [
+    {
+      "command_id": "wh2-de82d5a0c263c5401122e647-1128972bb345c064b2cb159a46076b10",
+      "device": "WTG_SIM01",
+      "point": "sim_active_power_setpoint__wtg_sim",
+      "state": "SUCCEEDED",
+      "outcome": "CONFIRMED_SUCCESS",
+      "error_code": "",
+      "io_settled": true,
+      "updated_at": "2026-12-28T02:21:16.087174Z"
+    }
+  ]
+}

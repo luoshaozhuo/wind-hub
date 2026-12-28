@@ -1,0 +1,24 @@
+{
+  "generation": "4ee28bc3-48a9-4bae-a5d3-bda4ea0472ca",
+  "elapsed_ns": 115005784959,
+  "modes": {
+    "agc": 475,
+    "avc": 540,
+    "pfr": 70,
+    "inr": 30,
+    "pvr": 35
+  },
+  "raw_threshold_steps": {
+    "pfr": 400,
+    "inr": 3,
+    "pvr": 140
+  },
+  "devices": {
+    "WTG_SIM01": 116,
+    "WTG_SIM02": 116,
+    "WTG_SIM03": 116
+  },
+  "states": {
+    "SUCCEEDED": 348
+  }
+}

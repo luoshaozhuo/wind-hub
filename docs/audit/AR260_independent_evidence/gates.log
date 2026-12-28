@@ -1,0 +1,23 @@
+formal d8f1d35cb8aa92db8736f0a2f1037e62b65a3fa1185f80f49b7d4243218aac20
+[FAIL] cross-module-test: {'tests': 174, 'failures': 5, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 11, 'errors': 0, 'skipped': 0, 'blocked': 8}
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+TECHNICAL_SYSTEM_EXECUTION = FAIL
+ALL_MODULES_ACCEPTED = NO
+ARCHITECTURE_REVIEW = BLOCKED
+CROSS_MODULE_TEST = FAIL
+SYSTEM_SAFETY = PASS
+PRODUCTION_READINESS = NO
+GATE RESULT: FAIL
+release eef1857a7a1dddadeda443fc1303039d91c0641899e9cce9685cb6b6785bb516
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+[FAIL] backend-full: {'tests': 3405, 'failures': 4, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[PASS] e2e-matrix-contract: {'tests': 22, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL

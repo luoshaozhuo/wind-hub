@@ -1,0 +1,300 @@
+{
+  "fault": "tdengine",
+  "generation_id": "fdde6ae7-9ca2-4bb0-a987-813dfc0d620d",
+  "fault_start": "2026-12-28T02:28:06.311217+00:00",
+  "fault_end": "2026-12-28T02:28:13.398693+00:00",
+  "final_outlets": {
+    "dcems": 1,
+    "redis": 15,
+    "tdengine": 30,
+    "storage_rpc": 30
+  },
+  "prefix_drained": true,
+  "tail_prefix_drained": true,
+  "global_idle": false,
+  "buffer_rows": 2,
+  "partition_lag": 1,
+  "source_durable_reconciliation": {
+    "phase_anchor": "2026-12-28T02:28:06.220592+00:00",
+    "expected_slots": 71,
+    "persisted_count": 71,
+    "matched": 4,
+    "missing": 67,
+    "missing_slots": [],
+    "duplicate_persisted": 0,
+    "off_grid": 0,
+    "coverage_fraction": 0.056338028169014086,
+    "value_check": {
+      "truth_count": 71,
+      "persisted_count": 145,
+      "matched": 4,
+      "missing": 67,
+      "unmatched_persisted": 141,
+      "duplicate_persisted": 0,
+      "coverage_fraction": 0.056338028169014086,
+      "missing_examples": [
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.320592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.300519+00:00",
+            "delta_ms": -20.073,
+            "quality": "GOOD",
+            "value": 1991552.3981395627
+          },
+          "value": 1991552.375,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.420592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.400430+00:00",
+            "delta_ms": -20.162,
+            "quality": "GOOD",
+            "value": 1991997.9770768518
+          },
+          "value": 1991998.0,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.520592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.500185+00:00",
+            "delta_ms": -20.407,
+            "quality": "GOOD",
+            "value": 1992221.4808991412
+          },
+          "value": 1992221.5,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.620592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.599759+00:00",
+            "delta_ms": -20.833000000000002,
+            "quality": "GOOD",
+            "value": 1992618.0508943123
+          },
+          "value": 1992618.0,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.720592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.699653+00:00",
+            "delta_ms": -20.939,
+            "quality": "GOOD",
+            "value": 1992947.7701234242
+          },
+          "value": 1992947.75,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.820592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.800357+00:00",
+            "delta_ms": -20.235,
+            "quality": "GOOD",
+            "value": 1992145.7360606932
+          },
+          "value": 1992145.75,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:06.920592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:06.899691+00:00",
+            "delta_ms": -20.901,
+            "quality": "GOOD",
+            "value": 1990855.0178074068
+          },
+          "value": 1990855.0,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.020592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.000112+00:00",
+            "delta_ms": -20.48,
+            "quality": "GOOD",
+            "value": 1989334.5397750644
+          },
+          "value": 1989334.5,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.120592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.100125+00:00",
+            "delta_ms": -20.467,
+            "quality": "GOOD",
+            "value": 1987248.495129632
+          },
+          "value": 1987248.5,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.220592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.199791+00:00",
+            "delta_ms": -20.801,
+            "quality": "GOOD",
+            "value": 1984977.7357485732
+          },
+          "value": 1984977.75,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.320592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.299812+00:00",
+            "delta_ms": -20.78,
+            "quality": "GOOD",
+            "value": 1982718.2881456476
+          },
+          "value": 1982718.25,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.420592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.400575+00:00",
+            "delta_ms": -20.017,
+            "quality": "GOOD",
+            "value": 1980088.29365814
+          },
+          "value": 1980088.25,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.520592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.500162+00:00",
+            "delta_ms": -20.43,
+            "quality": "GOOD",
+            "value": 1977606.2848622468
+          },
+          "value": 1977606.25,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.620592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.600041+00:00",
+            "delta_ms": -20.551,
+            "quality": "GOOD",
+            "value": 1975196.6194431416
+          },
+          "value": 1975196.625,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.720592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.699638+00:00",
+            "delta_ms": -20.954,
+            "quality": "GOOD",
+            "value": 1974091.7288271403
+          },
+          "value": 1974091.75,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.820592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.799923+00:00",
+            "delta_ms": -20.669,
+            "quality": "GOOD",
+            "value": 1973016.6365074534
+          },
+          "value": 1973016.625,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:07.920592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:07.899637+00:00",
+            "delta_ms": -20.955000000000002,
+            "quality": "GOOD",
+            "value": 1971696.6004868862
+          },
+          "value": 1971696.625,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:08.020592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:08.000083+00:00",
+            "delta_ms": -20.509,
+            "quality": "GOOD",
+            "value": 1969976.5546465933
+          },
+          "value": 1969976.5,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:08.120592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:08.100059+00:00",
+            "delta_ms": -20.532999999999998,
+            "quality": "GOOD",
+            "value": 1969054.798194196
+          },
+          "value": 1969054.75,
+          "quality": "GOOD"
+        },
+        {
+          "device_id": "WTG_SIM01",
+          "point_id": "sim_active_power__wtg_sim",
+          "source_time": "2026-12-28T02:28:08.220592+00:00",
+          "nearest_observation": {
+            "time": "2026-12-28T02:28:08.200054+00:00",
+            "delta_ms": -20.538,
+            "quality": "GOOD",
+            "value": 1968233.9727101678
+          },
+          "value": 1968234.0,
+          "quality": "GOOD"
+        }
+      ]
+    }
+  },
+  "approved_min_fraction": 1.0
+}

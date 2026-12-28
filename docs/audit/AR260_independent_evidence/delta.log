@@ -1,0 +1,2 @@
+added 19 absent 44
+Counter({('PASS', 'PASS'): 3758, ('NOT_RUN', 'NOT_RUN'): 77, ('PASS', 'ABSENT'): 44, ('PASS', 'NOT_RUN'): 38, ('PASS', 'FAIL'): 10, ('FAIL', 'PASS'): 10, ('BLOCKED', 'BLOCKED'): 7, ('FAIL', 'FAIL'): 6, ('OUT_OF_SCOPE', 'OUT_OF_SCOPE'): 1, ('FAIL', 'BLOCKED'): 1})

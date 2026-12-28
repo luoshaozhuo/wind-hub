@@ -1,0 +1,3 @@
+Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1520, ('SUCCEEDED', 'APPLIED', 'SUPERSEDED'): 292}) longest 9
+SUCCEEDED 1812 1878.201 1988.3760000000002 1996.214
+same config & point, <500ms, dispatch after event, same step Counter({(True, True, True, False): 279, (True, True, True, True): 13})

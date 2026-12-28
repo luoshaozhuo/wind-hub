@@ -1,0 +1,48 @@
+{
+  "generation": "bdf6506a-c07a-4da8-9706-7aafb3cbdeaf",
+  "window_generations": [
+    "bdf6506a-c07a-4da8-9706-7aafb3cbdeaf"
+  ],
+  "feedback": {
+    "CONFIRMED": 1415,
+    "independent_match": 1415,
+    "SUPERSEDED": 292
+  },
+  "revisions": {
+    "a68201e93bc76ec69d08b4ce8e6f18d22f939c1fa290d2be7b08f97c5c4f8168": 1707
+  },
+  "archive": {
+    "commander": {
+      "produced": 3624,
+      "confirmed": 3624,
+      "dropped": 0,
+      "status": {
+        "stored": 3624
+      },
+      "max_batch": 15,
+      "duplicate": 0,
+      "missing": 0,
+      "restart.k": {
+        "instance": "9da437d478ca43479ec1b06a712dcf2d",
+        "unique": 0,
+        "missing": 3624,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "restart.t": {
+        "instance": "9da437d478ca43479ec1b06a712dcf2d",
+        "unique": 3624,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "rpc.jsonl": {
+        "instance": "9da437d478ca43479ec1b06a712dcf2d",
+        "unique": 3624,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      }
+    }
+  }
+}

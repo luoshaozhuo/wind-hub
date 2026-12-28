@@ -1,0 +1,10 @@
+2026-12-28T00:23:37.575754172Z     raise RuntimeError("UNSETTLED: native tasks have not stopped")
+2026-12-28T00:23:37.575755625Z RuntimeError: UNSETTLED: native tasks have not stopped
+2026-12-28T00:23:37.578605864Z     raise RuntimeError("UNSETTLED: native tasks have not stopped")
+2026-12-28T00:23:37.578607371Z RuntimeError: UNSETTLED: native tasks have not stopped
+2026-12-28T00:23:37.579177443Z     raise RuntimeError("UNSETTLED: native tasks have not stopped")
+2026-12-28T00:23:37.579178895Z RuntimeError: UNSETTLED: native tasks have not stopped
+2026-12-28T00:23:37.642741398Z     | RuntimeError: UNSETTLED: native tasks have not stopped
+2026-12-28T00:23:41.072949343Z ERROR:sink_service.infrastructure.runtime:Sink reliable data plane unavailable: Sink reliable previous I/O not released
+2026-12-28T00:24:42.816740762Z ERROR:sink_service.infrastructure.runtime:Sink realtime data plane unavailable: Sink realtime previous I/O not released
+2026-12-28T00:24:43.430422909Z ERROR:sink_service.infrastructure.runtime:Sink reliable data plane unavailable: Sink reliable previous I/O not released

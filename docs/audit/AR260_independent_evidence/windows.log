@@ -1,0 +1,30 @@
+A 1 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 1548, 'sim_active_power_setpoint__wtg_sim': 3, 'sim_demand_feedback': 3, 'wind_speed': 1071}
+A 85 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2530, 'sim_active_power_setpoint__wtg_sim': 2, 'sim_demand_feedback': 2, 'wind_speed': 1070}
+A 170 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2131, 'sim_active_power_setpoint__wtg_sim': 2, 'sim_demand_feedback': 2, 'wind_speed': 1074}
+A 250 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2530, 'sim_active_power_setpoint__wtg_sim': 14, 'sim_demand_feedback': 14, 'wind_speed': 1082}
+A 310 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 3126, 'sim_active_power_setpoint__wtg_sim': 14, 'sim_demand_feedback': 14, 'wind_speed': 1074}
+A 380 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 3178, 'sim_active_power_setpoint__wtg_sim': 3, 'sim_demand_feedback': 3, 'wind_speed': 1074}
+A 420 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 3178, 'sim_active_power_setpoint__wtg_sim': 3, 'sim_demand_feedback': 3, 'wind_speed': 1072}
+B 1 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2783, 'sim_active_power_setpoint__wtg_sim': 41, 'sim_demand_feedback': 41, 'wind_speed': 1070}
+B 85 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2479, 'sim_active_power_setpoint__wtg_sim': 21, 'sim_demand_feedback': 21, 'wind_speed': 1076}
+B 170 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2363, 'sim_active_power_setpoint__wtg_sim': 16, 'sim_demand_feedback': 16, 'wind_speed': 1077}
+B 250 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2722, 'sim_active_power_setpoint__wtg_sim': 34, 'sim_demand_feedback': 34, 'wind_speed': 1080}
+B 310 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2172, 'sim_active_power_setpoint__wtg_sim': 30, 'sim_demand_feedback': 30, 'wind_speed': 1072}
+B 380 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 1930, 'sim_active_power_setpoint__wtg_sim': 31, 'sim_demand_feedback': 31, 'wind_speed': 1073}
+B 420 3180 Counter({4: 3180}) Counter({'good': 12720})
+{'sim_active_power__wtg_sim': 2235, 'sim_active_power_setpoint__wtg_sim': 27, 'sim_demand_feedback': 27, 'wind_speed': 1078}
+pause Counter({(275, 450.0): 4, (276, -218.66099548339844): 2})
+model Counter({2000000.0: 1053})

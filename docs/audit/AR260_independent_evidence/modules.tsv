@@ -1,0 +1,6 @@
+module	design	static	test	adapter	acceptance	sha256
+m-cli	BLOCKED	?	?	?	NO	5ccd3b6bb80606302cb7b83d19ccbc158ae4bb5107c93e5413dc686e9918d5a5
+m-deployment	BLOCKED	?	?	?	NO	013d57ae1269397d6ce5229050a335f8499b7b862ee77d6de4e738b644c369c0
+m-energy_evaluator	BLOCKED	?	?	?	NO	a5aee6708334e196eae5e671435c46f2a4565be70b1aa60c0312f879dc02f6f7
+m-web_admin	BLOCKED	?	?	?	NO	013d57ae1269397d6ce5229050a335f8499b7b862ee77d6de4e738b644c369c0
+m-web_server	BLOCKED	?	?	?	NO	013d57ae1269397d6ce5229050a335f8499b7b862ee77d6de4e738b644c369c0

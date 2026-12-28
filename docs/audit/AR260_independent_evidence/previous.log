@@ -1,0 +1,17 @@
+nodes Counter({'PASS': 3850, 'NOT_RUN': 77, 'FAIL': 17, 'BLOCKED': 7, 'OUT_OF_SCOPE': 1})
+issues26 Counter({'FAIL': 10, 'PASS': 9, 'BLOCKED': 7})
+issues29 Counter({'PASS': 11, 'FAIL': 11, 'BLOCKED': 7})
+previous95 Counter({'PASS': 71, 'FAIL': 17, 'BLOCKED': 7})
+issues28 Counter({'PASS': 11, 'FAIL': 10, 'BLOCKED': 7})
+comparison Counter({'PARTIAL': 44, 'PASS': 35, 'FAIL': 13, 'OUT_OF_SCOPE': 2, 'BLOCKED': 2})
+A 60000 1402 1354 Counter({'flat': 1245, 'same': 109})
+B 60000 1800 1800 Counter({'flat': 1179, 'same': 621})
+pytest-495.json 300.0004237056037
+A Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1346, ('EXPIRED', 'UNKNOWN', 'NONE'): 29, ('UNKNOWN', 'EXPIRED', 'UNAVAILABLE'): 14, ('UNKNOWN', 'APPLIED', 'UNAVAILABLE'): 8, ('INTERRUPTED', 'UNKNOWN', 'NONE'): 5})
+B Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1800})
+archive identities verified
+cold losses Counter()
+A decoded quality Counter({'good': 1788000})
+B decoded quality Counter({'good': 1788000})
+offstart 16726
+offline including forced stop Counter({('0', '0'): 26531, ('1', '1'): 15895})
