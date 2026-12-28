@@ -372,7 +372,16 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
             await guard.observe(replace(result, command=replace(command, caller_id="task_manager")))
             is None
         )
-        expired = await guard.observe(replace(result, dispatched_at=now - timedelta(seconds=3)))
+        # 传输耗时不占用成功应答后的独立反馈窗口。
+        slow = replace(result, dispatched_at=now - timedelta(seconds=3))
+        fresh = await guard.observe(slow)
+        assert fresh and fresh.state == "CONFIRMED" and fresh.at == now
+        row["sample_time"] = sent.isoformat()
+        samples[source.key] = json.dumps(row).encode()
+        assert await guard.observe(slow) is None
+        row["sample_time"] = now.isoformat()
+        samples[source.key] = json.dumps(row).encode()
+        expired = await guard.observe(replace(slow, completed_at=now - timedelta(seconds=2)))
         assert expired and expired.state == "TIMEOUT"
         row["quality"] = "bad"
         samples[source.key] = json.dumps(row).encode()
