@@ -1,0 +1,13 @@
+{
+  "tc": "XMOD-TC-004-01",
+  "run_id": "int-feda2af95446bd9d53",
+  "protocol": "ads",
+  "source": "actual DCEMS application and unique G1 Modbus write",
+  "gateway_ingress": "gateway:gw-g1-wtg-ads",
+  "request_id": "9a44be4b80764b61946e0be4654322bc",
+  "command_id": "wh2-9bc68f268153e0d60ffd60c6-26386ff649c61990a12cf4c61f9a5726",
+  "physical_generation_id": "3aaa4a70-0f3f-4290-babc-02ea0bfb092e",
+  "effective_step": 6,
+  "feedback_count": 9,
+  "protocol_ack_as_execution_proof": false
+}

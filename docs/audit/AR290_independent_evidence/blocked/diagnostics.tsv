@@ -1,0 +1,11 @@
+collector.log	2026-12-28T10:26:30.866232705Z	late=True
+collector.log	total	late=True	30
+sink.log	2026-12-28T10:26:39.978063855Z	history loss reason=overflow
+sink.log	total	history loss reason=overflow	20
+list	tracking-WTG_SIM01	WAITING	-
+list	tracking-WTG_SIM02	WAITING	-
+list	tracking-WTG_SIM03	WAITING	-
+trial	tracking-WTG_SIM01	WAITING	-
+trial	-	QUEUED	-
+trial	-	RUNNING	-
+trial	-	FAILED	segment=1/1 target=WTG_SIM01 range_us=[1798453525000000,1798453550000000) 历史时标不连续 previous_us=1798453539610418 at_us=1798453540810418 max_gap_us=300000

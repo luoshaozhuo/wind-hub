@@ -1,0 +1,4 @@
+Counter({('main', 20, 10): 6, ('warmup', 20, 10): 3, ('main', 18, 9): 3})
+Counter({('main', 'SUCCEEDED', 'CONFIRMED_SUCCESS', 'APPLIED'): 174, ('warmup', 'SUCCEEDED', 'CONFIRMED_SUCCESS', 'APPLIED'): 57, ('warmup', 'INTERRUPTED', 'NOT_SENT', 'UNKNOWN'): 2, ('warmup', 'UNKNOWN', 'UNKNOWN', 'APPLIED'): 1})
+Counter({('main', 1): 174, ('warmup', 1): 57, ('warmup', 0): 3}) remaining 1
+Counter({('p', 'ALLOCATED'): 1218, ('q', 'ALLOCATED'): 1218, ('p', 'DEVICE_DISABLED'): 42, ('q', 'DEVICE_DISABLED'): 42})

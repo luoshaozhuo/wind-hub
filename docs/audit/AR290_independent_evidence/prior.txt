@@ -1,0 +1,13 @@
+4238 GRID_SIM01 6dc5920be670a1062c60a56b73a651bf76eaa329d2c4cbb2c29b130ff43bf4ef business UNCONFIRMED 1 0
+4238 GRID_SIM01 6dc5920be670a1062c60a56b73a651bf76eaa329d2c4cbb2c29b130ff43bf4ef protocol UNSENT 1 0
+Counter({'hit': 12884, 'other': 8485, 'source': 8264, 'UNSENT': 2732, 'UNCONFIRMED': 1}) Counter({'resumed': 2933, 'stopped': 2760, 'live': 2340, 'offline': 356, 'prekill': 96})
+healthy Counter()
+blocked WTG_SIM06 2026-12-28T08:18:25.010513Z Counter({'n': 75})
+blocked WTG_SIM09 2026-12-28T08:18:25.010542Z Counter({'n': 75})
+blocked WTG_SIM03 2026-12-28T08:18:25.010553Z Counter({'n': 75})
+blocked WTG_SIM01 2026-12-28T08:18:25.010565Z Counter({'n': 75})
+blocked WTG_SIM02 2026-12-28T08:18:25.010575Z Counter({'n': 75})
+blocked WTG_SIM08 2026-12-28T08:18:25.010586Z Counter({'n': 75})
+blocked WTG_SIM07 2026-12-28T08:18:25.010597Z Counter({'n': 75})
+blocked WTG_SIM05 2026-12-28T08:18:25.010617Z Counter({'n': 75})
+blocked Counter({'WTG_SIM06': 1, 'WTG_SIM09': 1, 'WTG_SIM03': 1, 'WTG_SIM01': 1, 'WTG_SIM02': 1, 'WTG_SIM08': 1, 'WTG_SIM07': 1, 'WTG_SIM05': 1})

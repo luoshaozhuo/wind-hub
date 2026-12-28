@@ -1,0 +1,24 @@
+2026-12-28T18:46:34+08:00
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+20
+MemTotal:       129372964 kB
+Python 3.12.16
+v24.24.0
+11.21.3
+29.10.2
+Docker Compose version v5.8.1
+1798454794132265827 268498452298657 namespace(implementation='clock_gettime(CLOCK_MONOTONIC)', monotonic=True, adjustable=False, resolution=1e-09)
+aiokafka==0.14.0
+c104==2.2.1
+grpcio==1.84.0
+hat-drivers==0.10.16
+mypy==1.20.2
+nats-py==2.16.0
+pyads==3.6.0
+pymodbus==3.15.0
+pytest==8.4.2
+ruff==0.8.6
+taos-ws-py==0.7.1
+827544ef47430ac78793532608132760e64448e6bb8858f2afdf346ae1e4e1ed  poetry.lock
+05e82b1998858124931baf7969ffaecd7b8786679e76715e1d7a7513d1be06af  src/web_admin/package-lock.json
+测试额外加载 nats_py-2.17.0-py3-none-any.whl

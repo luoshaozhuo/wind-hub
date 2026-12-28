@@ -1,0 +1,3 @@
+ack,k,saved,same,final,metadata,td Counter({('1', 1, '-', 0, '-', 1, 1): 10843, ('1', 0, '-', 0, '-', 0, 0): 3446, ('1', 1, 'UNSENT', 1, 'UNSENT', 1, 1): 1013, ('1', 0, 'UNSENT', 0, 'UNSENT', 0, 0): 503, ('1', 1, 'UNCONFIRMED', 1, 'UNCONFIRMED', 1, 1): 1})
+files Counter({'saved': 1517, 'recovered': 1517, 'final': 1517})
+duplicate keys 0 conflict 0

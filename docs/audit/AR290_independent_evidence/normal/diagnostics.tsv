@@ -1,0 +1,12 @@
+first.log	2026-12-28T10:29:32.319124592Z	Handoff retains 1 producer close operations until exit
+first.log	2026-12-28T10:29:32.319127877Z	Reliable snapshot contains 1 unconfirmed records
+first.log	2026-12-28T10:29:32.319720920Z	history loss reason=unknown
+first.log	total	Handoff retains 1 producer close operations until exit	1
+first.log	total	Reliable snapshot contains 1 unconfirmed records	1
+first.log	total	history loss reason=unknown	1
+sink.final	2026-12-28T10:29:32.319124592Z	Handoff retains 1 producer close operations until exit
+sink.final	2026-12-28T10:29:32.319127877Z	Reliable snapshot contains 1 unconfirmed records
+sink.final	2026-12-28T10:29:32.319720920Z	history loss reason=unknown
+sink.final	total	Handoff retains 1 producer close operations until exit	1
+sink.final	total	Reliable snapshot contains 1 unconfirmed records	1
+sink.final	total	history loss reason=unknown	1

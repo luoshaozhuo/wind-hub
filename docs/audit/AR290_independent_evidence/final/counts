@@ -1,0 +1,5 @@
+Counter({('main', 20, 10): 30, ('warmup', 20, 10): 3})
+Counter({('main', 'SUCCEEDED', 'CONFIRMED_SUCCESS', 'APPLIED'): 600, ('warmup', 'SUCCEEDED', 'CONFIRMED_SUCCESS', 'APPLIED'): 60})
+Counter({('main', 1): 600, ('warmup', 1): 60}) remaining 0
+Counter({('q', 'ALLOCATED'): 3300, ('p', 'ALLOCATED'): 3290, ('p', 'DEVICE_DISABLED'): 10, ('q', 'DEVICE_DISABLED'): 10})
+Counter({'WTG_SIM09': 600, 'WTG_SIM02': 600, 'WTG_SIM07': 600, 'WTG_SIM04': 600, 'WTG_SIM06': 600, 'WTG_SIM05': 600, 'WTG_SIM03': 600, 'WTG_SIM10': 600, 'WTG_SIM08': 600, 'WTG_SIM01': 600})
