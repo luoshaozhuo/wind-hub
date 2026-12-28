@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol, TypeVar
 
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
-from energy_manager.application.services.joint_candidate import JointCandidate
+from energy_manager.application.services.joint_candidate import JointCandidate, JointSetpoint
 
 ResultT_co = TypeVar("ResultT_co", covariant=True)
 
@@ -33,6 +33,9 @@ class CommanderPort(Protocol[ResultT_co]):
     async def poll_unresolved(
         self,
     ) -> tuple[tuple[TrackedRequest, ResultT_co], ...]: ...
+
+    @property
+    def pending_setpoints(self) -> tuple[tuple[JointSetpoint, ...], ...]: ...
 
     @property
     def isolated_devices(self) -> frozenset[str] | None:

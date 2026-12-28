@@ -62,7 +62,6 @@ def setup_config() -> cfg.EnergyEvaluatorServiceConfig:
                 device_id="wtg_001",
                 business_point_id=role,
                 unit=unit,
-                period_ms=100,
                 max_gap_ms=100,
             )
     return c

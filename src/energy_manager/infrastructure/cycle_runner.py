@@ -289,9 +289,7 @@ class EnergyCycleRunner:
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    def wake(self, channel: str = "", reason: str = "") -> None:
-        if channel:
-            self._engine.notify(channel, reason)
+    def wake(self) -> None:
         self._wake.set()
 
     async def stop(self) -> None:
@@ -345,7 +343,13 @@ class EnergyCycleRunner:
                             "missed": dict(self._engine.missed_slots()),
                         },
                         abnormal=result.decision
-                        in {"IN_FLIGHT", "SAFETY_BLOCKED", "SEND_ERROR", "CANDIDATE_SUPERSEDED"},
+                        in {
+                            "IN_FLIGHT",
+                            "DROPPED_EXPIRED",
+                            "SAFETY_BLOCKED",
+                            "SEND_ERROR",
+                            "CANDIDATE_SUPERSEDED",
+                        },
                     )
                 if (
                     trials

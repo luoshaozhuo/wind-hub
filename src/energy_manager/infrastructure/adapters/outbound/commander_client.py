@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import math
 import sqlite3
 import time
@@ -31,7 +32,7 @@ from energy_manager.application.dto.commander import (
     TrackedRequest,
     submission_trace,
 )
-from energy_manager.application.services.joint_candidate import JointCandidate
+from energy_manager.application.services.joint_candidate import JointCandidate, JointSetpoint
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.business_units import business_number, control_unit
 from energy_manager.infrastructure.trials import TrialController
@@ -114,7 +115,7 @@ class CommanderClient:
         self._stub: cmd_grpc.CommanderServiceStub | None = None
         self._tracked: dict[str, TrackedRequest] = {}
         self._unresolved: set[str] = set()
-        self._automatic: set[str] = set()
+        self._automatic: dict[str, tuple[JointSetpoint, ...]] = {}
         self._isolations: dict[str, frozenset[str]] = {}
         self._journal_path = journal_path
         self._journal: sqlite3.Connection | None = None
@@ -268,7 +269,7 @@ class CommanderClient:
                 journal.close()
             raise CommanderAdapterError("failed to restore durable Commander journal") from exc
         self._journal = journal
-        self._tracked.update(restored)
+        self._tracked = restored
         self._unresolved = set(restored)
         self._automatic.clear()
         self._isolations.clear()
@@ -395,24 +396,34 @@ class CommanderClient:
         return units
 
     @property
+    def pending_setpoints(self) -> tuple[tuple[JointSetpoint, ...], ...]:
+        return tuple(self._automatic.values())
+
+    @property
     def isolated_devices(self) -> frozenset[str] | None:
         if not self._unresolved:
             return frozenset()
-        if (self.trials and self.trials.active) or self._unresolved != self._isolations.keys():
+        if self.trials and self.trials.active:
             return None
+        for key in self._unresolved:
+            if key in self._isolations:
+                continue
+            if key not in self._automatic or self._tracked[key].progress not in {
+                "ACCEPTED",
+                "EXECUTING",
+            }:
+                return None
         return frozenset(d for group in self._isolations.values() for d in group)
 
     def _check_scope(self, joint: JointCandidate, manual: ManualRequest | None) -> frozenset[str]:
         isolated = self.isolated_devices
-        if isolated is None or (
-            isolated
-            and (
-                manual is not None
-                or any(item.device_id in isolated for item in joint.setpoints)
-                or any(
-                    self._tracked[key].dispatch_config_hash != joint.config_hash
-                    for key in self._unresolved
-                )
+        if (
+            isolated is None
+            or (manual is not None and self._unresolved)
+            or any(item.device_id in isolated for item in joint.setpoints)
+            or any(
+                self._tracked[key].dispatch_config_hash != joint.config_hash
+                for key in self._unresolved
             )
         ):
             raise CommanderAdapterError("unresolved Commander request")
@@ -447,9 +458,10 @@ class CommanderClient:
             trace.marks["q_cycle"] = joint.q_cycle_id or ""
             trace.marks["revision"] = str(joint.state_revision)
         isolated = self._check_scope(joint, manual)
-        units = await self._verified_units(
-            tuple(b for b in bindings if b.device_id not in isolated)
-        )
+        async with asyncio.timeout_at(trace.deadline if trace else None):
+            units = await self._verified_units(
+                tuple(b for b in bindings if b.device_id not in isolated)
+            )
         if trace:
             trace.enter("PREPARE")
         index = {(item.device_id, item.channel): item for item in bindings}
@@ -511,7 +523,7 @@ class CommanderClient:
         async with self._lock:
             if request_key in self._tracked or self._check_scope(joint, manual) != isolated:
                 raise CommanderAdapterError("unresolved or duplicate Commander request")
-            if time.time() >= joint.expires_at:
+            if time.time() >= joint.expires_at or (trace and time.monotonic() >= trace.deadline):
                 raise CommanderAdapterError("joint candidate expired during verification")
             if trace:
                 trace.enter("REVALIDATE")
@@ -577,7 +589,9 @@ class CommanderClient:
             if self.trials:
                 self.trials.fence(request_key, joint.expires_at)
             submitted_ns = time.time_ns()
-            if submitted_ns >= int(joint.expires_at * 1e9):
+            if submitted_ns >= int(joint.expires_at * 1e9) or (
+                trace and time.monotonic() >= trace.deadline
+            ):
                 # 本地确定未调用 RPC，保留已写日志，按原身份结算。
                 self._settle(request_key, "ISOLATED" if manual else None)
                 self._unresolved.discard(request_key)
@@ -679,14 +693,17 @@ class CommanderClient:
             else:
                 self._settle(request_key, "ISOLATED" if manual else None)
                 self._unresolved.discard(request_key)
-            self._tracked[request_key] = tracked
+            if receipt.accepted:
+                self._tracked[request_key] = tracked
+            else:
+                self._tracked.pop(request_key)
             if (
                 receipt.accepted
                 and manual is None
                 and not trial
                 and not (self.trials and self.trials.active)
             ):
-                self._automatic.add(request_key)
+                self._automatic[request_key] = joint.setpoints
         return tracked
 
     async def query(self, request_id: str) -> tuple[TrackedRequest, cmd.GetRequestResultResponse]:
@@ -699,17 +716,26 @@ class CommanderClient:
             previous = self._tracked.get(request_id)
             if previous is None or request_id not in self._unresolved:
                 raise CommanderAdapterError("unknown Commander request identity")
-        result = await _rpc_reply(
-            stub.GetRequestResult(
-                cmd.GetRequestResultRequest(request_id=request_id),
-                timeout=self._timeout,
-                metadata=self._metadata,
+        try:
+            result = await _rpc_reply(
+                stub.GetRequestResult(
+                    cmd.GetRequestResultRequest(request_id=request_id),
+                    timeout=self._timeout,
+                    metadata=self._metadata,
+                )
             )
-        )
+        except (grpc.RpcError, TimeoutError):
+            async with self._lock:
+                if self._tracked.get(request_id) is previous:
+                    self._isolations.pop(request_id, None)
+                    self._tracked[request_id] = replace(previous, progress="UNKNOWN")
+            raise
         async with self._lock:
             if self._stub is not stub or self._tracked.get(request_id) is not previous:
                 raise CommanderAdapterError("stale Commander query")
             self._isolations.pop(request_id, None)
+            # 不完整或错配的响应不得继续使用普通连续控制许可。
+            self._tracked[request_id] = replace(previous, progress="UNKNOWN")
             if result.request_id != request_id:
                 raise CommanderAdapterError("Commander result identity mismatch")
             ids = tuple(item.command_id for item in result.commands)
@@ -725,6 +751,10 @@ class CommanderClient:
                 or (previous.command_ids and ids != previous.command_ids)
             ):
                 raise CommanderAdapterError("Commander result batch identity mismatch")
+            if result.state in {"ACCEPTED", "EXECUTING"} and any(
+                child.state == "UNKNOWN" or child.outcome == "UNKNOWN" for child in result.commands
+            ):
+                raise CommanderAdapterError("unresolved child in active Commander result")
             settled = _is_settled(result)
             if settled and self.trials:
                 settled = await self.trials.settle(request_id, result)
@@ -741,7 +771,7 @@ class CommanderClient:
             if settled:
                 self._settle(request_id, manual_status)
                 self._unresolved.discard(request_id)
-                self._automatic.discard(request_id)
+                self._automatic.pop(request_id, None)
             else:
                 self._persist(current)
                 if (
@@ -756,15 +786,28 @@ class CommanderClient:
                     affected = frozenset(c.device_id for c in result.commands if not c.io_settled)
                     if affected:
                         self._isolations[request_id] = affected
-            self._tracked[request_id] = current
+            if settled:
+                self._tracked.pop(request_id)
+            else:
+                self._tracked[request_id] = current
         return current, result
 
     async def poll_unresolved(
         self,
     ) -> tuple[tuple[TrackedRequest, cmd.GetRequestResultResponse], ...]:
         completed = []
+        failure: Exception | None = None
+        # 单笔异常不能吞掉已结算的其他请求，也不能使后续身份永久得不到回查。
         for request_id in tuple(self._unresolved):
-            completed.append(await self.query(request_id))
+            try:
+                completed.append(await self.query(request_id))
+            except (CommanderAdapterError, grpc.RpcError, TimeoutError) as exc:
+                failure = exc
+                logging.getLogger(__name__).warning(
+                    "Commander query failed request=%s type=%s", request_id, type(exc).__name__
+                )
+        if failure is not None and not completed:
+            raise failure
         return tuple(completed)
 
     @property

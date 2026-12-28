@@ -135,8 +135,8 @@ async def _exercise_dead_letter(
 
 
 @pytest.mark.asyncio
-async def test_unavailable_dlq_does_not_hold_invalid_source(nats_service: str) -> None:
-    """诊断不可用时拒收计数并确认，重启后不再投递。"""
+async def test_unavailable_dlq_retains_invalid_source(nats_service: str) -> None:
+    """死信出口不可用时保留原始消息，恢复后完成持久交接。"""
     await _restart_delivery(nats_service, lose_confirmation=False)
 
 
@@ -158,7 +158,12 @@ async def test_restart_after_lost_dlq_confirmation_is_idempotent(nats_service, m
 
     monkeypatch.setattr(JetStreamContext, "publish", lose_first_receipt)
     await _restart_delivery(nats_service, lose_confirmation=True)
-    assert len(receipts) == 1 and not receipts[0][2]
+    assert (
+        len(receipts) == 2
+        and not receipts[0][2]
+        and receipts[1][2]
+        and receipts[0][:2] == receipts[1][:2]
+    )
 
 
 async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> None:
@@ -183,14 +188,24 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
         runtime._client = client
         runtime._nats.update(dead_letter_stream=dlq, dead_letter_subject=dlq)
         msg = JetStreamMessage((await sub.fetch(1, timeout=3))[0])
-        assert await asyncio.wait_for(runtime._process_window([msg], 0.1), 2)
-        assert runtime.rejected_batches_total == runtime.acknowledged_batches_total == 1
+        assert not await asyncio.wait_for(runtime._process_window([msg], 0.1), 2)
+        assert runtime.rejected_batches_total == 1 and runtime.acknowledged_batches_total == 0
         assert not runtime.delivered_total and not runtime.buffer
-        await asyncio.gather(*runtime._diagnostics)
         assert not runtime.dlq_invalid_batches_total
         await sub.unsubscribe()
         sub = await js.pull_subscribe(source, durable="delivery", stream=source)
         stack.push_async_callback(sub.unsubscribe)
+        assert (await js.consumer_info(source, "delivery")).num_ack_pending == 1
+        if not lose_confirmation:
+            await js.add_stream(
+                name=dlq, subjects=[dlq], storage=StorageType.FILE, discard=DiscardPolicy.NEW
+            )
+            stack.push_async_callback(js.delete_stream, dlq)
+        fresh = _worker()._reliable["delivery-rel"]
+        fresh._client = client
+        fresh._nats.update(dead_letter_stream=dlq, dead_letter_subject=dlq)
+        again = JetStreamMessage((await sub.fetch(1, timeout=3))[0])
+        assert await fresh._process_window([again], 0.1)
         info = await js.consumer_info(source, "delivery")
         assert info.ack_floor.stream_seq == published.seq and not info.num_ack_pending
         if lose_confirmation:

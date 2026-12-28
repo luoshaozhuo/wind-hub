@@ -890,7 +890,6 @@ def test_evaluator_requires_business_delivery(
                 role=role,
                 business_point_id=point,
                 unit=unit,
-                period_ms=1000,
                 max_gap_ms=3000,
             )
         db.execute(

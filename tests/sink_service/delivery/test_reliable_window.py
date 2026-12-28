@@ -54,7 +54,10 @@ def _source(index, *, redelivery=False):
         data=wire(batch),
         subject=route(batch),
         metadata=SimpleNamespace(
-            num_pending=0, num_delivered=2 if redelivery else 1, timestamp=batch.sample_time
+            stream_sequence=index + 1,
+            num_pending=0,
+            num_delivered=2 if redelivery else 1,
+            timestamp=batch.sample_time,
         ),
         ack=AsyncMock(),
         retry=AsyncMock(),
@@ -74,14 +77,16 @@ async def test_one_device_one_submit_partial_confirmations(engine):
         return_value=BatchOutcome((0, 2), (0, 2), "missing 1")
     )
     assert await engine._process_window(messages, 0.1)
-    assert all(m.ack.await_count == 1 and not m.retry.called for m in messages)
+    assert all(m.ack.await_count == 0 and not m.retry.called for m in messages)
     assert engine.delivered_total == 0
     assert not await send_one(engine)
     assert engine.delivered_total == 2 and len(engine.buffer.history) == 1
     assert len(engine._confirmed_samples) == 2
+    assert [m.ack.await_count for m in messages] == [1, 0, 1]
     engine._adapter.write_encoded_batch.return_value = BatchOutcome((0,), (0,))
     assert await send_one(engine)
     assert not engine.buffer and engine.delivered_total == 3
+    assert [m.ack.await_count for m in messages] == [1, 1, 1]
 
 
 async def test_held_write_does_not_block_new_source(engine):
@@ -103,7 +108,7 @@ async def test_held_write_does_not_block_new_source(engine):
         assert await asyncio.wait_for(engine._process_window([second], 0.1), 1)
         assert engine.io_inflight and engine.delivered_total == 0
         for m in (first, second):
-            m.ack.assert_awaited_once()
+            m.ack.assert_not_awaited()
             m.extend.assert_not_awaited()
         assert len(engine.buffer.current) == 1
     finally:
@@ -116,18 +121,22 @@ async def test_ack_loss_does_not_repeat_kafka(engine):
     msg = _source(1)
     msg.metadata.stream_sequence = 7
     msg.ack.side_effect = [TimeoutError(), None]
-    assert not await engine._process_window([msg], 0.1)
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
     assert await engine._process_window([msg], 0.1)
-    assert len(engine.buffer) == 1 and engine.acknowledged_batches_total == 1
+    assert not await send_one(engine)
+    assert await engine._process_window([msg], 0.1)
+    assert await send_one(engine)
+    assert not engine.buffer and engine.acknowledged_batches_total == 1
+    engine._adapter.write_encoded_batch.assert_awaited_once()
 
 
-async def test_diagnostic_failure_never_holds_source(engine):
+async def test_failed_dead_letter_preserves_source(engine):
     msg = _source(1)
     msg.data = b"invalid"
     engine._dead_letter = AsyncMock(side_effect=TimeoutError)
-    assert await engine._process_window([msg], 0.1)
-    await asyncio.gather(*engine._diagnostics)
-    msg.ack.assert_awaited_once()
+    assert not await engine._process_window([msg], 0.1)
+    msg.ack.assert_not_awaited()
+    msg.retry.assert_awaited_once()
     assert engine.rejected_batches_total == 1 and not engine.buffer
     assert not engine.delivered_total
 
@@ -254,9 +263,14 @@ async def test_unknown_result_is_not_resent_or_reported_success(engine):
     )
     assert await engine._process_window([m], 0.1)
     assert not await send_one(engine)
-    assert not engine.buffer and engine.buffer.loss["unknown"] == 1
+    assert not engine.buffer and engine.buffer.returned["unknown"] == 1
+    assert not engine.buffer.loss and not engine.buffer.dropped_points
     assert not engine.delivered_total and not engine._confirmed_samples
-    m.ack.assert_awaited_once()
+    m.ack.assert_not_awaited()
+    assert await engine._process_window([m], 0.1)
+    assert not await send_one(engine)
+    engine._adapter.write_encoded_batch.assert_awaited_once()
+    m.ack.assert_not_awaited()
 
 
 @pytest.mark.parametrize("changed", [("other", "topic-id"), ("cluster", "new-id")])
@@ -269,7 +283,7 @@ async def test_replaced_target_blocks_send_without_blocking_source(engine, chang
     assert not await send_one(engine)
     engine._adapter.write_encoded_batch.assert_not_awaited()
     assert len(engine.buffer.history) == 1
-    msg.ack.assert_awaited_once()
+    msg.ack.assert_not_awaited()
 
 
 @pytest.mark.real_service
@@ -338,8 +352,8 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
         engine.buffer.budget = replace(engine.buffer.budget, count=1024)
         assert await engine._process_window(messages, 0.2)
         before = await js.consumer_info(name, "window")
-        assert before.num_ack_pending == 0 and before.ack_floor.stream_seq == 1024
-        assert engine.acknowledged_batches_total == 1024 and not engine.delivered_total
+        assert before.num_ack_pending == 1024 and before.ack_floor.stream_seq == 0
+        assert engine.acknowledged_batches_total == 0 and not engine.delivered_total
         gate.set()
         while engine.buffer:
             assert await send_one(engine)
@@ -349,7 +363,8 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
             for _, record in builder.records
         ]
         assert ids == [micros(source.sample_time) - (1024 - i) * 1000 for i in range(1024)]
-        assert engine.delivered_total == 1024
+        assert engine.delivered_total == engine.acknowledged_batches_total == 1024
+        assert (await js.consumer_info(name, "window")).ack_floor.stream_seq == 1024
 
 
 async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
@@ -739,13 +754,14 @@ async def test_two_ack_interruptions_against_same_durable(engine, nats_service, 
 
             with monkeypatch.context() as patch:
                 patch.setattr(msg, "ack", interrupted)
-                assert not await engine._process_window([msg], 0.1)
+                assert await engine._process_window([msg], 0.1)
+                assert not await send_one(engine)
 
             if index == 1:
                 await msg.retry(delay=0.01)
                 (again,) = await pull.fetch()
                 assert await engine._process_window([again], 0.1)
-            assert await send_one(engine)
+                assert await send_one(engine)
             assert engine._adapter.write_encoded_batch.await_count == index
             check = await js.consumer_info(name, durable)
             assert check.ack_floor.stream_seq == index and check.num_ack_pending == 0
@@ -774,6 +790,9 @@ async def test_slow_snapshot_validation_allows_current_output(engine):
         message = _source(0)
         await engine._process_window([message], 0.1)
         await asyncio.wait_for(written.wait(), 2)
+        async with asyncio.timeout(2):
+            while not message.ack.await_count:
+                await asyncio.sleep(0)
         message.ack.assert_awaited_once()
         assert not release.is_set()
     finally:
@@ -995,9 +1014,15 @@ async def test_offline_probe_at_shutdown_keeps_unsent(engine):
 
 async def test_stop_does_not_take_another_source_window(engine):
     messages = [_source(i) for i in range(33)]
-    messages[0].ack.side_effect = lambda **kwargs: engine._stop.set()
+    original = engine._admit
+
+    async def stop_after_first(message):
+        engine._stop.set()
+        return await original(message)
+
+    engine._admit = stop_after_first
     assert not await engine._process_window(messages, 0.1)
-    assert all(m.ack.await_count == 1 for m in messages[:32])
+    assert all(m.ack.await_count == 0 for m in messages[:32])
     messages[32].ack.assert_not_awaited()
     assert len(engine.buffer.current) == 32
 
@@ -1160,3 +1185,65 @@ async def test_interleaved_device_window_is_ordered_and_settled_per_key(engine):
     assert calls == {b"a": (bytes([0]), bytes([2])), b"b": (bytes([1]),)}
     assert [r.sample for r in engine.buffer.history.values()] == ["1"]
     assert engine.delivered_total == 2
+
+
+@pytest.mark.parametrize("state", ["confirmed", "pending", "corrupt", "generation"])
+async def test_restart_preserves_write_responsibility(engine, tmp_path, state):
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    msg = _source(4)
+    msg.ack.side_effect = TimeoutError()
+    result = (
+        BatchOutcome((), (), "unknown", native_unknown=True)
+        if state == "pending"
+        else BatchOutcome((0,), (0,))
+    )
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=result)
+    assert await engine._process_window([msg], 0.1)
+    assert not await send_one(engine)
+    store = engine._receipt_store
+    assert store.load()[5][0] == ("pending" if state == "pending" else "confirmed")
+    if state == "corrupt":
+        store.path.write_bytes(b"{}")
+    if state == "generation":
+        engine._source_epoch = "another/durable"
+    engine._receipts.clear()
+    engine._receipt_store = None
+    engine._target_epoch = None
+    msg.ack = AsyncMock()
+    assert await engine._process_window([msg], 0.1)
+    assert await send_one(engine) is (state == "confirmed")
+    engine._adapter.write_encoded_batch.assert_awaited_once()
+    if state == "confirmed":
+        msg.ack.assert_awaited_once()
+        assert not store.load()
+    else:
+        msg.ack.assert_not_awaited()
+
+
+async def test_checkpoint_failure_blocks_dispatch(engine, tmp_path, monkeypatch):
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    msg = _source(4)
+    engine._adapter.write_encoded_batch = AsyncMock()
+    await engine._verify_target()
+    monkeypatch.setattr(engine._receipt_store, "save", Mock(side_effect=OSError("disk full")))
+    assert await engine._process_window([msg], 0.1)
+    assert not await send_one(engine)
+    engine._adapter.write_encoded_batch.assert_not_awaited()
+    msg.ack.assert_not_awaited()
+
+
+async def test_invalid_reprojection_cannot_ack_pending_receipt(engine, tmp_path):
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    await engine._verify_target()
+    engine._receipt_store.save({5: ("pending", "a" * 64)})
+    engine._receipt_store = None
+    msg = _source(4)
+    msg.data = b"invalid"
+    engine._dead_letter = AsyncMock()
+    assert not await engine._process_window([msg], 0.1)
+    engine._dead_letter.assert_not_awaited()
+    msg.ack.assert_not_awaited()
+    msg.retry.assert_awaited_once()

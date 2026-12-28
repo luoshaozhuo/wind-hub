@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from math import ceil
 from typing import Any
 
+from sink_service.application.ports.reliable import ReliableMessagePort
+
 
 @dataclass(frozen=True, slots=True)
 class Record:
@@ -19,11 +21,22 @@ class Record:
     sample: str
     points: int
     unconfirmed: bool = False
+    source: ReliableMessagePort | None = None
+
+    @property
+    def stream_sequence(self) -> int:
+        return self.source.metadata.stream_sequence if self.source else 0
 
     @property
     def size(self) -> int:
         # 除载荷外，为记录对象、队列索引、时间与字符串保留空间。
-        return len(self.payload) + len(self.key) + 4 * (len(self.device) + len(self.sample)) + 768
+        return (
+            (len(self.source.data) if self.source else 0)
+            + len(self.payload)
+            + len(self.key)
+            + 4 * (len(self.device) + len(self.sample))
+            + 768
+        )
 
 
 FIELDS = (
@@ -78,6 +91,8 @@ class HistoryBuffer:
         self.flight: dict[int, Record] = {}
         self.used = 0
         self.sequence = 0
+        self.sources: set[int] = set()
+        self.returned: Counter[str] = Counter()
         self.loss: Counter[str] = Counter()
         self.dropped_points = 0
         self.replayed = 0
@@ -95,13 +110,17 @@ class HistoryBuffer:
         return len(self.current) + len(self.history) + len(self.flight)
 
     def drop(self, r: Record, reason: str) -> None:
-        self.loss[reason] += 1
-        self.dropped_points += r.points
+        self.sources.discard(r.stream_sequence)
+        counters = self.returned if r.source is not None else self.loss
+        counters[reason] += 1
+        if r.source is None:
+            self.dropped_points += r.points
         # 持续过载时按二次幂抽样，准确总量仍由逐原因计数器提供。
-        count = self.loss[reason]
+        count = counters[reason]
         if count & (count - 1) == 0:
             logging.getLogger(__name__).warning(
-                "history loss reason=%s count=%d device=%s sample=%s pending=%d bytes=%d",
+                "history %s reason=%s count=%d device=%s sample=%s pending=%d bytes=%d",
+                "source unacknowledged" if r.source is not None else "loss",
                 reason,
                 count,
                 r.device,
@@ -116,6 +135,9 @@ class HistoryBuffer:
             return False
         if r.size > self.budget.memory:
             self.drop(r, "oversize")
+            return False
+        if r.source and (len(self) >= self.budget.count or self.used + r.size > self.budget.memory):
+            # 不驱逐已接纳的源消息，未接纳仍归原 Durable。
             return False
         while len(self) >= self.budget.count or self.used + r.size > self.budget.memory:
             if not self.history and not self.current:
@@ -133,6 +155,8 @@ class HistoryBuffer:
             self.drop(first, "overflow")
         self.mean_bytes = (self.mean_bytes * 0.9 + r.size * 0.1) if self.mean_bytes else r.size
         self.sequence += 1
+        if r.source:
+            self.sources.add(r.stream_sequence)
         if late or self.offline:
             self.history[self.sequence] = r
         else:
@@ -185,6 +209,7 @@ class HistoryBuffer:
     ) -> None:
         for index, (seq, r) in reversed(list(enumerate(self.flight.items()))):
             if index in delivered:
+                self.sources.discard(r.stream_sequence)
                 self.used -= r.size
                 self.replayed += int(replay)
             elif discard or (rejected and index in rejected):

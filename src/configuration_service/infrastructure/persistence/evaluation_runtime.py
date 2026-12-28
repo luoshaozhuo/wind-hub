@@ -94,14 +94,14 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
     if row is None or (task.enabled and not row["ready"]):
         raise ValueError("evaluation requires same-farm reliable business Kafka delivery")
     binding = db.execute(
-        """SELECT a.model_id,a.interval_ms*d.sampling_multiplier AS period
+        """SELECT a.model_id
            FROM task_delivery d JOIN task_collector a ON d.collector_task_id=a.id
            WHERE d.id=? AND NOT d.retired AND NOT a.retired""",
         (task.kafka_delivery_id,),
     ).fetchone()
     if binding is None:
         raise ValueError("无有效分发绑定")
-    model, period = binding["model_id"], binding["period"]
+    model = binding["model_id"]
     # 停用采集时视图不再显示活动组，离线评价定义仍按明确的成员关系校验。
     # 已启用任务继续要求有效采集归属，不能以静态分组替代运行条件。
     devices = {
@@ -138,9 +138,7 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
             not binding.role.strip()
             or key in seen
             or binding.device_id not in devices
-            or not binding.period_ms
             or not binding.max_gap_ms
-            or (binding.period_ms != period or binding.max_gap_ms < period)
         ):
             raise ValueError("invalid evaluation signal binding")
         seen.add(key)

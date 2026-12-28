@@ -191,7 +191,7 @@ def test_cross_minute_confirmation_keeps_prior_clock(tmp_path):
             (),
         )
         plan = Continuous(
-            Timing(0, 180000, 0, 1000),
+            Timing(0, 180000, 0),
             contract,
             dev,
             dev,
@@ -286,3 +286,134 @@ def test_watermark_is_distinct_from_proven_gaps():
     assert inspect(0, 10, 30).reason == "SAMPLE_GAP"
     assert inspect(11, 20, 30).reason == "LEADING_GAP"
     assert inspect(0, 10, 20, 30).status == "COMPLETE"
+
+
+@pytest.mark.parametrize(
+    ("times", "reason"),
+    [
+        ([0, 100, 200, 300, 400], ""),
+        ([0, 99, 201, 302, 400], ""),
+        ([0, 100, 200, 349, 449], ""),
+        ([0, 100, 200, 350, 450], "UNSTABLE_CADENCE"),
+        ([0, 100, 200, 250, 350], "UNSTABLE_CADENCE"),
+        ([0, 100, 300, 400, 500], "UNSTABLE_CADENCE"),
+        ([0, 100, 100, 200], "SAMPLE_GAP"),
+        ([0, 100, 90, 200], "SAMPLE_GAP"),
+        ([0, 100], "INSUFFICIENT_SAMPLES"),
+        ([0, 100, 200, 400, 600], "UNSTABLE_CADENCE"),
+    ],
+)
+def test_storage_cadence(times, reason):
+    from energy_evaluator.infrastructure.storage_scan import inspect_rows
+
+    rows = [(t, {"actual": 1.0}, str(t)) for t in times]
+    result = inspect_rows(rows, 0, times[-1] + 1, 300)
+    assert result.reason == reason
+    assert (result.status == "COMPLETE") == (not reason)
+
+
+def test_unchanged_binding_two_rates_and_replay():
+    from energy_evaluator.application.use_cases.replay import bounds, calculate, predecessor
+    from energy_evaluator.infrastructure.storage_scan import tracking
+
+    cfg = setup_config()
+    for b in cfg.tasks[0].options.signal_bindings:
+        b.max_gap_ms = 300
+        assert "period_ms" not in b.DESCRIPTOR.fields_by_name
+    for p in cfg.rules[0].options.parameters:
+        if p.name == "pre_ms":
+            p.number = 550
+    binding = prepare(cfg, {"k": {dev: source}}, "domain")["farm", "k"].plans["a", dev]
+    plan = binding.plan
+    left, right = 60000000, 64000000
+    start, end = bounds(plan, left, right)
+    step = 62000000
+    for period in (100000, 200000):
+        rows = []
+        for t in range(step - 4000000, step + 4000000, period):
+            if start <= t <= end:
+                power = 10.0 if t < step else 25.0
+                rows.append((t, {"target": power, "actual": power, "wind": 10.0}, str(t)))
+        assert predecessor(rows, step) == step - period
+        assert predecessor(rows, step + 1) is None
+        assert predecessor(rows, rows[0][0]) is None
+        online = tracking(binding, plan, rows, left, right)
+        assert online.status == "COMPLETE" and len(online.facts) == 1
+        summary = online.facts[0].detail.summary
+        assert not summary.HasField("expected_count")
+        assert summary.original_verdict in ("PASS", "FAIL")
+        for _ in range(2):
+            (event,) = calculate(plan, left, right, rows)
+            assert event.detail.reason == summary.reason
+            assert event.detail.original_verdict == summary.original_verdict
+            assert event.detail.sample_count == summary.sample_count
+        broken = [r for r in rows if r[0] != step + period]
+        assert tracking(binding, plan, broken, left, right).status == "PARTIAL"
+        with pytest.raises(ValueError):
+            calculate(plan, left, right, broken)
+
+
+def test_cadence_across_segment_boundary():
+    from energy_evaluator.infrastructure.storage_scan import inspect_rows
+
+    rows = [(t, {"actual": 1.0}, str(t)) for t in range(100, 601, 100)]
+    assert inspect_rows(rows, 100, 601, 300, 0).status == "COMPLETE"
+    assert inspect_rows(rows, 100, 601, 300, -100).reason == "UNSTABLE_CADENCE"
+    assert inspect_rows(rows, 100, 601, 99, 0).reason == "SAMPLE_GAP"
+
+
+@pytest.mark.parametrize("late", [0, 50, 100])
+@pytest.mark.parametrize("count", [219, 220, 221])
+def test_step_window_uses_measured_edges(late, count):
+    from energy_evaluator.application.use_cases.replay import (
+        UnstableCadenceError,
+        bounds,
+        calculate,
+    )
+    from energy_evaluator.infrastructure.storage_scan import tracking
+
+    cfg = setup_config()
+    task = cfg.tasks[0]
+    task.options.late_ms = late
+    for b in task.options.signal_bindings:
+        b.max_gap_ms = 300
+    for p in cfg.rules[0].options.parameters:
+        if p.name in {"pre_ms", "observe_ms", "stable_ms", "hold_ms"}:
+            p.number = {"pre_ms": 1000, "observe_ms": 21000, "stable_ms": 20000, "hold_ms": 20000}[
+                p.name
+            ]
+    binding = prepare(cfg, {"k": {dev: source}}, "domain")["farm", "k"].plans["a", dev]
+    plan = binding.plan
+    step = 60000000
+    left, right = bounds(plan, step, step + 1)
+    rows = []
+    for i in range(-20, 231):
+        at = step + i * 100000
+        # 第 209 个间隔结束于右边界前 1.3 ms，下一次实测在边界后。
+        if count < 221 and i > 0:
+            at += round(i * 98700 / 209)
+        if count == 219 and i == -10:
+            at -= 1000
+        if left <= at <= right:
+            v = 10.0 if i < 0 else 25.0
+            rows.append((at, {"target": v, "actual": v, "wind": 10.0}, str(i)))
+
+    def scan(data):
+        return tracking(binding, plan, data, step, step + 1000000)
+
+    report = scan(rows)
+    assert report.status == "COMPLETE"
+    summary = report.facts[0].detail.summary
+    assert summary.sample_count == count and summary.original_verdict == "PASS"
+    for _ in range(2):
+        (event,) = calculate(plan, step, step + 1, rows)
+        assert event.detail.sample_count == count
+        assert event.detail.original_verdict == summary.original_verdict
+        assert not event.detail.gaps
+    broken = [row for row in rows if row[2] != "50"]
+    assert scan(broken).reason == "UNSTABLE_CADENCE"
+    with pytest.raises(UnstableCadenceError):
+        calculate(plan, step, step + 1, broken)
+    changed = [(t, v if int(ref) < 100 else {**v, "target": 10.0}, ref) for t, v, ref in rows]
+    cut = scan(changed).facts[0].detail.summary
+    assert (cut.original_verdict, cut.reason) == ("INCOMPLETE", "TRUNCATED")

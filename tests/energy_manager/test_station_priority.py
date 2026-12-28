@@ -139,11 +139,10 @@ def test_engine_observes_withdrawal_between_inertia_slots(withdraw: bool, expect
         q_lo=-50,
         q_hi=50,
     )
-    periods = {m.value: 1.0 for m in modes}
     engine = ControlEngine(
         settings=EngineSettings(
             ActiveConfig("a" * 64, 0),
-            TaskSchedule(1, 1, 1, 1, 1, 1, 1, periods, periods),
+            TaskSchedule(1, 1),
             (definition,),
             {},
             {},
@@ -154,8 +153,8 @@ def test_engine_observes_withdrawal_between_inertia_slots(withdraw: bool, expect
         ),
         monotonic_anchor=0,
     )
-    engine.tick_state(now_monotonic=1, now_utc=1)
     for n, p, ref in [(1, 100, 110), (2, 110, 115), (3, 115, expected)]:
+        engine.tick_state(now_monotonic=n, now_utc=n)
         if n < 3:
             inputs.accept(_target(modes[n - 1], n), now=n)
         else:

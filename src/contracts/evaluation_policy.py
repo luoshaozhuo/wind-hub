@@ -9,7 +9,6 @@ from contracts import energy_evaluator_config_pb2 as cfg
 class Signal(NamedTuple):
     device_id: str
     role: str
-    period_ms: int
     max_gap_ms: int
     business_point_id: str
 
@@ -54,7 +53,7 @@ def evaluation_fields(
         target.target_scope,
         tuple(target.target_ids),
         tuple(
-            Signal(b.device_id, b.role, b.period_ms, b.max_gap_ms, b.business_point_id)
+            Signal(b.device_id, b.role, b.max_gap_ms, b.business_point_id)
             for b in target.signal_bindings
         ),
         tuple(p.name for p in opts.parameters),

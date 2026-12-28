@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import struct
 import subprocess
@@ -301,6 +302,18 @@ def _physical_writes(
     return observed
 
 
+def _final_feedback_bounds(case: dict[str, Any], watts: float) -> tuple[float, float]:
+    """沿用清单绝对容差，按已核实的末笔生效值确定唯一反馈区间。"""
+    low, high = float(case["expected_lower"]), float(case["expected_upper"])
+    a, b = (float(command["value"]) * 1000 for command in case["commands"])
+    assert all(math.isfinite(v) for v in (a, b, low, high))
+    assert low <= high and high - low < abs(a - b), "ambiguous CTRL-07 feedback bands"
+    assert (low + high) / 2 in (a, b), "unanchored CTRL-07 feedback band"
+    assert watts in (a, b), "unknown final setpoint"
+    half_width = (high - low) / 2
+    return watts - half_width, watts + half_width
+
+
 def _wait_feedback(
     dcems: dict[str, Any], case: dict[str, Any], since: datetime, deadline: float, path: Path
 ) -> list[dict[str, Any]]:
@@ -344,9 +357,11 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     )
     assert case["commands"][0]["value"] != case["commands"][1]["value"]
     timeout = float(case["feedback_timeout_s"])
-    assert 0 < timeout < float("inf") and float(case["expected_lower"]) <= float(
-        case["expected_upper"]
-    )
+    assert 0 < timeout < float("inf")
+    bands = {
+        watts: _final_feedback_bounds(case, watts)
+        for watts in (float(item["value"]) * 1000 for item in case["commands"])
+    }
     point = case["commands"][0]["point"]
     assert point == "ctrlActPow" and case["feedback"]["dcems_point_id"] == "emsPowAct"
     assert case["feedback"]["dcems_device_id"] == dcems["device_id"]
@@ -471,12 +486,22 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         assert time.monotonic() < end, "missing DG execution steps"
         time.sleep(0.2)
     physical = _physical_writes(records, audit, case["commands"], samples)
+    final = physical[-1]
+    assert final["command_id"] == evidence["fifo_commands"][-1]
+    low, high = bands[final["watts"]]
+    evidence["original_bounds_w"] = [case["expected_lower"], case["expected_upper"]]
+    evidence["final_command_id"] = final["command_id"]
+    evidence["effective_bounds_w"] = [low, high]
     evidence["physical_writes"] = physical
     evidence["window_anchor"] = issued_at.isoformat()
     evidence["execution_windows"] = execution_windows(samples, issued_at)
     proof.write_text(json.dumps(evidence, default=str, indent=2), encoding="utf-8")
     feedback = _wait_feedback(
-        dcems, case, physical[-1]["time"], end, evidence_dir / "ctrl07-feedback.json"
+        dcems,
+        {**case, "expected_lower": low, "expected_upper": high},
+        final["time"],
+        end,
+        evidence_dir / "ctrl07-feedback.json",
     )
     (evidence_dir / "ctrl07-fencing.json").write_text(
         json.dumps(

@@ -25,7 +25,6 @@ def timing(snapshot: Snapshot) -> Timing:
         basis.effective_from_ms,
         basis.effective_to_ms if basis.HasField("effective_to_ms") else None,
         options.late_ms,
-        options.signal_bindings[0].period_ms,
     )
 
 
@@ -42,7 +41,6 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         or not opts.HasField("settlement")
         or not needed <= params.keys()
         or len(signals) != sum(b.device_id == source for b in task.signal_bindings)
-        or any(b.period_ms > min(cfg.max_gap_ms, b.max_gap_ms) for b in signals.values())
         or params.keys() - needed - {"entry_ms", "recovery_ms"}
         or len(params) != len(opts.parameters)
         or not cfg.max_gap_ms
@@ -50,10 +48,9 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         or "target" not in signals
         or len({b.business_point_id for b in signals.values()}) != len(signals)
         or any(signals[k].unit not in {"kW", "kilowatt"} for k in (cfg.boundary, "target"))
-        or any(not b.period_ms or not b.max_gap_ms for b in signals.values())
-        or len({b.period_ms for b in signals.values()}) != 1
+        or any(not b.max_gap_ms for b in signals.values())
     ):
-        raise ValueError("连续评价参数、计量边界或采样不一致")
+        raise ValueError("连续评价参数、计量边界或最大间隔无效")
     for name in ("upper_band", "lower_band", "recovery_band"):
         p = params[name]
         if p.WhichOneof("value") != "number" or p.unit != "kW" or not isfinite(p.number):
@@ -154,9 +151,9 @@ def prepare_tracking(snapshot: Snapshot, device: str) -> Tracking:
         len({b.business_point_id for b in signals.values()}) != len(signals)
         or device not in t.options.target_ids
         or set(signals) != {"target", "actual", "wind"}
-        or len({b.period_ms for b in signals.values()}) != 1
+        or any(not b.max_gap_ms for b in signals.values())
     ):
-        raise ValueError("跟踪任务须有同周期的设备目标、反馈和风速")
+        raise ValueError("跟踪任务须有设备目标、反馈和风速")
     unit = signals["actual"].unit
     if (
         not unit
@@ -202,15 +199,6 @@ def prepare_tracking(snapshot: Snapshot, device: str) -> Tracking:
         params["ti_max"].number,
         params["trend_max"].number,
     )
-    period = signals["actual"].period_ms
-    if (
-        not period
-        or period > limits.max_gap_ms
-        or limits.pre_ms % period
-        or limits.observe_ms % period
-        or limits.pre_ms < period * 2
-    ):
-        raise ValueError("窗口与采样周期不匹配")
     units = dict(_UNITS, amplitude=unit, steady_error=unit, rate=unit + "/s")
     registry = {k: Variable("number", v) for k, v in units.items()}
     tree = compile_conditions(opts.thresholds, registry)

@@ -230,7 +230,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/publishing/test_metrics_nats_real_link.py"
             "::test_fixed_window_metrics_message_is_delivered_over_real_nats",
             "tests/collector/publishing/test_publisher_sample_evidence.py"
-            "::test_evidence_is_bounded_and_diagnostics_filter_by_device",
+            "::test_confirmed_frame_has_reconstructible_sample_ids[WTG01]",
         ),
         "COL-TC-04": (
             "tests/collector/acquisition/test_acquisition_runtime.py"

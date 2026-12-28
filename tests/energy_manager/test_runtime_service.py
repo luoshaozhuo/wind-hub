@@ -188,6 +188,8 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         self.submitted = asyncio.Event()
         self.result: cmd.GetRequestResultResponse | None = None
         self.drop_receipt = False
+        self.metadata_gate: asyncio.Event | None = None
+        self.query_gate: asyncio.Event | None = None
         self.receipt_gate: asyncio.Event | None = None
         self.queries: asyncio.Queue[str] = asyncio.Queue()
 
@@ -210,6 +212,8 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     async def GetDevice(  # noqa: N802
         self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.GetDeviceResponse:
+        if self.metadata_gate is not None:
+            await self.metadata_gate.wait()
         device = self.devices.get(request.id)
         if device is None:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown device")
@@ -248,6 +252,8 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         if not any(item.request_id == request.request_id for item in self.submissions):
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown request")
         self.queries.put_nowait(request.request_id)
+        if self.query_gate is not None:
+            await self.query_gate.wait()
         if self.result is not None:
             return self.result
         batch = next(item for item in self.submissions if item.request_id == request.request_id)
@@ -308,10 +314,9 @@ class _BrokenConfigurationDouble(RuntimeConfigurationPeer):
         dto.service.redis_endpoint = "127.0.0.1:1"
         dto.service.commander_endpoint = "127.0.0.1:1"
         dto.service.t_config_rpc_s = 5
-        dto.service.t_send_s = 1
+        dto.service.control_period_s = 1
         dto.service.t_rpc_s = 1
-        dto.service.t_query_s = 1
-        dto.service.t_state_s = 1
+        dto.service.query_period_s = 1
         dto.service.batch_size = 8
         dto.service.stream_buffer_size = 8
         dto.service.max_subscriptions = 4
@@ -780,7 +785,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
             assert reused.value.code() == grpc.StatusCode.ALREADY_EXISTS
             assert ack.accepted and ack.target_valid and ack.accepted_target == target.target
             await asyncio.wait_for(commander.submitted.wait(), timeout=8)
-            (batch,) = commander.submissions
+            batch = commander.submissions[0]
             (command,) = batch.commands
             assert batch.request_id
             assert command.device_id == DEVICE_ID
@@ -831,7 +836,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
                     if allocation.cycle_id == receipt.cycle_id:
                         assert observed_input is not None
                         assert allocation.channel == observed_input.channel
-                        # 分配槽允许复用前一个控制槽的目标，但不能回退设备状态。
+                        # 重复源样本不重复积分，分配必须取本槽设备状态。
                         assert allocation.state_revision >= observed_input.state_revision
                         assert allocation.requested_total == observed_input.p_ctrl_kw
                         assert allocation.config_hash == receipt.dispatch_config_hash
@@ -840,10 +845,13 @@ async def test_remote_enable_and_target_with_valid_measurements(
                         assert setting.p_set_kw == command.value.double_value / 1000
                         break
                 follow_up = energy_pb.CommandExecutionUpdate()
-                follow_frame = await executions.read()
-                assert isinstance(follow_frame, common.WatchFrame)
-                assert follow_frame.data.Unpack(follow_up)
-                assert follow_up.request_id == batch.request_id
+                while True:
+                    follow_frame = await executions.read()
+                    assert isinstance(follow_frame, common.WatchFrame)
+                    assert follow_frame.data.Unpack(follow_up)
+                    if follow_up.request_id == batch.request_id:
+                        break
+                    assert follow_up.request_id in {b.request_id for b in commander.submissions}
                 assert follow_up.cycle_id == receipt.cycle_id
                 assert follow_up.dispatch_config_hash == receipt.dispatch_config_hash
                 (pending_item,) = follow_up.items
@@ -852,36 +860,18 @@ async def test_remote_enable_and_target_with_valid_measurements(
                 assert not pending_item.io_settled
             observations.cancel()
             executions.cancel()
-            # 受理后 I/O 仍未结算，跨轮查询原请求，不能另发命令。
-            for _ in range(2):
-                assert (
-                    await asyncio.wait_for(commander.queries.get(), timeout=4) == batch.request_id
-                )
-            assert len(commander.submissions) == 1
-            # 原目标到期后再给出新目标，分开核验旧目标失效与新周期准入。
+            # 执行中允许下一控制槽独立下发，旧目标到期后不再发送。
+            async with asyncio.timeout(7):
+                while datetime.now(UTC) < target.expires_at.ToDatetime(tzinfo=UTC):
+                    await asyncio.sleep(0.05)
+            prior = tuple(commander.submissions)
+            assert len(prior) >= 2
+            assert len({b.request_id for b in prior}) == len(prior)
+            assert all(len(b.commands) == 1 and b.commands[0].value == command.value for b in prior)
+            queried = {commander.queries.get_nowait() for _ in range(commander.queries.qsize())}
+            assert batch.request_id in queried
+            assert queried <= {b.request_id for b in prior}
             commander.submitted.clear()
-            commander.result = cmd.GetRequestResultResponse(
-                request_id=batch.request_id,
-                state="UNKNOWN",
-                io_settled=False,
-                commands=[
-                    cmd.GetCommandResultResponse(
-                        command_id=f"{batch.request_id}-0",
-                        device_id=command.device_id,
-                        point_id=command.point_id,
-                        state="UNKNOWN",
-                        outcome="UNKNOWN",
-                        io_settled=False,
-                    )
-                ],
-            )
-            assert await asyncio.wait_for(commander.queries.get(), 4) == batch.request_id
-            assert len(commander.submissions) == 1
-            commander.result.io_settled = True
-            commander.result.commands[0].io_settled = True
-            assert await asyncio.wait_for(commander.queries.get(), 4) == batch.request_id
-            assert datetime.now(UTC) >= target.expires_at.ToDatetime(tzinfo=UTC)
-            assert len(commander.submissions) == 1
             fresh = energy_pb.SetControlTargetRequest()
             fresh.CopyFrom(target)
             fresh.request_id = "fresh-target"
@@ -892,8 +882,8 @@ async def test_remote_enable_and_target_with_valid_measurements(
             updated = await stub.SetControlTarget(fresh, metadata=_meta(CONTROL_TOKEN), timeout=3)
             assert updated.accepted
             await asyncio.wait_for(commander.submitted.wait(), 6)
-            previous, replacement = commander.submissions
-            assert previous == batch and replacement.request_id != batch.request_id
+            replacement = commander.submissions[len(prior)]
+            assert replacement.request_id not in {b.request_id for b in prior}
             assert len(replacement.commands) == 1
             assert abs(replacement.commands[0].value.double_value / 1000 - 900.0) <= 0.5
     finally:
@@ -1446,6 +1436,16 @@ async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
             submission_trace.reset(token)
             client.validate_submission = None
 
+        server.metadata_gate = asyncio.Event()
+        trace = SubmissionTrace(deadline=asyncio.get_running_loop().time() + 0.05)
+        token = submission_trace.set(trace)
+        try:
+            with pytest.raises(TimeoutError):
+                await client.submit(joint, (binding,), now_utc=now, request_id="expired")
+            assert not trace.rpc_started and not client.unresolved and not server.submissions
+        finally:
+            server.metadata_gate.set()
+            submission_trace.reset(token)
         server.deny_before_admission = True
         denied = await client.submit(joint, (binding,), now_utc=now, request_id="denied")
         assert not denied.accepted and not client.unresolved
@@ -2001,7 +2001,7 @@ async def test_only_proven_unsettled_devices_are_isolated(tmp_path: Path) -> Non
     try:
         await client.open()
         await client.submit(joint, bindings, now_utc=now, request_id="first")
-        assert client.isolated_devices is None
+        assert client.isolated_devices == frozenset()
         result = cmd.GetRequestResultResponse(request_id="first", state="UNKNOWN", io_settled=False)
         server.result = result
         for i, item in enumerate(server.submissions[0].commands):
@@ -2032,7 +2032,72 @@ async def test_only_proven_unsettled_devices_are_isolated(tmp_path: Path) -> Non
         await client.submit(peer, bindings, now_utc=now, request_id="second")
         assert client.unresolved == {"first", "second"}
         assert [c.device_id for c in server.submissions[1].commands] == ["peer"]
-        assert client.isolated_devices is None
+        assert client.isolated_devices == {DEVICE_ID}
     finally:
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_slow_result_does_not_hold_next_automatic_write(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.query_gate = asyncio.Event()
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}",
+        token=COMMANDER_TOKEN,
+        timeout_s=5,
+        journal_path=tmp_path / "pending.sqlite3",
+    )
+    now = datetime.now(UTC).timestamp()
+    joint = JointCandidate(
+        "a" * 64, 1, "p1", None, now + 60, (JointSetpoint(DEVICE_ID, 800, None, 800, 0),)
+    )
+    bindings = (CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW"),)
+    await stack.start_commander()
+    try:
+        await client.open()
+        await client.submit(joint, bindings, now_utc=now, request_id="first")
+        async with asyncio.TaskGroup() as tasks:
+            query = tasks.create_task(client.poll_unresolved())
+            assert await asyncio.wait_for(server.queries.get(), 2) == "first"
+            try:
+                second = replace(
+                    joint, p_cycle_id="p2", setpoints=(JointSetpoint(DEVICE_ID, 900, None, 900, 0),)
+                )
+                assert (
+                    await asyncio.wait_for(
+                        client.submit(second, bindings, now_utc=now, request_id="second"), 2
+                    )
+                ).accepted
+                assert not query.done()
+                assert client.unresolved == {"first", "second"}
+            finally:
+                server.query_gate.set()
+        assert [r.request_id for r, _ in query.result()] == ["first"]
+        assert client.pending_setpoints == (joint.setpoints, second.setpoints)
+        server.result = cmd.GetRequestResultResponse(
+            request_id="first", state="SUCCEEDED", io_settled=True
+        )
+        server.result.commands.add(
+            command_id="first-0",
+            device_id=DEVICE_ID,
+            point_id="commander-point-p",
+            state="SUCCEEDED",
+            outcome="CONFIRMED_SUCCESS",
+            io_settled=True,
+        )
+        # 第二笔收到错配结果仍须隔离，第一笔的正确终态不能丢失。
+        ((complete, _),) = await client.poll_unresolved()
+        assert complete.request_id == "first" and complete.io_settled
+        assert client.isolated_devices is None
+        assert client.pending_setpoints == (second.setpoints,) and client.unresolved == {"second"}
+        assert [r.request_id for r in server.submissions] == ["first", "second"]
+    finally:
+        server.query_gate.set()
         await client.close()
         await stack.stop_commander()

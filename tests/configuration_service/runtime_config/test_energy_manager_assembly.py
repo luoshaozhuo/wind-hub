@@ -31,7 +31,6 @@ def _mode_options(
     mode: energy_pb.ControlMode.ValueType = energy_pb.CONTROL_MODE_AGC,
     *,
     enabled: bool = True,
-    cycle_s: float = 1.0,
     target_source: config_pb.EnergyTargetSource.ValueType = config_pb.ENERGY_TARGET_SOURCE_GRPC,
     control_law: config_pb.EnergyControlLaw.ValueType = config_pb.ENERGY_CONTROL_LAW_PI,
 ) -> bytes:
@@ -41,7 +40,6 @@ def _mode_options(
         enabled=enabled,
         target_source=target_source,
         control_law=control_law,
-        cycle_s=cycle_s,
         input_validity_s=5.0,
         target_max_age_s=10.0,
         target_kind="p_agc_kw",
@@ -50,24 +48,16 @@ def _mode_options(
 
 def _policy_options(
     direction: config_pb.EnergyDirection.ValueType,
-    *,
-    cycle_s: float = 2.0,
-    triggers: tuple[config_pb.EnergyAllocationEventTrigger.ValueType, ...] = (
-        config_pb.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
-        config_pb.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,
-    ),
 ) -> bytes:
     policy = config_pb.EnergyAllocationPolicyOptions(
         control_mode=energy_pb.CONTROL_MODE_AGC,
         channel=energy_pb.CONTROL_CHANNEL_P,
         direction=direction,
         strategy=config_pb.ENERGY_ALLOCATION_EQUAL,
-        cycle_s=cycle_s,
         tolerance=0.5,
         baseline_source="measured",
         equal_mode="equal_power",
     )
-    policy.event_triggers.extend(triggers)
     return policy.SerializeToString()
 
 
@@ -137,10 +127,10 @@ def _install_valid_service(db: sqlite3.Connection) -> None:
     db.execute(
         """INSERT INTO serv_energy_manager (
                id,name,configuration_id,farm_id,hostname,bind_host,port,enabled,
-               redis_endpoint,commander_endpoint,t_config_rpc_s,t_send_s,t_rpc_s,
-               t_query_s,t_state_s,batch_size,stream_buffer_size,max_subscriptions,
+               redis_endpoint,commander_endpoint,t_config_rpc_s,control_period_s,t_rpc_s,
+               query_period_s,batch_size,stream_buffer_size,max_subscriptions,
                startup_control_policy)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             SERVICE_ID,
             "em-test",
@@ -156,7 +146,6 @@ def _install_valid_service(db: sqlite3.Connection) -> None:
             1.0,
             5.0,
             2.0,
-            3.0,
             64,
             256,
             8,
@@ -258,45 +247,13 @@ def test_enabled_mode_requires_declared_target_source_and_control_law(
         assemble_energy_manager(seeded_db, SERVICE_ID)
 
 
-def test_up_down_cycle_mismatch_is_rejected(seeded_db: sqlite3.Connection) -> None:
+@pytest.mark.parametrize("suffix", [b"\x71" + b"\x00" * 8, b"\x78\x03"])
+def test_obsolete_policy_schedule_is_rejected(seeded_db: sqlite3.Connection, suffix: bytes) -> None:
     seeded_db.execute(
         "UPDATE serv_energy_manager_policy SET options=? WHERE direction='DOWN'",
-        (_policy_options(config_pb.ENERGY_DIRECTION_DOWN, cycle_s=99.0),),
+        (_policy_options(config_pb.ENERGY_DIRECTION_DOWN) + suffix,),
     )
-    with pytest.raises(ValueError, match="cycles differ"):
-        assemble_energy_manager(seeded_db, SERVICE_ID)
-
-
-def test_mandatory_permission_trigger_cannot_be_disabled(
-    seeded_db: sqlite3.Connection,
-) -> None:
-    seeded_db.execute(
-        "UPDATE serv_energy_manager_policy SET options=? WHERE direction='UP'",
-        (
-            _policy_options(
-                config_pb.ENERGY_DIRECTION_UP,
-                triggers=(config_pb.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,),
-            ),
-        ),
-    )
-    with pytest.raises(ValueError, match="safety trigger"):
-        assemble_energy_manager(seeded_db, SERVICE_ID)
-
-
-def test_duplicate_event_triggers_are_rejected(seeded_db: sqlite3.Connection) -> None:
-    seeded_db.execute(
-        "UPDATE serv_energy_manager_policy SET options=? WHERE direction='UP'",
-        (
-            _policy_options(
-                config_pb.ENERGY_DIRECTION_UP,
-                triggers=(
-                    config_pb.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
-                    config_pb.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
-                ),
-            ),
-        ),
-    )
-    with pytest.raises(ValueError, match="duplicate"):
+    with pytest.raises(ValueError, match="unknown"):
         assemble_energy_manager(seeded_db, SERVICE_ID)
 
 
@@ -390,10 +347,9 @@ def test_invalid_energy_manager_graph_rolls_back_the_whole_update(
                                 common.ScalarValue(string_value="commander:50051"),
                             ),
                             ("t_config_rpc_s", common.ScalarValue(double_value=10.0)),
-                            ("t_send_s", common.ScalarValue(double_value=1.0)),
+                            ("control_period_s", common.ScalarValue(double_value=1.0)),
                             ("t_rpc_s", common.ScalarValue(double_value=5.0)),
-                            ("t_query_s", common.ScalarValue(double_value=2.0)),
-                            ("t_state_s", common.ScalarValue(double_value=3.0)),
+                            ("query_period_s", common.ScalarValue(double_value=2.0)),
                             ("batch_size", common.ScalarValue(uint64_value=64)),
                             (
                                 "stream_buffer_size",
@@ -466,8 +422,8 @@ def test_invalid_energy_manager_graph_rolls_back_the_whole_update(
                             value=common.ScalarValue(
                                 bytes_value=_policy_options(
                                     config_pb.ENERGY_DIRECTION_UP,
-                                    triggers=(config_pb.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,),
                                 )
+                                + b"\x78\x03"
                             ),
                         )
                     ],
@@ -475,7 +431,7 @@ def test_invalid_energy_manager_graph_rolls_back_the_whole_update(
             ),
         ],
     )
-    with pytest.raises(ValueError, match="safety trigger"):
+    with pytest.raises(ValueError, match="unknown"):
         writer.update(request)
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as check:
         remaining = check.execute(

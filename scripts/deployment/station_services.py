@@ -49,7 +49,7 @@ def manager(
 ) -> None:
     """生成仿真型号的设备能力和五模式工业目标，初始控制许可为空。"""
     db.execute(
-        "INSERT INTO serv_energy_manager VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO serv_energy_manager VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             EM,
             "场站工业控制",
@@ -62,9 +62,8 @@ def manager(
             "redis:6379",
             "commander:53052",
             10,
-            1,
+            0.2,
             5,
-            2,
             0.2,
             64,
             256,
@@ -145,7 +144,6 @@ def manager(
             control_law=cfg.ENERGY_CONTROL_LAW_DIRECT,
             input_validity_s=1,
             target_max_age_s=1,
-            cycle_s=0.2,
             target_kind=kind,
         )
         options.law_params.kp = 1
@@ -177,11 +175,6 @@ def manager(
                 equal_mode="equal_power",
                 tolerance=0.5,
                 control_mode=mode,
-                cycle_s=0.2,
-                event_triggers=[
-                    cfg.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
-                    cfg.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,
-                ],
             )
             db.execute(
                 "INSERT INTO serv_energy_manager_policy VALUES(?,?,?,?,?)",
@@ -427,7 +420,6 @@ def evaluator(db: sqlite3.Connection, devices: list[str], *, managed: bool) -> N
                 role=role,
                 business_point_id=business,
                 unit=unit,
-                period_ms=100,
                 max_gap_ms=300,
                 device_id=dev,
             )

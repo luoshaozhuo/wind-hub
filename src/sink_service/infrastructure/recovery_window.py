@@ -384,3 +384,68 @@ def verify_target_binding(
         _publish(path, expected, exclusive=True)
     if saved_target_binding(directory, service, sink, topic) != epoch:
         raise RuntimeError("persisted Kafka generation mismatch")
+
+
+class DeliveryReceipts:
+    """只保存同一源窗口的投递状态，不保存正文或凭据。"""
+
+    def __init__(
+        self, directory: Path, service: str, delivery: str, binding: str, limit: int
+    ) -> None:
+        key = hashlib.sha256(json.dumps([service, delivery]).encode()).hexdigest()
+        self.path = directory / (key + ".receipts.json")
+        self.binding = binding
+        self.limit = limit
+
+    def save(self, rows: dict[int, tuple[str, str]]) -> None:
+        data = {str(seq): list(value) for seq, value in rows.items()}
+        _publish(
+            self.path,
+            {"binding": self.binding, "entries": data, "sha256": self._digest(self.binding, data)},
+        )
+
+    @staticmethod
+    def _digest(binding: str, entries: dict[str, list[str]]) -> str:
+        return hashlib.sha256(
+            json.dumps([binding, entries], sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+
+    def load(self) -> dict[int, tuple[str, str]]:
+        try:
+            info = self.path.lstat()
+        except FileNotFoundError:
+            return {}
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_mode & 0o777 != 0o600
+            or info.st_size > 4096 + self.limit * 160
+            or info.st_uid != self.path.parent.stat().st_uid
+        ):
+            raise ValueError("unsafe reliable receipt file")
+        data = OwnershipJournal.read_fence(self.path)
+        entries = data.get("entries")
+        binding = data.get("binding")
+        if (
+            not isinstance(entries, dict)
+            or not isinstance(binding, str)
+            or len(entries) > self.limit
+            or self._digest(binding, entries) != data.get("sha256")
+            or (entries and binding != self.binding)
+        ):
+            raise ValueError("invalid reliable receipt binding or checksum")
+        rows = {}
+        for key, value in entries.items():
+            if not (
+                key.isdecimal()
+                and str(int(key)) == key
+                and 0 < int(key) < 2**64
+                and isinstance(value, list)
+                and len(value) == 2
+                and value[0] in ("pending", "confirmed")
+                and isinstance(value[1], str)
+                and len(value[1]) == 64
+                and all(ch in "0123456789abcdef" for ch in value[1])
+            ):
+                raise ValueError("invalid reliable receipt entry")
+            rows[int(key)] = (value[0], value[1])
+        return rows

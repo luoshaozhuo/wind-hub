@@ -23,17 +23,6 @@ from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
 from contracts.frequency_control import validate_frequency_options
 
-_VALID_TRIGGERS = frozenset(
-    {
-        config_pb.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,
-        config_pb.ENERGY_ALLOCATION_EVENT_CAPABILITY_CHANGED,
-        config_pb.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
-        config_pb.ENERGY_ALLOCATION_EVENT_MODE_CHANGED,
-        config_pb.ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED,
-    }
-)
-_MANDATORY_TRIGGERS = frozenset({config_pb.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED})
-
 
 def _rows(db: sqlite3.Connection, sql: str, *args: object) -> list[sqlite3.Row]:
     return list(db.execute(sql, args))
@@ -240,7 +229,7 @@ def assemble_energy_manager(
     service_options.port = int(service["port"])
     if not 1 <= service_options.port <= 65535:
         raise ValueError("invalid EnergyManager gRPC port")
-    for field in ("t_config_rpc_s", "t_send_s", "t_rpc_s", "t_query_s", "t_state_s"):
+    for field in ("t_config_rpc_s", "control_period_s", "t_rpc_s", "query_period_s"):
         value = float(service[field])
         _positive(value, field)
         setattr(service_options, field, value)
@@ -295,7 +284,6 @@ def assemble_energy_manager(
                     raise ValueError("frequency modes cannot declare voltage reference")
             elif mode_option.HasField("internal_reference_voltage_v"):
                 raise ValueError("unexpected internal voltage reference")
-            _positive(mode_option.cycle_s, "mode cycle")
             _positive(mode_option.input_validity_s, "input validity")
             _positive(mode_option.target_max_age_s, "target age")
             if mode_option.target_source == config_pb.ENERGY_TARGET_SOURCE_UNSPECIFIED:
@@ -307,7 +295,6 @@ def assemble_energy_manager(
         raise ValueError("enabled EnergyManager requires configured control modes")
 
     policies: set[tuple[str, str, str]] = set()
-    policy_cycles: dict[tuple[str, str], float] = {}
     for row in _rows(
         db,
         "SELECT * FROM serv_energy_manager_policy_view "
@@ -333,19 +320,6 @@ def assemble_energy_manager(
         if policy.strategy == config_pb.ENERGY_ALLOCATION_STRATEGY_UNSPECIFIED:
             raise ValueError("EnergyManager allocation strategy is unspecified")
         _allocation_options(policy)
-        _positive(policy.cycle_s, "allocation cycle")
-        pair = (mode, channel)
-        known_cycle = policy_cycles.get(pair)
-        if known_cycle is not None and known_cycle != policy.cycle_s:
-            raise ValueError("up and down EnergyManager cycles differ on one channel")
-        policy_cycles[pair] = policy.cycle_s
-        triggers = list(policy.event_triggers)
-        if len(triggers) != len(set(triggers)):
-            raise ValueError("duplicate EnergyManager allocation event triggers")
-        if any(trigger not in _VALID_TRIGGERS for trigger in triggers):
-            raise ValueError("undeclared EnergyManager allocation event trigger")
-        if not _MANDATORY_TRIGGERS.issubset(triggers):
-            raise ValueError("mandatory EnergyManager safety trigger is disabled")
         policies.add(key)
 
     devices: dict[str, sqlite3.Row] = {}

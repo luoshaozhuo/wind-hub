@@ -13,7 +13,7 @@ from uuid import uuid4
 import grpc
 
 from contracts import energy_evaluator_pb2 as pb
-from energy_evaluator.application.use_cases.replay import bounds, calculate
+from energy_evaluator.application.use_cases.replay import bounds, calculate, predecessor
 from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access
@@ -40,12 +40,12 @@ def compute(history: History, job: Job, revision: str) -> list[Fact]:
     binding, device, left, right = job
     plan = binding.plan
     start, end = bounds(plan, left, right)
-    facts = [
-        Fact.from_event(binding.snapshot, e)
-        for e in calculate(plan, left, right, read(history, binding, device, start, end))
-    ]
+    rows = read(history, binding, device, start, end)
+    facts = [Fact.from_event(binding.snapshot, e) for e in calculate(plan, left, right, rows)]
     for fact in facts:
-        history.attach_control(fact, revision, start)
+        history.attach_control(
+            fact, revision, start, predecessor(rows, micros(fact.detail.summary.window.start))
+        )
     return facts
 
 

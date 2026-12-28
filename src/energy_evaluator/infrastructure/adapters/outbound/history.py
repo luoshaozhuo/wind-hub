@@ -124,7 +124,9 @@ class History:
                 request.page_token = page.next_page_token
                 seen.add(request.page_token)
 
-    def attach_control(self, fact: Fact, revision: str, start_us: int) -> None:
+    def attach_control(
+        self, fact: Fact, revision: str, start_us: int, previous_us: int | None
+    ) -> None:
         """在历史子进程内核验同一风场、对象、指令及分发区间的归档。"""
         summary = fact.detail.summary
         if not self.control or summary.event_type != "tracking" or summary.target_scope != "DEVICE":
@@ -135,11 +137,14 @@ class History:
             if b.device_id == summary.target_id and b.role == "target"
         )
         at = summary.window.start.ToNanoseconds()
-        period = target.period_ms * 1_000_000
+        if previous_us is None or previous_us * 1000 >= at:
+            attach_dispatch(fact, [])
+            return
+        previous_ns = previous_us * 1000
         query = storage.TraceQuery(
             farm_id=summary.key.farm_id,
             device_id=summary.target_id,
-            from_ns=max(0, min(start_us * 1000, at - period)),
+            from_ns=max(0, min(start_us * 1000, previous_ns)),
             to_ns=summary.window.end.ToNanoseconds() + 1,
             limit=500,
         )
@@ -172,7 +177,7 @@ class History:
                 query.cursor = page.next_cursor
                 seen.add(page.next_cursor)
             query.ClearField("cursor")
-            candidates = match_dispatch(records, revision, target.unit, at, period)
+            candidates = match_dispatch(records, revision, target.unit, at, previous_ns)
             if len(candidates) == 1:
                 candidate = candidates[0]
                 query.signal_id = next(
@@ -199,7 +204,7 @@ class History:
 
 
 def match_dispatch(
-    rows: list[storage.ControlRecord], revision: str, unit: str, at: int, period: int
+    rows: list[storage.ControlRecord], revision: str, unit: str, at: int, previous_ns: int
 ) -> list[Dispatch]:
     """仅唯一、已确认、有同一请求及命令关联的记录可以承载试验归属。"""
     channel = channel_for_unit(unit)
@@ -207,7 +212,7 @@ def match_dispatch(
         return []
     matches = []
     for sent in rows:
-        if sent.stage != "dispatch" or not at - period < sent.source_ns <= at:
+        if sent.stage != "dispatch" or not previous_ns < sent.source_ns <= at:
             continue
         if not sent.request_id or not sent.command_id or not sent.signal_id:
             return []

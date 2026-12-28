@@ -220,7 +220,8 @@ message SignalBinding {
   string role = 1;
   string business_point_id = 2;
   string unit = 3;
-  uint32 period_ms = 4;
+  reserved 4;
+  reserved "period_ms";
   uint32 max_gap_ms = 5;
   string device_id = 6;
 }

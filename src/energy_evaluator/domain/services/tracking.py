@@ -51,9 +51,6 @@ class Tracking:
             and r.wind is not None
         ]
         detail.sample_count = sum(None not in (r.wind, r.target, r.actual) for r in rows)
-        detail.expected_count = (
-            self.limits.pre_ms + self.limits.observe_ms
-        ) // self.timing.period_ms + 1
         invalid = {
             r.at for r in rows if start <= r.at <= end and None in (r.actual, r.target, r.wind)
         }
@@ -203,28 +200,17 @@ class Window:
         """在线与历史按同一个微秒水位封窗，边界由相邻的有效观测包围。"""
         if isinstance(plan, Continuous):
             return self._continuous(plan, at, final=ended)
-        # 角色完全断流时仅在越过允许迟到和最大间隔后按缺口封存。
-        # 单条远未来异常不能提前结算，仍要求有足够多的不同采样时刻。
-        horizon = (
-            plan.limits.pre_ms
-            + plan.limits.observe_ms
-            + plan.timing.late_ms
-            + plan.limits.max_gap_ms
-        )
         if len(self.latest) == 3:
             self.watermark = max(
                 self.watermark, min(self.latest.values()) - plan.timing.late_ms * 1000
             )
-        if len(self.points) > 1 + horizon // plan.timing.period_ms:
-            # 两个独立时刻均超出容差才推进缺证边界。正常水位不承担额外排序。
-            allowance = (plan.limits.max_gap_ms + plan.timing.late_ms) * 1000
-            if at > self.watermark + allowance:
-                edge = sorted(map(int, self.points))[-2] - allowance
-                self.watermark = max(self.watermark, edge)
+        if len(self.points) > 65536:
+            raise RuntimeError("输入失活，未决窗口超限")
         if self.watermark < 0:
             return []
         last = self.watermark - plan.limits.observe_ms * 1000
-        times = sorted(int(t) for t in self.points if int(t) <= self.watermark)
+        # 触发仍受水位约束。已读的后继仅用于证明非整周期右边界被包围。
+        times = sorted(map(int, self.points))
         facts = []
         for i, start in enumerate(times):
             if not self.examined < start <= last:
@@ -246,6 +232,8 @@ class Window:
                 for t in segment
             ]
             refs = [ref for t in segment for ref in self.refs[str(t)]]
+            if sum(t < start for t in segment) < 2:
+                raise ValueError("阶跃基线实测样本不足")
             # 仅对有双侧观测、间隔合规的边界采用前值保持，不外推、不制造有效样本数。
             measured = sum(None not in (r.wind, r.target, r.actual) for r in rows)
             for boundary in (left, right):
@@ -273,6 +261,4 @@ class Window:
             if t < floor:
                 del self.points[str(t)]
                 self.refs.pop(str(t), None)
-        if len(self.points) > 2 + horizon * 2 // plan.timing.period_ms:
-            raise RuntimeError("输入失活，未决窗口超限")
         return facts

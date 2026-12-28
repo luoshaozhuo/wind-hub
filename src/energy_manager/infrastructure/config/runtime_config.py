@@ -277,14 +277,13 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         raise RuntimeConfigError("missing runtime dependencies")
     if not 1 <= service.port <= 65535:
         raise RuntimeConfigError("invalid runtime management port")
-    for name in ("t_config_rpc_s", "t_rpc_s", "t_send_s", "t_query_s", "t_state_s"):
+    for name in ("t_config_rpc_s", "t_rpc_s", "control_period_s", "query_period_s"):
         _positive(getattr(service, name), name)
     if not service.stream_buffer_size or not service.max_subscriptions or not service.batch_size:
         raise RuntimeConfigError("invalid resource capacity")
 
     authorizations: list[ModeAuthorization] = []
     controllers: list[CalculationConfig] = []
-    cycles: dict[str, float] = {}
     configured: set[Mode] = set()
     for item in dto.control_modes:
         mode = _MODES.get(item.mode)
@@ -310,7 +309,6 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             raise RuntimeConfigError("undeclared mode input source or controller")
         _positive(item.input_validity_s, "input_validity_s")
         _positive(item.target_max_age_s, "target_max_age_s")
-        _positive(item.cycle_s, "control cycle")
         if not item.target_kind:
             raise RuntimeConfigError("control target kind required")
         if source_kind is Source.REDIS:
@@ -381,7 +379,6 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             raise RuntimeConfigError("unexpected internal voltage reference")
         # Each enabled mode owns its own fixed target cycle, even when P/Q
         # priorities select only one mode at any given control instant.
-        cycles[mode.value] = item.cycle_s
         p = item.law_params
         params = ControllerParameters(
             kp=p.kp,
@@ -449,9 +446,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         )
     device_config = compile_devices(dto)
     allocation: dict[tuple[Mode, str, str], AllocationSettings] = {}
-    policies: dict[tuple[Mode, str], float] = {}
     directions: dict[tuple[Mode, str], set[int]] = {}
-    triggers: dict[str, frozenset[str]] = {}
     for policy in dto.allocation_policies:
         mode = _MODES.get(policy.control_mode)
         channel = (
@@ -467,20 +462,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             raise RuntimeConfigError("allocation policy requires direction")
         if policy.strategy == cfg.ENERGY_ALLOCATION_STRATEGY_UNSPECIFIED:
             raise RuntimeConfigError("unspecified allocation strategy")
-        _positive(policy.cycle_s, "allocation cycle")
         key = (mode, channel)
-        if key in policies and policies[key] != policy.cycle_s:
-            raise RuntimeConfigError("direction cycle mismatch")
-        flags = frozenset(policy.event_triggers)
-        if len(flags) != len(policy.event_triggers) or not flags.issubset({1, 2, 3, 4, 5}):
-            raise RuntimeConfigError("invalid or repeated allocation trigger")
-        names = frozenset(
-            cfg.EnergyAllocationEventTrigger.Name(flag).removeprefix("ENERGY_ALLOCATION_EVENT_")
-            for flag in flags
-        )
-        if triggers.setdefault(mode.value, names) != names:
-            raise RuntimeConfigError("direction trigger mismatch")
-        policies[key] = policy.cycle_s
         directions.setdefault(key, set()).add(policy.direction)
         direction = "up" if policy.direction == cfg.ENERGY_DIRECTION_UP else "down"
         if not math.isfinite(policy.tolerance) or policy.tolerance <= 0:
@@ -588,7 +570,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 else policy.iteration_limit or 128
             ),
             redistribute_enabled=policy.redistribute_enabled,
-            adjustment_window_s=policy.cycle_s,
+            adjustment_window_s=service.control_period_s,
             time_budget_s=(
                 policy.optimization.time_budget_s if isinstance(strategy, Objective) else None
             ),
@@ -596,18 +578,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
     for mode, channel in [(item.mode, item.mode.channel) for item in authorizations]:
         if directions.get((mode, channel)) != {cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN}:
             raise RuntimeConfigError("enabled control mode requires two allocation directions")
-    schedule = TaskSchedule(
-        state_s=_positive(service.t_state_s, "state cycle"),
-        target_p_s=1.0,
-        target_q_s=1.0,
-        allocation_p_s=1.0,
-        allocation_q_s=1.0,
-        mode_target_s=cycles,
-        triggers=triggers,
-        mode_allocation_s={mode.value: period for (mode, _channel), period in policies.items()},
-        send_s=service.t_send_s,
-        query_s=service.t_query_s,
-    )
+    schedule = TaskSchedule(service.control_period_s, service.query_period_s)
     return PreparedRuntime(
         redis_binding=_redis_binding(source),
         source=source,

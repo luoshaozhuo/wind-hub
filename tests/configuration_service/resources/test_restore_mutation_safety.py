@@ -186,16 +186,14 @@ def test_nonfinite_real_mutation_rejected_atomically(isolated_seed: Path) -> Non
                                 value=common.ScalarValue(double_value=value),
                             ),
                             pb.ScalarField(
-                                column="t_send_s", value=common.ScalarValue(double_value=1.0)
+                                column="control_period_s",
+                                value=common.ScalarValue(double_value=1.0),
                             ),
                             pb.ScalarField(
                                 column="t_rpc_s", value=common.ScalarValue(double_value=1.0)
                             ),
                             pb.ScalarField(
-                                column="t_query_s", value=common.ScalarValue(double_value=1.0)
-                            ),
-                            pb.ScalarField(
-                                column="t_state_s", value=common.ScalarValue(double_value=1.0)
+                                column="query_period_s", value=common.ScalarValue(double_value=1.0)
                             ),
                             pb.ScalarField(
                                 column="batch_size", value=common.ScalarValue(uint64_value=1)

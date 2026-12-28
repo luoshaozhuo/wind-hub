@@ -1,7 +1,7 @@
-"""EnergyManager 纯应用控制核心：源采纳、独立周期及待发候选。
+"""EnergyManager 纯应用控制核心：源采纳、统一控制周期及本槽联合校验。
 
 这里不注册网络服务、不读取 SQLite/Redis、不直接发送 Commander 指令。
-所有调用由未来的 Bootstrap 受管任务执行，且只按已认领的绝对时槽计算。
+所有调用由运行器协调，且只按已认领的绝对时槽计算。
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from energy_manager.application.services.control_cycle import (
     Calculation,
     ControlCalculator,
     CycleCoordinator,
+    CycleSnapshot,
 )
 from energy_manager.application.services.device_state_updater import DeviceStateUpdater
 from energy_manager.application.services.joint_candidate import (
@@ -41,6 +42,7 @@ from energy_manager.domain.services.allocation_planner import (
     AllocationSettings,
     SpecialCommand,
 )
+from energy_manager.domain.services.fixed_slots import SlotClaim
 from energy_manager.domain.value_objects.device import (
     Interval,
     Sample,
@@ -91,15 +93,16 @@ class EngineSettings:
 
 @dataclass(frozen=True, slots=True)
 class EngineSendDecision:
-    """一个发送槽只能产生一次候选审核决策，不能视为已提交指令。"""
+    """一个控制槽只能产生一次候选审核决策，不能视为已提交指令。"""
 
     slot_index: int
     generation: int
     joint: JointCandidate | None
+    deadline: float
 
 
 class ControlEngine:
-    """独立的 P/Q 控制调度和计算；提交前调用方必须再次校验权限。"""
+    """统一的 P/Q 控制调度和计算；提交前调用方必须再次校验权限。"""
 
     def __init__(
         self,
@@ -118,7 +121,6 @@ class ControlEngine:
         self._isolated: frozenset[str] = frozenset()
         self._manual: dict[tuple[str, str], float | None] = {}
         self._updater = DeviceStateUpdater()
-        self._pending: dict[str, tuple[Interval | None, Interval | None]] = {}
         self._cycle = CycleCoordinator(
             inputs=inputs,
             calculator=calculator,
@@ -126,8 +128,9 @@ class ControlEngine:
         )
         self._capabilities: dict[tuple[str, str], Sample] = {}
         self._last_sample: dict[str, float] = {}
-        self._events: dict[str, set[str]] = {}
-        self._previous: dict[str, tuple[object, ...]] = {}
+        self._slot: SlotClaim | None = None
+        self._snapshots: dict[str, CycleSnapshot] = {}
+        self._stages: set[str] = set()
         self._allocated_at: dict[str, float] = {}
         self.observed_slots: dict[str, tuple[int, float, int, str]] = {}
         self._slots = RuntimeSlots(anchor=monotonic_anchor, schedule=settings.schedule)
@@ -154,11 +157,6 @@ class ControlEngine:
                     or sample.valid_for_s != prior.valid_for_s
                 ):
                     self._cycle.invalidate_candidates()
-                    for axis in ("p", "q"):
-                        self.notify(
-                            axis,
-                            "CAPABILITY_CHANGED" if role.endswith("_rep") else "PERMISSION_CHANGED",
-                        )
             return changed
 
     def manual_candidate(
@@ -251,62 +249,69 @@ class ControlEngine:
         with self._lock:
             self._cycle.invalidate_candidates()
 
-    def set_pending(
+    def tick_state(
         self,
-        device_id: str,
         *,
-        p: Interval | None,
-        q: Interval | None,
-    ) -> None:
-        """接收 Commander 在途指令及响应不确定性的可信运行区间。"""
-        with self._lock:
-            if device_id not in {item.device_id for item in self._settings.devices}:
-                raise EngineError("unknown pending-command device")
-            previous = self._pending.get(device_id)
-            if previous != (p, q):
-                self._pending[device_id] = (p, q)
-                self._cycle.invalidate_candidates()
-
-    def tick_state(self, *, now_monotonic: float, now_utc: float, busy: bool = False) -> int | None:
+        now_monotonic: float,
+        now_utc: float,
+        busy: bool = False,
+        pending: tuple[tuple[JointSetpoint, ...], ...] = (),
+    ) -> int | None:
         """按固定状态槽一次发布全部设备状态；逐设备异常保留诊断。"""
         with self._lock:
-            claimed = self._slots.claim("state", now=now_monotonic, busy=busy)
+            claimed = self._slots.claim("control", now=now_monotonic, busy=busy)
             if claimed is None:
                 return None
+            self._slot = None
+            self._stages.clear()
+            self._snapshots.clear()
             if not math.isfinite(now_utc):
                 raise EngineError("invalid UTC state time")
+            # 只保留未收束的实际设定值，未控制通道不以零或见证值代替。
+            active: dict[str, Interval] = {}
+            reactive: dict[str, Interval] = {}
+            for batch in pending:
+                for point in batch:
+                    for axis, value in ((active, point.p_set), (reactive, point.q_set)):
+                        if value is None:
+                            continue
+                        prior = axis.get(point.device_id)
+                        axis[point.device_id] = (
+                            Interval(value, value)
+                            if prior is None
+                            else Interval(min(value, prior.lower), max(value, prior.upper))
+                        )
             records = tuple(
                 self._updater.build(
                     definition,
                     now=now_utc,
-                    pending_p=self._pending.get(definition.device_id, (None, None))[0],
-                    pending_q=self._pending.get(definition.device_id, (None, None))[1],
+                    pending_p=active.get(definition.device_id),
+                    pending_q=reactive.get(definition.device_id),
                 )
                 for definition in self._settings.devices
             )
+            self._slot = claimed[1]
             return self._cycle.publish_states(
                 records, config_hash=self._settings.active_config.config_hash
             )
 
-    def notify(self, channel: str, reason: str) -> None:
-        """输入只置合并标志，调度器独占时槽和真实提交。"""
-        with self._lock:
-            self._events.setdefault(channel, set()).add(reason)
-
     def send_due(self, now: float) -> bool:
-        return self._slots.due("send", now)
+        slot = self._slot
+        return (
+            slot is not None and slot.due_at <= now < slot.deadline and "send" not in self._stages
+        )
 
-    def _trigger(self, mode: Mode, channel: str, now: float) -> str:
-        flags = self._settings.schedule.triggers.get(mode.value, frozenset())
-        pending = self._events.get(channel, set()) & flags
-        return min(pending) if pending and self.send_due(now) else ""
+    def _stage(self, name: str, now: float, busy: bool) -> SlotClaim | None:
+        if not self.send_due(now) or name in self._stages:
+            return None
+        self._stages.add(name)
+        return None if busy else self._slot
 
     def deactivate(self, channel: str) -> None:
-        """撤销本通道的候选与旧触发记录，在途请求仍由 Commander 追踪。"""
+        """撤销本通道的候选，在途请求仍由 Commander 追踪。"""
         with self._lock:
             self._last_sample.pop(channel, None)
-            self._previous.pop(channel, None)
-            self._events.pop(channel, None)
+            self._snapshots.pop(channel, None)
             self._cycle.deactivate(channel)
 
     def tick_target(
@@ -319,7 +324,7 @@ class ControlEngine:
         measured: Mapping[str, float],
         busy: bool = False,
     ) -> Calculation | None:
-        """独立控制目标槽；当前有效模式由 InputManager 唯一决定。"""
+        """本槽控制目标；当前有效模式由 InputManager 唯一决定。"""
         if channel not in {"p", "q"}:
             raise EngineError("unknown channel")
         with self._lock:
@@ -330,39 +335,19 @@ class ControlEngine:
             if selected.mode is Mode.INR:
                 self._cycle.observe_preemption(now=now_utc)
             target = selected.input
-            key = (
-                selected.mode,
-                target.value,
-                target.target_kind,
-                target.action_active,
-                target.event_id,
-            )
-            previous = self._previous.get(channel)
-            if previous != key:
-                self.notify(
-                    channel,
-                    "MODE_CHANGED"
-                    if previous and previous[0] != selected.mode
-                    else "TARGET_UPDATED",
-                )
-                self._previous[channel] = key
-            reason = self._trigger(selected.mode, channel, now_monotonic)
-            claimed = self._slots.claim(
-                f"target_{selected.mode.value}", now=now_monotonic, busy=busy, event=bool(reason)
-            )
-            if claimed is None:
+            slot = self._stage("target_" + channel, now_monotonic, busy)
+            if slot is None:
                 return None
-            _, slot = claimed
             self.observed_slots["target_" + channel] = (
                 slot.index,
                 slot.due_at,
                 slot.missed_before,
-                reason if slot.early else "PERIODIC",
+                "PERIODIC",
             )
             snapshot = self._cycle.capture(channel, slot, now=now_utc)
             if snapshot is None:
                 return None
-            # 反馈周期可长于计算周期。同一有效输入可供独立分配槽复用，
+            # 反馈周期可长于计算周期。相同输入保留控制器输出，
             # 不能对同一采样重复推进控制器，也不能用旧计算替代新目标。
             last = self._cycle.last_calculation(channel)
             if (
@@ -372,8 +357,10 @@ class ControlEngine:
                 and now_utc < last.expires_at
                 and self._last_sample.get(channel) == sampled_at_s
             ):
+                self._snapshots[channel] = snapshot
                 return None
             result = self._cycle.calculate(snapshot, measured=measured, sampled_at_s=sampled_at_s)
+            self._snapshots[channel] = snapshot
             self._last_sample[channel] = sampled_at_s
             return result
 
@@ -385,7 +372,7 @@ class ControlEngine:
         now_utc: float,
         busy: bool = False,
     ) -> AllocationCandidate | None:
-        """独立分配槽允许复用仍有效的上一目标计算结果。"""
+        """仅对本槽已核对的有效目标进行分配。"""
         if channel not in {"p", "q"}:
             raise EngineError("unknown channel")
         with self._lock:
@@ -393,30 +380,17 @@ class ControlEngine:
             if selected is None:
                 self.deactivate(channel)
                 return None
-            reason = self._trigger(selected.mode, channel, now_monotonic)
-            calculation = self._cycle.last_calculation(channel)
-            valid = (
-                calculation is not None
-                and calculation.input_timestamp == selected.input.timestamp
-                and calculation.mode == selected.mode
-            )
-            claimed = self._slots.claim(
-                f"allocation_{selected.mode.value}",
-                now=now_monotonic,
-                busy=busy,
-                event=bool(reason and valid),
-            )
-            if claimed is None:
+            slot = self._stage("allocation_" + channel, now_monotonic, busy)
+            if slot is None:
                 return None
-            _, slot = claimed
             self.observed_slots["allocation_" + channel] = (
                 slot.index,
                 slot.due_at,
                 slot.missed_before,
-                reason if slot.early else "PERIODIC",
+                "PERIODIC",
             )
-            snapshot = self._cycle.capture(channel, slot, now=now_utc)
-            if snapshot is None:
+            snapshot = self._snapshots.pop(channel, None)
+            if snapshot is None or snapshot.selected != selected:
                 return None
             calculation = self._cycle.last_calculation(channel)
             if calculation is None:
@@ -462,7 +436,6 @@ class ControlEngine:
                 },
             )
 
-            self._events.pop(channel, None)
             self._allocated_at[channel] = now_monotonic
             return candidate
 
@@ -501,15 +474,15 @@ class ControlEngine:
         now_utc: float,
         busy: bool = False,
     ) -> EngineSendDecision | None:
-        """一次发送槽返回经联合校验的候选，供第三阶段 Commander 提交。"""
+        """一次控制槽返回经联合校验的候选，供第三阶段 Commander 提交。"""
         with self._lock:
-            claimed = self._slots.claim("send", now=now_monotonic, busy=busy)
-            if claimed is None:
+            slot = self._stage("send", now_monotonic, busy)
+            if slot is None:
                 return None
-            generation, slot = claimed
+            generation = self._slots.generation
             config_hash, revision, states = self._cycle.current_state()
             if revision == 0:
-                return EngineSendDecision(slot.index, generation, None)
+                return EngineSendDecision(slot.index, generation, None, slot.deadline)
             p = self._cycle.latest_candidate("p", now=now_utc)
             q = self._cycle.latest_candidate("q", now=now_utc)
             joint = self._output_pipeline.process(
@@ -521,7 +494,7 @@ class ControlEngine:
                 state_revision=revision,
                 now=now_utc,
             )
-            return EngineSendDecision(slot.index, generation, joint)
+            return EngineSendDecision(slot.index, generation, joint, slot.deadline)
 
     def tick_query(self, *, now_monotonic: float, busy: bool = False) -> int | None:
         """原请求结果查询有独立固定周期；不得构造新的命令请求 ID。"""
@@ -555,13 +528,13 @@ class ControlEngine:
             self._settings = settings
             if device_inputs_changed:
                 self._updater = DeviceStateUpdater()
-                self._pending.clear()
-            self._events.clear()
+            self._slot = None
+            self._stages.clear()
+            self._snapshots.clear()
+            self._last_sample.clear()
+            self._allocated_at.clear()
             self._capabilities.clear()
-            self._previous.clear()
             self.observed_slots.clear()
-            for channel in ("p", "q"):
-                self.notify(channel, "CONFIG_APPLIED")
             if timing_changed:
                 self._slots.reconfigure(
                     anchor=monotonic_anchor,

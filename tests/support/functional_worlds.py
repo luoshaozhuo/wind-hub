@@ -104,7 +104,6 @@ def _frequency_modes(db: sqlite3.Connection, internal: str) -> None:
             mode.target_source = em.ENERGY_TARGET_SOURCE_INTERNAL
             mode.filter.activation_threshold = 0.1
             mode.filter.release_threshold = 0.04
-            mode.cycle_s = 0.1
             if name == "PFR":
                 mode.target_kind = "increment"
                 mode.internal_reference_frequency_hz = 50.0

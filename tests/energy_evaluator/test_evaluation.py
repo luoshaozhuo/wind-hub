@@ -101,7 +101,7 @@ def test_violation_cancel_recovery_and_gap() -> None:
 
 
 def test_price_window_boundaries() -> None:
-    clock = Timing(0, 20, 0, 1)
+    clock = Timing(0, 20, 0)
     contract = Settlement(
         "contract",
         (0, 20),
@@ -142,7 +142,7 @@ def test_month_boundary_and_overlapping_clauses() -> None:
         "month", (), "UTC", True, 1, "energy", None, None, "CNY", "actual", 1000, 1000, "export", ()
     )
     plan = Continuous(
-        Timing(january, march, 0, hour),
+        Timing(january, march, 0),
         contract,
         "wt",
         "meter",
@@ -207,7 +207,7 @@ def test_month_boundary_and_overlapping_clauses() -> None:
 
     single = replace(
         plan,
-        timing=Timing(left, right, 0, hour),
+        timing=Timing(left, right, 0),
         tariffs={(left * 1000, right * 1000): (Price(0, 1000000),)},
         settlement=replace(contract, cycle="contract", period_edges_ms=(left, right)),
     )

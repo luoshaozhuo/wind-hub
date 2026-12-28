@@ -239,6 +239,8 @@ async def test_history_replay(tmp_path: Path) -> None:
         "ambiguous",
         "foreign",
         "wrong_dispatch_revision",
+        "no_predecessor",
+        "at_predecessor",
         "before_output",
         "ordinary",
         "split_roles",
@@ -259,7 +261,7 @@ def test_archived_control_requires_unique_evidence(
     from energy_evaluator.infrastructure.adapters.outbound.ledger import Fact, Snapshot
 
     task = cfg.EvaluationTask(id="t", rule_id="r")
-    task.options.signal_bindings.add(device_id="d", role="target", unit="watt", period_ms=100)
+    task.options.signal_bindings.add(device_id="d", role="target", unit="watt")
     snapshot = Snapshot(cfg.Basis(farm_id="f"), cfg.Rule(), task, "v1")
     fact = Fact(snapshot, "trigger", pb.EventDetail())
     summary = fact.detail.summary
@@ -331,9 +333,12 @@ def test_archived_control_requires_unique_evidence(
     reader = History("127.0.0.1:51110", "x" * 32, control=True)
     if missing == "foreign":
         with pytest.raises(ValueError, match="越界"):
-            reader.attach_control(fact, "rev", 0)
+            reader.attach_control(fact, "rev", 0, 400000)
         return
-    reader.attach_control(fact, "rev", 0)
+    previous = (
+        None if missing == "no_predecessor" else 440000 if missing == "at_predecessor" else 400000
+    )
+    reader.attach_control(fact, "rev", 0, previous)
     if missing == "ordinary":
         assert not summary.trial_id and list(fact.detail.command_ids) == ["command"]
         stub.QueryCoverage.assert_called_once()

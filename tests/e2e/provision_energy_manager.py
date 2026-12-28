@@ -171,9 +171,9 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any], *, avc: bool = False)
     db.execute(
         "INSERT INTO serv_energy_manager "
         "(id,name,configuration_id,farm_id,hostname,bind_host,port,enabled,redis_endpoint,"
-        "commander_endpoint,t_config_rpc_s,t_send_s,t_rpc_s,t_query_s,t_state_s,batch_size,"
+        "commander_endpoint,t_config_rpc_s,control_period_s,t_rpc_s,query_period_s,batch_size,"
         "stream_buffer_size,max_subscriptions,startup_control_policy) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             _SERVICE,
             "D12 AGC",
@@ -186,9 +186,8 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any], *, avc: bool = False)
             "redis:6379",
             f"{host}:{port}",
             10,
-            1,
+            0.2,
             5,
-            2,
             0.2,
             64,
             256,
@@ -204,7 +203,6 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any], *, avc: bool = False)
         enabled=True,
         target_source=cfg.ENERGY_TARGET_SOURCE_GRPC,
         control_law=cfg.ENERGY_CONTROL_LAW_PI,
-        cycle_s=1,
         input_validity_s=5,
         target_max_age_s=10,
         target_kind="absolute",
@@ -228,14 +226,9 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any], *, avc: bool = False)
             channel=p,
             direction=direction,
             strategy=cfg.ENERGY_ALLOCATION_EQUAL,
-            cycle_s=2,
             tolerance=0.5,
             baseline_source="measured",
             equal_mode="equal_power",
-            event_triggers=[
-                cfg.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
-                cfg.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,
-            ],
         )
         db.execute(
             "INSERT INTO serv_energy_manager_policy "

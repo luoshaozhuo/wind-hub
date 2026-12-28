@@ -543,13 +543,11 @@ class SignalBinding(_message.Message):
     ROLE_FIELD_NUMBER: _builtins.int
     BUSINESS_POINT_ID_FIELD_NUMBER: _builtins.int
     UNIT_FIELD_NUMBER: _builtins.int
-    PERIOD_MS_FIELD_NUMBER: _builtins.int
     MAX_GAP_MS_FIELD_NUMBER: _builtins.int
     DEVICE_ID_FIELD_NUMBER: _builtins.int
     role: _builtins.str
     business_point_id: _builtins.str
     unit: _builtins.str
-    period_ms: _builtins.int
     max_gap_ms: _builtins.int
     device_id: _builtins.str
     def __init__(
@@ -558,13 +556,12 @@ class SignalBinding(_message.Message):
         role: _builtins.str = ...,
         business_point_id: _builtins.str = ...,
         unit: _builtins.str = ...,
-        period_ms: _builtins.int = ...,
         max_gap_ms: _builtins.int = ...,
         device_id: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["business_point_id", b"business_point_id", "device_id", b"device_id", "max_gap_ms", b"max_gap_ms", "period_ms", b"period_ms", "role", b"role", "unit", b"unit"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["business_point_id", b"business_point_id", "device_id", b"device_id", "max_gap_ms", b"max_gap_ms", "role", b"role", "unit", b"unit"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

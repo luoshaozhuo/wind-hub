@@ -406,7 +406,7 @@ class EnergyService:
                 except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                     self._last_error = str(exc)
                     self.record("CONTROL_ARM_REJECTED", str(exc))
-            period = self._prepared.dto.service.t_state_s
+            period = self._prepared.dto.service.control_period_s
             now = time.monotonic()
             due += max(1, int((now - due) / period) + 1) * period
             await asyncio.sleep(max(0, due - now))
@@ -664,7 +664,7 @@ class EnergyService:
             mode, enabled, ready=self.state == common.RUNTIME_READY
         )
         if self._runner:
-            self._runner.wake(mode.channel, "MODE_CHANGED")
+            self._runner.wake()
         self.record("MODE_CONTROL", f"{mode.value}:enabled={value}")
         return value
 
@@ -679,7 +679,7 @@ class EnergyService:
             ready=self.state == common.RUNTIME_READY,
         )
         if self._runner:
-            self._runner.wake(channel, "PERMISSION_CHANGED")
+            self._runner.wake()
         self.record("DEVICE_CONTROL", f"{device_id}:{channel}:enabled={value}")
         return value
 

@@ -8,7 +8,6 @@ class Timing:
     effective_from_ms: int
     effective_to_ms: int | None
     late_ms: int
-    period_ms: int
 
 
 @dataclass(frozen=True)

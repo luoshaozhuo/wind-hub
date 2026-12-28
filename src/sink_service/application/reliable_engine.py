@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import time
-from collections import OrderedDict, deque
+from collections import deque
 from datetime import UTC, datetime
 from typing import Any
 
@@ -76,9 +77,8 @@ class ReliableDeliveryEngine:
     def __init__(self, io: ReliableIO) -> None:
         self._io = io
         self.buffer: HistoryBuffer
-        self._seen: OrderedDict[int, None] = OrderedDict()
+        self._receipts: dict[int, tuple[str, str]] = {}
         self._wake = asyncio.Event()
-        self._diagnostics: set[asyncio.Task[None]] = set()
         self._drain_until = 0.0
         self._submitted = False
         self._prefetching = False
@@ -98,18 +98,21 @@ class ReliableDeliveryEngine:
     async def _read_snapshot(self) -> Record | None:
         raise NotImplementedError
 
-    async def _diagnose(self, message: ReliableMessagePort, reason: str) -> None:
-        try:
-            await self._io._dead_letter(message, reason)
-        except Exception:
-            logger.exception("invalid telemetry diagnostic failed")
+    async def _checkpoint(self, rows: dict[int, tuple[str, str]]) -> None:
+        """原子替换成功后才允许推进源确认。"""
+        raise NotImplementedError
 
     async def _retry_pause(self, seconds: float) -> None:
         """A STOP must not wait for the full transient backoff."""
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._stop.wait(), timeout=seconds)
 
-    async def _admit(self, message: ReliableMessagePort) -> int:
+    async def _guard_disposition(self, message: ReliableMessagePort) -> None:
+        """不能用新过滤规则或死信覆盖已有目标交付责任。"""
+        if message.metadata.stream_sequence in self._receipts:
+            raise RuntimeError("existing Kafka receipt requires matching projection")
+
+    async def _admit(self, message: ReliableMessagePort) -> int | None:
         """返回过滤点数。仅明确的输入错误可登记拒收，内部异常交回来源。"""
         self.received_batches_total += 1
         try:
@@ -127,6 +130,7 @@ class ReliableDeliveryEngine:
             self.input_values_total += len(batch.samples)
             selected = select_reliable(batch, self._selector)
             if not selected.count:
+                await self._guard_disposition(message)
                 logger.info(
                     "Reliable zero-match ACK delivery=%s revision=%s reason=%s batch_values=%d",
                     self._definition.delivery_id,
@@ -155,31 +159,32 @@ class ReliableDeliveryEngine:
                 batch.device_id,
                 selected.items[0].sample_id,
                 selected.count,
+                source=message,
             )
-            now = time.time()
-            if not self.buffer.admit(r, now, late=now - r.event > self._reliable["buffer_seconds"]):
-                self.rejected_batches_total += 1
-            self._wake.set()
         except ValueError as exc:
             self.rejected_batches_total += 1
-            if len(self._diagnostics) < 4:
-                task = asyncio.create_task(self._diagnose(message, str(exc)))
-                self._diagnostics.add(task)
-                task.add_done_callback(self._diagnostics.discard)
-            else:
-                logger.warning("history diagnostic queue full")
-        return 0
+            await self._guard_disposition(message)
+            await self._io._dead_letter(message, str(exc))
+            return 0
+        now = time.time()
+        if not self.buffer.admit(r, now, late=now - r.event > self._reliable["buffer_seconds"]):
+            self.rejected_batches_total += 1
+            raise RuntimeError("reliable admission refused; retain source")
+        self._wake.set()
+        return None
 
     async def _receive(self, message: ReliableMessagePort, delay: float) -> bool:
         try:
-            seq = getattr(message.metadata, "stream_sequence", 0)
-            filtered = 0
-            if not seq or seq not in self._seen:
-                filtered = await self._admit(message)
-                if seq:
-                    self._seen[seq] = None
-                    if len(self._seen) > self._reliable["pull_max_messages"] * 2:
-                        self._seen.popitem(last=False)
+            seq = message.metadata.stream_sequence
+            if seq <= 0:
+                raise RuntimeError("missing durable stream position")
+            if seq in self.buffer.sources:
+                # 重投不能越过原生写入，也不能创建第二份待发记录。
+                await message.extend()
+                return True
+            filtered = await self._admit(message)
+            if filtered is None:
+                return True
         except Exception as exc:
             self.last_error = f"source preparation failed: {exc}"
             try:
@@ -187,6 +192,9 @@ class ReliableDeliveryEngine:
             except Exception:
                 logger.warning("source NAK unavailable", exc_info=True)
             return False
+        return await self._ack(message, filtered)
+
+    async def _ack(self, message: ReliableMessagePort, filtered: int = 0) -> bool:
         started = time.monotonic()
         try:
             await message.ack(timeout=min(5, self._reliable["ack_wait_seconds"] / 2))
@@ -204,7 +212,7 @@ class ReliableDeliveryEngine:
         return True
 
     async def _process_window(self, messages: list[ReliableMessagePort], delay: float) -> bool:
-        """来源确认并发有界，不等 Kafka。"""
+        """来源接纳有界并发，已选择项由写入结果负责确认。"""
         ok = True
         for pos in range(0, len(messages), 32):
             # 停机后不再接纳下一组，未确认部分仍归原 Durable，保留当前组 ACK。
@@ -264,8 +272,9 @@ class ReliableDeliveryEngine:
         buf = self.buffer
         records = list(buf.flight.values())
         groups: dict[tuple[bytes, int], list[int]] = {}
-        for index, record in enumerate(records):
-            groups.setdefault((record.key, record.stripe), []).append(index)
+        positions = {j: r.stream_sequence for j, r in enumerate(records) if r.source}
+        acknowledged: set[int] = set()
+        held: set[int] = set()
         delivered: set[int] = set()
         rejected: dict[int, str] = {}
         errors: list[str] = []
@@ -280,6 +289,30 @@ class ReliableDeliveryEngine:
         try:
             await self._verify_target()
             # 验代可能跨过退出冻结点。此时记录仍未提交，不能在快照后再交给 Kafka。
+            if self._stop.is_set() and time.monotonic() >= self._drain_until:
+                buf.finish(set(), replay=replay)
+                return False
+            window = self._receipts.copy()
+            for j, r in enumerate(records):
+                if j in positions:
+                    seq = positions[j]
+                    digest = hashlib.sha256(r.payload).hexdigest()
+                    prior = window.get(seq)
+                    if prior:
+                        if prior == ("confirmed", digest):
+                            acknowledged.add(j)
+                        else:
+                            held.add(j)
+                            rejected[j] = "unknown"
+                            errors.append("unresolved or conflicting Kafka write")
+                        continue
+                    window[seq] = ("pending", digest)
+                groups.setdefault((r.key, r.stripe), []).append(j)
+            if len(window) > 2 * self._reliable["pull_max_messages"]:
+                raise RuntimeError("reliable receipt window exhausted")
+            if window != self._receipts:
+                await self._checkpoint(window)
+                self._receipts = window
             if self._stop.is_set() and time.monotonic() >= self._drain_until:
                 buf.finish(set(), replay=replay)
                 return False
@@ -302,8 +335,30 @@ class ReliableDeliveryEngine:
                     rejected[indices[0]] = "oversize"
                 if outcome.error:
                     errors.append(outcome.error)
-            if delivered:
+            if delivered or acknowledged:
                 await self._verify_target()
+            if positions:
+                settled = window.copy()
+                for j, seq in positions.items():
+                    if j in delivered:
+                        settled[seq] = ("confirmed", window[seq][1])
+                    elif j not in acknowledged and j not in held and rejected.get(j) != "unknown":
+                        del settled[seq]
+                if settled != window:
+                    await self._checkpoint(settled)
+                    self._receipts = settled
+                todo = sorted((delivered | acknowledged) & positions.keys())
+                for start in range(0, len(todo), 32):
+                    chunk = todo[start : start + 32]
+                    batch = [records[j].source for j in chunk]
+                    replies = await asyncio.gather(*(self._ack(m) for m in batch if m is not None))
+                    for j, ok in zip(chunk, replies, strict=True):
+                        if ok:
+                            self._receipts.pop(positions[j], None)
+                        else:
+                            errors.append("Kafka confirmed, source ACK unknown")
+                if todo:
+                    await self._checkpoint(self._receipts.copy())
             for outcome in results:
                 if isinstance(outcome, BatchOutcome):
                     self._record_write(outcome)
@@ -333,8 +388,8 @@ class ReliableDeliveryEngine:
                     "channel": "reliable",
                 }
             )
-        buf.finish(delivered, replay=replay, rejected=rejected)
-        ok = len(delivered) == len(records)
+        buf.finish(delivered | acknowledged, replay=replay, rejected=rejected)
+        ok = len(delivered | acknowledged) == len(records) and not errors
         self._writer_error = "" if ok else next(iter(errors), "Kafka delivery incomplete")
         if replay and delivered:
             self._last_replay = time.monotonic()
@@ -431,9 +486,6 @@ class ReliableDeliveryEngine:
                 self._consuming = False
                 self._stop.set()
                 self._wake.set()
-                for task in list(self._diagnostics):
-                    task.cancel()
-                await asyncio.gather(*self._diagnostics, return_exceptions=True)
 
     async def _consume(self) -> None:
         base_backoff = self._reliable["retry_base_ms"] / 1000

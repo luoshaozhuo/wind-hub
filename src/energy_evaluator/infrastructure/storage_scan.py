@@ -7,10 +7,18 @@ import json
 import sqlite3
 import time
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 import grpc
 
-from energy_evaluator.application.use_cases.replay import Reading, bounds, calculate
+from energy_evaluator.application.use_cases.replay import (
+    Reading,
+    UnstableCadenceError,
+    bounds,
+    calculate,
+    predecessor,
+    stable_intervals,
+)
 from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.domain.services.tracking import Tracking, Window
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
@@ -63,7 +71,9 @@ class Segment:
     fingerprint: str = ""
 
 
-def inspect_rows(rows: list[Reading], left: int, right: int, gap: int) -> Segment:
+def inspect_rows(
+    rows: list[Reading], left: int, right: int, gap: int, previous: int | None = None
+) -> Segment:
     selected = [row for row in rows if left <= row[0] < right]
     count = sum(None not in values.values() for _, values, _ in selected)
     if not selected:
@@ -72,12 +82,19 @@ def inspect_rows(rows: list[Reading], left: int, right: int, gap: int) -> Segmen
         return Segment("BAD_QUALITY", "INVALID_SIGNAL", count)
     if selected[0][0] - left > gap:
         return Segment("PARTIAL", "LEADING_GAP", count)
-    if any(b[0] - a[0] > gap for a, b in zip(selected, selected[1:], strict=False)):
+    intervals = [b[0] - a[0] for a, b in pairwise(selected)]
+    if previous is not None:
+        intervals.insert(0, selected[0][0] - previous)
+    if any(delta <= 0 or delta > gap for delta in intervals):
         return Segment("PARTIAL", "SAMPLE_GAP", count)
     if right - selected[-1][0] > gap:
         if any(row[0] >= right for row in rows):
             return Segment("PARTIAL", "TRAILING_GAP", count)
         return Segment("PENDING", "WATERMARK", count)
+    if len(intervals) < 2:
+        return Segment("PARTIAL", "INSUFFICIENT_SAMPLES", count)
+    if not stable_intervals(intervals):
+        return Segment("PARTIAL", "UNSTABLE_CADENCE", count)
     return Segment("COMPLETE", samples=count)
 
 
@@ -85,10 +102,17 @@ def tracking(
     binding: Binding, plan: Tracking, rows: list[Reading], left: int, right: int
 ) -> Segment:
     gap = plan.limits.max_gap_ms * 1000
-    report = inspect_rows(rows, left, right, gap)
+    previous = max((t for t, _, _ in rows if t < left), default=None)
+    report = inspect_rows(
+        rows,
+        left,
+        right,
+        gap,
+        previous if previous is not None and left - previous <= gap else None,
+    )
     if report.status != "COMPLETE":
         return report
-    if not rows or rows[0][0] >= left or left - max(t for t, _, _ in rows if t < left) > gap:
+    if previous is None or left - previous > gap:
         return Segment("PARTIAL", "MISSING_PREDECESSOR", report.samples)
     candidates = []
     for (before, old, _), (at, new, _) in zip(rows, rows[1:], strict=False):
@@ -109,6 +133,11 @@ def tracking(
             continue
         try:
             events = calculate(plan, at, at + 1, data)
+        except UnstableCadenceError:
+            report.pending += 1
+            report.status = "PARTIAL"
+            report.reason = "UNSTABLE_CADENCE"
+            continue
         except ValueError:
             events = []
         if not events:
@@ -128,12 +157,10 @@ def continuous(
     prior: bytes | None,
 ) -> Segment:
     gap = plan.gap * 1000
-    report = inspect_rows(rows, left, right, gap)
+    w = Window.restore(prior) if prior else Window()
+    report = inspect_rows(rows, left, right, gap, max(map(int, w.points), default=None))
     if report.status != "COMPLETE":
         return report
-    w = Window.restore(prior) if prior else Window()
-    if w.points and rows[0][0] - min(map(int, w.points)) > gap:
-        return Segment("PARTIAL", "BOUNDARY_GAP", report.samples)
 
     def totals() -> tuple[float, float]:
         periods = w.meter.periods if w.meter else []
@@ -197,7 +224,12 @@ class Scan:
                     report.status = "PARTIAL"
                     report.reason = "TRAILING_GAP"
         for fact in report.facts:
-            history.attach_control(fact, self.revision, start)
+            history.attach_control(
+                fact,
+                self.revision,
+                start,
+                predecessor(rows, micros(fact.detail.summary.window.start)),
+            )
         evidence = hashlib.sha256(json.dumps(rows, sort_keys=True).encode())
         for fact in report.facts:
             evidence.update(fact.detail.SerializeToString(deterministic=True))

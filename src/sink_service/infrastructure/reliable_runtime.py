@@ -49,7 +49,11 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import (
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
 from sink_service.infrastructure.history_snapshot import HistorySnapshot
-from sink_service.infrastructure.recovery_window import saved_target_binding, verify_target_binding
+from sink_service.infrastructure.recovery_window import (
+    DeliveryReceipts,
+    saved_target_binding,
+    verify_target_binding,
+)
 from sink_service.infrastructure.runtime_config import (
     RuntimeDelivery,
     RuntimeSinkPlan,
@@ -173,6 +177,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._source_epoch = ""
         self.target_binding: tuple[Path, str] | None = None
         self._target_epoch: tuple[str, str] | None = None
+        self._receipt_store: DeliveryReceipts | None = None
         self.snapshot: HistorySnapshot | None = None
         self.scope = ""
         self.demand = (
@@ -241,6 +246,11 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def _durable_id(delivery_id: str) -> str:
         return "wh_" + hashlib.sha256(delivery_id.encode("utf-8")).hexdigest()[:36]
 
+    async def _guard_disposition(self, message: ReliableMessagePort) -> None:
+        if self.target_binding and self._receipt_store is None:
+            await self._verify_target()
+        await super()._guard_disposition(message)
+
     async def _verify_target(self) -> None:
         """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
         if self.output_quota and self.output_quota.quarantined_for_sink(self._definition.sink_id):
@@ -273,6 +283,44 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._target_epoch = target
         if target != self._target_epoch:
             raise RuntimeError("Kafka generation mismatch")
+
+        if self.target_binding and self._receipt_store is None:
+            directory, service = self.target_binding
+            if not all(part and part != "None" for part in self._source_epoch.split("/")):
+                raise RuntimeError("missing source generation")
+            binding = json.dumps(
+                [
+                    self.scope,
+                    self._nats["reliable_stream"],
+                    self._source_epoch,
+                    self._definition.sink_id,
+                    self._topic,
+                    target,
+                ],
+                separators=(",", ":"),
+            )
+            store = DeliveryReceipts(
+                directory,
+                service,
+                self._definition.delivery_id,
+                binding,
+                2 * self._reliable["pull_max_messages"],
+            )
+            rows = await asyncio.to_thread(store.load)
+            if self._receipt_store is None:
+                self._receipts = rows
+                self._receipt_store = store
+
+    async def _checkpoint(self, rows: dict[int, tuple[str, str]]) -> None:
+        if self._receipt_store is not None:
+            task = asyncio.create_task(asyncio.to_thread(self._receipt_store.save, rows))
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                await task
+                raise
+        elif self.target_binding:
+            raise RuntimeError("missing reliable receipt store")
 
     async def start(self) -> None:
         if self._task is not None:
@@ -358,7 +406,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._source_epoch = (
                 f"{getattr(stream, 'created', None)}/{getattr(actual, 'created', None)}"
             )
-            self._seen.clear()
+            self._receipt_store = None
             self._subscription = BoundedPull(
                 client,
                 stream_name,
@@ -497,6 +545,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         if (
             normal_stop
             and pending
+            and all(item.source is None for item in buf.flight.values())
             and self.replay_unconfirmed
             and self._target_epoch
             and self._source_epoch
@@ -514,12 +563,18 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             *buf.history.values(),
             *buf.current.values(),
         )
+        # 源未确认的记录仍由原 Durable 持有，不能交给第二条快照回放路径。
+        items = tuple(item for item in items if item.source is None)
         if items and not await self._save_snapshot(items, deadline):
             return False
         if pending and self._task is not None:
             await asyncio.wait({self._task}, timeout=max(0.0, deadline - time.monotonic()))
             # 冻结后才明确失败的部分已回到历史队列。仅补存这些原序号，不重发未知项。
-            late = tuple(buf.history[seq] for seq in pending if seq in buf.history)
+            late = tuple(
+                buf.history[seq]
+                for seq in pending
+                if seq in buf.history and buf.history[seq].source is None
+            )
             if late:
                 return await self._save_snapshot(late, deadline)
         return True

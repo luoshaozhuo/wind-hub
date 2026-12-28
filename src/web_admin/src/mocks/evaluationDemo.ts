@@ -133,7 +133,6 @@ export async function withEvaluation(file: Snapshot) {
           business_point_id,
           unit,
           device_id,
-          period_ms: 100,
           max_gap_ms: 300,
         })),
       ),

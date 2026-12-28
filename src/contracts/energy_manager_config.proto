@@ -51,13 +51,14 @@ message EnergyManagerServiceOptions {
   string redis_endpoint = 3;
   string commander_endpoint = 4;
   double t_config_rpc_s = 5;
-  double t_send_s = 6;
+  reserved 6, 12;
+  reserved "t_send_s", "t_state_s";
+  double control_period_s = 14;
   double t_rpc_s = 7;
-  double t_query_s = 8;
+  double query_period_s = 8;
   uint32 batch_size = 9;
   uint32 stream_buffer_size = 10;
   uint32 max_subscriptions = 11;
-  double t_state_s = 12;
   EnergyStartupControlPolicy startup_control_policy = 13;
 }
 enum EnergyTargetSource {
@@ -114,7 +115,8 @@ message EnergyControlModeOptions {
   EnergySignalFilterOptions filter = 7;
   double input_validity_s = 8;
   double target_max_age_s = 9;
-  double cycle_s = 10;
+  reserved 10;
+  reserved "cycle_s";
   string target_kind = 11;
   uint32 pfr_target_mode = 12;
   double k_agc_set = 13;
@@ -207,18 +209,9 @@ message EnergyAllocationPolicyOptions {
   uint32 iteration_limit = 11;
   EnergyOptimizationOptions optimization = 12;
   ControlMode control_mode = 13;
-  // UR-02 独立于 UR-01 目标计算周期；同模式/通道 UP 与 DOWN 必须一致
-  double cycle_s = 14;
-  repeated EnergyAllocationEventTrigger event_triggers = 15;
+  reserved 14, 15;
+  reserved "cycle_s", "event_triggers";
   repeated EnergyBasisWeight weight_components = 16;
-}
-enum EnergyAllocationEventTrigger {
-  ENERGY_ALLOCATION_EVENT_TRIGGER_UNSPECIFIED = 0;
-  ENERGY_ALLOCATION_EVENT_TARGET_UPDATED = 1;
-  ENERGY_ALLOCATION_EVENT_CAPABILITY_CHANGED = 2;
-  ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED = 3;
-  ENERGY_ALLOCATION_EVENT_MODE_CHANGED = 4;
-  ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED = 5;
 }
 enum EnergyCapabilityKind {
   ENERGY_CAPABILITY_KIND_UNSPECIFIED = 0;

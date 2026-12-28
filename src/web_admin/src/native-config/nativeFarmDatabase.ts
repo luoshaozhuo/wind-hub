@@ -91,8 +91,14 @@ export function readNativeTasks(db: Database, farm: string, kind: NativeTaskKind
   const { table, service, key, detail, binding } = nativeTasks[kind]
   const schema = regularTables(db)
   if (!schema.has(table) || !schema.has(service)) throw Error('当前配置库缺少任务数据表。')
+  // 历史任务库可能只保存设备引用，预览时不构造控制点绑定。
+  const sourceBinding =
+    kind === 'commander' &&
+    !db.exec('PRAGMA table_info(task_commander)')[0]?.values.some((row) => row[1] === 'control_points')
+      ? 'NULL'
+      : binding
   const statement = db.prepare(
-    `SELECT t.id, t.${key}, ${detail}, ${binding}, t.enabled
+    `SELECT t.id, t.${key}, ${detail}, ${sourceBinding}, t.enabled
       FROM ${table} t JOIN ${service} s ON s.id = t.${key}
       WHERE s.farm_id = ? ORDER BY t.id LIMIT 4501`,
     [farm],

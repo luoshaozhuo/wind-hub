@@ -722,8 +722,7 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
     for mode, kind, value in ((Mode.AGC, "absolute", 25.0), (Mode.AVC, "reactive", -4.0)):
         inputs.set_device_enabled("wtg", mode.channel, True)
         inputs.accept(ControlInput(mode, Source.GRPC, kind, value, NOW, NOW + 20), now=NOW)
-    periods = {m.value: 1.0 for m in modes}
-    schedule = TaskSchedule(1, 1, 1, 1, 1, 1, 1, periods, periods)
+    schedule = TaskSchedule(1, 1)
     definition = replace(_definition("wtg"), dispatch_q=DispatchPolicy.PARTICIPATE, t_p_filt=1.0)
     policies = {
         (m, m.channel, direction): AllocationSettings(AllocationStrategy.EQUAL_POWER, 0.01)
@@ -750,14 +749,16 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
         ("q_external", False),
     ):
         engine.ingest("wtg", role, Sample(value, NOW, "GOOD", 30))
-    engine.set_pending("wtg", p=Interval(19, 23), q=Interval(-2, 1))
+    from energy_manager.application.services.joint_candidate import JointSetpoint
+
+    pending = ((JointSetpoint("wtg", 19, -2, 19, -2),), (JointSetpoint("wtg", 23, 1, 23, 1),))
     for tick, digest in enumerate(("a" * 64, "b" * 64)):
         now = NOW + tick
         if tick:
             engine.apply_global_hash(digest, applied_at=now)
             assert not engine.current_states()
             assert engine.ingest("wtg", "p_meas", Sample(24.0, now, "GOOD", 30))
-        assert engine.tick_state(now_monotonic=tick, now_utc=now)
+        assert engine.tick_state(now_monotonic=tick, now_utc=now, pending=pending)
         (state,) = engine.current_states()
         assert state.pending_p == Interval(19, 23) and state.pending_q == Interval(-2, 1)
         if tick:
@@ -835,8 +836,11 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
     )
     with pytest.raises(CandidateSupersededError):
         engine.validate_submission(joint, NOW + 1.03)
-    engine.set_pending("wtg", p=Interval(19, 51), q=None)
-    engine.tick_state(now_monotonic=2, now_utc=NOW + 2)
+    engine.tick_state(
+        now_monotonic=2,
+        now_utc=NOW + 2,
+        pending=(*pending, (JointSetpoint("wtg", 51, None, 51, 0),)),
+    )
     assert "UNSAFE_PQ_TRANSITION" in engine.current_states()[0].diagnostics
     denied = engine.tick_send(now_monotonic=2, now_utc=NOW + 2)
     assert denied is not None and denied.joint is None
@@ -986,8 +990,7 @@ async def test_verified_isolation_keeps_coincident_send_slot_for_healthy_devices
     wake = asyncio.Event()
     dispatch = CommandDispatchUseCase(engine, remote, (), wake)
     assert not await dispatch.query_due(now_monotonic=5)
-    assert wake.is_set()
-    remote.poll_unresolved.assert_not_awaited()
+    remote.poll_unresolved.assert_awaited_once()
     assert await dispatch.submit_due(now_monotonic=5, now_utc=5) is not None
     remote.submit.assert_awaited_once()
     engine.tick_query.return_value = None

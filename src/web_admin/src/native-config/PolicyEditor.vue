@@ -339,10 +339,10 @@ function submit() {
           !r.role ||
           !r.business_point_id ||
           !r.unit ||
-          !(r.period_ms > 0 && r.max_gap_ms >= r.period_ms),
+          !(r.max_gap_ms > 0),
       )
     )
-      return feedback.warning('请完善测点绑定，最大间隔不能小于采样周期。')
+      return feedback.warning('请完善测点绑定，最大间隔必须为正。')
     if (new Set(rows.map((r) => JSON.stringify([r.device_id, r.role]))).size !== rows.length)
       return feedback.warning('同一设备的信号角色不能重复。')
   }

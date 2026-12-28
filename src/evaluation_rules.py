@@ -75,9 +75,8 @@ def check_evaluation(data: EvaluationFields) -> None:
             not required <= roles
             or (data.algorithm == "tracking" and roles != required)
             or len(roles) != len(signals)
-            or len({b.period_ms for b in signals}) != 1
             or len({b.business_point_id for b in signals}) != len(signals)
-            or any(not b.period_ms or b.period_ms > b.max_gap_ms for b in signals)
+            or any(not b.max_gap_ms for b in signals)
         ):
             raise ValueError("invalid evaluation sampling")
 

@@ -1,0 +1,181 @@
+"""站级 P/Q 控制槽的候选竞争回归。"""
+
+import asyncio
+from dataclasses import replace
+from unittest.mock import Mock
+
+import pytest
+
+from energy_manager.application.dto.commander import (
+    SubmissionTrace,
+    TrackedRequest,
+    submission_trace,
+)
+from energy_manager.application.dto.control_input import (
+    ControlInput,
+    Mode,
+    ModeAuthorization,
+    Source,
+)
+from energy_manager.application.services.control_cycle import (
+    ActiveConfig,
+    CalculationConfig,
+    ControlCalculator,
+)
+from energy_manager.application.services.control_engine import (
+    CandidateSupersededError,
+    ControlEngine,
+    EngineSettings,
+)
+from energy_manager.application.services.runtime_slots import TaskSchedule
+from energy_manager.application.use_cases.command_dispatch import CommandDispatchUseCase
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.domain.services.allocation_planner import AllocationSettings
+from energy_manager.domain.services.control_law import ControllerParameters, Law
+from energy_manager.domain.services.power_allocation import AllocationStrategy
+from energy_manager.domain.value_objects.device import DispatchPolicy, Sample
+from tests.energy_manager.test_p0_regressions import _definition, _state
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
+
+async def run_station(n: int, fault: str):
+    modes = (Mode.AGC, Mode.AVC)
+    inputs = ControlInputManager(
+        tuple(ModeAuthorization(m, True, Source.GRPC, 1, 1) for m in modes),
+        service_allowed=True,
+        startup_service_enabled=True,
+        startup_modes=dict.fromkeys(modes, True),
+    )
+    defs = tuple(
+        replace(_definition(str(i)), dispatch_q=DispatchPolicy.PARTICIPATE) for i in range(10)
+    )
+    for i, d in enumerate(defs):
+        for m in modes:
+            inputs.set_device_enabled(d.device_id, m.channel, i < n)
+    schedule = TaskSchedule(0.2, 2)
+    policies = {
+        (m, m.channel, d): AllocationSettings(AllocationStrategy.EQUAL_POWER, 0.01)
+        for m in modes
+        for d in ("up", "down")
+    }
+    engine = ControlEngine(
+        settings=EngineSettings(ActiveConfig("a" * 64, 10), schedule, defs, policies, {}),
+        inputs=inputs,
+        calculator=ControlCalculator(
+            tuple(CalculationConfig(m, Law.DIRECT, ControllerParameters(kp=1.0)) for m in modes)
+        ),
+        monotonic_anchor=0,
+    )
+
+    def refresh(now):
+        for m, k, v in [(Mode.AGC, "absolute", 250.0), (Mode.AVC, "reactive", -4.0)]:
+            inputs.accept(ControlInput(m, Source.GRPC, k, v, now, now + 1), now=now)
+
+    remote = Mock(unresolved=frozenset(), isolated_devices=frozenset())
+    accepted = []
+    failures = []
+
+    async def submit(joint, bindings, *, now_utc):
+        trace = submission_trace.get()
+        trace.enter("REVALIDATE")
+        await asyncio.sleep(0)
+        if fault and abs(t - 51.001) < 0.0001:
+            refresh(now_utc + 0.002)
+            if fault == "journal":
+                trace.enter("JOURNAL")
+            if fault == "error":
+                raise RuntimeError("ordinary failure")
+        engine.validate_submission(joint, now_utc + 0.003)
+        trace.rpc_started = True
+        accepted.append(
+            (
+                round(t, 2),
+                sum(int(x.p_set is not None) + int(x.q_set is not None) for x in joint.setpoints),
+            )
+        )
+        remote.unresolved = frozenset({"req"})
+        return TrackedRequest(str(t), (), (), True, "ACCEPTED", False, (), (), joint.config_hash)
+
+    async def poll():
+        await asyncio.sleep(0)
+        remote.unresolved = frozenset()
+        return ()
+
+    remote.submit = submit
+    remote.poll_unresolved = poll
+    dispatch = CommandDispatchUseCase(engine, remote, ())
+    for j in range(300):
+        t = j / 5 + 0.001
+        now = 1798462697 + t
+        refresh(now)
+        for d in defs:
+            for role, s in _state(d, p_avail=50).signals.items():
+                engine.ingest(d.device_id, role, Sample(s.value, now, "GOOD", 1))
+            for role, v in (("q_meas", 0.0), ("q_enabled", True), ("q_external", False)):
+                engine.ingest(d.device_id, role, Sample(v, now, "GOOD", 1))
+        await dispatch.query_due(now_monotonic=t)
+        engine.tick_state(now_monotonic=t, now_utc=now)
+        for ch in ("p", "q"):
+            engine.tick_target(
+                ch,
+                now_monotonic=t,
+                now_utc=now,
+                sampled_at_s=now,
+                measured={"p_filt": 200.0, "q_filt": 0.0},
+            )
+            engine.tick_allocation(ch, now_monotonic=t, now_utc=now)
+        token = submission_trace.set(SubmissionTrace())
+        try:
+            await dispatch.submit_due(now_monotonic=t, now_utc=now)
+            await asyncio.sleep(0)
+            dispatch.collect_submission()
+            await dispatch.query_due(now_monotonic=t + 0.01)
+        except RuntimeError as exc:
+            assert fault == "error" and str(exc) == "ordinary failure"
+            failures.append(t)
+        except CandidateSupersededError:
+            failures.append(t)
+        finally:
+            submission_trace.reset(token)
+    return accepted, failures
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("n", [9, 10])
+@pytest.mark.parametrize("fault", ["", "refresh", "journal", "error"])
+async def test_station_dispatch_complete(n: int, fault: str) -> None:
+    rows, errors = await run_station(n, fault)
+    assert errors == ([51.001] if fault else [])
+    assert rows == [(j / 5, 2 * n) for j in range(300) if not fault or j != 255]
+    assert sum(count for _, count in rows) == (300 - bool(fault)) * 2 * n
+
+
+@pytest.mark.asyncio
+async def test_expired_preflight_does_not_occupy_next_tick() -> None:
+    engine = Mock()
+    decision = engine.tick_send.return_value
+    decision.deadline = 0.2
+    remote = Mock(unresolved=frozenset())
+    calls = []
+
+    async def submit(joint, bindings, *, now_utc):
+        if now_utc == 1:
+            await asyncio.Event().wait()
+        calls.append(now_utc)
+        return Mock(accepted=True)
+
+    remote.submit = submit
+    dispatch = CommandDispatchUseCase(engine, remote, ())
+    trace = SubmissionTrace()
+    token = submission_trace.set(trace)
+    try:
+        assert await dispatch.submit_due(now_utc=1, now_monotonic=0) is None
+        assert not dispatch.discard_expired(trace, 0.1999)
+        assert dispatch.discard_expired(trace, 0.2)
+        decision.deadline = 0.4
+        assert await dispatch.submit_due(now_utc=1.2, now_monotonic=0.2)
+        await dispatch.drain()
+        assert calls == [1.2] and not dispatch.busy
+    finally:
+        submission_trace.reset(token)

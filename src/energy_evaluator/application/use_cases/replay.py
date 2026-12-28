@@ -1,12 +1,32 @@
 """历史证据按时间顺序推进与在线相同的事件识别器。"""
 
-from collections.abc import Iterable
+from bisect import bisect_left
+from collections.abc import Iterable, Sequence
+from statistics import median
 
 from energy_evaluator.domain.services.continuous import Continuous, Meter
 from energy_evaluator.domain.services.events import Event
 from energy_evaluator.domain.services.tracking import Tracking, Window
 
 type Reading = tuple[int, dict[str, float | None], str]
+
+
+class UnstableCadenceError(ValueError):
+    """实测间隔失稳，不能作为完整观察窗。"""
+
+
+def predecessor(rows: list[Reading], at: int) -> int | None:
+    """只对存在实测阶跃点的有序序列返回其前一时标。"""
+    i = bisect_left(rows, at, key=lambda row: row[0])
+    return rows[i - 1][0] if 0 < i < len(rows) and rows[i][0] == at else None
+
+
+def stable_intervals(intervals: Sequence[int]) -> bool:
+    """用实测微秒间隔识别异常短间隔、漏行和变频，不推断计划槽数。"""
+    if len(intervals) < 2 or max(intervals) >= 2 * min(intervals):
+        return False
+    centre = median(intervals)
+    return all(2 * abs(delta - centre) < centre for delta in intervals)
 
 
 def bounds(plan: Tracking | Continuous, left: int, right: int) -> tuple[int, int]:
@@ -28,6 +48,7 @@ def calculate(
     gap = (plan.gap if isinstance(plan, Continuous) else plan.limits.max_gap_ms) * 1000
     window = Window()
     meter = Meter()
+    intervals: list[int] = []
     previous: Reading | None = None
     output = []
     expected = set(plan.signals.values())
@@ -47,6 +68,8 @@ def calculate(
             raise ValueError(
                 f"历史时标不连续 previous_us={previous[0]} at_us={at} max_gap_us={gap}"
             )
+        if previous is not None:
+            intervals.append(at - previous[0])
         if isinstance(plan, Continuous):
             if previous is None and at != first:
                 raise ValueError("缺少账期初始状态")
@@ -78,4 +101,6 @@ def calculate(
             f"缺少尾部数据 watermark_us={window.watermark} "
             f"required_us={right + plan.limits.observe_ms * 1000}"
         )
+    if not stable_intervals(intervals):
+        raise UnstableCadenceError("历史采样间隔失稳或证据不足")
     return output

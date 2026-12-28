@@ -1,10 +1,10 @@
-"""固定时槽执行计划：状态、目标、P/Q 分配与命令阶段分频运行。"""
+"""控制和结果回查共用单调时基，各自认领时槽。"""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from threading import RLock
 
 from energy_manager.domain.services.fixed_slots import FixedSlotClock, SlotClaim
@@ -12,38 +12,11 @@ from energy_manager.domain.services.fixed_slots import FixedSlotClock, SlotClaim
 
 @dataclass(frozen=True, slots=True)
 class TaskSchedule:
-    state_s: float
-    target_p_s: float
-    target_q_s: float
-    allocation_p_s: float
-    allocation_q_s: float
-    send_s: float
-    query_s: float
-    mode_target_s: Mapping[str, float] = field(default_factory=dict)
-    mode_allocation_s: Mapping[str, float] = field(default_factory=dict)
-
-    triggers: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    control_period_s: float
+    query_period_s: float
 
     def periods(self) -> dict[str, float]:
-        clocks = {
-            "state": self.state_s,
-            "send": self.send_s,
-            "query": self.query_s,
-        }
-        if self.mode_target_s:
-            clocks.update({f"target_{mode}": period for mode, period in self.mode_target_s.items()})
-        else:
-            clocks.update(target_p=self.target_p_s, target_q=self.target_q_s)
-        if self.mode_allocation_s:
-            clocks.update(
-                {f"allocation_{mode}": period for mode, period in self.mode_allocation_s.items()}
-            )
-        else:
-            clocks.update(
-                allocation_p=self.allocation_p_s,
-                allocation_q=self.allocation_q_s,
-            )
-        return clocks
+        return {"control": self.control_period_s, "query": self.query_period_s}
 
 
 class RuntimeSlots:
@@ -62,18 +35,12 @@ class RuntimeSlots:
         with self._lock:
             return self._generation
 
-    def due(self, task: str, now: float) -> bool:
-        with self._lock:
-            return self._clocks[task].due(now)
-
-    def claim(
-        self, task: str, *, now: float, busy: bool, event: bool = False
-    ) -> tuple[int, SlotClaim] | None:
+    def claim(self, task: str, *, now: float, busy: bool) -> tuple[int, SlotClaim] | None:
         with self._lock:
             clock = self._clocks.get(task)
             if clock is None:
                 raise ValueError("unconfigured runtime task")
-            claimed = clock.claim(now=now, busy=busy, event=event)
+            claimed = clock.claim(now=now, busy=busy)
             if claimed is None:
                 return None
             return self._generation, claimed

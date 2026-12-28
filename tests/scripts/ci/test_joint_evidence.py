@@ -83,7 +83,7 @@ def test_em_supply_is_atomic_and_validates_units(tmp_path: Path) -> None:
     expected, first = revision(bound)
     assert first and expected == first
     with closing(sqlite3.connect(bound)) as db, db:
-        db.execute("UPDATE serv_energy_manager SET t_state_s=0.3")
+        db.execute("UPDATE serv_energy_manager SET control_period_s=0.3")
     expected, second = revision(bound)
     assert second != first and expected == second
     assert seed.read_bytes() == original
@@ -1094,3 +1094,77 @@ def test_recovery_requires_applied_hash_and_dependency_readiness(monkeypatch, tm
         "active",
         "active",
     ]
+
+
+@pytest.mark.parametrize("last", [250, 450])
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_ctrl07_final_setpoint_feedback(
+    last: int, overwrite: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from tests.e2e import test_control_safety as safety
+
+    case = {
+        "commands": [{"value": 250}, {"value": 450}],
+        "expected_lower": 247500,
+        "expected_upper": 252500,
+        "feedback": {},
+    }
+    now = datetime.now(UTC)
+    records = []
+    audit = []
+    rows = []
+    for i, target in enumerate((700 - last, last)):
+        identity = {
+            "request_id": f"r{i}",
+            "command_id": f"c{i}",
+            "device_id": "wtg",
+            "point_id": "p",
+        }
+        step = 1 if overwrite else i + 1
+        hidden = overwrite and not i
+        records.append(
+            {
+                **identity,
+                "settled": True,
+                "effective_step": step,
+                "execution": "OVERWRITTEN" if hidden else "APPLIED",
+            }
+        )
+        for j, state in enumerate(("ACCEPTED", "EXECUTING", "SUCCEEDED")):
+            audit.append(
+                {
+                    **identity,
+                    "state": state,
+                    "caller_id": "gateway",
+                    "outcome": "CONFIRMED_SUCCESS",
+                    "requested_value": target * 1000,
+                    "occurred_at": (now + timedelta(milliseconds=i * 3 + j)).isoformat(),
+                }
+            )
+        if not hidden:
+            rows.append(
+                {"sequence": step, "value": target * 1000, "time": now + timedelta(seconds=step)}
+            )
+    fifo = safety._fifo_order(records[::-1], audit[::-1])
+    final = safety._physical_writes(records[::-1], audit, case["commands"], rows)[-1]
+    assert final["command_id"] == fifo[-1]
+    low, high = safety._final_feedback_bounds(case, final["watts"])
+    assert (low, high) == (last * 1000 - 2500, last * 1000 + 2500)
+    active = {**case, "expected_lower": low, "expected_upper": high}
+    clock = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda dt: clock.__setitem__(0, clock[0] + dt))
+    for value in ((700 - last) * 1000, high + 1, low - 1, low, high):
+        sample = {"time": final["time"] + timedelta(seconds=1), "value": value}
+        monkeypatch.setattr(safety, "_actual_feedback", lambda *_, s=sample: [s])
+        args = ({}, active, final["time"], clock[0] + 1, tmp_path / "feedback.json")
+        if low <= value <= high:
+            assert safety._wait_feedback(*args) == [sample]
+        else:
+            with pytest.raises(AssertionError, match="no in-range"):
+                safety._wait_feedback(*args)
+    for a, b in [(0, 500000), (247500, 253000), (300000, 299000), (float("nan"), 252500)]:
+        with pytest.raises(AssertionError):
+            safety._final_feedback_bounds(
+                {**case, "expected_lower": a, "expected_upper": b}, last * 1000
+            )

@@ -174,29 +174,6 @@ ENERGY_WEIGHT_AVAILABLE: EnergyWeightBasis.ValueType  # 3
 ENERGY_WEIGHT_HEADROOM: EnergyWeightBasis.ValueType  # 4
 Global___EnergyWeightBasis: _TypeAlias = EnergyWeightBasis  # noqa: Y015
 
-class _EnergyAllocationEventTrigger:
-    ValueType = _typing.NewType("ValueType", _builtins.int)
-    V: _TypeAlias = ValueType  # noqa: Y015
-
-class _EnergyAllocationEventTriggerEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyAllocationEventTrigger.ValueType], _builtins.type):
-    DESCRIPTOR: _descriptor.EnumDescriptor
-    ENERGY_ALLOCATION_EVENT_TRIGGER_UNSPECIFIED: _EnergyAllocationEventTrigger.ValueType  # 0
-    ENERGY_ALLOCATION_EVENT_TARGET_UPDATED: _EnergyAllocationEventTrigger.ValueType  # 1
-    ENERGY_ALLOCATION_EVENT_CAPABILITY_CHANGED: _EnergyAllocationEventTrigger.ValueType  # 2
-    ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED: _EnergyAllocationEventTrigger.ValueType  # 3
-    ENERGY_ALLOCATION_EVENT_MODE_CHANGED: _EnergyAllocationEventTrigger.ValueType  # 4
-    ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED: _EnergyAllocationEventTrigger.ValueType  # 5
-
-class EnergyAllocationEventTrigger(_EnergyAllocationEventTrigger, metaclass=_EnergyAllocationEventTriggerEnumTypeWrapper): ...
-
-ENERGY_ALLOCATION_EVENT_TRIGGER_UNSPECIFIED: EnergyAllocationEventTrigger.ValueType  # 0
-ENERGY_ALLOCATION_EVENT_TARGET_UPDATED: EnergyAllocationEventTrigger.ValueType  # 1
-ENERGY_ALLOCATION_EVENT_CAPABILITY_CHANGED: EnergyAllocationEventTrigger.ValueType  # 2
-ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED: EnergyAllocationEventTrigger.ValueType  # 3
-ENERGY_ALLOCATION_EVENT_MODE_CHANGED: EnergyAllocationEventTrigger.ValueType  # 4
-ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED: EnergyAllocationEventTrigger.ValueType  # 5
-Global___EnergyAllocationEventTrigger: _TypeAlias = EnergyAllocationEventTrigger  # noqa: Y015
-
 class _EnergyCapabilityKind:
     ValueType = _typing.NewType("ValueType", _builtins.int)
     V: _TypeAlias = ValueType  # noqa: Y015
@@ -464,26 +441,24 @@ class EnergyManagerServiceOptions(_message.Message):
     REDIS_ENDPOINT_FIELD_NUMBER: _builtins.int
     COMMANDER_ENDPOINT_FIELD_NUMBER: _builtins.int
     T_CONFIG_RPC_S_FIELD_NUMBER: _builtins.int
-    T_SEND_S_FIELD_NUMBER: _builtins.int
+    CONTROL_PERIOD_S_FIELD_NUMBER: _builtins.int
     T_RPC_S_FIELD_NUMBER: _builtins.int
-    T_QUERY_S_FIELD_NUMBER: _builtins.int
+    QUERY_PERIOD_S_FIELD_NUMBER: _builtins.int
     BATCH_SIZE_FIELD_NUMBER: _builtins.int
     STREAM_BUFFER_SIZE_FIELD_NUMBER: _builtins.int
     MAX_SUBSCRIPTIONS_FIELD_NUMBER: _builtins.int
-    T_STATE_S_FIELD_NUMBER: _builtins.int
     STARTUP_CONTROL_POLICY_FIELD_NUMBER: _builtins.int
     bind_host: _builtins.str
     port: _builtins.int
     redis_endpoint: _builtins.str
     commander_endpoint: _builtins.str
     t_config_rpc_s: _builtins.float
-    t_send_s: _builtins.float
+    control_period_s: _builtins.float
     t_rpc_s: _builtins.float
-    t_query_s: _builtins.float
+    query_period_s: _builtins.float
     batch_size: _builtins.int
     stream_buffer_size: _builtins.int
     max_subscriptions: _builtins.int
-    t_state_s: _builtins.float
     @_builtins.property
     def startup_control_policy(self) -> Global___EnergyStartupControlPolicy: ...
     def __init__(
@@ -494,18 +469,17 @@ class EnergyManagerServiceOptions(_message.Message):
         redis_endpoint: _builtins.str = ...,
         commander_endpoint: _builtins.str = ...,
         t_config_rpc_s: _builtins.float = ...,
-        t_send_s: _builtins.float = ...,
+        control_period_s: _builtins.float = ...,
         t_rpc_s: _builtins.float = ...,
-        t_query_s: _builtins.float = ...,
+        query_period_s: _builtins.float = ...,
         batch_size: _builtins.int = ...,
         stream_buffer_size: _builtins.int = ...,
         max_subscriptions: _builtins.int = ...,
-        t_state_s: _builtins.float = ...,
         startup_control_policy: Global___EnergyStartupControlPolicy | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["startup_control_policy", b"startup_control_policy"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["batch_size", b"batch_size", "bind_host", b"bind_host", "commander_endpoint", b"commander_endpoint", "max_subscriptions", b"max_subscriptions", "port", b"port", "redis_endpoint", b"redis_endpoint", "startup_control_policy", b"startup_control_policy", "stream_buffer_size", b"stream_buffer_size", "t_config_rpc_s", b"t_config_rpc_s", "t_query_s", b"t_query_s", "t_rpc_s", b"t_rpc_s", "t_send_s", b"t_send_s", "t_state_s", b"t_state_s"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["batch_size", b"batch_size", "bind_host", b"bind_host", "commander_endpoint", b"commander_endpoint", "control_period_s", b"control_period_s", "max_subscriptions", b"max_subscriptions", "port", b"port", "query_period_s", b"query_period_s", "redis_endpoint", b"redis_endpoint", "startup_control_policy", b"startup_control_policy", "stream_buffer_size", b"stream_buffer_size", "t_config_rpc_s", b"t_config_rpc_s", "t_rpc_s", b"t_rpc_s"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -687,7 +661,6 @@ class EnergyControlModeOptions(_message.Message):
     FILTER_FIELD_NUMBER: _builtins.int
     INPUT_VALIDITY_S_FIELD_NUMBER: _builtins.int
     TARGET_MAX_AGE_S_FIELD_NUMBER: _builtins.int
-    CYCLE_S_FIELD_NUMBER: _builtins.int
     TARGET_KIND_FIELD_NUMBER: _builtins.int
     PFR_TARGET_MODE_FIELD_NUMBER: _builtins.int
     K_AGC_SET_FIELD_NUMBER: _builtins.int
@@ -708,7 +681,6 @@ class EnergyControlModeOptions(_message.Message):
     control_law: Global___EnergyControlLaw.ValueType
     input_validity_s: _builtins.float
     target_max_age_s: _builtins.float
-    cycle_s: _builtins.float
     target_kind: _builtins.str
     pfr_target_mode: _builtins.int
     k_agc_set: _builtins.float
@@ -741,7 +713,6 @@ class EnergyControlModeOptions(_message.Message):
         filter: Global___EnergySignalFilterOptions | None = ...,
         input_validity_s: _builtins.float = ...,
         target_max_age_s: _builtins.float = ...,
-        cycle_s: _builtins.float = ...,
         target_kind: _builtins.str = ...,
         pfr_target_mode: _builtins.int = ...,
         k_agc_set: _builtins.float = ...,
@@ -758,7 +729,7 @@ class EnergyControlModeOptions(_message.Message):
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz", "_internal_reference_frequency_hz", b"_internal_reference_frequency_hz", "_internal_reference_voltage_v", b"_internal_reference_voltage_v", "filter", b"filter", "internal_droop_kw_per_hz", b"internal_droop_kw_per_hz", "internal_reference_frequency_hz", b"internal_reference_frequency_hz", "internal_reference_voltage_v", b"internal_reference_voltage_v", "law_params", b"law_params", "pfr_target_bias", b"pfr_target_bias", "pfr_target_rate_limit", b"pfr_target_rate_limit"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz", "_internal_reference_frequency_hz", b"_internal_reference_frequency_hz", "_internal_reference_voltage_v", b"_internal_reference_voltage_v", "channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "internal_droop_kw_per_hz", b"internal_droop_kw_per_hz", "internal_reference_frequency_hz", b"internal_reference_frequency_hz", "internal_reference_voltage_v", b"internal_reference_voltage_v", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz", "_internal_reference_frequency_hz", b"_internal_reference_frequency_hz", "_internal_reference_voltage_v", b"_internal_reference_voltage_v", "channel", b"channel", "control_law", b"control_law", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "internal_droop_kw_per_hz", b"internal_droop_kw_per_hz", "internal_reference_frequency_hz", b"internal_reference_frequency_hz", "internal_reference_voltage_v", b"internal_reference_voltage_v", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__internal_droop_kw_per_hz: _TypeAlias = _typing.Literal["internal_droop_kw_per_hz"]  # noqa: Y015
     _WhichOneofArgType__internal_droop_kw_per_hz: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz"]  # noqa: Y015
@@ -903,8 +874,6 @@ class EnergyAllocationPolicyOptions(_message.Message):
     ITERATION_LIMIT_FIELD_NUMBER: _builtins.int
     OPTIMIZATION_FIELD_NUMBER: _builtins.int
     CONTROL_MODE_FIELD_NUMBER: _builtins.int
-    CYCLE_S_FIELD_NUMBER: _builtins.int
-    EVENT_TRIGGERS_FIELD_NUMBER: _builtins.int
     WEIGHT_COMPONENTS_FIELD_NUMBER: _builtins.int
     channel: _energy_manager_pb2.ControlChannel.ValueType
     direction: Global___EnergyDirection.ValueType
@@ -917,12 +886,8 @@ class EnergyAllocationPolicyOptions(_message.Message):
     tolerance: _builtins.float
     iteration_limit: _builtins.int
     control_mode: _energy_manager_pb2.ControlMode.ValueType
-    cycle_s: _builtins.float
-    """UR-02 独立于 UR-01 目标计算周期；同模式/通道 UP 与 DOWN 必须一致"""
     @_builtins.property
     def optimization(self) -> Global___EnergyOptimizationOptions: ...
-    @_builtins.property
-    def event_triggers(self) -> _containers.RepeatedScalarFieldContainer[Global___EnergyAllocationEventTrigger.ValueType]: ...
     @_builtins.property
     def weight_components(self) -> _containers.RepeatedCompositeFieldContainer[Global___EnergyBasisWeight]: ...
     def __init__(
@@ -940,13 +905,11 @@ class EnergyAllocationPolicyOptions(_message.Message):
         iteration_limit: _builtins.int = ...,
         optimization: Global___EnergyOptimizationOptions | None = ...,
         control_mode: _energy_manager_pb2.ControlMode.ValueType = ...,
-        cycle_s: _builtins.float = ...,
-        event_triggers: _abc.Iterable[Global___EnergyAllocationEventTrigger.ValueType] | None = ...,
         weight_components: _abc.Iterable[Global___EnergyBasisWeight] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["optimization", b"optimization"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["baseline_source", b"baseline_source", "channel", b"channel", "control_mode", b"control_mode", "cycle_s", b"cycle_s", "direction", b"direction", "equal_mode", b"equal_mode", "event_triggers", b"event_triggers", "iteration_limit", b"iteration_limit", "optimization", b"optimization", "proportional_mode", b"proportional_mode", "redistribute_enabled", b"redistribute_enabled", "strategy", b"strategy", "tolerance", b"tolerance", "weight_components", b"weight_components", "weight_mode", b"weight_mode"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["baseline_source", b"baseline_source", "channel", b"channel", "control_mode", b"control_mode", "direction", b"direction", "equal_mode", b"equal_mode", "iteration_limit", b"iteration_limit", "optimization", b"optimization", "proportional_mode", b"proportional_mode", "redistribute_enabled", b"redistribute_enabled", "strategy", b"strategy", "tolerance", b"tolerance", "weight_components", b"weight_components", "weight_mode", b"weight_mode"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

@@ -503,7 +503,7 @@ class CycleCoordinator:
             return candidate
 
     def last_calculation(self, channel: str) -> Calculation | None:
-        """保留控制目标独立周期输出供后续合法分配时槽读取。"""
+        """相同源样本只推进一次控制器，分配使用本槽设备快照。"""
         with self._lock:
             return self._last_calculation.get(channel)
 
@@ -532,7 +532,7 @@ class CycleCoordinator:
             return self._config.config_hash, self._revision, self._states
 
     def require_new_cycle(self) -> None:
-        """解除旧写隔离后，旧快照和计算结果不能供新的分配槽使用。"""
+        """解除旧写隔离后，旧快照和计算结果不能供新的控制槽使用。"""
         with self._lock:
             self._states = ()
             self._revision += 1

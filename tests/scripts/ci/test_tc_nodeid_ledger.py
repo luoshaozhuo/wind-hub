@@ -79,7 +79,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
         "::test_configuration_recovery_serves_pinned_hash_until_sigterm[sink_service]",
         "tests/sink_service/delivery/test_jetstream_dlq_real.py"
-        "::test_unavailable_dlq_does_not_hold_invalid_source",
+        "::test_unavailable_dlq_retains_invalid_source",
         "tests/sink_service/test_realtime_real_link.py"
         "::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership",
     ),
@@ -145,7 +145,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/cross_module/test_kafka_storage_commit.py"
         "::test_kafka_all_requires_full_isr_and_recovers",
         "tests/sink_service/delivery/test_jetstream_dlq_real.py"
-        "::test_unavailable_dlq_does_not_hold_invalid_source",
+        "::test_unavailable_dlq_retains_invalid_source",
     ),
     "DG-TC-03": (
         "tests/data_generator/models/test_iec104_physical_projection.py"

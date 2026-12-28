@@ -7,7 +7,6 @@ interface Binding {
   role: string
   business_point_id: string
   unit: string
-  period_ms: number
   max_gap_ms: number
 }
 const rows = computed<Binding[]>(() => JSON.parse(model.value || '[]'))
@@ -39,7 +38,6 @@ function add() {
       role: '',
       business_point_id: '',
       unit: '',
-      period_ms: 100,
       max_gap_ms: 300,
     },
     ...rows.value,
@@ -85,12 +83,7 @@ function remove(index: number) {
           <template v-else>{{ k === 'role' ? (roles[row[k]] ?? row[k]) : row[k] }}</template>
         </template></el-table-column
       >
-      <el-table-column
-        v-for="k in ['period_ms', 'max_gap_ms'] as const"
-        :key="k"
-        :label="k === 'period_ms' ? '周期(ms)' : '最大间隔(ms)'"
-        width="112"
-      >
+      <el-table-column label="最大间隔(ms)" width="132">
         <template #default="{ row, $index }"
           ><el-input-number
             v-if="active === $index"
@@ -98,9 +91,9 @@ function remove(index: number) {
             :controls="false"
             :min="1"
             :precision="0"
-            :model-value="row[k]"
-            @update:model-value="update($index, { [k]: $event })"
-          /><template v-else>{{ row[k] }}</template></template
+            :model-value="row.max_gap_ms"
+            @update:model-value="update($index, { max_gap_ms: $event })"
+          /><template v-else>{{ row.max_gap_ms }}</template></template
         >
       </el-table-column>
       <el-table-column width="60"

@@ -47,15 +47,13 @@ def test_reject_invalid_period(period: float) -> None:
         FixedSlotClock(anchor=0, period=period)
 
 
-def test_event_consumes_one_future_slot_without_catchup() -> None:
+def test_early_wake_cannot_consume_future_slot() -> None:
     clock = FixedSlotClock(anchor=10, period=2)
     assert clock.claim(now=10, busy=False)
-    assert not clock.claim(now=10.99, busy=False, event=True)
-    assert not clock.claim(now=11, busy=True, event=True)
-    advanced = clock.claim(now=11, busy=False, event=True)
-    assert advanced and advanced.index == 1 and advanced.early
-    assert not clock.claim(now=11.5, busy=False, event=True)
-    assert not clock.claim(now=12, busy=False)
+    assert not clock.claim(now=10.99, busy=False)
+    assert not clock.claim(now=11, busy=True)
+    assert not clock.claim(now=11.5, busy=False)
+    assert clock.claim(now=12, busy=False)
     assert clock.due_after(now=12) == 14
     periodic = clock.claim(now=14, busy=False)
     assert periodic and periodic.index == 2 and periodic.missed_before == 0

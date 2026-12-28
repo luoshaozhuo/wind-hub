@@ -12,6 +12,7 @@ class SubmissionTrace:
     """当前异步发送调用独享的元数据。不得放入凭据、异常正文或指令内容。"""
 
     stage: str = "CANDIDATE"
+    deadline: float = float("inf")
     rpc_started: bool = False
     request_id: str = ""
     marks: dict[str, str] = field(default_factory=dict)

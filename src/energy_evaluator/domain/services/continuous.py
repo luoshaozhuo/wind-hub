@@ -106,7 +106,6 @@ class Period:
         cfg = plan.settlement
         detail = Outcome(plan.device, "continuous", self.start, until)
         detail.sample_count = self.sample_count
-        detail.expected_count = (until - self.start) // (plan.timing.period_ms * 1000)
         if self.first > self.start:
             self.gaps.insert(0, [self.start, self.first])
         for a, b in self.gaps:

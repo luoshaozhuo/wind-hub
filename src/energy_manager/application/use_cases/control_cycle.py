@@ -94,6 +94,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         self._targets = targets
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
+        self._commander = commander
         self._dispatcher = CommandDispatchUseCase(engine, commander, commands, wake)
         self._trace: SubmissionTrace | None = None
         self._dispatch_ns = 0
@@ -255,16 +256,22 @@ class ControlCycleUseCase(Generic[ResultT]):
         now_utc += waited
         try:
             publish_farm = (
-                self._engine.tick_state(now_monotonic=now_monotonic, now_utc=now_utc) is not None
+                self._engine.tick_state(
+                    now_monotonic=now_monotonic,
+                    now_utc=now_utc,
+                    pending=self._commander.pending_setpoints,
+                )
+                is not None
             )
         except Exception as exc:
             errors.append(("state", exc))
         try:
             state_ns = time.time_ns()
-            self._internal.update(self._measurements, now=now_utc)
+            if publish_farm:
+                self._internal.update(self._measurements, now=now_utc)
         except Exception as exc:
             errors.append(("internal_input", exc))
-        for channel in ("p", "q"):
+        for channel in ("p", "q") if publish_farm else ():
             try:
                 output = self._run_channel(channel, now_utc, now_monotonic)
                 if output is not None:
@@ -277,34 +284,54 @@ class ControlCycleUseCase(Generic[ResultT]):
         send_failure = None
         decision_ns = time.time_ns()
         decision = ""
-        if (errors or inhibit_dispatch) and self._engine.send_due(now_monotonic):
+        blocked = any(scope != "query" for scope, _ in errors) or inhibit_dispatch
+        if blocked and self._engine.send_due(now_monotonic):
             self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc, busy=True)
             decision = "SAFETY_BLOCKED"
-        if errors:
+        if blocked:
             self._engine.invalidate_candidates()
-        if self._trace is not None or (not errors and not inhibit_dispatch):
-            trace = self._trace or SubmissionTrace()
+        # 收回上槽回执和发起本槽提交可以在同一次唤醒完成。
+        for collecting in (True, False):
+            if collecting:
+                if self._trace is None:
+                    continue
+                trace = self._trace
+            elif blocked or not publish_farm or self._trace is not None:
+                continue
+            else:
+                trace = SubmissionTrace()
             token = submission_trace.set(trace)
             try:
-                if self._trace is not None:
+                if collecting:
                     decision_ns = self._dispatch_ns
-                    if not errors and not inhibit_dispatch and self._engine.send_due(now_monotonic):
-                        self._engine.tick_send(
-                            now_monotonic=now_monotonic, now_utc=now_utc, busy=True
-                        )
+                    if self._dispatcher.discard_expired(trace, now_monotonic):
+                        self._trace = None
+                        decision = "DROPPED_EXPIRED"
+                        continue
                     dispatched = self._dispatcher.collect_submission()
                     if dispatched is not None:
                         self._trace = None
                         decision = self._dispatcher.reason
+                    elif self._engine.send_due(now_monotonic):
+                        self._engine.tick_send(
+                            now_monotonic=now_monotonic, now_utc=now_utc, busy=True
+                        )
+                        decision = "IN_FLIGHT"
                 else:
-                    dispatched = await self._dispatcher.submit_due(
-                        now_utc=now_utc, now_monotonic=now_monotonic
+                    started = time.time_ns()
+                    receipt = await self._dispatcher.submit_due(
+                        now_utc=now_utc,
+                        now_monotonic=now_monotonic,
+                        defer_collection=dispatched is not None,
                     )
-                    decision = self._dispatcher.reason
-                    if decision == "SUBMISSION_UNCONFIRMED":
+                    if receipt is not None:
+                        dispatched = receipt
+                    if self._dispatcher.reason == "SUBMISSION_UNCONFIRMED":
                         self._trace = trace
-                        self._dispatch_ns = decision_ns
-                        decision = "SUBMITTING"
+                        self._dispatch_ns = started
+                    if not decision:
+                        decision = "SUBMITTING" if self._trace else self._dispatcher.reason
+                        decision_ns = started
             except Exception as exc:
                 self._trace = None
                 decision = (
