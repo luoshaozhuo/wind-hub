@@ -332,14 +332,24 @@
         "device_id": "REAL_DEVICE",
         "point_id": "REAL_POINT"
       },
-      "input_updates": [
-        {
-          "device_id": "REAL_DEVICE",
-          "point_id": "REAL_WRITABLE_PHYSICAL_INPUT",
-          "value": 12
+      "endpoints": {},
+      "standard": {
+        "kind": "pv",
+        "points": {
+          "irradiance_input": "irradiance_input",
+          "ambient_temperature_input": "ambient_temperature_input"
+        },
+        "limits": {
+          "irradiance_input": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ],
+          "ambient_temperature_input": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         }
-      ],
-      "endpoints": {}
+      }
     },
     "E2E-03": {
       "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-03_SCENARIO",
@@ -347,14 +357,34 @@
         "device_id": "REAL_DEVICE",
         "point_id": "REAL_POINT"
       },
-      "input_updates": [
-        {
-          "device_id": "REAL_DEVICE",
-          "point_id": "REAL_WRITABLE_PHYSICAL_INPUT",
-          "value": 12
-        }
-      ],
-      "endpoints": {}
+      "endpoints": {},
+      "standard": {
+        "kind": "bess",
+        "points": {
+          "soc_target": "soc_target",
+          "active_power_setpoint": "active_power_setpoint",
+          "reactive_power_setpoint": "reactive_power_setpoint"
+        },
+        "limits": {
+          "soc_target": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ],
+          "active_power_setpoint": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ],
+          "reactive_power_setpoint": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
+        },
+        "control_strategy": "power_demand",
+        "pcs_rated_active_power_w": "REPLACE_W",
+        "pcs_rated_apparent_power_va": "REPLACE_VA",
+        "soc_low_pct": "REPLACE_MIN_SOC",
+        "soc_high_pct": "REPLACE_MAX_SOC"
+      }
     },
     "E2E-04": {
       "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-04_SCENARIO",
@@ -377,8 +407,13 @@
         "device_id": "REAL_DEVICE",
         "point_id": "REAL_POINT"
       },
-      "input_updates": [],
-      "endpoints": {}
+      "endpoints": {},
+      "standard": {
+        "seed": "REPLACE_FIXED_SEED",
+        "csv_scenario_id": "REPLACE_CSV_SCENARIO",
+        "csv_path": "REPLACE_CSV_PATH",
+        "csv_sha256": "REPLACE_CSV_SHA256"
+      }
     },
     "E2E-06": {
       "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-06_SCENARIO",
@@ -516,7 +551,11 @@
             }
           ],
           "phase_kind": "start_stop",
-          "expected_direction": "BASELINE"
+          "expected_direction": "BASELINE",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -539,7 +578,11 @@
           ],
           "phase_kind": "mode_change",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -562,7 +605,11 @@
           ],
           "phase_kind": "rate_limit",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -585,9 +632,14 @@
           ],
           "phase_kind": "inertia_setting",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         }
-      ]
+      ],
+      "standard": {}
     },
     "CTRL-03": {
       "id": "CTRL-03",
@@ -707,7 +759,11 @@
             "REPLACE_APPROVED_FARM_MAX"
           ],
           "phase_kind": "nominal_agc",
-          "expected_direction": "BASELINE"
+          "expected_direction": "BASELINE",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -824,7 +880,11 @@
           ],
           "phase_kind": "unreachable_target",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -941,9 +1001,17 @@
           ],
           "phase_kind": "disabled_unit",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         }
-      ]
+      ],
+      "standard": {
+        "available_power": "REPLACE_AVAILABLE_POWER",
+        "disabled_device": "REPLACE_DISABLED_DEVICE"
+      }
     },
     "CTRL-04": {
       "id": "CTRL-04",
@@ -1063,7 +1131,11 @@
             "REPLACE_APPROVED_FARM_MAX"
           ],
           "phase_kind": "q_positive",
-          "expected_direction": "BASELINE"
+          "expected_direction": "BASELINE",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -1180,7 +1252,11 @@
           ],
           "phase_kind": "q_negative",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dcems_web",
@@ -1297,9 +1373,14 @@
           ],
           "phase_kind": "voltage_mode",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         }
-      ]
+      ],
+      "standard": {}
     },
     "CTRL-05": {
       "id": "CTRL-05",
@@ -1334,7 +1415,11 @@
             }
           ],
           "phase_kind": "deadband",
-          "expected_direction": "BASELINE"
+          "expected_direction": "BASELINE",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1363,7 +1448,11 @@
           ],
           "phase_kind": "low_frequency",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1392,7 +1481,11 @@
           ],
           "phase_kind": "high_frequency",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1421,7 +1514,11 @@
           ],
           "phase_kind": "boundary",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1450,9 +1547,17 @@
           ],
           "phase_kind": "recovery",
           "expected_direction": "RECOVER",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR"
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         }
-      ]
+      ],
+      "standard": {
+        "grid_device": "GRID_SIM01",
+        "grid_point": "grid_frequency_input"
+      }
     },
     "CTRL-06": {
       "id": "CTRL-06",
@@ -1487,7 +1592,11 @@
             }
           ],
           "phase_kind": "rising_rocof",
-          "expected_direction": "BASELINE"
+          "expected_direction": "BASELINE",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1516,7 +1625,11 @@
           ],
           "phase_kind": "falling_rocof",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1545,7 +1658,11 @@
           ],
           "phase_kind": "threshold",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         },
         {
           "source": "dg_disturbance",
@@ -1574,9 +1691,18 @@
           ],
           "phase_kind": "recovery",
           "expected_direction": "RECOVER",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR"
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "input_bounds": [
+            "REPLACE_LOWER",
+            "REPLACE_UPPER"
+          ]
         }
-      ]
+      ],
+      "standard": {
+        "grid_device": "GRID_SIM01",
+        "grid_point": "grid_frequency_input",
+        "step_s": 0.05
+      }
     }
   },
   "reload_case": {
@@ -1667,8 +1793,8 @@
   "deployment_modes": {
     "manual": {
       "mode": "manual",
-      "docker_host_env": "WIND_HUB_D12_MANUAL_DOCKER_HOST",
-      "business_project": "windhub-d12-manual-sample",
+      "docker_host_env": "WIND_HUB_D12_DOCKER_HOST",
+      "business_project": "windhub-d12-0123456789ab-manual",
       "configuration_project": "windhub-d12-manual-config",
       "configuration_container": "test-manual-configuration",
       "compose_file": "REPLACE_ABSOLUTE_COMPOSE_PATH",
@@ -1778,8 +1904,8 @@
     },
     "cli": {
       "mode": "cli",
-      "docker_host_env": "WIND_HUB_D12_CLI_DOCKER_HOST",
-      "business_project": "windhub-business",
+      "docker_host_env": "WIND_HUB_D12_DOCKER_HOST",
+      "business_project": "windhub-d12-0123456789ab-cli",
       "configuration_project": "windhub-d12-cli-config",
       "configuration_container": "test-cli-configuration",
       "compose_file": "REPLACE_ABSOLUTE_COMPOSE_PATH",
@@ -1885,6 +2011,125 @@
       "configuration": {
         "endpoint": "127.0.0.1:PORT",
         "token_env": "WIND_HUB_D12_CLI_CONFIGURATION_TOKEN"
+      }
+    },
+    "web": {
+      "mode": "web",
+      "docker_host_env": "WIND_HUB_D12_DOCKER_HOST",
+      "business_project": "windhub-d12-0123456789ab-web",
+      "configuration_project": "windhub-d12-web-config",
+      "configuration_container": "test-web-configuration",
+      "compose_file": "REPLACE_ABSOLUTE_COMPOSE_PATH",
+      "limits": {
+        "storage": "REPLACE_MILLICPU_AND_MEMORY_BYTES",
+        "commander": "REPLACE_MILLICPU_AND_MEMORY_BYTES",
+        "gateway-g1": "REPLACE_MILLICPU_AND_MEMORY_BYTES",
+        "gateway-g2": "REPLACE_MILLICPU_AND_MEMORY_BYTES",
+        "data-generator": "REPLACE_MILLICPU_AND_MEMORY_BYTES",
+        "collector": "REPLACE_MILLICPU_AND_MEMORY_BYTES",
+        "sink": "REPLACE_MILLICPU_AND_MEMORY_BYTES"
+      },
+      "containers": {
+        "storage": "test-web-storage",
+        "commander": "test-web-commander",
+        "gateway-g1": "test-web-gateway-g1",
+        "gateway-g2": "test-web-gateway-g2",
+        "data-generator": "test-web-data-generator",
+        "collector": "test-web-collector",
+        "sink": "test-web-sink"
+      },
+      "business_services": {
+        "storage": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "commander": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "gateway-g1": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "gateway-g2": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "data-generator": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "collector": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "sink": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        }
+      },
+      "generator": {
+        "endpoint": "127.0.0.1:PORT",
+        "scenario_id": "REAL_SCENARIO",
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT",
+        "token_env": "WIND_HUB_D12_GENERATOR_TOKEN",
+        "recording_dir": "REPLACE_TEST_OWNED_RECORDING_DIR",
+        "container": "test-web-data-generator"
+      },
+      "endpoints": {
+        "redis": {
+          "url_env": "WIND_HUB_D12_REDIS_URL",
+          "key": "actual:device:point:key",
+          "container": "test-web-redis",
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_POINT"
+        },
+        "tdengine": {
+          "url_env": "WIND_HUB_D12_TDENGINE_URL",
+          "auth_env": "WIND_HUB_D12_TDENGINE_BASIC",
+          "sql": "SELECT device_id, point_id, ts, active_power, quality FROM fully_qualified_test_table WHERE ...",
+          "container": "test-web-tdengine"
+        },
+        "dcems": {
+          "db_container": "test-web-dcems-db",
+          "compose_project": "windhub-d12-web-vendor",
+          "database": "REAL_DCEMS_DB",
+          "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
+          "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+          "url_env": "WIND_HUB_D12_DCEMS_URL",
+          "username_env": "WIND_HUB_D12_DCEMS_WEB_USER",
+          "password_env": "WIND_HUB_D12_DCEMS_WEB_PASSWORD",
+          "device_id": "WTG01",
+          "control_point": "ctrlActPow",
+          "command_value_kw": 450,
+          "feedback_point": "REAL_DCEMS_FEEDBACK",
+          "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+          "source_device_id": "REAL_DEVICE",
+          "source_point_id": "REAL_POINT",
+          "measurement_point_id": "REAL_DCEMS_POINT",
+          "server_container": "test-web-dcems-server"
+        },
+        "storage": {
+          "endpoint": "127.0.0.1:PORT",
+          "wind_farm_id": "REAL_FARM",
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_POINT",
+          "token_env": "WIND_HUB_D12_STORAGE_TOKEN",
+          "container": "test-web-storage",
+          "backup_enabled": false,
+          "export_token_env": "WIND_HUB_D12_STORAGE_EXPORT_TOKEN",
+          "backup_token_env": "WIND_HUB_D12_STORAGE_BACKUP_TOKEN"
+        },
+        "tolerance": {
+          "seconds": 3,
+          "value_relative": 0.005,
+          "storage_seconds": 0.02
+        }
+      },
+      "configuration": {
+        "endpoint": "127.0.0.1:PORT",
+        "token_env": "WIND_HUB_D12_WEB_CONFIGURATION_TOKEN"
       }
     }
   },

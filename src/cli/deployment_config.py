@@ -28,8 +28,7 @@ def _bootstrap(path: Path) -> dict[str, Any]:
     validate_service_endpoint(config["endpoint"])
     if not isinstance(docker, dict) or set(docker) != {"compose_file", "project"}:
         raise ValueError("CLI Docker parameters must be explicit")
-    if docker["project"] != "windhub-business":
-        raise ValueError("CLI may only manage windhub-business Compose project")
+    deployment_service.validate_project(docker["project"])
     compose = Path(docker["compose_file"])
     if not compose.is_absolute() or compose.is_symlink() or not compose.is_file():
         raise ValueError("CLI Compose file must be an absolute regular file")

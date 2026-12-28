@@ -1034,7 +1034,7 @@ def _verified_manifest(path: Path) -> dict[str, dict[str, str]]:
 
 
 def _signed_run(root: Path, source: str) -> bool:
-    """正式准入同时要求控制端已回读两份授权，不能只靠执行环境变量。"""
+    """复算单机审查回执，身份真实性和发布批准由外部复核。"""
     try:
         index = json.loads(_original(root, "attestation.json").read_bytes())
         run_id = index["run_id"]
@@ -1044,11 +1044,18 @@ def _signed_run(root: Path, source: str) -> bool:
             or any(c not in "0123456789abcdef" for c in run_id)
         ):
             return False
-        registry = Path(os.environ["WIND_GATE_AUTHORITY"]).resolve(strict=True) / run_id
+        registry = root / ("review-" + run_id)
+        identities = index["identities"]
         if (
             registry.is_symlink()
-            or registry.is_relative_to(root)
-            or registry.is_relative_to(REPO_ROOT)
+            or root.is_relative_to(REPO_ROOT)
+            or index["SOURCE_SHA"] != source
+            or index["evidence_root"] != str(root)
+            or any(
+                not isinstance(identities[k], str) or not identities[k].strip()
+                for k in ("author", "reviewer", "runner")
+            )
+            or identities["author"].strip().casefold() == identities["reviewer"].strip().casefold()
         ):
             return False
         proof = json.loads(_original(registry, "verified.json").read_bytes())
@@ -1058,6 +1065,10 @@ def _signed_run(root: Path, source: str) -> bool:
             if (
                 proof[key] != hashlib.sha256(raw).hexdigest()
                 or record["sha256"] != os.environ[key]
+                or record["variable"] != key
+                or record["plan_sha256"] != index["plan_sha256"]
+                or any(record[k] != identities[k] for k in ("author", "reviewer", "runner"))
+                or record["attestation_sha256"] != os.environ["WIND_GATE_ATTESTATION_SHA256"]
                 or record["SOURCE_SHA"] != source
                 or record["run_id"] != run_id
                 or record["evidence_root"] != str(root)

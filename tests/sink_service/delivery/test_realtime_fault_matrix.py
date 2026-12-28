@@ -940,3 +940,30 @@ async def test_expired_hung_write_never_retries_stale_data_or_loses_replacement(
             await engine.stop()
         finally:
             await target.close()
+
+
+async def test_realtime_stop_discards_unsent_before_restart() -> None:
+    writer = RecordingWriter()
+    engine = _engine(writer)
+    await engine.start()
+    assert engine.offer(_sample("old"))
+    await engine.stop()
+    assert engine.dropped_total == 1
+    assert not engine.offer(_sample("stopped"))
+    await engine.start()
+    try:
+        assert engine.offer(_sample("new", point="second"))
+        await _wait_until(lambda: bool(writer.batches))
+        assert {p.sample_id for batch in writer.batches for p in batch} == {"new"}
+    finally:
+        await engine.stop()
+    await engine.stop()
+    evidence = engine.confirmed_samples
+    assert [row["sample_id"] for row in evidence] == ["new"]
+    evidence[0]["sample_id"] = "altered"
+    assert engine.confirmed_samples[0]["sample_id"] == "new"
+    await engine.start()
+    try:
+        assert engine.confirmed_samples == ()
+    finally:
+        await engine.stop()

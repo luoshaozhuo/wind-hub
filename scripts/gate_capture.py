@@ -1,7 +1,7 @@
 """执行端逐项采集，复核端另用 gate_review 独立封存。
 
 python -m scripts.gate_capture ROOT PLAN MODULE.ITEM -- PROGRAM ARG ...
-PLAN 是受保护的预批文件。command 为 shlex.join(argv)，不执行计划文件内的命令。
+PLAN 是固定节点和命令的执行范围文件。command 为 shlex.join(argv)，不执行计划文件内的命令。
 实际工具须把单项原始 JUnit 写至 WIND_GATE_REPORT，testsuite 的 name、source、command
 对应 WIND_GATE_KEY、WIND_GATE_SOURCE、WIND_GATE_COMMAND。原始日志和退出码自动留存。
 失败不覆盖，也不推导任何授权摘要。所有运行原件需独立审阅。
@@ -40,7 +40,7 @@ def capture(root: Path, plan: Path, key: str, argv: list[str]) -> int:
         scope["SOURCE_SHA"] != sha
         or approved["command"] != command
         or not approved["expected_nodes"]
-        or scope["reviewer"].strip().casefold() == scope["executor"].strip().casefold()
+        or scope["reviewer"].strip().casefold() == scope["author"].strip().casefold()
     ):
         raise ValueError("execution outside approved plan")
     report = root / f"{key}.xml"

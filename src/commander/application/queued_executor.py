@@ -11,7 +11,12 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from commander.application.admission import check_capacity, replay
+from commander.application.admission import (
+    AdmissionFullError,
+    AdmissionUnavailableError,
+    check_capacity,
+    replay,
+)
 from commander.application.command_write import CommandWriter, SerialWriteError
 from commander.application.control import CommandControl
 from commander.application.device_queue import QueueEntry, drain_device, select_batch
@@ -153,15 +158,15 @@ class QueuedExecutor:
             if previous:
                 return replay(previous, commands)
             if self._closed or self._fatal:
-                raise RuntimeError("dispatcher unavailable")
+                raise AdmissionUnavailableError("dispatcher unavailable")
             if not self._storage_admission_open:
-                raise OverflowError("SQLite admission capacity exhausted")
+                raise AdmissionFullError("SQLite admission capacity exhausted")
             if len(commands) > self._max_batch_points:
-                raise OverflowError("batch point limit exceeded")
+                raise AdmissionFullError("batch point limit exceeded")
             for item in commands:
                 await self._writer.check_operation(item, caller_id)
             if self._closed or self._fatal or not self._storage_admission_open:
-                raise RuntimeError("admission closed while checking permission")
+                raise AdmissionUnavailableError("admission closed while checking permission")
             counts = check_capacity(
                 commands,
                 self._queues,
@@ -558,6 +563,18 @@ class QueuedExecutor:
                     # has observed a terminal result. The active write remains
                     # owned until native completion and physical isolation.
                     stop_unstarted.set()
+                    logger.warning(
+                        "Write interrupted device=%s request=%s started=%d completed=%d "
+                        "batch=%d budget_ms=%.3f remaining_ms=%.3f native_done=%s",
+                        device_id,
+                        group[0].command.request_id,
+                        started_count[0],
+                        len(progress),
+                        len(group),
+                        self._write_timeout * 1000,
+                        (write_deadline - time.monotonic()) * 1000,
+                        native.done(),
+                    )
                     self._block_late(device_id, native)
                     owns_gate = False
                     changes = serial_terminal_changes(

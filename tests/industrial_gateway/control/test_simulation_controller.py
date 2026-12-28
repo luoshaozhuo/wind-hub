@@ -358,3 +358,32 @@ async def test_expired_install_is_a_definitive_rejection() -> None:
     )
     assert (result.state, result.accepted, result.error_code) == ("REJECTED", False, "EXPIRED")
     assert len(port.submissions) == 1
+
+
+async def test_slow_journal_lookup_does_not_block_another_device() -> None:
+    import threading
+    from dataclasses import replace
+
+    entered, release = threading.Event(), threading.Event()
+
+    class Journal:
+        def lookup(self, key):
+            if key[-1] == "slow":
+                entered.set()
+                assert release.wait(3)
+            return None
+
+        def reserve(self, *args):
+            pass
+
+    port = FakePort()
+    controller = SimulationController(lambda _: port, journal=Journal())
+    slow = asyncio.create_task(controller.execute(_command("slow")))
+    try:
+        assert await asyncio.to_thread(entered.wait, 1)
+        fast = replace(_command("fast"), device_id="WTG_SIM10")
+        assert (await asyncio.wait_for(controller.execute(fast), 1)).accepted
+        assert not slow.done()
+    finally:
+        release.set()
+        await slow

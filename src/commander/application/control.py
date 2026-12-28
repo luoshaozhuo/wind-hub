@@ -167,6 +167,9 @@ class CommandControl:
     async def append_feedback(self, command_id: str, evidence: Feedback) -> None:
         await self._run(self._repository.append_feedback, command_id, evidence)
 
+    async def append_feedback_many(self, updates: tuple[tuple[str, Feedback], ...]) -> None:
+        await self._run(self._repository.append_feedback_many, updates)
+
     async def has_settlement(self, command_id: str) -> bool:
         return await self._run(self._repository.has_settlement, command_id)
 

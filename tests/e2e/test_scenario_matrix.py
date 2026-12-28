@@ -22,6 +22,7 @@ from tests.e2e.test_dcems_control import _inject_env
 from tests.e2e.test_full_chain_fault import (
     _wait_common,
 )
+from tests.support.standard_cases import record_case, scenarios, verify_inputs
 
 pytestmark = [
     pytest.mark.e2e,
@@ -43,11 +44,25 @@ def test_physical_scenario_reaches_all_three_actual_outlets(
     assert (
         isinstance(cases, dict) and case_id in cases
     ), f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
-    case = cases[case_id]
-    assert isinstance(case["scenario_id"], str) and case["scenario_id"]
-    assert isinstance(case["input_updates"], list), case_id
-    if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
-        assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+    raw = cases[case_id]
+    runs = (
+        scenarios(case_id, raw)
+        if case_id in {"E2E-02", "E2E-03", "E2E-05"}
+        else [{**raw, "steps": [raw["input_updates"]]}]
+    )
+    for index, case in enumerate(runs):
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert case["steps"] and all(isinstance(step, list) for step in case["steps"])
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert all(case["steps"]), case_id
+        label = f"{case_id}-{index}"
+        record_case(evidence_dir / f"{label}.sha256", case)
+        _run_scenario(live_e2e, evidence_dir, label, case)
+
+
+def _run_scenario(
+    live_e2e: dict[str, Any], evidence_dir: Path, label: str, case: dict[str, Any]
+) -> None:
     config = {**live_e2e, **case["endpoints"]}
     source = {**live_e2e["generator"], **case["source"]}
     config["generator"] = source
@@ -68,39 +83,42 @@ def test_physical_scenario_reaches_all_three_actual_outlets(
         )
         assert started.accepted and started.generation_id
         try:
-            commands = _disturbance(
-                stub, started.generation_id, case["input_updates"], _inject_env(source)
+            verify_inputs(
+                stub, started.generation_id, [u for step in case["steps"] for u in step], metadata
             )
-            stimulus_completed_at = datetime.now(UTC)
-            matched, outlets = _wait_common(
-                config,
-                started.generation_id,
-                stimulus_completed_at,
-                120,
-                evidence_dir / f"{case_id}-timeout.json",
-            )
-            (evidence_dir / f"scenario-{case_id}.json").write_text(
-                json.dumps(
-                    {
-                        "case_id": case_id,
-                        "generation_id": started.generation_id,
-                        "scenario_id": case["scenario_id"],
-                        "input_requests": commands,
-                        "stimulus_completed_at": stimulus_completed_at.isoformat(),
-                        "source": {
-                            "device_id": matched["device_id"],
-                            "point_id": matched["point_id"],
-                            "time": matched["time"].isoformat(),
-                            "value": matched["value"],
-                            "quality": matched["quality"],
+            for number, updates in enumerate(case["steps"]):
+                case_id = f"{label}-{number}"
+                commands = _disturbance(stub, started.generation_id, updates, _inject_env(source))
+                stimulus_completed_at = datetime.now(UTC)
+                matched, outlets = _wait_common(
+                    config,
+                    started.generation_id,
+                    stimulus_completed_at,
+                    120,
+                    evidence_dir / f"{case_id}-timeout.json",
+                )
+                (evidence_dir / f"scenario-{case_id}.json").write_text(
+                    json.dumps(
+                        {
+                            "case_id": case_id,
+                            "generation_id": started.generation_id,
+                            "scenario_id": case["scenario_id"],
+                            "input_requests": commands,
+                            "stimulus_completed_at": stimulus_completed_at.isoformat(),
+                            "source": {
+                                "device_id": matched["device_id"],
+                                "point_id": matched["point_id"],
+                                "time": matched["time"].isoformat(),
+                                "value": matched["value"],
+                                "quality": matched["quality"],
+                            },
+                            "outlets": {name: len(rows) for name, rows in outlets.items()},
+                            "kafka_ack_as_storage_persistence": False,
                         },
-                        "outlets": {name: len(rows) for name, rows in outlets.items()},
-                        "kafka_ack_as_storage_persistence": False,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
         finally:
             stopped = stub.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),

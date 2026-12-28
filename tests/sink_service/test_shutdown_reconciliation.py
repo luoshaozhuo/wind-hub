@@ -124,10 +124,14 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, 
     )
     pending = tmp_path / f"{token}.pending.json"
     worker = object.__new__(SinkDataWorker)
+    worker._producers = {}
     gate = asyncio.Event()
     task = asyncio.create_task(gate.wait())
     worker._reliable = {"x": Mock(_task=task, save_remaining=AsyncMock())}
     worker._reliable["x"].buffer.budget.drain_ms = 5000
+    worker._reliable["x"].buffer.flight = {}
+    worker._reliable["x"].buffer.history = {}
+    worker._reliable["x"].buffer.current = {}
     stop = AsyncMock()
     monkeypatch.setattr(worker, "stop", stop)
     try:

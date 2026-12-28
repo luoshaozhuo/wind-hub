@@ -867,6 +867,7 @@ async def test_shutdown_freezes_only_unsent_history(engine, tmp_path, submitted)
     assert engine.buffer.admit(first, time.time())
     engine._task = asyncio.create_task(engine._write_loop())
     worker = object.__new__(SinkDataWorker)
+    worker._producers = {}
     sibling = Mock(_task=None, save_remaining=AsyncMock())
     sibling.buffer.budget.drain_ms = 30
     worker._reliable = {"blocked": engine, "sibling": sibling}
@@ -956,6 +957,7 @@ async def test_snapshot_failure_is_not_a_clean_worker_exit(engine, tmp_path):
     engine.scope = "frozen-route"
     assert engine.buffer.admit(Record(b"k", 0, b"data", time.time(), "d", "s", 1), time.time())
     worker = object.__new__(SinkDataWorker)
+    worker._producers = {}
     worker._reliable = {"offline": engine}
     worker.stop = AsyncMock()
     with pytest.raises(RuntimeError, match="snapshot incomplete"):
@@ -983,3 +985,12 @@ async def test_offline_probe_at_shutdown_keeps_unsent(engine):
     await engine._write_loop()
     assert engine._adapter.topic_identity.await_count == 1
     engine._adapter.write_encoded_batch.assert_not_awaited()
+
+
+async def test_stop_does_not_take_another_source_window(engine):
+    messages = [_source(i) for i in range(33)]
+    messages[0].ack.side_effect = lambda **kwargs: engine._stop.set()
+    assert not await engine._process_window(messages, 0.1)
+    assert all(m.ack.await_count == 1 for m in messages[:32])
+    messages[32].ack.assert_not_awaited()
+    assert len(engine.buffer.current) == 32

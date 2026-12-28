@@ -567,7 +567,10 @@ def test_failure_receipt_preserves_duplicate_case_events(tmp_path: Path) -> None
     assert ci_gate._stage(*args, execute=False) == "FAIL"
 
 
-def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("automatic", [False, True])
+def test_independent_seals_and_replay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, automatic: bool
+) -> None:
     """只替换隔离样例的命令计划，实际产生、独立移交并回读两份摘要。"""
     import hashlib
     import shlex
@@ -580,9 +583,7 @@ def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.Monkey
     root = tmp_path / "evidence"
     root.mkdir()
     first, second = tmp_path / "first", tmp_path / "second"
-    authority = tmp_path / "authority"
-    authority.mkdir()
-    monkeypatch.setenv("WIND_GATE_AUTHORITY", str(authority))
+    monkeypatch.delenv("WIND_GATE_AUTHORITY", raising=False)
     plan = tmp_path / "approved.json"
     monkeypatch.setattr(gate, "_clean_revision", lambda: sha)
     monkeypatch.setenv("WIND_GATE_SOURCE", sha)
@@ -612,10 +613,9 @@ print("sample",key)
         json.dumps(
             {
                 "SOURCE_SHA": sha,
-                "executor": "test",
+                "author": "test",
                 "reviewer": "review",
                 "runner": "isolated",
-                "approval": "example",
                 "run_id": "0123456789ab4def8123456789abcdef",
                 "evidence_root": str(root.resolve()),
                 "runs": runs,
@@ -637,23 +637,6 @@ print("sample",key)
         gate_review.process("attest", root, plan, first)
     assert not first.exists()
     log.write_bytes(original)
-    gate_review.process("attest", root, plan, first)
-    import shutil
-
-    duplicate = tmp_path / "duplicate"
-    shutil.copytree(root, duplicate)
-    with pytest.raises(ValueError):
-        gate_review.process("attest", duplicate, plan, tmp_path / "rescoped")
-    with pytest.raises(FileExistsError):
-        gate_review.process("attest", root, plan, tmp_path / "second-issue")
-    index = root / "attestation.json"
-    manifest = root / "modules.json"
-    digest = json.loads(first.read_bytes())["sha256"]
-    assert digest == hashlib.sha256(index.read_bytes()).hexdigest()
-    with pytest.raises(ValueError):
-        gate.module_gate("core", "all", manifest)
-    monkeypatch.setenv(gate_review.FIRST, digest)
-
     sample = tmp_path / "test_evidence_sample.py"
     sample.write_text("def test_probe():\n    assert 2 + 3 == 5\n")
 
@@ -680,6 +663,33 @@ print("sample",key)
         return stages
 
     monkeypatch.setattr(gate, "_plan", fixture_plan)
+    if automatic:
+        output = tmp_path / "batch-result"
+        gate_review.batch(root, plan, output)
+        result = json.loads(output.read_bytes())
+        assert result["production_authorized"] is False
+        assert result["scope"] == "single-engine"
+        for variable in (gate_review.FIRST, gate_review.SECOND):
+            monkeypatch.setenv(variable, result[variable])
+        assert gate._signed_run(root, sha)
+        return
+    gate_review.process("attest", root, plan, first)
+    import shutil
+
+    duplicate = tmp_path / "duplicate"
+    shutil.copytree(root, duplicate)
+    with pytest.raises(ValueError):
+        gate_review.process("attest", duplicate, plan, tmp_path / "rescoped")
+    with pytest.raises(FileExistsError):
+        gate_review.process("attest", root, plan, tmp_path / "second-issue")
+    index = root / "attestation.json"
+    manifest = root / "modules.json"
+    digest = json.loads(first.read_bytes())["sha256"]
+    assert digest == hashlib.sha256(index.read_bytes()).hexdigest()
+    with pytest.raises(ValueError):
+        gate.module_gate("core", "all", manifest)
+    monkeypatch.setenv(gate_review.FIRST, digest)
+
     for module in gate.MODULE_SUITES:
         review = root / f"{module}.json" if module in gate._REVIEWS else None
         assert gate.module_gate(module, "all", manifest, review)
@@ -700,13 +710,13 @@ print("sample",key)
     assert gate._signed_run(root, sha)
     original_first = first.read_bytes()
     for number, invalid in enumerate(
-        (None, "bad", approved["approved_at"], "2000-01-01T00:00:00+00:00")
+        (None, "bad", approved["recorded_at"], "2000-01-01T00:00:00+00:00")
     ):
         mutated = json.loads(original_first)
         if invalid is None:
-            del mutated["approved_at"]
+            del mutated["recorded_at"]
         else:
-            mutated["approved_at"] = invalid
+            mutated["recorded_at"] = invalid
         first.write_text(json.dumps(mutated))
         rejected = tmp_path / f"bad-time-{number}"
         with pytest.raises(ValueError):

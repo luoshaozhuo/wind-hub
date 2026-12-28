@@ -27,6 +27,7 @@ from core.application import (
     SubscriptionHandle,
     validate_read_many_results,
 )
+from core.application.cadence import first_tick_delay
 from core.domain import Device, PointAccess, PointTable
 
 from .ports.acquisition import MetricsSubjectPort, SampleSink
@@ -433,6 +434,9 @@ class DeviceWorker:
 
         try:
             try:
+                delay = first_tick_delay(time.time_ns(), self.plan.interval, sampling=True)
+                if delay:
+                    await asyncio.sleep(delay)
                 next_slot = time.monotonic()
                 origin = datetime.now(UTC)
                 slot = 0

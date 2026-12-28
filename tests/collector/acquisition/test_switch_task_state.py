@@ -221,6 +221,7 @@ async def test_point_table_change_replaces_session_without_mixing_identity() -> 
         key = (str(device.device_id), "task-component")
         old_worker = runtime.workers[key]
         await _wait_until(lambda: drivers and drivers[0].connects == 1)
+        await _wait_until(lambda: any(b[1] == "pt_old" for b in publisher.batches))
 
         await runtime.switch_task_state(
             _plan(new_table, device, point_table_id="pt_" + "b" * 64), revision="r2"
@@ -234,6 +235,7 @@ async def test_point_table_change_replaces_session_without_mixing_identity() -> 
         await _wait_until(lambda: drivers[1].connects == 1)
         assert new_worker.plan.point_table_id == "pt_" + "b" * 64
         # Each generation publishes under its own creation-time identity.
+        await _wait_until(lambda: any(b[1] == "pt_" + "b" * 64 for b in publisher.batches))
         identities = {identity for _, identity, _ in publisher.batches}
         assert identities == {"pt_old", "pt_" + "b" * 64}
         for _, identity, points in publisher.batches:

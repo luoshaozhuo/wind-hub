@@ -203,6 +203,9 @@ class ReliableDeliveryEngine:
         """来源确认并发有界，不等 Kafka。"""
         ok = True
         for pos in range(0, len(messages), 32):
+            # 停机后不再接纳下一组，未确认部分仍归原 Durable，保留当前组 ACK。
+            if self._stop.is_set():
+                return False
             results = await asyncio.gather(
                 *(self._receive(m, delay) for m in messages[pos : pos + 32])
             )

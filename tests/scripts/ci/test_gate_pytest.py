@@ -62,7 +62,7 @@ def test_capture_real_events(tmp_path: Path, statement: str, verdict: str) -> No
         json.dumps(
             {
                 "SOURCE_SHA": env["WIND_GATE_SOURCE"],
-                "executor": "probe",
+                "author": "probe",
                 "reviewer": "tester",
                 "run_id": uuid4().hex,
                 "evidence_root": str(root.resolve()),

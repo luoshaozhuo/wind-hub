@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from threading import Lock
 from uuid import uuid4
 
 
@@ -12,6 +13,7 @@ class SQLiteExecutionJournal:
     def __init__(self, directory: Path, expected: str | None = None) -> None:
         self._path = directory / "execution.sqlite3"
         self._expected = expected
+        self._writer = Lock()
         if expected is not None:
             if len(expected) != 32 or any(c not in "0123456789abcdef" for c in expected):
                 raise ValueError("invalid gateway execution volume identity")
@@ -55,7 +57,9 @@ class SQLiteExecutionJournal:
     ) -> None:
         if not generation or not execution:
             raise ValueError("missing execution identity")
-        with closing(self._open()) as db, db:
+        # 仅串行化同卷短事务，避免多连接争抢 SQLite 写锁时反复退避。
+        # 设备 RPC、协议 I/O 及模型提交均在锁外，数据库唯一键仍负责跨进程去重。
+        with self._writer, closing(self._open()) as db, db:
             db.execute("PRAGMA synchronous=FULL")
             db.execute(
                 "INSERT INTO execution VALUES(?,?,?,?,?,?)", (*key, digest, execution, generation)

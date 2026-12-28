@@ -55,6 +55,16 @@ class ManualJournal:
             raise RuntimeError("manual outcome is unresolved or isolated")
         return bytes(row[1])
 
+    def blocks_automatic(self, channel: str) -> bool:
+        """占用超时不构成解除，等待独立回读完成。"""
+        return (
+            self.db.execute(
+                "SELECT 1 FROM em_override WHERE channel=? AND state!='RELEASED' LIMIT 1",
+                (channel,),
+            ).fetchone()
+            is not None
+        )
+
     def holds(self, now: float, revision: str) -> dict[tuple[str, str], float | None]:
         result: dict[tuple[str, str], float | None] = {}
         isolated = set()
@@ -69,6 +79,8 @@ class ManualJournal:
             if state == "HELD" and item["revision"] == revision:
                 if now < item["expires"]:
                     result[device, channel] = item["value"]
+                else:
+                    result[device, channel] = None
             else:
                 isolated.add(device)
         for device in isolated:

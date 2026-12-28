@@ -19,7 +19,7 @@ def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
         engine_id=config.get("engine_id", ""),
         configuration_endpoint=config["configuration_endpoint"],
         compose_file=Path(config["compose_file"]),
-        project="windhub-business",
+        project=config.get("project", "windhub-business"),
         enable_evaluator=config.get("enable_evaluator", False),
         managed_infrastructure=tuple(config.get("infrastructure", {}).items()),
         input_files=tuple(Path(v) for v in config.get("input_files", [])),

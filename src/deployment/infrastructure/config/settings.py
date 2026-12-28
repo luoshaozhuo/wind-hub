@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -22,6 +23,19 @@ def _fingerprints(paths: tuple[Path, ...]) -> tuple[tuple[int, int, str], ...]:
         stat = path.stat()
         result.append((stat.st_dev, stat.st_ino, hashlib.sha256(path.read_bytes()).hexdigest()))
     return tuple(result)
+
+
+def validate_project(project: str) -> None:
+    """演练项目必须由可信启动环境和部署输入共同指定。"""
+    pinned = os.environ.get("WIND_HUB_DEPLOYMENT_TEST_PROJECT")
+    if pinned is None and project == "windhub-business":
+        return
+    if (
+        not pinned
+        or project != pinned
+        or not re.fullmatch(r"windhub-d12-[a-z0-9]{12,40}-(cli|web)", pinned)
+    ):
+        raise DeploymentError("expected windhub-business or the pinned isolated project")
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,8 +60,7 @@ class DeploymentSettings:
             or not self.engine_id
         ):
             raise DeploymentError("Docker context requires a pinned engine identity")
-        if self.project != "windhub-business":
-            raise DeploymentError("only windhub-business Compose project is managed")
+        validate_project(self.project)
         if len(dict(self.managed_infrastructure)) != len(self.managed_infrastructure):
             raise DeploymentError("duplicate infrastructure identity")
         for name, kind in self.managed_infrastructure:

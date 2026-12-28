@@ -141,6 +141,6 @@ def inputs(suite: str, module: str, count: int = 0) -> Iterator[dict[str, Any]]:
                 yield record(supplied)
         else:
             pytest.fail(
-                f"BLOCKED: two isolated engines require {prefix}{profile.upper()}_DRAFT",
+                f"BLOCKED: single-engine deployment requires {prefix}{profile.upper()}_DRAFT",
                 pytrace=False,
             )

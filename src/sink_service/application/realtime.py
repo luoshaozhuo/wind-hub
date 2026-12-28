@@ -82,6 +82,7 @@ class RealtimeEngine:
         self._latest: dict[tuple[str, str], tuple[DeliveryPoint, float]] = {}
         self._authorities: dict[tuple[str, str], str] = {}
         self._conflicted: set[tuple[str, str]] = set()
+        self._stop_evidence: tuple[dict[str, str], ...] = ()
         self._sent: dict[tuple[str, str], DeliveryPoint] = {}
         self._sent_at: dict[tuple[str, str], float] = {}
         self._confirmed_at: dict[tuple[str, str], datetime] = {}
@@ -107,6 +108,8 @@ class RealtimeEngine:
     @property
     def confirmed_samples(self) -> tuple[dict[str, str], ...]:
         """每（设备、点位）暴露一条最新确认证据，键数硬上限以保证 Worker IPC 安全。"""
+        if self._stop_evidence:
+            return tuple(row.copy() for row in self._stop_evidence)
         recent = sorted(
             self._sent.values(),
             key=lambda sample: self._confirmed_at[self._key(sample)],
@@ -270,6 +273,7 @@ class RealtimeEngine:
     async def start(self) -> None:
         if self._task is not None:
             return
+        self._stop_evidence = ()
         self._stop.clear()
         task = asyncio.create_task(self._run())
         task.add_done_callback(self._on_task_finished)
@@ -298,6 +302,14 @@ class RealtimeEngine:
                 except Exception as exc:
                     self.last_error = f"Realtime scheduler terminated: {exc}"
             self._task = None
+        # 仅保留有界诊断摘要，不持有点值，不参与下次投递。
+        self._stop_evidence = self.confirmed_samples
+        # 已交付批次先收束；未发的实时值不能跨停启继续发送。
+        for key, (sample, _) in tuple(self._latest.items()):
+            self._expire(key, sample)
+        self._wakeup.clear()
+        self._retry_pending = False
+        self._saturated = False
 
     async def _run(self) -> None:
         # 调度任务结束后，观察者可能先于完成回调读到停止状态。
@@ -409,6 +421,8 @@ class RealtimeEngine:
             ]
             self._retry_pending = False
             for index in range(0, len(items), 500):
+                if self._stop.is_set():
+                    return
                 now = datetime.now(UTC)
                 tick = monotonic()
                 batch = tuple(

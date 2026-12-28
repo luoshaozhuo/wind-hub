@@ -18,6 +18,12 @@ class InputSpec:
     description: str = ""
 
 
+PV_STIMULI = {
+    "irradiance_input": InputSpec("float32", "watt_per_square_meter", 0),
+    "ambient_temperature_input": InputSpec("float32", "celsius", -273.15),
+}
+
+
 _INPUTS: dict[str, dict[str, InputSpec]] = {
     "wtg": {
         "start_pulse": InputSpec("bool", "none"),
@@ -34,6 +40,7 @@ _INPUTS: dict[str, dict[str, InputSpec]] = {
         "reactive_power_setpoint": InputSpec("float32", "var"),
     },
     "pv": {
+        **PV_STIMULI,
         "active_power_setpoint": InputSpec("float32", "watt", 0),
         "reactive_power_setpoint": InputSpec("float32", "var"),
     },

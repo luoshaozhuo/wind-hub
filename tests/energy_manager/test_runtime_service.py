@@ -1710,7 +1710,9 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
             holds = client.manual.holds(now, "revision-1")
             if not release:
                 assert holds == {(DEVICE_ID, "p"): 800.0}
-                assert client.manual.holds(now + 31, "revision-1") == {}
+                assert client.manual.holds(now + 31, "revision-1") == {(DEVICE_ID, "p"): None}
+                assert client.manual.blocks_automatic("p")
+                assert not client.manual.blocks_automatic("q")
                 assert client.manual.replay(key, key) == item.receipt
                 with pytest.raises(FileExistsError):
                     client.manual.replay(key, "other")
@@ -1723,6 +1725,7 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
                 }
             elif confirmed:
                 assert holds == {}
+                assert not client.manual.blocks_automatic("p")
             else:
                 assert holds == {(DEVICE_ID, "p"): None, (DEVICE_ID, "q"): None}
         assert len(server.submissions) == 2
@@ -1810,6 +1813,22 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
                 )
                 if not release:
                     request.target.p_agc_kw = 800
+                    initial = datetime.now(UTC)
+                    request.target_timestamp.FromDatetime(initial)
+                    request.expires_at.FromDatetime(initial + timedelta(seconds=4))
+                    with pytest.raises(grpc.aio.AioRpcError) as denied:
+                        await stub.SetControlTarget(
+                            request, metadata=_meta(CONTROL_TOKEN), timeout=3
+                        )
+                    assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+                    assert not stack.commander.submissions
+                    toggle = energy_pb.SetControlEnabledRequest(
+                        request_id="exit-auto",
+                        enabled=False,
+                        scope=energy_pb.CONTROL_SCOPE_MODE,
+                        control_mode=energy_pb.CONTROL_MODE_AGC,
+                    )
+                    await stub.SetControlEnabled(toggle, metadata=_meta(CONTROL_TOKEN), timeout=3)
                 async with asyncio.timeout(10):
                     while True:
                         now = datetime.now(UTC)
@@ -1852,6 +1871,14 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
                 child.dispatched_at.FromDatetime(now + timedelta(microseconds=1))
                 child.feedback_at.FromDatetime(datetime.now(UTC))
                 child.feedback_value.CopyFrom(item.value)
+                if not release:
+                    toggle.enabled = True
+                    toggle.request_id = "premature-resume"
+                    with pytest.raises(grpc.aio.AioRpcError) as held:
+                        await stub.SetControlEnabled(
+                            toggle, metadata=_meta(CONTROL_TOKEN), timeout=3
+                        )
+                    assert held.value.code() == grpc.StatusCode.FAILED_PRECONDITION
                 stack.commander.result = result
             assert len(stack.commander.submissions) == 2
     finally:

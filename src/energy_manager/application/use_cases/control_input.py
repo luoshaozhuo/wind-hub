@@ -45,6 +45,7 @@ class ControlInputManager:
             for mode, config in mapping.items()
         }
         self._device_enabled: dict[tuple[str, str], bool] = {}
+        self._manual_axes: set[str] = set()
         self._targets: dict[Mode, ControlInput] = {}
 
     @property
@@ -52,11 +53,22 @@ class ControlInputManager:
         with self._lock:
             return self._service_enabled
 
+    def isolate_axis(self, channel: str) -> None:
+        """恢复时有旧人工责任的轴保持停用，操作员须重新确认退出。"""
+        with self._lock:
+            self._manual_axes.discard(channel)
+            for mode in _PRIORITY[channel]:
+                if mode in self._mode_enabled:
+                    self._mode_enabled[mode] = False
+                self._targets.pop(mode, None)
+
     def set_service_enabled(self, enabled: bool) -> bool:
         with self._lock:
             if enabled and not self._service_allowed:
                 raise InputError("service enable exceeds persistent authorization")
             self._service_enabled = enabled
+            if not enabled:
+                self._manual_axes.clear()
             return self._service_enabled
 
     def set_mode_enabled(self, mode: Mode, enabled: bool) -> bool:
@@ -66,7 +78,20 @@ class ControlInputManager:
                 raise InputError("unknown mode")
             if enabled and not config.allowed:
                 raise InputError("mode enable exceeds persistent authorization")
+            axis = mode.channel
+            if enabled and axis in self._manual_axes:
+                # 人工期间收到的调度目标不能在重新投入时补发。
+                for item in _PRIORITY[axis]:
+                    self._targets.pop(item, None)
+                self._manual_axes.discard(axis)
             self._mode_enabled[mode] = enabled
+            if (
+                not enabled
+                and self._service_enabled
+                and config.allowed
+                and not any(self._mode_enabled.get(item, False) for item in _PRIORITY[axis])
+            ):
+                self._manual_axes.add(axis)
             return self._mode_enabled[mode]
 
     def set_device_enabled(self, device_id: str, channel: str, enabled: bool) -> bool:
@@ -109,7 +134,8 @@ class ControlInputManager:
                 and config.allowed
                 and config.source is Source.GRPC
                 and self._service_enabled
-                and self._mode_enabled.get(mode)
+                and mode.channel in self._manual_axes
+                and not any(self._mode_enabled.get(item, False) for item in _PRIORITY[mode.channel])
                 and self.device_enabled(device, mode.channel)
             ):
                 raise PermissionError("manual device control is not enabled")
@@ -175,6 +201,7 @@ class ControlInputManager:
         """Invalidate all accepted targets after a changed control generation."""
         with self._lock:
             self._targets.clear()
+            self._manual_axes.clear()
 
     def replace_authorizations(
         self,
@@ -187,6 +214,7 @@ class ControlInputManager:
         if len(updated) != len(authorizations):
             raise InputError("duplicate mode authorization")
         with self._lock:
+            self._manual_axes.clear()
             self._service_allowed = service_allowed
             self._service_enabled &= service_allowed
             self._mode_enabled = {

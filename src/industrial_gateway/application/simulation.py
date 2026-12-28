@@ -99,10 +99,12 @@ class SimulationController:
     async def replay(self, command: SimulationCommand) -> SimulationOutcome | None:
         """Return an existing immutable request result without revalidating live state."""
         key = (command.caller, command.gateway_id, command.request_id)
+        # SQLite 查找可能等待其他请求刷盘，不能在全局互斥区内等待磁盘。
+        stored = None if key in self._requests else await self._stored(key, command)
         async with self._mutex:
             existing = self._requests.get(key)
             if existing is None:
-                return await self._stored(key, command)
+                return stored
             original, _execution_id, task = existing
             if original != command:
                 return SimulationOutcome(
@@ -116,8 +118,10 @@ class SimulationController:
 
     async def execute(self, command: SimulationCommand) -> SimulationOutcome:
         key = (command.caller, command.gateway_id, command.request_id)
+        self._prune_expired()
+        stored = None if key in self._requests else await self._stored(key, command)
         async with self._mutex:
-            self._prune_expired()
+            # 查库期间同一请求可能已经注册，优先复用其唯一任务。
             previous = self._requests.get(key)
             if previous is not None:
                 original, execution_id, task = previous
@@ -130,7 +134,6 @@ class SimulationController:
                         error_code="IDEMPOTENCY_CONFLICT",
                     )
             else:
-                stored = await self._stored(key, command)
                 if stored is not None:
                     return stored
                 if len(self._requests) >= self._capacity:

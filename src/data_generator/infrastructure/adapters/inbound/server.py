@@ -18,7 +18,7 @@ from contracts.scalar_codec import decode_scalar
 from core.domain import DeviceId
 from data_generator.application.runtime import GenerationState, Runtime
 from data_generator.domain.model import GeneratorError, Scalar
-from data_generator.domain.services.inputs import WEATHER_INPUTS, writable_inputs
+from data_generator.domain.services.inputs import PV_STIMULI, WEATHER_INPUTS, writable_inputs
 
 
 async def _authorize_variables(context: Any, runtime: Runtime, permission: str) -> str:
@@ -251,6 +251,11 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         )
         # 二次分页通常只含少量天气输入。先取有序键，再构造当前页的消息。
         weather = WEATHER_INPUTS if physical and request.device_id in physical.weather_refs else {}
+        if kind == "pv":
+            weather = {
+                **weather,
+                **{key: spec for key, spec in PV_STIMULI.items() if key not in table.points},
+            }
         keys = sorted(
             [(str(key), False) for key in table.points] + [(key, True) for key in weather]
         )

@@ -439,3 +439,50 @@ async def test_partition_wave_respects_only_needed_coalescing_delay(
         assert len(producer_env["producer"].submissions) == 1
     finally:
         await output.close()
+
+
+async def test_final_probe_rejects_only_unqueued_suffix(producer_env, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    producer_env["capacity"]["value"] = 2
+    identity = ("cluster", "original")
+    probe = AsyncMock(side_effect=[identity, identity, TimeoutError()])
+    monkeypatch.setattr(
+        "sink_service.infrastructure.adapters.outbound.kafka_identity.topic_identity", probe
+    )
+    output = _output()
+    await output.open()
+    try:
+        assert await output.topic_identity() == identity
+        result = await output.write_encoded_batch(_payloads(4), key=KEY, stripe=STRIPE)
+        assert result.delivered == result.settled == (0, 1)
+        assert result.error and not result.native_unknown
+        assert producer_env["producer"].send_attempts == 1
+    finally:
+        await output.close()
+
+
+async def test_freeze_during_final_probe_preserves_confirmed_prefix(producer_env, monkeypatch):
+    producer_env["capacity"]["value"] = 2
+    output = _output()
+    probes = 0
+
+    async def probe(*args):
+        nonlocal probes
+        probes += 1
+        if probes == 3:
+            output.freeze_submissions(time.monotonic())
+        return "cluster", "original"
+
+    monkeypatch.setattr(
+        "sink_service.infrastructure.adapters.outbound.kafka_identity.topic_identity", probe
+    )
+    await output.open()
+    try:
+        await output.topic_identity()
+        result = await output.write_encoded_batch(_payloads(4), key=KEY, stripe=STRIPE)
+        assert result.delivered == result.settled == (0, 1)
+        assert result.error and not result.native_unknown
+        assert producer_env["producer"].send_attempts == 1
+    finally:
+        await output.close()

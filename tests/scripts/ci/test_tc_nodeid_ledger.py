@@ -437,11 +437,13 @@ LEDGER: dict[str, tuple[str, ...]] = {
     # --- E2E deployment and matrix integrity ---
     "E2E-TC-003-01": (
         "tests/e2e/test_deployment_modes.py"
-        "::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]",
+        "::test_each_mode_deploys_full_stack_and_prove_three_exits[manual]",
     ),
     "E2E-TC-003-02": (
         "tests/e2e/test_deployment_modes.py"
-        "::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]",
+        "::test_each_mode_deploys_full_stack_and_prove_three_exits[cli]",
+        "tests/e2e/test_deployment_modes.py"
+        "::test_each_mode_deploys_full_stack_and_prove_three_exits[web]",
     ),
     "E2E-TC-003-03": (
         "tests/contracts/test_d10_matrix_contract.py"

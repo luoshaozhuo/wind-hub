@@ -62,8 +62,10 @@ def test_no_live_qualification_case_can_be_skipped_or_faked() -> None:
 
 def test_approved_faults_use_real_owner_isolation_and_current_contracts() -> None:
     manifest = _manifest()
-    assert set(manifest["deployment_modes"]) == {"manual", "cli"}
-    assert manifest["deployment_modes"]["cli"]["business_project"] == "windhub-business"
+    assert set(manifest["deployment_modes"]) == {"manual", "cli", "web"}
+    modes = manifest["deployment_modes"]
+    assert modes["cli"]["business_project"] == "windhub-d12-0123456789ab-cli"
+    assert modes["cli"]["docker_host_env"] == modes["manual"]["docker_host_env"]
     assert manifest["deployment_modes"]["manual"]["business_project"].startswith("windhub-d12-")
     assert set(manifest["capacity"]) == {"30", "100", "300"}
     assert set(manifest["storage_levels"]) == {"RAW", "PROTOCOL", "BUSINESS"}

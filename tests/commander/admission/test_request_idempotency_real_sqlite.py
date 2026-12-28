@@ -348,7 +348,7 @@ async def test_automatic_dispatch_feedback_is_durable_and_unique(
     reply = Feedback(
         "CONFIRMED", result.dispatched_at + timedelta(milliseconds=100), result.command.spec.value
     )
-    await idem_stack.control.append_feedback(result.command.command_id, reply)
+    await idem_stack.control.append_feedback_many(((result.command.command_id, reply),))
     await idem_stack.control.append_feedback(result.command.command_id, reply)
     assert await idem_stack.control.feedback_pending("", 16) == ()
     assert await idem_stack.control.feedback(result.command.command_id) == reply

@@ -183,6 +183,7 @@ class GatewayApplicationRuntime:
         elif record.state is ForwardState.UNKNOWN:
             self.observability.record(record.gateway_id, "forward_unknown_total")
         if record.state in {
+            ForwardState.SUBMITTING,
             ForwardState.ACCEPTED,
             ForwardState.REJECTED,
             ForwardState.UNKNOWN,
@@ -239,6 +240,9 @@ class GatewayApplicationRuntime:
                 )
             )
             if not resolved.settings.control.enabled:
+                self.observability.event(
+                    server_id, f"forward DISABLED: {event_id}", error_code="CONTROL_DISABLED"
+                )
                 return
             if resolved.settings.control.simulation is not None:
                 await self._write_input(server_id, store, variable_id, value, self.config.revision)
@@ -247,7 +251,7 @@ class GatewayApplicationRuntime:
             if forwarder is None:
                 self.observability.event(
                     server_id,
-                    "control forwarder not ready",
+                    f"forward UNAVAILABLE: {event_id} reason=control forwarder not ready",
                     severity="ERROR",
                     error_code="FORWARDER_UNAVAILABLE",
                 )
@@ -288,6 +292,10 @@ class GatewayApplicationRuntime:
                     if not accepted:
                         raise RuntimeError("Gateway control forwarding queue rejected event")
                     break
+            else:
+                self.observability.event(
+                    server_id, f"forward UNMAPPED: {event_id}", error_code="NO_CONTROL_MAPPING"
+                )
 
         protocol_server = self._build_listener(server_id, resolved, store, record_write)
         return GatewayInstance(

@@ -87,7 +87,7 @@ def _verify_actual_fleet(
 
     def check_one(device_id: str) -> None:
         # DG 每页最多 500 条，还会返回模型天气输入。它们不是采集点。
-        from data_generator.domain.services.inputs import WEATHER_INPUTS
+        from data_generator.domain.services.inputs import PV_STIMULI, WEATHER_INPUTS
 
         points: set[str] = set()
         weather: set[str] = set()
@@ -112,7 +112,7 @@ def _verify_actual_fleet(
                 key = point.point_id
                 assert key and key not in points and key not in weather
                 if point.source == "WEATHER_INPUT":
-                    assert point.role == "INPUT" and key in WEATHER_INPUTS
+                    assert point.role == "INPUT" and (key in WEATHER_INPUTS or key in PV_STIMULI)
                     weather.add(key)
                 else:
                     assert point.source == "POINT_TABLE", point.source

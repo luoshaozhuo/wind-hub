@@ -24,6 +24,7 @@ from sink_service.application.history_buffer import Budget
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
+from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
 from sink_service.infrastructure.history_snapshot import HistorySnapshot
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
@@ -69,6 +70,7 @@ class SinkDataWorker:
         self._stopped: set[str] = set(initially_stopped)
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
+        self._producers: dict[str, KafkaOutput] = {}
         self._reliable_quota: OutputQuota | None = None
         self._started = False
         self._shutdown_failed = False
@@ -133,6 +135,8 @@ class SinkDataWorker:
             )
             shared = pooled.get(task.sink_id)
             if shared is None:
+                if isinstance(runtime._adapter, KafkaOutput):
+                    self._producers[task.sink_id] = runtime._adapter
                 shared = SharedKafkaOutput(runtime._adapter, quota=quota, sink_id=task.sink_id)
                 pooled[task.sink_id] = shared
             runtime._adapter = shared.handle()
@@ -169,6 +173,9 @@ class SinkDataWorker:
         freeze_at = deadline - min(1.0, max(0.0, deadline - now) / 2)
         for r in self._reliable.values():
             r._drain_until = min(freeze_at, now + r.buffer.budget.drain_ms / 1000)
+            producer = self._producers.get(r._definition.sink_id)
+            if producer is not None:
+                producer.freeze_submissions(r._drain_until)
             r._stop.set()
             r._wake.set()
 
@@ -191,7 +198,20 @@ class SinkDataWorker:
             _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
             if pending:
                 self._shutdown_failed = True
-                raise RuntimeError("UNSETTLED: native tasks have not stopped")
+                for key, runtime in self._reliable.items():
+                    if runtime._task in pending:
+                        _LOG.error(
+                            "Reliable shutdown pending delivery=%s consuming=%s prefetching=%s "
+                            "adapter_called=%s flight=%d history=%d current=%d",
+                            key,
+                            runtime._consuming,
+                            runtime._prefetching,
+                            runtime._submitted,
+                            len(runtime.buffer.flight),
+                            len(runtime.buffer.history),
+                            len(runtime.buffer.current),
+                        )
+                raise RuntimeError("UNSETTLED: reliable tasks have not stopped")
         await self.stop()
         if not all(saved):
             self._shutdown_failed = True

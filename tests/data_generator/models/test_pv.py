@@ -149,3 +149,23 @@ def test_reactive_power_clamped_to_apparent_capacity(make_params, make_weather) 
         690.0,
     )
     assert math.hypot(output["active_power"], output["reactive_power"]) <= 1_000_000.0 + 1.0
+
+
+def test_pv_local_weather_override(make_params, make_weather):
+    from data_generator.domain.services.inputs import validate_input, writable_inputs
+
+    specs = writable_inputs("pv")
+    assert "irradiance_input" not in writable_inputs("wtg")
+    for key, invalid in (("irradiance_input", -1.0), ("ambient_temperature_input", -300.0)):
+        with pytest.raises(GeneratorError):
+            validate_input(invalid, specs[key])
+    weather = make_weather(irradiance=0.0)
+
+    def step(**values):
+        return PV(make_params("solar")).advance(0.05, weather, values, 690.0)
+
+    clear = step(irradiance_input=800.0, ambient_temperature_input=20.0)
+    hot = step(irradiance_input=800.0, ambient_temperature_input=35.0)
+    assert clear["pv_available_power"] > hot["pv_available_power"] > 0
+    assert clear["cell_temperature"] < hot["cell_temperature"]
+    assert step()["pv_available_power"] == 0

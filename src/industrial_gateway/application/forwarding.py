@@ -57,6 +57,10 @@ class CommanderClientPort(Protocol):
     async def close(self) -> None: ...
 
 
+class UnverifiedReceiptError(RuntimeError):
+    """请求已送达 RPC 边界，但无法可靠判断是否接纳。"""
+
+
 class ForwardState(StrEnum):
     QUEUED = "QUEUED"
     VALIDATING = "VALIDATING"
@@ -329,6 +333,9 @@ class CommandForwarder:
                 request_id=event.event_id,
                 timeout=remaining,
             )
+        except UnverifiedReceiptError as exc:
+            self._finish(original, ForwardState.UNKNOWN, str(exc))
+            return
         except asyncio.CancelledError:
             self._finish(original, ForwardState.UNKNOWN, "shutdown during submission")
             raise

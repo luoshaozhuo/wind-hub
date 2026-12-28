@@ -42,6 +42,7 @@ from deployment.infrastructure.adapters.outbound.docker import (
 from deployment.infrastructure.adapters.outbound.preflight import observe
 from deployment.infrastructure.config.settings import DeploymentSettings as DeploymentSettings
 from deployment.infrastructure.config.settings import _fingerprints
+from deployment.infrastructure.config.settings import validate_project as validate_project
 
 
 def verify_domain_owners(
@@ -59,6 +60,7 @@ def verify_domain_owners(
         _check_local_business_owners(
             {k: v for k, v in local.items() if k in _BUSINESS},
             docker,
+            managed_project=settings.project,
             remote={k: v for k, v in remote.items() if k in _BUSINESS},
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -74,7 +76,9 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
             services_config, selected, settings.configuration_endpoint
         )
         _check_local_business_owners(
-            {name: service_id for service_id, name in identities}, _engine(command)
+            {name: service_id for service_id, name in identities},
+            _engine(command),
+            managed_project=settings.project,
         )
         return configuration_client.verify_runtime_configuration(
             settings.configuration_endpoint, identities, services_config, gateway_networks
@@ -95,6 +99,7 @@ def _business_compose_command(
     settings: DeploymentSettings, *, require_business: bool = True
 ) -> tuple[list[str], set[str]]:
     """Resolve the single authorized project and only currently defined business services."""
+    validate_project(settings.project)
     compose_file = settings.compose_file
     document = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or not isinstance(document.get("services"), dict):
@@ -164,7 +169,7 @@ def _guarded_business_up(
 def plan(settings: DeploymentSettings) -> dict[str, Any]:
     """Return only deployable business services from the declared Compose."""
     _, available = _business_compose_command(settings)
-    return {"project": "windhub-business", "services": sorted(available)}
+    return {"project": settings.project, "services": sorted(available)}
 
 
 def validate(settings: DeploymentSettings) -> str:
@@ -224,6 +229,8 @@ def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str
         raise DeploymentError("empty or duplicate selection")
     if set(names) <= available:
         return command
+    if settings.project != "windhub-business":
+        raise DeploymentError("isolated deployment only manages its business project")
     if "--profile" in command:
         del command[command.index("--profile") :]
     if names == ["configuration"]:
@@ -266,7 +273,9 @@ def _managed(
             selected = {n: services[n]["environment"]["SERVICE_ID"] for n in names}
             if not all(selected.values()) or len(set(selected.values())) != len(selected):
                 raise DeploymentError("missing or duplicate service identity")
-            _check_local_business_owners(selected, _engine(command))
+            _check_local_business_owners(
+                selected, _engine(command), managed_project=settings.project
+            )
         if action == "start" and set(names) <= _BUSINESS:
             revision = _configuration_ready(settings, names)
             try:

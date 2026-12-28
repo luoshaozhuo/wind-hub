@@ -252,3 +252,39 @@ def test_industrial_revocation(fault: str) -> None:
     targets.accept_redis(group(17, 2, False), now=17)
     targets.accept_redis(group(18, 3, True), now=18)
     assert inputs.selected("p", now=18)
+
+
+def test_explicit_exit_required_and_no_old_target_after_resume() -> None:
+    modes = (Mode.AGC, Mode.PFR, Mode.AVC)
+    inputs = ControlInputManager(
+        tuple(ModeAuthorization(m, True, Source.GRPC, 10, 10) for m in modes),
+        service_allowed=True,
+        startup_service_enabled=True,
+        startup_modes={m: True for m in modes},
+    )
+    for axis in ("p", "q"):
+        inputs.set_device_enabled("wt", axis, True)
+
+    def manual(mode: Mode) -> None:
+        inputs.require_manual(mode, "wt", 100, 108, 101)
+
+    with pytest.raises(PermissionError):
+        manual(Mode.AGC)
+    inputs.set_mode_enabled(Mode.AGC, False)
+    with pytest.raises(PermissionError):
+        manual(Mode.AGC)
+    inputs.set_mode_enabled(Mode.PFR, False)
+    manual(Mode.AGC)
+    with pytest.raises(PermissionError):
+        manual(Mode.AVC)
+    inputs.accept(ControlInput(Mode.AGC, Source.GRPC, "absolute", 100.0, 100, 108), now=101)
+    inputs.set_mode_enabled(Mode.AGC, True)
+    assert inputs.selected("p", now=102) is None
+    with pytest.raises(PermissionError):
+        manual(Mode.AGC)
+    inputs.set_mode_enabled(Mode.AGC, False)
+    inputs.replace_authorizations(
+        tuple(ModeAuthorization(m, True, Source.GRPC, 10, 10) for m in modes), service_allowed=True
+    )
+    with pytest.raises(PermissionError):
+        manual(Mode.AGC)

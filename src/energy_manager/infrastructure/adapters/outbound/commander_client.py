@@ -300,7 +300,12 @@ class CommanderClient:
         stub = self._stub
         if stub is None:
             raise CommanderAdapterError("Commander is not connected")
+        grouped: dict[str, list[CommandBinding]] = {}
         for binding in bindings:
+            grouped.setdefault(binding.device_id, []).append(binding)
+
+        async def verify_device(group: list[CommandBinding]) -> None:
+            binding = group[0]
             device = await _rpc_reply(
                 stub.GetDevice(
                     common.ObjectId(id=binding.device_id),
@@ -313,10 +318,11 @@ class CommanderClient:
                 or device.device.availability != "CONFIGURED"
             ):
                 raise CommanderAdapterError("Commander device identity or availability mismatch")
-            if device.device.revision != binding.expected_revision:
+            if any(device.device.revision != item.expected_revision for item in group):
                 raise CommanderAdapterError("Commander device revision differs from applied config")
             token = ""
-            point = None
+            wanted = {item.point_id for item in group}
+            found: dict[str, common.PointMetadata] = {}
             seen_tokens: set[str] = set()
             while True:
                 points = await _rpc_reply(
@@ -331,10 +337,10 @@ class CommanderClient:
                     )
                 )
                 for entry in points.points:
-                    if entry.point_id == binding.point_id:
-                        if point is not None:
+                    if entry.point_id in wanted:
+                        if entry.point_id in found:
                             raise CommanderAdapterError("duplicate Commander point identity")
-                        point = entry
+                        found[entry.point_id] = entry
                 next_token = points.next_page_token
                 if not next_token:
                     break
@@ -342,17 +348,33 @@ class CommanderClient:
                     raise CommanderAdapterError("Commander pagination made no progress")
                 seen_tokens.add(next_token)
                 token = next_token
-            if (
-                point is None
-                or not point.writable
-                or control_unit(point.unit) != binding.unit
-                or point.revision != binding.expected_revision
-            ):
-                raise CommanderAdapterError(
-                    "Commander point is not writable under expected revision"
-                )
+            for binding in group:
+                point = found.get(binding.point_id)
+                if (
+                    point is None
+                    or not point.writable
+                    or control_unit(point.unit) != binding.unit
+                    or point.revision != binding.expected_revision
+                ):
+                    raise CommanderAdapterError(
+                        "Commander point is not writable under expected revision"
+                    )
 
-            units[binding] = point.unit
+                units[binding] = point.unit
+
+        # 只读核验有界并行。失败或取消时收回本批所有读取，不进入控制提交。
+        groups = list(grouped.values())
+        for start in range(0, len(groups), 16):
+            tasks = [
+                asyncio.create_task(verify_device(group)) for group in groups[start : start + 16]
+            ]
+            try:
+                await asyncio.gather(*tasks)
+            finally:
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
         return units
 
     async def submit(
@@ -536,7 +558,12 @@ class CommanderClient:
                     for key, value in (exc.trailing_metadata() or ())
                     if key == "windhub-admission-denied"
                 ]
-                if exc.code() != grpc.StatusCode.PERMISSION_DENIED or proofs != [fingerprint]:
+                if exc.code() not in {
+                    grpc.StatusCode.PERMISSION_DENIED,
+                    grpc.StatusCode.RESOURCE_EXHAUSTED,
+                    grpc.StatusCode.FAILED_PRECONDITION,
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                } or proofs != [fingerprint]:
                     raise
                 receipt = cmd.SubmitCommandsResponse(request_id=request_key, accepted=False)
             if trace:
@@ -554,6 +581,7 @@ class CommanderClient:
             tracked = replace(
                 pending,
                 accepted=receipt.accepted,
+                io_settled=not receipt.accepted,
                 progress=progress,
                 command_ids=ids,
                 submitted_ns=submitted_ns,

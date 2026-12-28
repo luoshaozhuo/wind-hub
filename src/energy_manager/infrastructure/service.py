@@ -308,6 +308,9 @@ class EnergyService:
         prepared = self._prepared
         if not prepared.dto.enabled or self._commander.unresolved:
             return
+        for channel in ("p", "q"):
+            if self._commander.manual.blocks_automatic(channel):
+                self.inputs.isolate_axis(channel)
         engine = prepared.new_engine(
             self.inputs,
             monotonic_anchor=time.monotonic(),
@@ -581,6 +584,12 @@ class EnergyService:
         return value
 
     def set_mode_enabled(self, mode: Mode, enabled: bool) -> bool:
+        if (
+            enabled
+            and self._commander is not None
+            and (self.trials.blocked or self._commander.manual.blocks_automatic(mode.channel))
+        ):
+            raise RuntimeError("automatic mode requires confirmed manual release")
         value = self._targets.set_mode_enabled(
             mode, enabled, ready=self.state == common.RUNTIME_READY
         )

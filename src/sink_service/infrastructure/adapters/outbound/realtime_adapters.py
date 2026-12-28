@@ -418,11 +418,17 @@ class KafkaOutput:
         self._linger_ms = linger_ms
         self._producer: Any = None
         self._device_locks = tuple(asyncio.Lock() for _ in range(128))
+        self._freeze_at = math.inf
+        self._verified_epoch: tuple[str, str] | None = None
         self._partition_cache: OrderedDict[bytes, int] = OrderedDict()
         self._partition_queues: dict[int, list[_KafkaWrite]] = {}
         self._partition_workers: dict[int, asyncio.Task[None]] = {}
         self._settlements: set[asyncio.Task[None]] = set()
         self._closing = False
+
+    def freeze_submissions(self, deadline: float) -> None:
+        """进程退出时冻结新提交。已交给生产者的批次仍由原确认任务负责。"""
+        self._freeze_at = min(self._freeze_at, deadline)
 
     def _invalidate_partition_cache(self, _cluster: Any) -> None:
         """Never reuse a partition selected from obsolete broker metadata."""
@@ -434,7 +440,10 @@ class KafkaOutput:
 
         if self._producer is None or self._closing:
             raise RuntimeError("Kafka producer not active")
-        return await topic_identity(self._producer.client, self._topic)
+        target = await topic_identity(self._producer.client, self._topic)
+        if self._verified_epoch is None:
+            self._verified_epoch = target
+        return target
 
     async def open(self) -> None:
         if self._producer is not None:
@@ -479,6 +488,7 @@ class KafkaOutput:
         self._partition_cache.clear()
         producer.client.cluster.add_listener(self._invalidate_partition_cache)
         self._producer = producer
+        self._verified_epoch = None
         self._closing = False
 
     async def close(self) -> None:
@@ -638,6 +648,20 @@ class KafkaOutput:
         pending: list[_KafkaConfirmation],
     ) -> None:
         """Submit one physical Builder and retain every source slice it owns."""
+        # 上游验代之后仍可能经历额度等待、设备锁和分区合批。
+        # 只限时只读探测。已入队的其他物理批次继续由原 Future 结算。
+        remaining = self._freeze_at - time.monotonic()
+        if remaining <= 0:
+            raise _NotEnqueuedError("Kafka shutdown before final probe")
+        if self._verified_epoch is not None:
+            try:
+                async with asyncio.timeout(min(2.0, remaining)):
+                    epoch = await self.topic_identity()
+                if epoch != self._verified_epoch or producer is not self._producer:
+                    raise RuntimeError("Kafka generation mismatch before enqueue")
+            except Exception as exc:
+                members[0][0].failed_attempts += 1
+                raise _NotEnqueuedError(f"Kafka final preflight failed: {exc}") from exc
         # 已知无路由时尚未提交，等待下一次源投递，不占用原生序列号。
         leader_for = getattr(producer.client.cluster, "leader_for_partition", None)
         if leader_for is not None:
@@ -646,6 +670,8 @@ class KafkaOutput:
                 members[0][0].failed_attempts += 1
                 self._refresh_metadata(producer)
                 raise _NotEnqueuedError(f"Kafka leader unavailable partition={partition}")
+        if time.monotonic() >= self._freeze_at:
+            raise _NotEnqueuedError("Kafka shutdown before producer handoff")
         builder.close()
         submitted_at = time.perf_counter()
         try:

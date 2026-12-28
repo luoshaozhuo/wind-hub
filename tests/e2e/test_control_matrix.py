@@ -21,7 +21,7 @@ import pytest
 from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
-from tests.e2e.conftest import docker_inspect
+from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_control_safety import _unchanged_target
 from tests.e2e.test_dcems_control import (
     _api,
@@ -39,6 +39,7 @@ from tests.e2e.test_dcems_control import (
     running_generation,
 )
 from tests.e2e.test_three_exit import _dcems, _sql, _truth
+from tests.support.standard_cases import control, record_case, verify_inputs
 
 # running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
 __all__ = ["running_generation"]
@@ -411,6 +412,9 @@ def test_oem_control_physical_response_and_recovery_matrix(
         isinstance(cases, dict) and case_id in cases
     ), f"BLOCKED: missing approved {case_id} control acceptance scenario"
     case = cases[case_id]
+    if case_id != "CTRL-01" and case.get("qualification_mode", "FORMAL") != "MEASURED":
+        case = control(case_id, case)
+    record_case(evidence_dir / f"{case_id}.sha256", case)
     assert case["id"] == case_id
     phases = case["phases"]
     _validate_phases(case)
@@ -426,7 +430,8 @@ def test_oem_control_physical_response_and_recovery_matrix(
         _measure_grid(case, live_e2e, running_generation, evidence_dir / f"{case_id}-measured.json")
         return
     for phase in phases:
-        _response_channels(case_id, phase)
+        for observation in _response_channels(case_id, phase):
+            _sql(observation["sql"])
         if case_id in {"CTRL-03", "CTRL-04"}:
             _require_farm_entry(phase)
     session = _login(dcems)
@@ -462,6 +467,13 @@ def test_oem_control_physical_response_and_recovery_matrix(
     prior_values = baselines.copy()
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         dg_stub = dg_rpc.DataGeneratorServiceStub(channel)
+        if case_id in {"CTRL-05", "CTRL-06"}:
+            verify_inputs(
+                dg_stub,
+                running_generation,
+                [u for phase in phases for u in phase["input_updates"]],
+                (("authorization", f"Bearer {require_token(generator['token_env'])}"),),
+            )
         for phase_index, phase in enumerate(phases):
             # 首次切换物理量时，先从同一组实际测点建立基线，禁止用有功基线计算无功变化。
             channels = tuple(

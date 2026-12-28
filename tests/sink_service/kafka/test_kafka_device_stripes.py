@@ -432,3 +432,28 @@ async def test_leader_outage_before_enqueue_retains_retry_eligibility(
         send.assert_awaited_once()
     finally:
         await writer.close()
+
+
+@pytest.mark.parametrize("changed", [False, True])
+async def test_route_lost_between_identity_and_native_enqueue(monkeypatch, changed):
+    from unittest.mock import AsyncMock, Mock
+
+    producer = _BatchProducer()
+    monkeypatch.setattr(aiokafka, "AIOKafkaProducer", Mock(return_value=producer))
+    probe = AsyncMock(
+        side_effect=[("cluster", "original"), ("cluster", "new") if changed else TimeoutError()]
+    )
+    monkeypatch.setattr(
+        "sink_service.infrastructure.adapters.outbound.kafka_identity.topic_identity", probe
+    )
+    send = AsyncMock(side_effect=AssertionError("must not enqueue"))
+    monkeypatch.setattr(producer, "send_batch", send)
+    writer = _output()
+    await writer.open()
+    try:
+        assert await writer.topic_identity() == ("cluster", "original")
+        result = await writer.write_encoded_batch((b"one",), key=b"d", stripe=1)
+        send.assert_not_awaited()
+        assert result.error and not result.delivered and not result.native_unknown
+    finally:
+        await writer.close()

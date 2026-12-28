@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from core.application.cadence import first_tick_delay
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
@@ -562,7 +563,6 @@ class Runtime:
         interval = float(scenario.source["interval_seconds"])
         seed = int(scenario.source.get("seed", 0))
         sequence = 0
-        epoch = time.monotonic()
         models = SimulationCoordinator(scenario)
         generation.physical_engine = models.physical
         intermediate: list[DataBatch] = []
@@ -580,6 +580,9 @@ class Runtime:
             )
 
         recording = generation.bound_settings.service.get("recording", {})
+        # 真实等待到公共周期边界。采样记录仍使用实际执行时刻。
+        delay = first_tick_delay(time.time_ns(), interval, sampling=False)
+        epoch = time.monotonic() + (delay - interval if delay else 0.0)
         while generation.desired_state == "RUNNING":
             now = time.monotonic()
             next_step = max(

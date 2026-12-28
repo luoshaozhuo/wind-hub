@@ -92,6 +92,43 @@ class Source:
         return Reading(ts, value)
 
 
+class _ReadWindow:
+    """合并同一事件循环轮次、同一授权读者的精确键，不缓存跨轮次样本。"""
+
+    def __init__(self) -> None:
+        self.groups: dict[RedisReader, dict[str, asyncio.Future[bytes | None]]] = {}
+        self.tasks: set[asyncio.Task[None]] = set()
+
+    async def read(self, reader: RedisReader, key: str) -> bytes | None:
+        group = self.groups.get(reader)
+        if group is None:
+            group = self.groups[reader] = {}
+            task = asyncio.create_task(self._fetch(reader))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+        if key not in group:
+            group[key] = asyncio.get_running_loop().create_future()
+        return await asyncio.shield(group[key])
+
+    async def _fetch(self, reader: RedisReader) -> None:
+        group = self.groups.pop(reader)
+        try:
+            values = await reader.mget(tuple(group))
+            if len(values) != len(group):
+                raise ValueError("incomplete feedback response")
+            for future, value in zip(group.values(), values, strict=True):
+                future.set_result(value)
+        except asyncio.CancelledError:
+            for future in group.values():
+                future.cancel()
+            raise
+        except Exception as exc:
+            for future in group.values():
+                future.set_exception(exc)
+                # 某个观察者可能已单独到期。
+                future.exception()
+
+
 class OperationGuard:
     def __init__(
         self,
@@ -103,6 +140,7 @@ class OperationGuard:
         self.plan = plan
         self.policies = policies
         self.sources = sources
+        self._reads = _ReadWindow()
 
     def source(self, key: str, now: datetime) -> Source:
         (source,) = [
@@ -222,7 +260,7 @@ class OperationGuard:
         reason = "outside_window"
         try:
             async with asyncio.timeout(max(0, (end - now).total_seconds())):
-                (blob,) = await source.reader.mget((source.key,))
+                blob = await self._reads.read(source.reader, source.key)
             now = datetime.now(UTC)
             reading = source.parse(blob, now)
             sample_at = reading.at
@@ -349,6 +387,7 @@ async def load_operations(
     if len(policies) != len(current.config.policies):
         raise ValueError("duplicate Commander policy")
     sources: dict[str, list[Source]] = {}
+    readers: dict[tuple[str, str, str], RedisReader] = {}
     for ident in sink_ids:
         snapshot = await get_runtime_config(
             RuntimeBootstrap(ident, boot.configuration_endpoint), pb.SERVICE_SINK
@@ -399,12 +438,19 @@ async def load_operations(
                     or not (password := os.getenv("WIND_HUB_COMMANDER_REDIS_PASSWORD"))
                 ):
                     raise ValueError("unavailable Commander Redis credential")
-                reader = RedisReader(
-                    f"{target.hostname or target.ip}:{target.port}",
-                    db_index=r.db_index,
-                    password=password,
-                    timeout_s=1,
-                )
+                # 已分别核验每个绑定。只复用同快照、同资源、同凭据的只读连接配置。
+                reader_id = (ident, b.resource_id, b.credential_ref)
+                if b.purpose != "command_feedback" or reader_id not in readers:
+                    reader = RedisReader(
+                        f"{target.hostname or target.ip}:{target.port}",
+                        db_index=r.db_index,
+                        password=password,
+                        timeout_s=1,
+                    )
+                    if b.purpose == "command_feedback":
+                        readers[reader_id] = reader
+                else:
+                    reader = readers[reader_id]
                 for device in sink.devices:
                     if (
                         device.group != d.device_group

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from datetime import datetime
 from time import time_ns
@@ -15,7 +16,11 @@ from contracts import common_pb2 as common
 from contracts.scalar_codec import encode_scalar
 from core.infrastructure.control_archive import timing_sink
 from core.infrastructure.service_endpoint import validate_service_endpoint
-from industrial_gateway.application.forwarding import CommandQuery, SubmissionReceipt
+from industrial_gateway.application.forwarding import (
+    CommandQuery,
+    SubmissionReceipt,
+    UnverifiedReceiptError,
+)
 from industrial_gateway.application.variable_store import Scalar
 from industrial_gateway.infrastructure.config.schema import ControlTarget
 
@@ -70,18 +75,35 @@ class CommanderRpcClient:
         stamp = Timestamp()
         stamp.FromDatetime(expires_at)
         sent = time_ns()
-        response = await self._ready().SubmitCommand(
-            pb.SubmitCommandRequest(
-                device_id=device_id,
-                point_id=point_id,
-                value=encode_scalar(value),
-                expires_at=stamp,
-                expected_revision=expected_revision,
-                request_id=request_id,
-            ),
-            timeout=timeout,
-            metadata=self._metadata,
+        request = pb.SubmitCommandRequest(
+            device_id=device_id,
+            point_id=point_id,
+            value=encode_scalar(value),
+            expires_at=stamp,
+            expected_revision=expected_revision,
+            request_id=request_id,
         )
+        try:
+            response = await self._ready().SubmitCommand(
+                request, timeout=timeout, metadata=self._metadata
+            )
+        except grpc.aio.AioRpcError as exc:
+            proofs = [
+                v for k, v in (exc.trailing_metadata() or ()) if k == "windhub-admission-denied"
+            ]
+            digest = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+            if proofs == [digest] and exc.code() in {
+                grpc.StatusCode.PERMISSION_DENIED,
+                grpc.StatusCode.INVALID_ARGUMENT,
+                grpc.StatusCode.RESOURCE_EXHAUSTED,
+                grpc.StatusCode.FAILED_PRECONDITION,
+            }:
+                return SubmissionReceipt(False, "", f"not admitted StatusCode.{exc.code().name}")
+            if proofs or exc.code() == grpc.StatusCode.FAILED_PRECONDITION:
+                raise UnverifiedReceiptError("unproved admission status") from exc
+            raise
+        if response.request_id != request_id:
+            raise UnverifiedReceiptError("Commander receipt request identity mismatch")
         if archive := timing_sink("GATEWAY"):
             archive.timing(
                 device=device_id,

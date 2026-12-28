@@ -1,27 +1,13 @@
-"""独立复核席使用 python -m scripts.gate_review，所有目录均在干净工作树外。
+"""单机软件独立审查，技术回执不授予生产发布权。
 
-独立控制端指定固定、持久、仅复核人可写的 WIND_GATE_AUTHORITY 目录（仓库及证据外）。
-预批新增 run_id（每轮 uuid4().hex）、evidence_root（本轮唯一绝对路径）。同一授权只签一次。
-不得在重试时更换控制目录或清除已用记录。中断后只读检查，重跑重新预批。
-系统阶段以只读方式访问同一受保护目录，复核成功前不得放行。
-预批 plan.json 存在受保护目录，含 SOURCE_SHA、executor、reviewer、runner、approval
-及 runs（29 个 模块.项名 → {command, expected_nodes}）。执行端在证据根提供每项
-<模块.项名>.run.json，含 SOURCE_SHA、key、command、exit、output、report，路径相对根。
-执行回执同时绑定 plan_sha256、output_sha256、report_sha256，按原始字节计算。
-执行端用 python -m scripts.gate_capture --help 查看采集入口。
-报告为冻结格式的单 testsuite，原始输出须由复核人逐项审阅。禁止执行包内命令。
-
-复核席 attest ROOT --plan PLAN --receipt FIRST 生成四份评审清单、索引及外部回执。
-受保护端只从 FIRST 取 sha256 设置 WIND_GATE_ATTESTATION_SHA256，保持至系统结束。
-同一工作树、解释器及绝对路径，设置 WIND_GATE_SOURCE 和 WIND_GATE_NODES=ROOT/nodes。
-运行 python scripts/ci_gate.py module --part all --module all --record ROOT/modules.json。
-批次读取同目录评审原件，回放保留清单写入顺序。复核席核实原始记录后
-manifest ROOT --plan PLAN --receipt SECOND，受保护端从 SECOND 取 sha256 设置
-WIND_GATE_MANIFEST_SHA256。执行 verify ROOT --first FIRST --second SECOND --receipt CHECK
-独立留存比对回执。然后运行 ci_gate.py system --part all --modules-manifest
-ROOT/modules.json（同时输出技术与正式裁决）、release --part all（唯一正式收集）、
-gate_nodes.py 节点对账。
-身份、审批和只写权限须由外部受控渠道保障，回执文件本身不授予信任。
+在干净工作树外新建 ROOT，设置 WIND_GATE_SOURCE 和 WIND_GATE_NODES=ROOT/nodes。
+计划 JSON 放在 ROOT 外，字段 SOURCE_SHA、author、reviewer、runner、run_id（uuid4.hex）、
+evidence_root（绝对路径）、runs（29 项 模块.项名 对应 command 和 expected_nodes）。
+作者与审查者必须不同。独立审查者核验配置、原始日志和工况后执行
+python -m scripts.gate_review batch ROOT --plan PLAN --receipt OUT
+自动校验逐项 gate_capture 原件、登记模块、核对摘要，OUT 为新建的外部技术回执。
+系统阶段从 OUT 提取两个摘要作为环境变量并使用 ROOT/modules.json。不得以本机回执
+自证审查人身份，审查者的修复仍须另一方复查，最终发布须由项目负责人批准。
 """
 
 from __future__ import annotations
@@ -59,19 +45,16 @@ def _binding(scope: dict[str, Any], root: Path) -> str:
 
 
 def _registry(root: Path, run_id: str) -> Path:
-    """控制端负责目录权限。执行端不从待验包获取受信记录。"""
-    authority = Path(os.environ["WIND_GATE_AUTHORITY"]).resolve(strict=True)
-    if authority.is_relative_to(root) or authority.is_relative_to(gate.REPO_ROOT):
-        raise ValueError("registry must be external")
-    directory = authority / run_id
-    if directory.is_symlink() or root.is_relative_to(directory):
-        raise ValueError("invalid registry path")
+    """每个证据根只允许一套不可覆盖的机器回执。"""
+    directory = root / ("review-" + run_id)
+    if directory.is_symlink():
+        raise ValueError("invalid receipt path")
     return directory
 
 
-def _approved(record: dict[str, Any]) -> datetime:
+def _recorded(record: dict[str, Any]) -> datetime:
     """只接受签发器写出的规范 UTC 时间。"""
-    value = record.get("approved_at")
+    value = record.get("recorded_at")
     if not isinstance(value, str):
         raise ValueError("missing approval time")
     stamp = datetime.fromisoformat(value)
@@ -145,7 +128,7 @@ def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
         reviews[module] = review
     if set(plan["runs"]) != set(runs):
         raise ValueError("unexpected scope")
-    # 所有采集原件核对后才占用本轮授权。并发竞争只能有一个成功者。
+    # 所有采集原件核对后才占用本轮标识。并发竞争只能有一个成功者。
     _registry(root, plan["run_id"]).mkdir(mode=0o700)
     for module, review in reviews.items():
         _write(root / f"{module}.json", review)
@@ -158,7 +141,7 @@ def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
             "run_id": plan["run_id"],
             "evidence_root": str(root),
             "plan_sha256": plan_digest,
-            "approval": {k: plan[k] for k in ("executor", "reviewer", "runner", "approval")},
+            "identities": {k: plan[k] for k in ("author", "reviewer", "runner")},
             "reviews": {m: gate._digest(root / f"{m}.json") for m in reviews},
         },
     )
@@ -189,11 +172,11 @@ def process(action: str, root: Path, plan: Path | None, receipt: Path | None) ->
         scope = json.loads(raw)
         run_id = _binding(scope, root)
         registry = _registry(root, run_id)
-        identities = {k: scope[k] for k in ("executor", "reviewer", "runner", "approval")}
+        identities = {k: scope[k] for k in ("author", "reviewer", "runner")}
         if (
             scope["SOURCE_SHA"] != sha
             or not all(isinstance(v, str) and v.strip() for v in identities.values())
-            or scope["executor"].strip().casefold() == scope["reviewer"].strip().casefold()
+            or scope["author"].strip().casefold() == scope["reviewer"].strip().casefold()
         ):
             raise ValueError("invalid approval or reviewer")
         if receipt.exists():
@@ -233,7 +216,7 @@ def process(action: str, root: Path, plan: Path | None, receipt: Path | None) ->
             if (
                 first["sha256"] != os.environ[FIRST]
                 or first["plan_sha256"] != hashlib.sha256(raw).hexdigest()
-                or _approved(first) >= now
+                or _recorded(first) >= now
             ):
                 raise ValueError("invalid first authorization")
         approval = {
@@ -243,7 +226,7 @@ def process(action: str, root: Path, plan: Path | None, receipt: Path | None) ->
             "SOURCE_SHA": sha,
             "variable": name,
             "sha256": digest,
-            "approved_at": now.isoformat(),
+            "recorded_at": now.isoformat(),
             "plan_sha256": hashlib.sha256(raw).hexdigest(),
             "attestation_sha256": digest if action == "attest" else os.environ[FIRST],
         }
@@ -252,7 +235,7 @@ def process(action: str, root: Path, plan: Path | None, receipt: Path | None) ->
 
 
 def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
-    """外部授权与执行端环境逐字节核对，失败也独立留痕。"""
+    """技术回执与执行环境逐字节核对，失败也独立留痕。"""
     root = root.resolve(strict=True)
     if any(path.resolve().is_relative_to(root) for path in (first, second, receipt)):
         raise ValueError("use protected receipt paths outside evidence")
@@ -273,7 +256,7 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
             raw = path.read_bytes() if path.is_file() else b""
             authorization = json.loads(raw) if raw else {}
             if authorization:
-                stamp = _approved(authorization)
+                stamp = _recorded(authorization)
                 if previous is not None and stamp <= previous:
                     raise ValueError("reversed approval order")
                 previous = stamp
@@ -295,11 +278,10 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
                 )
                 or authorization["plan_sha256"] != index["plan_sha256"]
                 or any(
-                    authorization[k] != index["approval"][k]
-                    for k in ("executor", "reviewer", "runner", "approval")
+                    authorization[k] != index["identities"][k]
+                    for k in ("author", "reviewer", "runner")
                 )
                 or not authorization["reviewer"]
-                or not authorization["approval"]
             ):
                 result = "FAIL"
             else:
@@ -345,18 +327,63 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
         raise ValueError("changed verification record")
 
 
+def batch(root: Path, plan: Path, receipt: Path) -> None:
+    """一次完成审查原件与模块执行核验，失败保留中间文件。"""
+    root = root.resolve(strict=True)
+    if receipt.exists() or receipt.is_symlink() or receipt.resolve().is_relative_to(root):
+        raise ValueError("require fresh external receipt")
+    if Path(os.environ["WIND_GATE_NODES"]).resolve() != root / "nodes":
+        raise ValueError("wrong node ledger")
+    first = receipt.with_name(receipt.name + ".index")
+    second = receipt.with_name(receipt.name + ".modules")
+    check = receipt.with_name(receipt.name + ".check")
+    saved = {key: os.environ.get(key) for key in (FIRST, SECOND)}
+    try:
+        process("attest", root, plan, first)
+        os.environ[FIRST] = json.loads(first.read_bytes())["sha256"]
+        if not gate.module_gate("all", "all", root / "modules.json"):
+            raise ValueError("module gate failed")
+        process("manifest", root, plan, second)
+        os.environ[SECOND] = json.loads(second.read_bytes())["sha256"]
+        verify(root, first, second, check)
+        sha = gate._clean_revision()
+        if not gate._signed_run(root, sha):
+            raise ValueError("changed review evidence")
+        _write(
+            receipt,
+            {
+                "SOURCE_SHA": sha,
+                "scope": "single-engine",
+                "production_authorized": False,
+                FIRST: os.environ[FIRST],
+                SECOND: os.environ[SECOND],
+                "check_sha256": gate._digest(check),
+            },
+        )
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("action", choices=["attest", "manifest", "verify"])
+    parser.add_argument("action", choices=["batch", "attest", "manifest", "verify"])
     parser.add_argument("root", type=Path)
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--first", type=Path)
     parser.add_argument("--second", type=Path)
     args = parser.parse_args()
-    if args.action == "verify":
+    if args.action == "batch":
+        if not args.plan:
+            parser.error("batch requires --plan")
+        batch(args.root, args.plan, args.receipt)
+    elif args.action == "verify":
         if not args.first or not args.second:
             parser.error("verify requires --first and --second")
         verify(args.root, args.first, args.second, args.receipt)

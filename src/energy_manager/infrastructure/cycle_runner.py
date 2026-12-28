@@ -173,7 +173,12 @@ class EnergyCycleRunner:
         self, client: CommanderClient, mode: Mode, key: str, item: ManualRequest, revision: str
     ) -> None:
         async with self._iteration_lock:
-            if not self.running or client.unresolved or self._engine.config_hash() != revision:
+            if (
+                not self.running
+                or client.unresolved
+                or self._engine.config_hash() != revision
+                or (self._trials and self._trials.blocked)
+            ):
                 raise RuntimeError("unavailable or unresolved command channel")
 
             def prepare() -> JointCandidate:

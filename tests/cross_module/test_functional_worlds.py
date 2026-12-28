@@ -1083,7 +1083,7 @@ async def test_feedback_read_failure_is_local_to_one_command():
     observe = AsyncMock(side_effect=[TimeoutError(), reply])
     with pytest.raises(asyncio.CancelledError):
         await observe_feedback(control, observe)
-    control.append_feedback.assert_awaited_once_with("ok", reply)
+    control.append_feedback_many.assert_awaited_once_with((("ok", reply),))
 
 
 def test_environment_cleanup_order_and_empty_recheck(monkeypatch):

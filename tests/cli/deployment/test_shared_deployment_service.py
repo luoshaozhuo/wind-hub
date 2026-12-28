@@ -391,7 +391,8 @@ def test_configuration_preflight_checks_all_selected_local_owners(
         assert command[-3:] == ["config", "--format", "json"]
         return subprocess.CompletedProcess(command, 0, json.dumps(config), "")
 
-    def observe(selection: dict[str, str], docker: list[str]) -> None:
+    def observe(selection: dict[str, str], docker: list[str], *, managed_project: str) -> None:
+        assert managed_project == "windhub-business"
         assert docker == ["docker"]
         observed.append(selection)
 

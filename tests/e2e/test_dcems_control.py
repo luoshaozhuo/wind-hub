@@ -332,6 +332,22 @@ def _command_evidence(result: commander.GetRequestResultResponse) -> dict[str, A
 def _settled(
     config: dict[str, Any], request_id: str, *, ingress: dict[str, Any] | None = None
 ) -> commander.GetRequestResultResponse:
+    # 有明确接纳前拒绝时该请求不会产生 Commander 日志。仍按失败裁决，
+    # 保留原请求身份和拒绝类别，不用其他点或后续写入补证。
+    if ingress is not None:
+        for event in _events(ingress, "forward REJECTED:"):
+            prefix = f"forward REJECTED: {request_id} reason=not admitted StatusCode."
+            if event.source == ingress["gateway_id"] and event.message.startswith(prefix):
+                code = event.message.removeprefix(prefix)
+                if code in {
+                    "FAILED_PRECONDITION",
+                    "INVALID_ARGUMENT",
+                    "PERMISSION_DENIED",
+                    "RESOURCE_EXHAUSTED",
+                }:
+                    raise AssertionError(
+                        f"G1 request {request_id} rejected before admission ({code})"
+                    )
     try:
         return _query_settled(config["endpoint"], request_id, config["gateway_query_token_env"])
     except AssertionError as failure:

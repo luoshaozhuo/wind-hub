@@ -185,7 +185,11 @@ def remove_created(command: list[str], ident: str) -> None:
 
 
 def _check_local_business_owners(
-    selected: dict[str, str], docker: list[str], *, remote: dict[str, str] | None = None
+    selected: dict[str, str],
+    docker: list[str],
+    *,
+    remote: dict[str, str] | None = None,
+    managed_project: str = "windhub-business",
 ) -> None:
     """Reject competing or stale local Compose owners for selected Service IDs.
 
@@ -213,7 +217,7 @@ def _check_local_business_owners(
     )
     if len(inspected.stdout.splitlines()) != len(ids):
         raise ValueError("Docker returned incomplete local business ownership evidence")
-    verify_owners(selected, remote, inspected.stdout.splitlines())
+    verify_owners(selected, remote, inspected.stdout.splitlines(), managed_project=managed_project)
 
 
 def resolved_services(command: list[str]) -> dict[str, Any]:

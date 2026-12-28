@@ -449,76 +449,87 @@ class EventRepository:
             raise RepositoryError("only the journal may establish supersession")
         self._save_feedback(command_id, evidence)
 
-    def _save_feedback(self, command_id: str, evidence: Feedback) -> None:
-        def append() -> None:
-            result = self.get(command_id)
-            if (
-                not result
-                or not result.dispatched_at
-                or not result.completed_at
-                or (not result.command.spec.operation_id and not result.command.automatic_feedback)
-            ):
-                raise RepositoryError("feedback requires a dispatched operation")
-            if (
-                result.command.automatic_feedback
-                and evidence.state == "CONFIRMED"
-                and (
-                    result.state != CommandState.SUCCEEDED
-                    or not evidence.at
-                    or evidence.at < result.completed_at
-                )
-            ):
-                raise RepositoryError("automatic feedback requires prior successful completion")
+    def append_feedback_many(self, updates: tuple[tuple[str, Feedback], ...]) -> None:
+        """每轮只提交一次，事务内重新检查同址覆盖和历史终态。"""
 
-            previous = self.feedback(command_id)
-            if previous and (previous.state != "PENDING" or previous == evidence):
-                return
-            successor = evidence.reason if evidence.state == "SUPERSEDED" else None
-            if evidence.at and evidence.at <= result.dispatched_at:
-                raise RepositoryError("feedback predates dispatch")
-            if (
-                previous
-                and previous.at
-                and evidence.at
-                and evidence.at <= previous.at
-                and evidence.state != "TIMEOUT"
-            ):
-                return
-            if (
-                not successor
-                and previous
-                and evidence.state == "TIMEOUT"
-                and (not evidence.at or (previous.at and evidence.at <= previous.at))
-            ):
-                instant, value = previous.at, previous.value
-            else:
-                instant, value = evidence.at, evidence.value
-            insert_event(
-                self._db,
-                {
-                    "command_id": command_id,
-                    "event_type": "FEEDBACK",
-                    "event_id": str(uuid4()),
-                    "occurred_at": utc_now().isoformat(),
-                    "state": result.state.value,
-                    "feedback_state": "SUPERSEDED" if successor else evidence.state,
-                    "feedback_reason": successor or evidence.reason,
-                    "feedback_deadline": evidence.deadline.isoformat()
-                    if evidence.deadline and not successor
-                    else None,
-                    "feedback_at": instant.isoformat() if instant else None,
-                    "feedback_value": value,
-                    "tolerance": evidence.tolerance,
-                    "device_id": result.command.spec.device_id,
-                    "operation_id": result.command.spec.operation_id,
-                },
-            )
-            if evidence.state != "PENDING":
-                self._db.execute(
-                    "DELETE FROM repository_meta WHERE name=?", ("feedback:" + command_id,)
-                )
+        def append() -> None:
+            for key, decision in updates:
+                if decision.state == "SUPERSEDED":
+                    raise RepositoryError("only the journal may establish supersession")
+                self._insert_feedback(key, decision)
 
         self._transaction(append)
+
+    def _save_feedback(self, command_id: str, evidence: Feedback) -> None:
+        self._transaction(lambda: self._insert_feedback(command_id, evidence))
+
+    def _insert_feedback(self, command_id: str, evidence: Feedback) -> None:
+        result = self.get(command_id)
+        if (
+            not result
+            or not result.dispatched_at
+            or not result.completed_at
+            or (not result.command.spec.operation_id and not result.command.automatic_feedback)
+        ):
+            raise RepositoryError("feedback requires a dispatched operation")
+        if (
+            result.command.automatic_feedback
+            and evidence.state == "CONFIRMED"
+            and (
+                result.state != CommandState.SUCCEEDED
+                or not evidence.at
+                or evidence.at < result.completed_at
+            )
+        ):
+            raise RepositoryError("automatic feedback requires prior successful completion")
+
+        previous = self.feedback(command_id)
+        if previous and (previous.state != "PENDING" or previous == evidence):
+            return
+        successor = evidence.reason if evidence.state == "SUPERSEDED" else None
+        if evidence.at and evidence.at <= result.dispatched_at:
+            raise RepositoryError("feedback predates dispatch")
+        if (
+            previous
+            and previous.at
+            and evidence.at
+            and evidence.at <= previous.at
+            and evidence.state != "TIMEOUT"
+        ):
+            return
+        if (
+            not successor
+            and previous
+            and evidence.state == "TIMEOUT"
+            and (not evidence.at or (previous.at and evidence.at <= previous.at))
+        ):
+            instant, value = previous.at, previous.value
+        else:
+            instant, value = evidence.at, evidence.value
+        insert_event(
+            self._db,
+            {
+                "command_id": command_id,
+                "event_type": "FEEDBACK",
+                "event_id": str(uuid4()),
+                "occurred_at": utc_now().isoformat(),
+                "state": result.state.value,
+                "feedback_state": "SUPERSEDED" if successor else evidence.state,
+                "feedback_reason": successor or evidence.reason,
+                "feedback_deadline": evidence.deadline.isoformat()
+                if evidence.deadline and not successor
+                else None,
+                "feedback_at": instant.isoformat() if instant else None,
+                "feedback_value": value,
+                "tolerance": evidence.tolerance,
+                "device_id": result.command.spec.device_id,
+                "operation_id": result.command.spec.operation_id,
+            },
+        )
+        if evidence.state != "PENDING":
+            self._db.execute(
+                "DELETE FROM repository_meta WHERE name=?", ("feedback:" + command_id,)
+            )
 
     def has_settlement(self, command_id: str) -> bool:
         with self._lock:

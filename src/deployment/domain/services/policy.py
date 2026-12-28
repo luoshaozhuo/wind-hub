@@ -106,7 +106,11 @@ def validate_installation(
 
 
 def verify_owners(
-    selected: dict[str, str], remote: dict[str, str] | None, observations: list[str]
+    selected: dict[str, str],
+    remote: dict[str, str] | None,
+    observations: list[str],
+    *,
+    managed_project: str = "windhub-business",
 ) -> None:
     """拒绝重复、漂移、跨主机冲突及缺少身份的归属证据。"""
     selected_ids = set(selected.values())
@@ -144,10 +148,10 @@ def verify_owners(
         if not isinstance(project, str) or not isinstance(service, str):
             raise ValueError("Docker container Compose identity is missing")
         if remote and (
-            (project == "windhub-business" and service in remote) or actual_id in remote.values()
+            (project == managed_project and service in remote) or actual_id in remote.values()
         ):
             raise DeploymentError("a different host owns the selected service or identity")
-        if project == "windhub-business" and service in selected:
+        if project == managed_project and service in selected:
             if actual_id != selected[service]:
                 raise ValueError("existing local container uses a stale Service ID")
             found[service] = found.get(service, 0) + 1

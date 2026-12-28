@@ -60,9 +60,10 @@ class PV:
         self, dt: float, weather: Weather, controls: Mapping[str, float], voltage: float
     ) -> dict[str, float | int]:
         p = self.p
-        g = weather.irradiance
+        g = controls.get("irradiance_input", weather.irradiance)
+        ambient = controls.get("ambient_temperature_input", weather.ambient_temperature)
         noct = require_number(p, "noct_c")
-        target_temperature = weather.ambient_temperature + (noct - 20) * g / 800
+        target_temperature = ambient + (noct - 20) * g / 800
         self.cell_temperature = calculate_first_order_response(
             self.cell_temperature, target_temperature, dt, require_number(p, "thermal_tau_s")
         )
@@ -110,7 +111,7 @@ class PV:
         loss = max(0, dc_power - power)
         self.inverter_temperature = calculate_first_order_response(
             self.inverter_temperature,
-            weather.ambient_temperature + loss / 1000,
+            ambient + loss / 1000,
             dt,
             require_number(p, "thermal_tau_s"),
         )
