@@ -2237,7 +2237,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.1 接口分类与责任
 
-仅当 SubmitCommands 明确返回 PERMISSION_DENIED 且 windhub-admission-denied 与当前请求摘要一致时按接纳前拒绝结算。超时、未匹配回执和恢复查询 NOT_FOUND 保持未决隔离，禁止自动补发。旧版遗留未决须按原请求和现场证据另行核对。
+每批按设备并行核实点表，一台设备的有功和无功共用同次读取，批次间不缓存。仅当 SubmitCommands 返回 PERMISSION_DENIED、RESOURCE_EXHAUSTED、FAILED_PRECONDITION 或 INVALID_ARGUMENT，且唯一 windhub-admission-denied 与当前请求摘要一致时按整批未接纳结算。下一有效周期独立决策，禁止重发原请求。超时、未匹配回执和恢复查询 NOT_FOUND 保持未决隔离，禁止自动补发。旧版遗留未决须按原请求和现场证据另行核对。
 
 **契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
@@ -5437,3 +5437,7 @@ AGC 按每次目标受理、原到期时刻及撤控切分连续区间，续期�
 ## 附录 AR242 控制周期与反馈
 
 同一 Commander 的同一轮有功、无功合并按写点核对单批上限，按请求核对等待容量。十机双通道须逐点区分未发送、拒绝、超时、安装、过期及独立读回。调度采用值与各设备实际发送值分别存证，记录限幅、模式和有效期，禁止以分配前目标替代发送值。
+
+## 自动控制与人工操作互斥
+
+同一风场按有功与无功分别互斥。有功覆盖 AGC、PFR、INR，无功覆盖 AVC、PVR。操作员必须显式退出对应通道全部自动模式，待在途控制收束，再申请设备级人工设定或解除。启动时未投入、目标过期、输入中断及服务关闭均不等于人工许可。服务、设备使能、独立遥测、来源授权、联锁、有效期、限幅和斜率仍须有效。禁止隐式接管。存在人工占用、在途写、试验、隔离或状态不明时拒绝重新投入相应自动模式。完成解除与回读后须显式投入，并等待新目标。不同通道独立，仍受联合能力约束。保护、急停沿用专用安全路径。场级调度输入只在自动模式中消费，不能冒充人工直写。
