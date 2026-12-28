@@ -1,6 +1,6 @@
 <h1 class="title">Deployment 软件设计</h1>
 
-<p class="subtitle">20261228 · wind-hub Deployment 软件设计</p>
+<p class="subtitle">20261229 · wind-hub Deployment 软件设计</p>
 
 <style>
 body {
@@ -1364,6 +1364,8 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 | 故障验证 | 只读卷、磁盘满和双实例竞争时重启，健康服务持续运行。 |
 
 **实现取舍。** 复用同一部署计划，删除 CLI 与 Web 各自拼装的重复默认值，不新增独立恢复服务。
+
+**隔离与配置切换。** 本机联调只发布回环端口，启动前核验最终展开的 Compose 端口和主机网络，禁止短暂通配监听。旧库停服备份，在独立文件上执行离线迁移、结构演练、配置装配和控制授权核对，验证新服务后才切换。回退时同时恢复原程序及原库。原故障卷及未决证据不得由部署清理任务删除。
 
 # 9. 配置设计
 

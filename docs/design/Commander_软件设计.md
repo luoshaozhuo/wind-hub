@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">20261228 · Commander 软件设计</p>
+<p class="subtitle">20261229 · Commander 软件设计</p>
 
 <style>
 body {
@@ -2720,6 +2720,8 @@ CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply 
 | 故障验证 | 三协议分别在接纳前、写前、在途、应答后及归档前强杀，重复请求不得多写。 |
 
 **实现取舍。** 保留持久账本、请求去重和设备围栏，删除按目标值相同判重及超时盲重试分支。
+
+**周期对账。** 使用现有请求号、受理结果、设备及通道关联 EM 决策和协议写入。每个命令独立区分未受理、已受理、已提交协议、确认、未知和同值反馈。不得用下一槽同值反馈补证上槽。保持原权限、绝对有效期、确认预算及未知禁止补发约束。
 
 # 9. 配置设计
 
