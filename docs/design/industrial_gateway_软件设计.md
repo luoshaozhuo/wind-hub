@@ -862,6 +862,8 @@ flowchart TD
 
 # 2. 用例视图
 
+**协议服务边界。** G1 只将获准的上游控制转给 Commander。G2 以现场设备协议接收控制，按本地设备映射校验地址、类型、单位和写权限，生成仅限本次设备输入的内部标识，提交给当前 DG。它不回送 Commander，不要求主站进行管理调用。选择不写入。要求 ACT_TERM 时仅在本连接对应输入确实生效后发送终止；停止、切换、拒绝或未知不得伪造完成。
+
 G2 将原命令的绝对截止随 UpdateVariables 的 x-windhub-expires-ns 元数据传递，单位为 UTC 纳秒。预检、写入和排队共享预算。明确过期与传输未知分开，确认未知不得补写。G1 仅以 Modbus 对接 DCEMS，保留来源设备、变量、单位、缩放与事务身份。
 
 **本阶段验收约定**
@@ -870,7 +872,6 @@ G2 将原命令的绝对截止随 UpdateVariables 的 x-windhub-expires-ns 元�
 
 ## 2.1 系统上下文图
 
-**控制与恢复约束。** G1 接收上游写入并向 Commander 提交。G2 作为模拟 PLC，先由受认证的 PrepareProtocolWrite 登记一次性授权，绑定设备、地址映射、原值、命令身份、配置代次和截止。登记不执行，不构成写应答。仅匹配的工业帧可触发模拟输入，拒绝越期、重复或跨代消费，禁止回送 Commander。DG 受理后返回协议写应答，模型执行只用于独立取证。真实 PLC 不要求此管理接口。
 
 G1 经 ClaimTargets 与 UpdateVariables 接收 Sink 测量，向 DCEMS 提供 Modbus。协议停机先拒绝接入，再回收存量会话、订阅和读写任务，最后等待监听器释放；残帧不得依赖对端主动断开。
 
@@ -1856,18 +1857,6 @@ message UpdateVariablesResponse {
 }
 
 
-// One authorization, no device write.
-message ProtocolWritePermit {
-  string gateway_id = 1;
-  string device_id = 2;
-  string point_id = 3;
-  windhub.common.ScalarValue value = 4;
-  string request_id = 5;
-  string expected_revision = 6;
-  google.protobuf.Timestamp expires_at = 7;
-}
-message PermitResponse { string request_id = 1; bool accepted = 2; }
-
 service IndustrialGatewayService {
   rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse);
   rpc GetGateway(windhub.common.ObjectId) returns (GetGatewayResponse);
@@ -1877,7 +1866,6 @@ service IndustrialGatewayService {
   rpc ReadVariables(ReadVariablesRequest) returns (ReadVariablesResponse);
   rpc UpdateVariables(UpdateVariablesRequest) returns (UpdateVariablesResponse);
   rpc ClaimTargets(ClaimTargetsRequest) returns (ClaimTargetsResponse);
-  rpc PrepareProtocolWrite(ProtocolWritePermit) returns (PermitResponse);
 }
 ```
 
@@ -1894,7 +1882,6 @@ service IndustrialGatewayService {
 | ReadVariables | `ReadVariablesRequest` → `ReadVariablesResponse` | 当前值，Sample.value 可缺失；非 PLC 现场读 |
 | UpdateVariables | `UpdateVariablesRequest` → `UpdateVariablesResponse` | `gateway_id` + `values[]` + `lease_token`；租约预检后逐项返回结果，非法租约整批拒绝 |
 | **ClaimTargets** | `ClaimTargetsRequest` → `ClaimTargetsResponse` | `ACQUIRE`/`RENEW`/`RELEASE`，Gateway 作用域原子申领、多目标隔离、过期失效及防止旧令牌写入 |
-| PrepareProtocolWrite | ProtocolWritePermit | PermitResponse | 仅登记一次许可 |
 
 正式更新消息：`VariableUpdate { variable_id, value: ScalarValue }`，不包含 `quality`、`sample_timestamp`、`expected_revision`；更新请求增加 `lease_token`；响应 `results[]` 不包含全局 `revision` 或 `gateway_id`。重复变量 ID 整批拒绝；合法租约覆盖时逐项更新，无权限/失效令牌不允许产生写入。
 
@@ -1920,7 +1907,6 @@ service IndustrialGatewayService {
 | `ReadVariables` | `ReadVariablesRequest` | `ReadVariablesResponse` |
 | `UpdateVariables` | `UpdateVariablesRequest` | `UpdateVariablesResponse` |
 | `ClaimTargets` | `ClaimTargetsRequest` | `ClaimTargetsResponse` |
-| PrepareProtocolWrite | ProtocolWritePermit | PermitResponse | 仅登记一次许可 |
 
 <p class="table-caption">表 7-4 专用消息全量字段编号与 Wire 类型（与本章 Protobuf 代码一致）</p>
 
@@ -1941,8 +1927,6 @@ service IndustrialGatewayService {
 | `ClaimTargetsResponse` | `1: bool accepted`；`2: string lease_token`；`3: string error_code`；`4: string message` |
 | `VariableUpdateResult` | `1: string variable_id`；`2: bool success`；`3: string error_code`；`4: string message` |
 | `UpdateVariablesResponse` | `1: repeated VariableUpdateResult results` |
-| `ProtocolWritePermit` | `1: string gateway_id`；`2: string device_id`；`3: string point_id`；`4: windhub.common.ScalarValue value`；`5: string request_id`；`6: string expected_revision`；`7: google.protobuf.Timestamp expires_at` |
-| `PermitResponse` | `1: string request_id`、`2: bool accepted` |
 
 <p class="table-caption">表 7-5 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
 
@@ -2009,13 +1993,6 @@ service IndustrialGatewayService {
 | `VariableUpdateResult.error_code` (3) | `string` | — | 明确可观察的业务错误码，不能作为成功的替代信号 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `VariableUpdateResult.message` (4) | `string` | — | 诊断文本不得泄漏凭据、Token 和私有路径 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `UpdateVariablesResponse.results` (1) | `repeated VariableUpdateResult` | — | 逐项关联原请求，合法租约下允许部分项失败；非法租约或重复点整批拒绝；零元素仅在此消息业务允许空列表时合法 | 令牌/身份/重复目标非法时整批拒绝、不更新 Store；合法租约后的单项失败逐项报告 |
-| `ProtocolWritePermit.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `ProtocolWritePermit.device_id` (2) | `string` | — | 必须引用已绑定且经 Commander 授权的真实设备 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `ProtocolWritePermit.point_id` (3) | `string` | — | 必须属于对应设备可写控制映射，测量点不得转发控制 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `ProtocolWritePermit.value` (4) | `windhub.common.ScalarValue` | — | 必须设置有效 ScalarValue 分支，并匹配 Commander 点类型、单位和约束 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `ProtocolWritePermit.request_id` (5) | `string` | — | 与一次真实工业写事件稳定绑定，重查不得生成新标识 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `ProtocolWritePermit.expected_revision` (6) | `string` | — | 业务控制对象 CAS 修订，不等于配置 Hash | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `ProtocolWritePermit.expires_at` (7) | `google.protobuf.Timestamp` | UTC | 绝对 UTC 过期时间；过期/缺失拒绝 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 
 ## 7.3 公共接口实现和错误映射
 
@@ -2122,7 +2099,6 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 | `UpdateVariables.gateway_id` / `values[]` | string / repeated typed values | 当前网关、合法变量与点表映射 | 重复变量整批拒绝；其他项按正式逐项部分成功语义反馈 |
 | `UpdateVariables.lease_token` | string | 当前 Owner/变量空间的有效令牌 | 无效时不得更新，租约非跨变量事务 |
 | `ClaimTargets.owner_id` / `lease_ms` | string / uint32 ms | 受权限约束的控制目标与时效 | 过期、冲突拒绝 |
-| `PrepareProtocolWrite.request_id` | string | 关联 Commander 和 DG 真实执行请求 | accepted 不表示物理反馈达标 |
 | 工业协议写事件 | 地址、值、来源及映射修订 | IEC104 Select 不等于 Execute，Modbus 多点逐点捕获 | 协议 ACK ≠ Commander APPLIED，UNKNOWN 不自动重发 |
 
 其余正式 Proto 字段号和数据类型见 §7.2.2；公共 RPC 仅遵守冻结 Common v1_9 的唯一字段规范。
@@ -2484,6 +2460,8 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 
 # 10. 测试与验收
 
+**独立验证。** 使用无管理凭据的独立协议主站发送正确帧、错误地址、过期选择、重复同值和撤权请求。G1 不回送入站测量，G2 不调用 Commander。核查每次有效写的协议响应及输入效果，模拟执行标识不得充当现场身份。
+
 ## 10.1 测试范围与环境
 
 **模块独立验收（本章 TC 的默认且强制归属）**：真实 G1/G2 Gateway 进程、正式 gRPC、实际协议 Server/Client、ClaimTargets/UpdateVariables 与令牌租约；Collector、Sink、Commander、DG、DCEMS 等外部业务模块使用符合正式接口的替身。Core 工业协议实现必须真实，工业协议测量采用独立客户端或符合协议的模拟设备。
@@ -2756,9 +2734,8 @@ lint-imports
 
 ## 附录 AR112 控制链路追溯与安全边界
 
-G2 在物理写前把预置执行身份、调用方、请求摘要及模型原代次持久化。查询核对原绑定，缺卷、错卷、错代次或冲突不能由新模型补证。G1 对外部 DCEMS 只提供实际可见的接收、提交及结果，厂商内部留空。
+G1 记录实际接收、提交及结果。G2 记录工业协议交互和当前场景内的输入结果。对端不可观测的执行状态留空。
 
-正式原卷验证在隔离部署前置阶段生成卷标识，由部署侧独立保存并以 WIND_HUB_GATEWAY_EXECUTION_ID 传入 G2。启用绑定后只读写已有执行库，每次打开均核对卷标识，缺库、错卷、缺表或空标识拒绝。未配置绑定的开发实例只能取得未验证的卷资格。卷标识只证明库身份，不能替代防回滚和逐命令代次核验。
 
 ## 附录 AR132 双场联验与可靠交付
 
@@ -2770,7 +2747,7 @@ DCEMS 经 G1 提交普通命令不附加操作策略号，不冒用 EM 身份。
 
 ## 附录 AR283 运行与验证约束
 
-**IEC104 命令处理。** 选择阶段只保留短时选择权。执行许可、转换及接纳失败不得发肯定确认。转发排队和变量回显不产生肯定终止。仅 G2 仿真输入按原调用者、请求、执行标识和代次核对实际 APPLIED，且点表要求终止时，才在原连接、原地址和原命令上发送 ACT_TERM。查询受原有效期约束，不产生二次提交。普通转发设备未提供完成证明时仅报告受理。
+**IEC104 命令处理。** 选择阶段只保留短时选择权。点权限、转换及接纳失败不得发肯定确认。转发排队和变量回显不产生肯定终止。仅 G2 仿真输入按设备内部本次请求和场景代次核对实际 APPLIED，且点表要求终止时，才在原连接、原地址和原命令上发送 ACT_TERM。查询受原有效期约束，不产生二次提交。普通转发设备未提供完成证明时仅报告受理。
 
 ## 附录 AR242 G2 并发与切换
 

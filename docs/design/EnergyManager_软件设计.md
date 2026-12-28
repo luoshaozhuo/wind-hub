@@ -1082,6 +1082,8 @@ flowchart TB
 
 # 2. 用例视图
 
+**调度与恢复。** 目标、分配、发送、查询分开观测。旧目标失效后，新有效目标和新鲜设备快照齐备应触发重新计算，不得沿用失效候选。按原期限完成提交前复核。持久记录不能阻塞周期事件循环。已安全隔离的请求查询不得占用健康设备发送机会，同一请求的迟到响应不得覆盖终态。未隔离的未知请求仍闭锁。停机交付最后一次查询及提交结果各一次。
+
 必要控制记录独立于可采样的诊断流。按不可变证据身份批量写入，只有已存储或相同记录重复才结算。队列有界，发送失败按原身份重试，溢出、冲突和停机未决显式报错并使归档验收失败。不得以同步等待存储拖延控制周期。外部与内部 PFR、INR、PVR 分别验证投入、触发、退出和互斥。
 
 **本阶段验收约定**
@@ -2241,7 +2243,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 每批按设备并行核实点表，一台设备的有功和无功共用同次读取，批次间不缓存。仅当 SubmitCommands 返回 PERMISSION_DENIED、RESOURCE_EXHAUSTED、FAILED_PRECONDITION 或 INVALID_ARGUMENT，且唯一 windhub-admission-denied 与当前请求摘要一致时按整批未接纳结算。下一有效周期独立决策，禁止重发原请求。超时、未匹配回执和恢复查询 NOT_FOUND 保持未决隔离，禁止自动补发。旧版遗留未决须按原请求和现场证据另行核对。
 
-**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
+**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→设备协议端点；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
 <p class="table-caption">表 7-1 接口与契约归属（接口类别、契约归属）</p>
 
@@ -5309,6 +5311,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 `config_hash` 由 Configuration 根据**全部正式业务 View** 的统一排序/类型规范化快照计算；本模块不计算独立 Hash，不按其自身控制配置单独过滤哈希输入。查询时间戳和控制运行状态不参与全局 Hash。改变设备控制点或授权时必须使配置 hash 变化，并触发旧周期提交前检查。服务进程不得直接访问 SQLite 或持久化配置快照。
 
 # 10. 测试与验收
+
+**独立验证。** 独立重复旧目标到期后设置新目标，保留原 5 秒有效期和 6 秒观察时间。逐次记录输入快照、目标、候选替换原因、发送机会与提交复核。查询慢、持久记录慢和新快照到达分开注入。到期、闭锁、撤权不补写；停止两次不得漏发或重复发布末次查询。
 
 按《软件设计模板》正式章节与测试验收要求 的硬性格式，仅以第2章完整 UC 为验收单位。一项 UC 可覆盖多条 UR、多类协议/模式和全部异常工况，不再单独建立逐 SC 的 TC、测试文件或单元测试设计清单。具体 Fixture/nodeid 交给独立测试实现，实际尚未执行的测试状态为 **NOT_RUN**。
 

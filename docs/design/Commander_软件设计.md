@@ -1001,6 +1001,8 @@ Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、
 
 # 2. 用例视图
 
+**设备写入边界。** 每个设备只能归属一个启用的控制任务。部署保证同一控制域只有一个有效写入进程，重启先确认旧进程退出、账本可用及未决状态。控制任务按设备与配置修订绑定运行意图；历史意图不自动迁移到新路由。连接对端仅需工业协议。普通控制保留调用方、请求和逐点命令标识，先持久受理，再按设备排队。仅连续设定允许同形替换。排队、接纳、连接、原生事务和业务截止分别计时；串行 P、Q 各有自己的写预算，不能续延业务期限。协议交付前最后核验，交付不明保留 UNKNOWN，隔离未收束的旧写，不凭同值读回重放或解除。未明确授权的点一律拒绝。
+
 自动命令按风场、设备、写点和发布摘要唯一绑定独立采集的回读点。原始有功、无功、惯量目标和模式分别比对，禁止以实际出力、合成目标或协议成功代替回读。缺审批、旧样本和重复来源均不能确认。未知写入保留围栏，先查询执行身份，禁止按相同数值推断重试安全。
 
 **本阶段验收约定**
@@ -2075,7 +2077,7 @@ flowchart TB
 
 ### 5.3.1 真实与仿真控制的统一执行端口
 
-同一 Core 协议客户端写入真实 PLC 或 G2。G2 的短期许可只限定下一次工业写的身份与截止，授权不触发设备动作。管理通道失败不得尝试旁路。
+同一 Core 协议客户端按设备端点直接连接。控制任务显式列出可写点及控制类型。模拟设备与现场设备采用相同授权、发送和应答规则。
 
 ## 5.4 运行时组件与源码责任映射
 
@@ -2460,7 +2462,7 @@ sequenceDiagram
 
 ## 7.7 对外接口与 Contracts
 
-提供控制提交、按 request_id/command_id 获取命令与执行结果、队列/诊断/审计查询；Gateway 正式执行接口返回 PENDING/APPLIED/UNKNOWN 等实际证据。所有结果沿正式 Contracts，禁止另设配置双版本管理 RPC。
+提供控制提交、按 request_id/command_id 获取命令与执行结果、队列/诊断/审计查询；协议驱动返回设备实际确认。所有结果沿正式 Contracts，禁止另设配置双版本管理 RPC。
 
 通用 RPC 严格遵循冻结 Common v1_9 的九项方法：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch，均由同一 CommonService 提供；其中 Watch 是 Server Streaming，至少支持 `service.status` 强类型订阅。CommonService、CommanderService 与 Configuration 的查询/CRUD 入口相互独立，不把配置资源维护放入业务协议，也不保留独立的目标 Reload Service。
 
@@ -2479,7 +2481,7 @@ sequenceDiagram
 公共九项 gRPC 的字段号统一依据冻结 Common v1_9；本模块完整专用 Wire 字段基线位于 §7.2（表 7-1）。本章不将命令 ACCEPTED、协议执行和实际物理达标合并为同一成功状态。
 
 
-**逐命令发令证据。** 结果存储按 command_id 保留首个可核验的协议写请求发送时标。现场以协议适配器确认该命令写请求已交给传输层的观测为准。模拟以向 G2 提交执行请求的可证发送事件为准，另保留模拟生效步。仅有调用开始、超时或受理信息时字段缺失。一个可证明的合并发送可对应多条命令。迟到结果不改写首次时标。命令查询和请求内嵌逐项结果使用相同证据。该字段不得触发额外写入、补发、状态提升或解除未知写隔离。
+**逐命令发令证据。** 结果存储按 command_id 保留首个可核验的协议写请求发送时标。现场以协议适配器确认该命令写请求已交给传输层的观测为准。联调沿用同一观测边界。仅有调用开始、超时或受理信息时字段缺失。一个可证明的合并发送可对应多条命令。迟到结果不改写首次时标。命令查询和请求内嵌逐项结果使用相同证据。该字段不得触发额外写入、补发、状态提升或解除未知写隔离。
 
 ## 7.9 Common.Watch 运行状态订阅与验收边界
 
@@ -2497,7 +2499,7 @@ sequenceDiagram
 
 内存队列有固定上限。整批入队前必须预留其后 CONNECTING、EXECUTING、COMPLETED 等必要事件容量，确保已接收命令有空间记录终态。达到容量上限拒绝新命令；已终结、已落盘的缓存可回收。内存中的事件尚未落盘时，进程异常退出允许丢失。
 
-serv_commander、task_commander、task_gateway、inst_device、PointTable/协议写点与安全约束；task_commander.gateway_task_id 必须外键指向 task_gateway.id，Commander、目标 Gateway、设备属于同 Farm。
+serv_commander、task_commander、inst_device、PointTable 组成同场设备控制关系。获准点与协议写权限取交集。
 
 ## 8.2 核心业务算法与确定性规则
 
@@ -2699,7 +2701,7 @@ CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply 
 
 **整批接纳与逐设备执行。** 按一次请求内同时启用的设备写点总数核算 `max_batch_size`，有功与无功同时下发时十台风机需要二十点。生成配置保留更大的有效额度。接纳前整批核验身份、授权、截止与容量，超额整批拒绝，禁止靠拆批改变接纳语义。跨 PLC 的执行分别记录，单台执行失败不得伪造整批成功或自动反向写入。
 
-**回读边界。** 协议应答、独立遥测匹配、本次实际安装分别记录。失败、过期、中断、结果未知的自动命令不得凭同值遥测确认为成功。确认样本必须属于原设备、原点和原配置，在发送后且不早于成功完成时刻，满足原时窗与质量条件。无执行身份的 PLC 只能证明观察到目标值。调试场以 DG 原命令身份、代次和安装时刻核销，禁止将数值相同的后继命令当作重放证据。退出时未结算的原生写入保持未知与围栏，恢复只查原身份。
+**回读边界。** 协议应答、独立遥测匹配、本次实际安装分别记录。失败、过期、中断、结果未知的自动命令不得凭同值遥测确认为成功。确认样本必须属于原设备、原点和原配置，在发送后且不早于成功完成时刻，满足原时窗与质量条件。无执行身份的 PLC 只能证明观察到目标值。调试场通过独立协议抓包和回读交叉核验，禁止将数值相同的后继命令当作重放证据。退出时未结算的原生写入保持未知与围栏，恢复只查原身份。
 
 <p class="table-caption">表 8-6 运行状态、处置与验证</p>
 
@@ -2750,7 +2752,7 @@ CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply 
 | 对象及来源 | DTO/字段 | 合法性和应用方式 |
 |---|---|---|
 | 服务与风场 | `CommanderRuntimeConfig.service/farm/service_parameters` | 同一只读 SQLite 事务完整读取；Farm/Service enabled 为上层许可 |
-| 控制任务 | `tasks: repeated RuntimeCommanderTask` | `task_commander` 绑定当前 Commander、device_id、gateway_task_id，必须同 Farm；effective_enabled 为实际许可 |
+| 控制任务 | `tasks: repeated RuntimeCommanderTask` | `task_commander` 绑定当前 Commander、device_id、control_points，必须同 Farm；effective_enabled 为实际许可 |
 | Gateway 监听及控制映射 | `gateway_tasks: repeated RuntimeGatewayTask` | 唯一正式 Gateway Task 身份，来自 Configuration，不额外发明映射表 |
 | 设备和协议地址 | `devices: repeated RuntimeDevice` | 核对类型、IP、端口、Farm、有效控制点；无配置时拒绝控制 |
 | PointTable 与可写点 | `point_tables: repeated RuntimePointTable` | 绑定已生效点表，写入前验证原生数据类型、权限、量程及可写性 |
@@ -2781,6 +2783,8 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 测试必须覆盖合法/非法 RuntimeConfig、跨 Farm 引用、CAS 冲突、显式 Reload、旧配置保留、重启、超时、设备原生拒绝、UNKNOWN 与设备写入恢复；真实执行证据需来自协议写入及设备回读，而非单独 RPC 受理回执。
 
 # 10. 测试与验收
+
+**独立验证。** 同一请求并发重入只产生一次有效提交。刻意延迟接纳、连接、授权、原生交付和应答，按命令报告未发送、未知与已确认；核对延迟设备不造成其他健康设备的重复提交。旧进程未退出、同库已有写入者或旧事务未收束时，不得接管。断开所有模拟管理端口仍须完成直连。
 
 以第 2 章完整 UC 为验收单位。一项 UC 可覆盖多条 UR、多类协议/模式和全部异常工况，不再单独建立逐 SC 的 TC、测试文件或单元测试设计清单。具体 Fixture/nodeid 交给独立测试实现，执行结果以独立验收证据为准。
 
@@ -2915,7 +2919,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 
 ## 附录 AR112 控制链路追溯与安全边界
 
-T19～T24 按命令和协议事务追溯。G2 一次性许可绑定命令身份，禁止用模型查询补写协议终态。
+T19～T24 按命令和协议事务追溯。模拟器内部执行记录不能替代工业协议确认。
 
 ## 附录 AR122 持久化、控制追溯与恢复约束
 

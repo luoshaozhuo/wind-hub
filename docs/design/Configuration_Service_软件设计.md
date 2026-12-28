@@ -661,6 +661,8 @@ flowchart TD
 
 # 2. 用例视图
 
+**设备控制任务。** 每个任务直接绑定同场 Commander 和设备。control_points 为非空点名到 continuous（连续设定）或 discrete（离散操作）的 JSON 对象，停用任务允许空对象。启用时逐项核对设备点表、协议可写性与权限，拒绝重复授权、越权与跨场。ADS 只接受明确列出的有效符号。旧库仅在副本迁移，从合法同设备映射提取授权，无依据的任务停用，校验外键和数据后发布。运行期不兼容旧结构，不自动沿用旧启停意图。
+
 自动反馈须有独立可读点、与命令一致的业务单位、有效时窗、唯一分发和审批摘要。仿真验证的绑定不得冒充现场签署。源点确定后按量纲提供可选输出单位，源名与目标名独立保存。
 
 **本阶段验收约定**
@@ -1815,7 +1817,8 @@ message RuntimeCommanderTask {
   string id = 1;
   string commander_id = 2;
   string device_id = 3;
-  string gateway_task_id = 4;
+  reserved 4;
+  map<string, string> control_points = 7;
   bool enabled = 5;
   bool effective_enabled = 6;
 }
@@ -1859,7 +1862,7 @@ message CommanderRuntimeConfig {
   RuntimeFarm farm = 2;
   ResourceRecord service_parameters = 3;
   repeated RuntimeCommanderTask tasks = 4;
-  repeated RuntimeGatewayTask gateway_tasks = 5;
+  reserved 5;
   repeated RuntimeDevice devices = 6;
   repeated RuntimePointTable point_tables = 7;
 }
@@ -2079,12 +2082,12 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `RuntimeCollectorTask` | `1: string id`；`2: string collector_id`；`3: string device_group`；`4: string point_group`；`5: uint32 interval_ms`；`6: bool enabled`；`7: bool effective_enabled` |
 | `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters` |
 | `RuntimeGatewayTask` | `1: string id`；`2: string gateway_id`；`3: string device_id`；`4: string listen_host`；`5: uint32 listen_port`；`6: bool enabled`；`7: bool effective_enabled`；`8: repeated ScalarField control_parameters`；`9: string gateway_hostname`；`10: uint32 gateway_port` |
-| `RuntimeCommanderTask` | `1: string id`；`2: string commander_id`；`3: string device_id`；`4: string gateway_task_id`；`5: bool enabled`；`6: bool effective_enabled` |
+| `RuntimeCommanderTask` | `1: string id`；`2: string commander_id`；`3: string device_id`；`7: map<string,string> control_points`；`5: bool enabled`；`6: bool effective_enabled` |
 | `RuntimeGeneratorTask` | `1: string id`；`2: string generator_id`；`3: string scenario_json`；`4: string model_parameters_json`；`5: bool enabled`；`6: bool effective_enabled` |
 | `CollectorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeCollectorTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
 | `SinkRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeDeliveryTask deliveries`；`6: repeated RuntimeSinkTarget targets`；`7: repeated RuntimePointTable point_tables`；`8: repeated RuntimeDevice devices` |
 | `StorageRuntimeConfig` | `1: RuntimeServiceBase service`；`2: repeated RuntimeFarm farms`；`3: ResourceRecord service_parameters`；`4: RuntimeSinkTarget kafka`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
-| `CommanderRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeCommanderTask tasks`；`5: repeated RuntimeGatewayTask gateway_tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
+| `CommanderRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeCommanderTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
 | `GatewayRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGatewayTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
 | `DataGeneratorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGeneratorTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`7: repeated RuntimeGatewayTask gateway_tasks` |
 | `ConfigurationBootstrapConfig`（Common.GetConfig 的类型化业务载荷） | `1: string service_id`；`2: string hostname`；`3: string bind_host`；`4: uint32 port`；`5: uint32 max_request_bytes`；`6: uint32 max_concurrent_queries`；`7: uint32 page_size`；`8: uint32 max_workers` |
@@ -2248,7 +2251,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `RuntimeCommanderTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
 | `RuntimeCommanderTask.commander_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
 | `RuntimeCommanderTask.device_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeCommanderTask.gateway_task_id` (4) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeCommanderTask.control_points` (7) | map | — | 逐点核验 continuous 或 discrete | 无效拒绝 |
 | `RuntimeCommanderTask.enabled` (5) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeCommanderTask.effective_enabled` (6) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeGeneratorTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
@@ -2282,7 +2285,6 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `CommanderRuntimeConfig.farm` (2) | `RuntimeFarm` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `CommanderRuntimeConfig.service_parameters` (3) | `ResourceRecord` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `CommanderRuntimeConfig.tasks` (4) | `repeated RuntimeCommanderTask` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `CommanderRuntimeConfig.gateway_tasks` (5) | `repeated RuntimeGatewayTask` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `CommanderRuntimeConfig.devices` (6) | `repeated RuntimeDevice` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `CommanderRuntimeConfig.point_tables` (7) | `repeated RuntimePointTable` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `GatewayRuntimeConfig.service` (1) | `RuntimeServiceBase` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
@@ -2454,7 +2456,6 @@ erDiagram
   serv_gateway ||--o{ task_gateway : hosts
   inst_device ||--o{ task_gateway : device
   serv_commander ||--o{ task_commander : controls
-  task_gateway ||--o{ task_commander : routes
   inst_device ||--o{ task_commander : target
   serv_data_generator ||--o{ task_data_generator : scenarios
   serv_storage ||--o{ serv_storage_farm : serves
@@ -2664,13 +2665,12 @@ erDiagram
   serv_gateway ||--o{ task_gateway : listens
   inst_device ||--o{ task_gateway : device
   serv_commander ||--o{ task_commander : runs
-  task_gateway ||--o{ task_commander : routes
   inst_device ||--o{ task_commander : device
   serv_data_generator ||--o{ task_data_generator : scenarios
 ```
 <p class="figure-caption">图 8-11 Task 与 Service、设备、投递目标的关系</p>
 
-`task_commander.gateway_task_id` 外键指向 `task_gateway.id`，执行目标、Commander、Gateway 必须同 Farm；`task_delivery` 同时指向 Collector、Sink Service、inst_sink，须校验同 Farm 和 delivery mode/target_type 兼容；`task_data_generator.id` 是场景唯一身份。所有 Task 没有多余 `name` 字段。有效任务须满足其 Farm、Service、Task 启用许可，禁用 Farm 不抹除可靠消息的既有 ACK/DLQ 或存储查询责任。
+控制任务与目标设备必须同场；`task_delivery` 同时指向 Collector、Sink Service、inst_sink，须校验同 Farm 和 delivery mode/target_type 兼容；`task_data_generator.id` 是场景唯一身份。所有 Task 没有多余 `name` 字段。有效任务须满足其 Farm、Service、Task 启用许可，禁用 Farm 不抹除可靠消息的既有 ACK/DLQ 或存储查询责任。
 
 ### 8.1.9 Views：业务查询投影
 
@@ -2689,7 +2689,7 @@ erDiagram
 | 跨 Farm | Device/Group、Collector/Sink、Commander/Gateway/Device 不能越界 | 物理 Trigger 和应用层完整资源验证并用 |
 | 业务点 1:1 | 指定点表/点集作用域内协议点与业务点对应唯一 | 写事务必须以完整业务点映射闭包校验，重复关联拒绝并回滚；运行配置读取再次校验，违规拒绝返回 |
 | 设备网络 | inst_device IP/port、no hostname；Service hostname/port | 区分工业设备与 Docker DNS，不把容器地址写入业务设备表 |
-| Task 字段 | `task_*` 无 name 冗余；Command gateway_task_id 为 FK | 禁止从非受控 JSON 字段重建关系 |
+| Task 字段 | `task_*` 无 name 冗余；控制任务显式配置授权点 | 禁止从非受控 JSON 字段重建关系 |
 | 查询一致性 | Service View 一行一服务；明细单事务；分页有界 | 不物化缓存、不执行任意 SQL |
 | 版本/数据无损 | 239 Point、444 PointTable Member，以及标准 Seed 中 3 条已启用 Delivery 等持久记录 | 不得因结构调整无故删除 Point、PointTable Member 或现行 Delivery |
 | 性能 | 对实际 FK/查询与写入规模评估索引 | 显式索引 0 个，主键使用 SQLite 自动索引；高频查询索引遵循必要性原则 |
@@ -3308,7 +3308,7 @@ CREATE TABLE "task_commander" (
  id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
  commander_id TEXT NOT NULL REFERENCES serv_commander(id) ON DELETE RESTRICT,
  device_id TEXT NOT NULL REFERENCES inst_device(id) ON DELETE RESTRICT,
- gateway_task_id TEXT NOT NULL REFERENCES task_gateway(id) ON DELETE RESTRICT,
+ control_points TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(control_points) AND json_type(control_points)='object'),
  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
  description TEXT,
  UNIQUE(commander_id,device_id)
@@ -3508,11 +3508,10 @@ CREATE VIEW serv_storage_farm_view AS
 CREATE VIEW serv_storage_view AS SELECT s.* FROM serv_storage s;
 CREATE VIEW task_commander_view AS
             SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
-            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled,
-            g.gateway_id AS gateway_service_id
+            (f.enabled=1 AND s.enabled=1 AND t.enabled=1 AND d.enabled=1) AS effective_enabled
             FROM task_commander t JOIN serv_commander s ON s.id=t.commander_id
             JOIN dev_farm f ON f.id=s.farm_id
-            JOIN task_gateway g ON g.id=t.gateway_task_id;
+            JOIN inst_device d ON d.id=t.device_id;
 CREATE VIEW task_data_generator_view AS
             SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
             (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled
@@ -3651,18 +3650,16 @@ WHEN EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.type!='text' OR 
 BEGIN SELECT RAISE(ABORT, 'serv_storage: type_mapping'); END;
 CREATE TRIGGER task_commander_scope_insert
                 BEFORE INSERT ON task_commander BEGIN
-                SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
-                JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
-                JOIN inst_device d ON d.id=t.device_id AND d.farm_id=c.farm_id
+                SELECT RAISE(ABORT,'commander/device farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_commander c
+                JOIN inst_device d ON d.id=NEW.device_id AND d.farm_id=c.farm_id
                 WHERE c.id=NEW.commander_id AND d.id=NEW.device_id);
                 END;
 CREATE TRIGGER task_commander_scope_update
                 BEFORE UPDATE ON task_commander BEGIN
-                SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
-                JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
-                JOIN inst_device d ON d.id=t.device_id AND d.farm_id=c.farm_id
+                SELECT RAISE(ABORT,'commander/device farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_commander c
+                JOIN inst_device d ON d.id=NEW.device_id AND d.farm_id=c.farm_id
                 WHERE c.id=NEW.commander_id AND d.id=NEW.device_id);
                 END;
 CREATE TRIGGER task_data_generator_scope_insert
@@ -4500,7 +4497,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
 | `task_collector` | `id` | point_group→pt_group(group), collector_id→serv_collector(id) | 执行 Collector Service 的组/点组采集任务 |
-| `task_commander` | `id` | gateway_task_id→task_gateway(id), device_id→inst_device(id), commander_id→serv_commander(id) | gateway_task_id FK，控制对象及目标 Gateway 同 Farm |
+| `task_commander` | `id` | device_id→inst_device(id), commander_id→serv_commander(id) | 同场唯一控制任务，显式授权点 |
 | `task_data_generator` | `id` | generator_id→serv_data_generator(id) | Task ID 即场景身份，场景参数在本任务 |
 | `task_delivery` | `id` | sink_id→inst_sink(id), point_group→pt_group(group), collector_id→serv_collector(id), sink_service_id→serv_sink(id) | Sink Delivery 关联 Collector 与 inst_sink，四条历史 disabled 必须保持 |
 | `task_gateway` | `id` | device_id→inst_device(id), gateway_id→serv_gateway(id) | 协议 Server Task，设备与 Gateway Service 必须同 Farm |
@@ -4533,7 +4530,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `id` | `TEXT` | 是 | PK | `—` | 业务唯一标识 |
 | `commander_id` | `TEXT` | 是 | FK | `—` | 引用 serv_commander 的关联资源 |
 | `device_id` | `TEXT` | 是 | FK | `—` | 设备实例引用 |
-| `gateway_task_id` | `TEXT` | 是 | FK | `—` | 引用 task_gateway 的关联资源 |
+| `control_points` | TEXT | 是 | JSON | `{}` | 点名到控制类型的映射 |
 | `enabled` | `INTEGER` | 是 | — | `0` | 持久化期望启用状态（非实际运行状态） |
 | `description` | `TEXT` | 否 | — | `—` | 业务说明 |
 
@@ -4777,6 +4774,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 非法身份、View、分页、外键、授权或文件恢复必须返回明确错误；无法验证数据库不得 READY；受控恢复失败必须复核旧库并阻止半替换成功。完整验收条件参见第10章。
 
 # 10. 测试与验收
+
+**独立验证。** 在无网关记录的场站创建控制任务，核对 DTO 的字段 7 和有效状态。重复设备、无效点、非法类别、权限扩大、跨场迁移必须被拒绝。校验 SQLite 外键、控制视图、离线副本和浏览器原生库一致。任务字段 4、运行配置字段 5 永久保留编号，不再传输路由。
 
 遵守冻结《软件设计模板.md》UR–UC–TC 多对多追溯要求，测试设计与实际执行结论分离。
 

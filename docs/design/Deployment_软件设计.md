@@ -690,6 +690,8 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 # 2. 用例视图
 
+**最小部署。** 直连现场只选择实际使用的服务，不要求 G2、DG、测试日志卷或仿真凭据。外部调度按需选择 G1；仿真联调显式启用 simulation 组合。按实际角色提供令牌。验证单写者归属、旧进程退出及设备网络可达，跨主机切换须先隔离旧端。缺少独占证据不得带载切换。独立演练手工、CLI、Web 部署。
+
 每场输出独立数据库、端口、命名空间和配置摘要。启用前核对实际挂载、工业源、回读与目标映射。调试远控不能继承到现场。厂商源码及原始资产只读，厂商数据文件只在交付副本派生。
 
 **本阶段验收约定**
@@ -1260,7 +1262,7 @@ sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no
 
 ### 8.4.11 EnergyManager 完整启动与复核
 
-在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander/Gateway 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
+在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
 
 
 ### 8.4.12 管理入口与评价服务
@@ -1384,6 +1386,8 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 每次执行前复查 Compose、.env 和 DeploymentSettings.input_files 所列受控输入的物理文件身份、SHA-256、主机与计划摘要。业务启动另须核对正式全局 Hash。独立引导和仅创建停止容器的操作不虚构业务摘要。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
 
 # 10. 测试与验收
+
+**独立验证。** 用不含模拟服务和相关变量的现场清单预检、启动和停止，复核 G1 仅在外部转发场启用。再独立检查联调组合的网络隔离和权限。不得为现场自动创建仿真卷或虚构部署证明。
 
 ## 10.1 测试范围与环境
 

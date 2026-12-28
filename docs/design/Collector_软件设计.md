@@ -986,6 +986,8 @@ $$
 
 # 2. 用例视图
 
+**每设备采集时限。** 以单调时间维持槽边界。正常轮询近期已有成功协议读取且连接有效时，监督任务复用其健康证据。数据失效、超龄、停采、事件订阅和显式诊断仍须按各自语义检查。记录唤醒、锁等待、驱动准备、交付、响应、解码和入队的时间，区分整槽迟到与下游缺口。各设备保持独立会话；迟到不补旧槽。
+
 独立回读采用设备原始设定寄存器及采集时标。按设备、任务、代次和槽位核查连续性。保留非 GOOD 的点级原因，禁止以填零、插值或跨代拼接消除缺测。
 
 **本阶段验收约定**
@@ -1716,7 +1718,7 @@ flowchart TB
 | 多设备候选准备时单设备失败 | 记录逐设备准备、失败及未收敛证据；撤销候选资源 | 不提交任何部分新 DTO/Hash；保留旧活动配置，未安全收敛资源隔离 |
 | 设备断线与正在读操作交叉 | Driver 协议生命周期、Watchdog 恢复；采集前查询连接可用性 | 无重复恢复、失败分类正确 |
 | 取消任务与同步协议 I/O | 协议 Driver 保有底层在途操作所有权；Collector 等待句柄退出 | 不将取消视作底层操作已经完成 |
-| NATS 故障和持续采集并发 | Realtime 有界丢弃计数；Reliable 先提交 Outbox 后重试，内存队列满时拒绝/反压 | 不无限缓冲，不丢已持久受理的可靠批次 |
+| NATS 故障和持续采集并发 | 有界缓存，队满淘汰最旧待发帧并逐项计数，在途帧不淘汰 | 区分入流前丢弃和已确认的可靠责任 |
 
 **注意：**表中规定目标机制和独立验收约束；不能以`asyncio.Lock` 的存在替代底层协议取消/关闭测试。
 
@@ -1784,7 +1786,7 @@ flowchart TD
 | 采样周期、许可、设备组或点组 | 重建受影响采集计划 | 原任务不再产生新事件，旧事件已结算，未变 Task 保留运行期意图 |
 | 设备地址、协议参数、点表 | 按 Core 安全关闭、重连或点表切换 | 旧原生 I/O 已收敛；无旧回调污染；新计划完整校验 |
 | Metrics 参数、发布容量及 TTL | 安全调整有界资源 | 不丢已持久受理的 Reliable 记录；缩容不得低于待发责任 |
-| Broker 地址、delivery_mode | 仅在旧发布责任已安全处理且目标通道可用时切换 | 不把旧 Outbox 发往错误 Broker；不能安全迁移时 RESTART_REQUIRED |
+| Broker 地址、delivery_mode | 仅在旧发布责任已安全处理且目标通道可用时切换 | 不把旧缓存 发往错误 Broker；不能安全迁移时 RESTART_REQUIRED |
 | Service 身份、Farm 归属、监听地址/端口、线程池规模 | RESTART_REQUIRED | 不在 Reload 中自动重启或局部应用 |
 
 Reload 使用单个进程级 asyncio.Lock；取得锁后才读取 Configuration，禁止排队请求携带旧候选覆盖新活动配置。资源操作按稳定设备 ID 顺序取得受影响设备门闩，设备级操作不反向获取 Reload 锁。提交屏障内不执行网络 I/O，不跨 await 暴露半份活动配置。候选准备和旧资源收敛有界；若旧资源无法恢复，则保持旧配置身份并将相应设备标记 ISOLATED，不假报业务正常。客户端取消不等于事务取消；提交后不得回退已生效 Hash，未提交时安全撤销候选。退出时禁止新 Reload，并等待当前事务收敛或明确隔离。
@@ -2443,7 +2445,7 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 | 时间 | time.monotonic、datetime UTC | 周期及期限使用单调时钟，采样和发布时刻使用带时区 UTC | TC-01、03 |
 | 观测 | Core 横切能力及 Collector 有界内存计数 | 真实事件及窗口，不阻塞采样，不新增长期指标数据库 | TC-03 |
 
-依赖版本约束由项目 pyproject.toml 统一维护，不由模块独立升级；标准库随项目 Python 版本。可靠接纳以完整事件为单位，允许同一发布器在不超过 3 ms 且不超过入队时限十分之一的窗口内合并最多 32 个批次，单个超出合并上限的完整事件单独接纳。重验容量及编码限制后按 FIFO 在同一 FULL 事务追加，各采样事件保留独立标识和时标。提交后才入队并通知调用方，任何一项失败整组不接纳。逐批取得 JetStream PubAck 后允许合并清理本地记录，最多 16 项，队列空立即清理，崩溃时按原身份恢复。不得以合并改变采样截止时间、补发虚构样本或累计确认。SQLite Outbox 的阻塞操作由单一受管执行单元拥有连接和事务，禁止跨线程共享连接或阻塞主事件循环；启动恢复、容量及异常规则见4.5.4。
+版本由 pyproject.toml 统一管理。可靠发布只重试原在途批次，保留原标识和时标。进程终止前未获得 PubAck 的数据不能声明已持久接纳。
 
 **宽表目标采样契约。**
 
@@ -2517,7 +2519,7 @@ ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附�
 
 正式来源载荷为同步 采集帧；全局 `config_hash` 不进入 采集帧。采集计划依据 Configuration 中 `serv_collector`、`task_collector`、`inst_device` 与 `pt_*` 的有效关联数据，所有历史 PointTable 身份不可从“当前最新”推断。
 
-Realtime NATS Publish 返回仅表示本机提交；Reliable 以 JetStream PubAck 表示 Broker 确认。正式 采集帧 按 Contracts 中的消息契约 携带固定 device_config_id、point_table_id、device_type 和统一 sample_time，每个同步设备采样事件独立成批，历史完整行超限不得拆分。Reliable 通过已提交的独立 SQLite Outbox 在重启后原样重发；尚未成功写入 Outbox 的来源事件不得声明持久受理。Realtime 为有界内存发送，不承诺跨重启恢复；未知与确定失败分别计数。Sink 负责目标确认，Collector 不将 PubAck 解释为目标入库成功。
+Realtime NATS Publish 返回仅表示本机提交；Reliable 以 JetStream PubAck 表示 Broker 确认。正式 采集帧 按 Contracts 中的消息契约 携带固定 device_config_id、point_table_id、device_type 和统一 sample_time，每个同步设备采样事件独立成批，历史完整行超限不得拆分。PubAck 前仅提供有界内存缓存。Realtime 为有界内存发送，不承诺跨重启恢复；未知与确定失败分别计数。Sink 负责目标确认，Collector 不将 PubAck 解释为目标入库成功。
 
 可靠发布 ACK 必须来自 JetStream 明确接收结果；Realtime 非可靠最新值不等同历史全量。NATS 不可用时记录业务 DEGRADED/FAILED 及重试边界，不在内存中无限积压。
 
@@ -2718,7 +2720,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | NATS 消息 Broker | `inst_broker` | `serv_collector.broker_id` 的目标地址；每 Collector 一个 Broker |
 | 配置服务地址 | CLI/启动环境 | 仅供首次连接 Configuration，数据库内无需自举发现 |
 
-一个 Collector 可执行多条 `task_collector`；持久有效许可由 Configuration DTO 和设备有效性共同确定，StartTask/StopTask 运行期意图不回写 Configuration；Task 只描述选择范围和周期，不承载 Service 配置。`task_collector_view` 只读。Reliable 独立 SQLite Outbox 只存储待发业务批次和 Ack 状态，不是配置权威；其容量由正式 `serv_collector.queue_capacity`、`max_batch_bytes` 和部署卷资源共同约束，路径由受管容器的存储卷决定，不新增业务配置来源。
+一个 Collector 可执行多条 `task_collector`；持久有效许可由 Configuration DTO 和设备有效性共同确定，StartTask/StopTask 运行期意图不回写 Configuration；Task 只描述选择范围和周期，不承载 Service 配置。`task_collector_view` 只读。
 
 <p class="table-caption">表 9-3 业务配置：字段与验收约束</p>
 
@@ -2786,6 +2788,8 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 
 # 10. 测试与验收
 
+**独立验证。** 以相同设备时标关联首次请求的客户端交付和对端抓包。十机同步迟到时并列容器节流、循环停顿及健康探测。读取正常但封装或入流失败的批次单列，不以 GOOD 数量替代发布证据。
+
 按《软件设计模板.md》第 2.8～2.11 节 的硬性格式，仅以第 2 章完整 UC 为验收单位。一项 UC 可覆盖多条 UR、多类协议/模式和全部异常工况，不再单独建立逐 SC 的 TC、测试文件或单元测试设计清单。具体 Fixture/nodeid 交给独立测试实现，测试结果由独立验收记录。
 
 ## 10.1 测试范围与环境
@@ -2810,7 +2814,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector 进程、Core 工业 Client、独立 ADS/Modbus/IEC104 协议 Server、NATS/JetStream 和源设备真值；按协议能力分支执行
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-2；必须覆盖本 UC 关联 UR 的全部原始异常 |
-| 执行步骤 | 1）以真实 Configuration DTO 冷启动；2）分别连接独立 ADS/Modbus/IEC104 对端并校验 Core 的实际 READ/通知/监听能力；3）逐点对照源真值、质量、统一采样时间和 采集帧，核对 NATS Core 与 JetStream PubAck；4）注入迟到、坏质量、断连、超时、背压及发布结果 UNKNOWN；5）Reliable 在 Outbox 成功提交、PubAck 前强杀进程，重启验证同 batch_id 和样本身份原样重发；6）解除故障后确认旧代次不污染新批次。 |
+| 执行步骤 | 以真实配置分别启动三协议，核对周期和质量；中断并恢复 NATS，模拟队满及在途未确认，核对源清单、未发、重试身份与 PubAck；重启后验证旧代次不污染新批次。 |
 | 执行与观测 | 由真实协议与独立 gRPC 客户端调用，追踪任务意图、协议 I/O、采集帧、NATS Ack、状态/指标和资源关闭证据 |
 | 验收判据 | 真实协议读回与完整样本发布一致；质量/时间/设备身份保真，未确认的发布不冒充下游入库；停止/断开时旧原生操作不再产生错误采样；完整拒绝/UNKNOWN、禁止副作用、恢复条件必须可判定，不能只核正常成功 |
 | 证据与结果 | 请求/响应、协议帧、消息 ID/质量/时标、配置 Hash、版本和测试 SHA、pytest nodeid、故障窗口及资源收敛；由独立执行记录 |
@@ -2878,7 +2882,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：Collector 真实进程、故障注入的工业对端、Configuration 与 NATS，独立观察重启前后的设备、Task、Session、消息状态
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-8；必须覆盖本 UC 关联 UR 的全部原始异常 |
-| 执行步骤 | 1）Configuration 可达/不可达分别冷启动，通过日志和部署状态验证等待；恢复配置后验证 READY，并在等待期间发送 SIGTERM 验证不启动业务；2）采样和可靠发布在途触发 SIGTERM，观察任务、NATS drain、Core Session/Executor 和原生 I/O 关闭；3）注入 Watchdog 竞态、NATS 失联与清理超时，验证 UNKNOWN/ISOLATED 证据；4）STOP 后断连恢复验证不复活；5）重启后重取 Configuration DTO 与全局 Hash，确认旧采样不混合，已提交 Reliable Outbox 记录不丢、不改 ID、只在 PubAck 后删除。 |
+| 执行步骤 | 1）Configuration 可达/不可达分别冷启动，通过日志和部署状态验证等待；恢复配置后验证 READY，并在等待期间发送 SIGTERM 验证不启动业务；2）采样和可靠发布在途触发 SIGTERM，观察任务、NATS drain、Core Session/Executor 和原生 I/O 关闭；3）注入 Watchdog 竞态、NATS 失联与清理超时，验证 UNKNOWN/ISOLATED 证据；4）STOP 后断连恢复验证不复活；5）重启后重取 Configuration DTO 与全局 Hash，确认旧采样不混合，已确认入流的可靠帧可查，未确认及丢弃帧单列。 |
 | 执行与观测 | 由真实协议与独立 gRPC 客户端调用，追踪任务意图、协议 I/O、采集帧、NATS Ack、状态/指标和资源关闭证据 |
 | 验收判据 | 没有有效配置不 READY；异常退出后旧 I/O 收敛或显式隔离，STOP 不能复活；旧不确定发布不虚报成功，配置及设备恢复不产生越权采集或重复资源；完整拒绝/UNKNOWN、禁止副作用、恢复条件必须可判定，不能只核正常成功 |
 | 证据与结果 | 请求/响应、协议帧、消息 ID/质量/时标、配置 Hash、版本和测试 SHA、pytest nodeid、故障窗口及资源收敛；由独立执行记录 |

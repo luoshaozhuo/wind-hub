@@ -216,6 +216,8 @@ wind-hub 负责工业设备数据采集、分发、存储、控制指令执行�
 
 # 2. 系统架构和角色
 
+**现场设备边界。** 现场配置以设备端点、协议参数和点表为准。Collector 与 Commander 以各自的会话直连，现场要核实设备支持的连接数及并发语义。EM 直接经 Commander 调节，DCEMS 通过 G1 接入，两者按控制权互斥。设备仿真仅在联调环境部署。换用 G2 时只切换端点及对应点表，严禁引入第二条业务写入通道。
+
 两场共用现场源模型。调试时由 Data Generator 经 G2 代替现场装置，Collector 采集后经 Sink 分发。DCEMS 经 G1 的 Modbus 读取，EM 读取同源实时分发。控制经 Commander 返回设备。执行截止覆盖安装，控制证据完整性独立裁决，禁止以直接注入业务目标代替现场链路。
 
 **本阶段验收约定**
@@ -738,7 +740,7 @@ flowchart TD
 
 `MEASURED` 表示测量有效且已报告能力，不等于生产目标合格。`BLOCKED`、`NOT_RUN`、跳过和无有效证据均不能计入 PASS。验收分母来源于设计需求及适用场景，不能由现有测试文件反向裁减。
 
-完整 E2E 遵守 `NO_MOCK_FULL_CHAIN`：真实 Data Generator/G2、Collector、NATS、Sink、Redis/G1/Kafka、Storage、TDengine 及适用的 EE、Web Server 管理与评价分支、DCEMS、EnergyManager、Commander 控制分支必须由真实服务与通信构成。以同一源事件关联真实末端、控制执行与设备/模型反馈，禁止直接向中间件注入代替业务链路，也禁止以协议客户端模拟 DCEMS 后声称 Vendor 全链路通过。
+模拟环境完整 E2E 遵守 `NO_MOCK_FULL_CHAIN`：真实 Data Generator/G2、Collector、NATS、Sink、Redis/G1/Kafka、Storage、TDengine 及适用的 EE、Web Server 管理与评价分支、DCEMS、EnergyManager、Commander 控制分支必须由真实服务与通信构成。以同一源事件关联真实末端、控制执行与设备/模型反馈，禁止直接向中间件注入代替业务链路，也禁止以协议客户端模拟 DCEMS 后声称 Vendor 全链路通过。
 
 软件生产资格要求真实 ADS/AMS 软件通信。独立运行的 ADS 服务进程可作为协议对端，不要求 TwinCAT PLC 实机。硬件兼容性验证单列，未执行时标明不在软件资格范围内，不计为通过。不得据此免除真实 INT、D12 和适用的全链路验证。
 
