@@ -1,0 +1,10 @@
+{
+  "generation": "c9facac4-8f93-495e-b72c-7d1b44662fa5",
+  "issued_at": "2026-12-28T12:23:43.169366+00:00",
+  "api_finished_at": "2026-12-28T12:23:58.190107+00:00",
+  "resume_requested_at": "2026-12-28T12:24:05.190173+00:00",
+  "history_retained": true,
+  "vendor_writes_during_pause": 4,
+  "vendor_writes_after_resume": 0,
+  "api_code": "TIMEOUT"
+}

@@ -1,0 +1,36 @@
+EM 1 1996.994 1999.509
+EM 2 996.884 1000.91
+EM 3 1996.316 missing
+EM 4 1998.097 1999.893
+EM 5 1997.107 2000.364
+EM 6 1998.661 2000.783
+EM 7 1996.387 2000.314
+EM 8 1997.768 missing
+EM 9 1998.517 2000.833
+EM 10 1997.16 2001.478
+blocked1 slots 6000 6000 bad 0 late 37 max_us 81991
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 540, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 54}) max_us [133952, 141241, 141535, -541243]
+blocked2 slots 6000 6000 bad 0 late 0 max_us 91396
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 540, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 54}) max_us [139633, 147379, 147506, -687450]
+blocked3 slots 6000 6000 bad 28 late 913 max_us 165165
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 522, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 36}) max_us [126785, 134458, 134628, -518047]
+blocked4 slots 6000 6000 bad 0 late 30 max_us 90476
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 520, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 54, ('main', 'SUCCEEDED', 'APPLIED', False, True): 2}) max_us [133480, 148295, 148554, -677293]
+cold1 slots 6000 6000 bad 0 late 10 max_us 81069
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 600, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [142691, 148973, 149587, -588304]
+cold2 slots 6000 6000 bad 6 late 30 max_us 117809
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 600, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [137726, 148670, 148858, -595961]
+cold3 slots 6000 6000 bad 0 late 27 max_us 95687
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 600, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [137423, 143905, 144115, -583736]
+healthy1 slots 6000 6000 bad 0 late 0 max_us 101422
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 600, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [139083, 142002, 142178, -477757]
+healthy2 slots 6000 6000 bad 0 late 10 max_us 83704
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 600, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [138453, 148083, 148674, -659559]
+healthy3 slots 6000 6000 bad 0 late 13 max_us 86101
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 600, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [139964, 149263, 150262, -685786]
+reentry1 slots 1860 1860 bad 0 late 0 max_us 56303
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 174, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [131485, 134650, 135315, -727442]
+reentry2 slots 1870 1870 bad 10 late 10 max_us 149247
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 174, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [133001, 138655, 138914, -729090]
+reentry3 slots 1870 1870 bad 0 late 0 max_us 69380
+Counter({('main', 'SUCCEEDED', 'APPLIED', True, True): 174, ('warmup', 'SUCCEEDED', 'APPLIED', True, True): 60}) max_us [132417, 146659, 146994, -700088]

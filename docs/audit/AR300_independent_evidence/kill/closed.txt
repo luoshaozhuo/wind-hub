@@ -1,0 +1,1 @@
+ack kafka metadata td Counter({('1', 1, 1, 1): 10948, ('1', 0, 0, 0): 6838, ('0', 0, 0, 0): 5500}) snapshot Counter({('UNSENT', 0): 866, ('UNSENT', 1): 610, ('UNCONFIRMED', 1): 1}) unexpected 0 unmatched snapshot 0 total metadata 10948 td 10948

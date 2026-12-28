@@ -30,9 +30,7 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
     host, port = redis_service.rsplit(":", 1)
     prefix = uuid4().hex
     output = CommanderPoint("cmd", "start", "bool", "bool", "1", "1", ())
-    route = CommanderRoute(
-        "task", "wt", "gw", "gateway:1234", "localhost:8888", "ads", True, (output,)
-    )
+    route = CommanderRoute("task", "wt", "ads", True, (output,))
     plan = CommanderPlan("cmdr", "farm", "v1", "localhost:9999", (), (route,))
     data = pb.ServiceRuntimeConfigResponse(service_id="cmdr")
 

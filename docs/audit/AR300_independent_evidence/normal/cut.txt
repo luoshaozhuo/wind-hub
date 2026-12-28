@@ -1,0 +1,2 @@
+initial sources 7893 targets 10976 same cut Counter({1: 10976, 0: 4810})
+reread sources 7893 targets 15544 same cut Counter({1: 15544, 0: 242})
