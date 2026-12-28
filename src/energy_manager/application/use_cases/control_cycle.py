@@ -103,7 +103,10 @@ class ControlCycleUseCase(Generic[ResultT]):
     def busy(self) -> bool:
         return self._dispatcher.busy
 
-    async def drain(self) -> DispatchReceipt | None:
+    async def drain(
+        self,
+    ) -> tuple[DispatchReceipt | None, tuple[tuple[TrackedRequest, ResultT], ...]]:
+        """返回停机收束的接纳与查询结果，供运行器按原身份发布。"""
         return await self._dispatcher.drain()
 
     def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:

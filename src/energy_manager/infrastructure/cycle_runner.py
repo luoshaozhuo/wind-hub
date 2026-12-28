@@ -304,9 +304,11 @@ class EnergyCycleRunner:
                 self._record_error("cycle_task_failed", exc)
             finally:
                 self._task = None
-        receipt = await self._cycle.drain()
+        receipt, queried = await self._cycle.drain()
         if receipt is not None:
             await self._publish_dispatch(receipt)
+        for tracked, reply in queried:
+            await self._publish_query(tracked, reply)
 
     async def _loop(self) -> None:
         while not self._stop.is_set():

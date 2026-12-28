@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import struct
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -793,7 +794,7 @@ class IEC104Driver:
 
     @staticmethod
     def _same_command(expected: object, received: object) -> bool:
-        """按命令类型和控制位匹配回显，容忍 IEC104 有损线路数值量化。"""
+        """按命令类型和控制位匹配回显，仅接受量化后线路编码相同的值。"""
         if type(expected) is not type(received):
             return False
         if bool(getattr(expected, "select", False)) != bool(getattr(received, "select", False)):
@@ -801,12 +802,13 @@ class IEC104Driver:
         if isinstance(expected, iec101.NormalizedCommand) and isinstance(
             received, iec101.NormalizedCommand
         ):
-            return bool(abs(expected.value.value - received.value.value) <= 1 / 32767)
+            return bool(round(expected.value.value * 32767) == round(received.value.value * 32767))
         if isinstance(expected, iec101.FloatingCommand) and isinstance(
             received, iec101.FloatingCommand
         ):
-            return bool(
-                math.isclose(expected.value.value, received.value.value, rel_tol=1e-6, abs_tol=1e-7)
+            # C_SE_NC_1 在线路上使用 IEEE 754 单精度。相邻编码也可能落在相对误差内。
+            return struct.pack("<f", expected.value.value) == struct.pack(
+                "<f", received.value.value
             )
         return expected == received
 

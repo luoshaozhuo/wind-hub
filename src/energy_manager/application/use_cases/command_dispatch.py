@@ -65,14 +65,17 @@ class CommandDispatchUseCase(Generic[ResultT]):
     def busy(self) -> bool:
         return self._submission is not None or self._poll is not None
 
-    async def drain(self) -> DispatchReceipt | None:
+    async def drain(
+        self,
+    ) -> tuple[DispatchReceipt | None, tuple[tuple[TrackedRequest, ResultT], ...]]:
+        """返回停机收束的接纳与查询结果，供运行器按原身份发布。"""
         if self._poll is not None:
             await asyncio.shield(self._poll)
-            self._collect_query()
+            return None, self._collect_query()
         if self._submission is not None:
             await asyncio.shield(self._submission)
-            return self.collect_submission()
-        return None
+            return self.collect_submission(), ()
+        return None, ()
 
     def collect_submission(self) -> DispatchReceipt | None:
         task = self._submission
