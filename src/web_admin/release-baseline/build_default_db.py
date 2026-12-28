@@ -297,7 +297,7 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
             id=f"demo_command_{category}",
             commander_id="demo_commander",
             device_id=device,
-            gateway_task_id=gateway,
+            control_points="{}",
             enabled=0,
             description=DESCRIPTION,
         )

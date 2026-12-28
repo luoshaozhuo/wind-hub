@@ -1,5 +1,5 @@
 {
-  "base_sha256": "692bbb701f3233b122724325b9722310a17862d9161dc83805eb1dfee3617164",
+  "base_sha256": "00be86a18bc657d035123440ca900b44976f822e2da08754220a4f4f338f90eb",
   "farm_id": "demo_hybrid",
   "kind": "offline_demo",
   "name": "海岬风光储示例场",
@@ -21,6 +21,6 @@
     "task_gateway": 3
   },
   "schema_version": "wind-hub",
-  "sha256": "72d72a178a0c27f3ac31c9505ff8dd440d6a0ca0cf09208ea6941895c67393d3",
+  "sha256": "47c6ea069039e5cf13796fa072884964f0224e1b2f135a85a8992dbbabbe3adf",
   "size": 774144
 }
