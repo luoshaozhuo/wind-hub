@@ -501,7 +501,7 @@ flowchart TD
 | 触发方式（Trigger） | Message：协议 Server 收到并验证合法写入请求 |
 | 输入（Input） | 当前 Server/设备、变量、解码值、写入事件顺序、已生效控制映射 |
 | 反馈（Response） | 协议库的标准读写应答；**不代表** Commander 执行结果 |
-| 目标方（Destination） | Commander；仿真控制亦先由 Commander 裁决，不允许 Gateway 直接提交 Data Generator |
+| 目标方（Destination） | G1 转发到 Commander。G2 只把设备协议写入转换为模拟输入 |
 | 业务输出（Output） | 对 Commander 发起 `SubmitCommand` 并记录 ACCEPTED/REJECTED/UNKNOWN；不得直达 Data Generator |
 
 #### 1.1.3.2 业务流程
@@ -533,7 +533,7 @@ flowchart TD
 
 **R03-02 控制映射。** 仅显式启用且目标 `device_id` 与 Server 所绑定真实设备相同的字段可转发。事件在接收时固定映射目标和修订版本；热更不会把已捕获事件指向新目标。协议库负责标准 ACK，Gateway 不把 ACK 表述为控制成功。
 
-**R03-03 尽力交付。** 本版本不实现本地持久化控制事件日志、跨重启重放和恰好一次投递。Gateway 将捕获事件送入有界内存转发通道；超限或进程崩溃可能造成控制转发丢失，必须记录可观测失败（进程崩溃前尚未记录的事件无法审计）。Commander 接收后负责命令执行、持久化及审计；仿真模型输入须经 Commander 权威裁决及 Gateway 专用仿真执行 RPC，不拥有 Commander 审计语义。提交超时且无 `command_id` 视为 UNKNOWN，**不自动重试**。若要求 ACK 前可靠接收与崩溃不丢失，必须另立需求，不能声称本版本支持。
+**R03-03 尽力交付。** 本版本不实现本地持久化控制事件日志、跨重启重放和恰好一次投递。Gateway 将捕获事件送入有界内存转发通道；超限或进程崩溃可能造成控制转发丢失，必须记录可观测失败（进程崩溃前尚未记录的事件无法审计）。Commander 接收后负责命令执行、持久化及审计；G2 只消费工业协议写入，不拥有 Commander 审计语义。提交超时且无 `command_id` 视为 UNKNOWN，**不自动重试**。若要求 ACK 前可靠接收与崩溃不丢失，必须另立需求，不能声称本版本支持。
 
 **R03-04 协议库准入。** 不能在协议处理路径区分 gRPC 注入与真实客户端写入，或仅能观察值变化而非每次写请求的库，不允许启用 Commander 控制映射。支持写事件但不支持写前拒绝的库可按尽力交付运行，必须对使用方说明可能 ACK 成功而控制未转发。
 
@@ -884,7 +884,7 @@ flowchart TB
     SINK -->|"G1 测量映射输出（Modbus / 正式注入）"| G1["Gateway G1 / 厂站控制协议 Server"]
     G1 <-->|"工业测量读取 / 控制写入"| DC["DCEMS / AGC / AVC 工业客户端"]
     G1 -->|"仅真实控制映射写事件"| CMD["Commander"]
-    CMD -->|"受控设备写入 / 仿真执行"| G2
+    CMD -->|"工业协议写入"| G2
     G2 -->|"模型输入执行与反馈"| DG
     CFG["Configuration Service"] -->|"各自 Service/Task DTO + 全局 Hash"| G1
     CFG --> G2
@@ -1641,7 +1641,7 @@ src/industrial_gateway/
 └── main.py
 ```
 
-Gateway Application 管理协议 Server 及变量状态、租约和控制事件编排；它的 `application/ports/` 是外部依赖的业务抽象。工业 Client 写请求仅经 Commander 裁决，来自 Commander 的专用仿真执行 RPC 才可调用 Generator 输入接口。Gateway 的 `ClaimTargets/UpdateVariables` 是测量注入，不触发控制事件。协议写监听、gRPC 权限及 SDK 归 Inbound Adapter；Commander/Generator Client 归 Outbound Adapter，不能在业务层直接调用其 Stub。
+Gateway Application 管理协议 Server 及变量状态、租约和控制事件编排；它的 `application/ports/` 是外部依赖的业务抽象。G1 捕获的上游写请求由 Commander 裁决。G2 仅按收到的协议写帧和本机映射调用 Generator 输入接口。Gateway 的 `ClaimTargets/UpdateVariables` 是测量注入，不触发控制事件。协议写监听、gRPC 权限及 SDK 归 Inbound Adapter；Commander/Generator Client 归 Outbound Adapter，不能在业务层直接调用其 Stub。
 
 业务协调属于 Application，不得由 Infrastructure.Runtime 承载业务流程。配置 Schema、配置解析和 Modbus Server 的目标实现文件分别为 `infrastructure/config/schema.py`、`infrastructure/config/resolution.py`、`infrastructure/adapters/inbound/modbus/server.py`；实现迁移须同时消除内部函数名的版本后缀，更新所有调用方，不创建旧版兼容模块。只有真实需要持久化时才创建 persistence；不得为统一形式增设空实现。
 
@@ -1692,7 +1692,7 @@ Gateway 不导入 Commander 应用层业务模块，不在自身定义目标 Pro
 
 ## 5.5 裁剪与一致性要求
 
-Gateway 仅管理真实工业协议 Server、上游变量与写事件捕获。不得复制 Core 客户端 Driver、以 Client 包装冒充 Server、以测量 UpdateVariables 触发控制，或独立维护第二业务配置数据库。真实控制写入经 Commander；仿真控制仅经 Commander→Gateway 专用执行→Generator 且不把 ACCEPTED 视为 APPLIED。
+Gateway 仅管理真实工业协议 Server、上游变量与写事件捕获。不得复制 Core 客户端 Driver、以 Client 包装冒充 Server、以测量 UpdateVariables 触发控制，或独立维护第二业务配置数据库。真实控制写入经 Commander；联调时 Commander 经工业协议写 G2，G2 提交 Generator 输入 且不把 ACCEPTED 视为 APPLIED。
 
 # 6. 物理视图（部署视图）
 

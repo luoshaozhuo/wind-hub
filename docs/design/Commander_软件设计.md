@@ -476,7 +476,7 @@ flowchart TD
 **原业务边界（设计契约见第 7、9 章）：** 对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。
 
 
-**模块业务约束（设计契约见第 7、9 章）：** 验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
+**模块业务约束（设计契约见第 7、9 章）：** 验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，经本设备协议会话提交，按配置的协议应答规则判定结果。受理、协议成功与设备实际到位分别记录。
 
 
 校验已认证调用方权限、设备、点位及设定值；接受时先根据客户端 request_id 完成持久的请求指纹与幂等登记，Commander 生成 command_id 后按设备 FIFO 执行；在受理身份未可恢复时不得返回 accepted=true；排队超时或有效期届满后不再写入；可能已发出但结果无法确认的写入终结 UNKNOWN。
@@ -1021,7 +1021,7 @@ flowchart TB
     U["E1 授权控制/运维调用方"] -->|"F01 提交命令、结果查询及管理请求"| C["P0 Commander"]
     C -->|"F02 受理、拒绝、执行状态及管理响应"| U
     CFG["E2 Configuration Service"] -->|"F03 类型化 DTO 与全局 Hash"| C
-    C <-->|"F04 设备控制写入及真实协议应答"| GW["E3 Gateway G2 / 工业设备通路"]
+    C <-->|"F04 设备控制写入及真实协议应答"| GW["E3 现场 PLC 或协议模拟设备"]
     C <-->|"F05 原子受理账本、命令状态及查询"| DB[("D1 SQLite WAL / Outbox")]
     C -->|"F06 已落盘审计事件"| JS["E4 NATS JetStream"]
     JS -->|"F07 PubAck/失败"| C
@@ -1037,7 +1037,7 @@ flowchart TB
 |---|---|---|
 | E1 授权业务/管理调用方 | F01/F02 | 真实身份、request_id、控制参数和查询；接受不等于实际执行 |
 | E2 Configuration Service | F03 | 同一 SQLite 快照 DTO/Hash，只有安全生效后成为当前配置 |
-| E3 Gateway G2/工业设备通路 | F04 | 协议 I/O、命令确认或 UNKNOWN；不把传输完成冒充物理到位 |
+| E3 现场 PLC 或协议模拟设备 | F04 | 协议 I/O、命令确认或 UNKNOWN；不把传输完成冒充物理到位 |
 | D1 SQLite WAL/Outbox | F05 | 命令受理前必须持久提交；结果状态与审计一致，不是异步批次落盘后才算受理 |
 | E5 Redis | F08 | 只读实时绑定，缺少互锁证据禁止执行 |
 | E6 Storage | F09 | 可选归档，回执不能证明设备到位 |
@@ -1472,7 +1472,7 @@ sequenceDiagram
 | 正式 UC | 输入与业务事件 | 可观察结果及禁止行为 |
 |---|---|---|
 | CMD-UC-01 | Configuration 失联、崩溃重启、在途旧 I/O 与未终结命令 | 无可信配置不 READY；尚未安全结清的 I/O 维持设备控制隔离；重启不补发历史写入 |
-| CMD-UC-02 | 有效/无效 Bearer、设备与点表权限及目标路由 | 非法身份/地址/点拒绝，G2 不发生对应非法写入；合法指令发往唯一目标设备 |
+| CMD-UC-02 | 有效/无效 Bearer、设备与点表权限及目标路由 | 非法身份/地址/点拒绝，设备不发生对应非法写入；合法指令发往唯一目标设备 |
 | CMD-UC-02 | 同 caller_id/request_id 重放、不同 request_id、旧 Fencing、竞争控制者 | 同 ID 同内容幂等，不重复实际写入；冲突请求及过时控制权拒绝 |
 | CMD-UC-02 | 同连接事务顺序、并发多设备、超时、ACK 丢失、UNKNOWN | 原生 I/O 与逐点执行状态可追溯；协议 ACK 不等于物理达标，UNKNOWN 不按成功或确定失败处理 |
 | CMD-UC-02 | 审计 SQLite/Outbox 中断、JetStream 断线/恢复、重复投递 | 已持久受理与 event_id 对账；审计可重投，但不会二次执行设备命令 |
@@ -1511,7 +1511,7 @@ flowchart TB
     P1 -->|"持久受理及命令身份"| P2["P2 CommandJournal"]
     P2 <-->|"事务受理和状态事件"| D1[("D1 SQLite WAL/Outbox")]
     P2 -->|"可执行设备请求"| P3["P3 DeviceExecutor"]
-    P3 <-->|"真实执行及 UNKNOWN"| G["Gateway G2 / 设备通路"]
+    P3 <-->|"真实执行及 UNKNOWN"| G["现场 PLC 或协议模拟设备"]
     R["F08 互锁与独立回读"] --> P3
     P4 <-->|"F09 发送证据与归档回执"| ST["归档边界"]
     P3 -->|"执行状态和结果"| P2
@@ -2518,7 +2518,7 @@ SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command
 
 任务继承 serv_commander.farm_id。Farm 或 Task 禁用只禁止新增控制；已受理在途命令依命令审计与安全协议进行终态处理或明确 UNKNOWN，不销毁审计状态。必须防止同设备多个控制任务跨 Farm 错路由。
 
-所有外部命令归一化为确定的 request_id/command_id、目标设备、点、业务方向、单位和截止时间；在同一可信 caller_id 域内，使用**相同 request_id 且相同规范化命令内容**重试时幂等返回已受理 command_id 集合，不再次调度现场写入；相同 caller_id/request_id 但内容不同必须冲突拒绝。**每次显式提交新的 request_id**属于独立控制请求，即使载荷相同也必须重新准入、审计并按安全校验后执行。不同 caller_id 使用相同文本 request_id 时相互隔离。网关到 Data Generator 的相同请求 ID 执行链亦须幂等，避免同一请求被重复物理执行。控制权限由受控 Gateway/Fencing 和实际工业业务逻辑保证；排队或租约过期不可放行旧命令。控制效果要求目标设备模型 INPUT 的请求级完成记录与可核对物理反馈。AGC/AVC/PFR/惯量场站策略若由 DCEMS 计算，Commander 不重新实现算法，只保证结果被安全执行。
+所有外部命令归一化为确定的 request_id/command_id、目标设备、点、业务方向、单位和截止时间；在同一可信 caller_id 域内，使用**相同 request_id 且相同规范化命令内容**重试时幂等返回已受理 command_id 集合，不再次调度现场写入；相同 caller_id/request_id 但内容不同必须冲突拒绝。**每次显式提交新的 request_id**属于独立控制请求，即使载荷相同也必须重新准入、审计并按安全校验后执行。不同 caller_id 使用相同文本 request_id 时相互隔离。工业协议无需携带 Commander 内部身份。控制权限由任务授权、控制权互斥和现场联锁保证；排队或租约过期不可放行旧命令。控制效果要求目标设备模型 INPUT 的请求级完成记录与可核对物理反馈。AGC/AVC/PFR/惯量场站策略若由 DCEMS 计算，Commander 不重新实现算法，只保证结果被安全执行。
 
 <p class="table-caption">表 8-2 核心技术与数据契约：核心业务算法与确定性规则</p>
 
@@ -2753,7 +2753,7 @@ CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply 
 |---|---|---|
 | 服务与风场 | `CommanderRuntimeConfig.service/farm/service_parameters` | 同一只读 SQLite 事务完整读取；Farm/Service enabled 为上层许可 |
 | 控制任务 | `tasks: repeated RuntimeCommanderTask` | `task_commander` 绑定当前 Commander、device_id、control_points，必须同 Farm；effective_enabled 为实际许可 |
-| Gateway 监听及控制映射 | `gateway_tasks: repeated RuntimeGatewayTask` | 唯一正式 Gateway Task 身份，来自 Configuration，不额外发明映射表 |
+| 点位授权 | `RuntimeCommanderTask.control_points` | 逐设备核对点表和写权限。相同设备只能有一个有效控制任务 |
 | 设备和协议地址 | `devices: repeated RuntimeDevice` | 核对类型、IP、端口、Farm、有效控制点；无配置时拒绝控制 |
 | PointTable 与可写点 | `point_tables: repeated RuntimePointTable` | 绑定已生效点表，写入前验证原生数据类型、权限、量程及可写性 |
 | 配置一致性 | `ServiceRuntimeConfigResponse.config_hash` | Configuration 同事务计算的唯一全局 Hash；Commander 仅在完整安全生效后更新本地值 |
@@ -2923,7 +2923,7 @@ T19～T24 按命令和协议事务追溯。模拟器内部执行记录不能替�
 
 ## 附录 AR122 持久化、控制追溯与恢复约束
 
-同值续期、撤控、过期和失权均不得绕过控制授权。核对提交前拒绝没有物理执行，提交后未知保留原命令身份和隔离，跨重启只读核查原卷原代协议证据。换卷、代次不符或执行身份错配时拒绝结算，禁止重发。
+同值续期、撤控、过期和失权均不得绕过控制授权。核对提交前拒绝没有物理执行，提交后未知保留原命令身份和隔离，跨重启核对本地账本和原连接的未决责任。不能证明旧写收束时保持隔离，禁止重发。
 
 ## 附录 AR132 双场联验与可靠交付
 

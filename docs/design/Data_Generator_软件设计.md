@@ -387,7 +387,7 @@ flowchart TD
 
 #### 1.1.1.3 业务规则
 
-**业务边界：** 通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生可审计的物理模型数据并接收经 Commander/Gateway 授权的仿真 INPUT。
+**业务边界：** 通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生可审计的物理模型数据并接收经 G2 写入的仿真 INPUT。
 
 
 **业务约束：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、Recording/回放。
@@ -903,7 +903,7 @@ flowchart TD
     E3["E3 外部历史数据源"] -->|"F04 源事件、源时标、质量"| P0
     P0 -->|"F05 Gateway 租约申请与模拟测量注入"| E4["E4 Gateway G2"]
     E4 -->|"F06 租约令牌与逐项注入结果"| P0
-    E4 -->|"F07 Commander 授权的模型 INPUT 请求"| P0
+    E4 -->|"F07 G2 的模型 INPUT 请求"| P0
     P0 -->|"F08 INPUT 请求受理/模型实际步完成证据"| E4
     E5["E5 监控/诊断客户端"] -->|"F10 查询/订阅请求"| P0
     P0 -->|"F09 状态、指标、事件与订阅数据"| E5
@@ -918,7 +918,7 @@ flowchart TD
 | E1 CLI/业务客户端 | F01 | F02 | 受理请求不等于模型运行 |
 | E2 Configuration Service | F03 | — | 统一正式 DTO 和全局 Hash 权威 |
 | E3 外部历史数据源 | F04 | — | 历史事件真值及时间可信来源 |
-| E4 Gateway G2 | F06、F07 | F05、F08 | 测量输出与经 Commander 授权的模型 INPUT 隔离 |
+| E4 Gateway G2 | F06、F07 | F05、F08 | 测量输出与经 G2 接收的模型 INPUT 隔离 |
 | E5 监控/诊断客户端 | F10 | F09 | 查询与 Watch 无模型写入副作用 |
 
 ## 2.2 业务场景与完整用例
@@ -1348,7 +1348,7 @@ flowchart TD
 | F03 | E2 → P6 | 全局配置 Hash 与正式 DTO |
 | F04 | E3 → P3 | 历史源事件与时标质量 |
 | F05/F06 | P5 ↔ E4 | Gateway 测量注入、租约及反馈 |
-| F07/F08 | E4 ↔ P1 | 经 Commander 授权的 INPUT 与实际模型执行证据 |
+| F07/F08 | E4 ↔ P1 | G2 提交的 INPUT 与实际模型执行证据 |
 | F09/F10 | P6 ↔ E5 | 状态、指标、事件、订阅请求及推送 |
 
 <p class="table-caption">表 3-3 运行数据存储与所有权</p>
@@ -1790,7 +1790,7 @@ flowchart TB
 
 模型算法属于 Application 的 model 子包，领域类型归 Domain，外部 Adapter 归 Infrastructure。Application 负责 Generation、时间步和批次，不直接依赖 Protobuf 或 Gateway Stub；输出 Port 唯一位于 `application/ports/output.py`。历史 Reader、随机源和物理模型各自实现明确职责，不建立第二输出协调路径。
 
-**仿真执行的输入边界**：DataGeneratorService.UpdateVariables 接受 `generation_id,device_id,request_id,values[]` 的可写模型 INPUT 变更并执行整批原子、请求幂等语义。Gateway 只在 Commander 授权的仿真执行路径下调用，禁止绕过 Gateway 直接修改模型输入。对于模型已受理但尚未越过 `effective_step` 的响应只能报告已接受，不得伪报最终执行。Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commander 审计隔离。
+**仿真执行的输入边界**：DataGeneratorService.UpdateVariables 接受 `generation_id,device_id,request_id,values[]` 的可写模型 INPUT 变更并执行整批原子、请求幂等语义。G2 按设备协议帧创建本地输入请求。测试直接注入只用于场景条件，不作为控制通过证据。对于模型已受理但尚未越过 `effective_step` 的响应只能报告已接受，不得伪报最终执行。Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commander 审计隔离。
 
 
 ## 5.2 分层职责及对应测试
@@ -2220,13 +2220,13 @@ G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境�
 |---|---|---|
 | G1 工业协议写 ACK | G1 协议 Server 的接收确认 | 不表示 Commander 已接受或仿真设备达标 |
 | Commander 已接受 | Commander 授权与调度记录 | ACCEPTED，不表示模型输入已经生效 |
-| G2 转发与 DG 受理 | G2 专用执行调用及 DG 请求级 accepted | ACCEPTED，不表示模型状态已改变 |
+| G2 转发与 DG 受理 | G2 收到协议写帧及 DG 请求级 accepted | ACCEPTED，不表示模型状态已改变 |
 | DG 模型步完成 | GetInputExecution 按 generation_id/request_id 返回 APPLIED 和 effective_step | APPLIED 仅证明输入在对应仿真步生效 |
 | 模型及设备响应 | 模型真值和 G2 工业协议读回满足动态容差 | 设备实际达标须独立校验，不能直接由 APPLIED 推导 |
 | 已证实拒绝 | 校验失败、权限拒绝或业务失败记录 | FAILED，拒绝必须无越权副作用 |
 | 超时、断连或无可靠执行证据 | 无法确定请求是否已接收或执行 | UNKNOWN；只读查询收敛前不盲重发非幂等控制 |
 
-Gateway UpdateVariables 测量注入不得触发 Commander 控制事件；仅真实协议写事件经 Commander 授权才可送入 DG 模型输入。DG 对同一 generation_id/request_id 执行请求级去重并保留步骤完成证据；重启后若没有持久证据不得将历史 UNKNOWN 猜测为 APPLIED。
+Gateway UpdateVariables 测量注入不得触发 Commander 控制事件；控制链只用 G2 的真实协议写事件驱动 DG 模型输入。DG 对同一 generation_id/request_id 执行请求级去重并保留步骤完成证据；重启后若没有持久证据不得将历史 UNKNOWN 猜测为 APPLIED。
 
 Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator 使用 ClaimTargets 获取有效租约，再以正式 UpdateVariables 注入；一源可映射多个不同目标，但同一目标不可被多个活动 Generation 抢占。跨 Gateway 不存在分布式原子性；逐目标确认、失败及 UNKNOWN 必须独立记录。租约失效停止后续写入，StopGeneration 等待在途 I/O 安全收敛后释放目标，不盲重试可能已成功的写入。
 
