@@ -45,7 +45,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
         read_stale_after_ms=None,
         listen_host="127.0.0.1",
         listen_port=0,
-        control=SimpleNamespace(enabled=True,simulation=None),
+        control=SimpleNamespace(enabled=True, simulation=None),
     )
     variables = {
         name: SimpleNamespace(data_type="float32", address={}) for name in ("power", "speed")

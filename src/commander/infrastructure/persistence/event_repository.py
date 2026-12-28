@@ -54,10 +54,16 @@ class EventRepository:
         *,
         max_storage_bytes: int = 64 * 1024**3,
         retention_seconds: int = 365 * 86400,
+        operation_timeouts_ms: dict[str, int] | None = None,
     ) -> None:
         if max_storage_bytes <= 0 or retention_seconds < 0:
             raise ValueError("invalid storage limits")
-        self._feedback_timeout = timedelta(milliseconds=feedback_timeout_ms())
+        limit = feedback_timeout_ms()
+        self._feedback_timeout = timedelta(milliseconds=limit)
+        self._operation_windows = {
+            key: timedelta(milliseconds=min(ms, limit))
+            for key, ms in (operation_timeouts_ms or {}).items()
+        }
         self._path = Path(path)
         self._max_bytes = max_storage_bytes
         self._retention = retention_seconds
@@ -426,7 +432,10 @@ class EventRepository:
             previous = self.get(key)
             if not previous or not previous.completed_at:
                 raise RepositoryError("missing observation boundary")
-            end = previous.completed_at + self._feedback_timeout
+            operation = previous.command.spec.operation_id
+            end = previous.completed_at + self._operation_windows.get(
+                operation or "", self._feedback_timeout
+            )
             if previous.state != CommandState.SUCCEEDED:
                 evidence = Feedback("UNAVAILABLE", reason="execution_unconfirmed")
             elif utc_now() >= end:

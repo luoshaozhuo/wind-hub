@@ -13,16 +13,18 @@ from commander.domain.command import CommandResult, Feedback
 async def observe_feedback(
     control: CommandControl, observe: Callable[[CommandResult], Awaitable[Feedback | None]]
 ) -> None:
-    async def read_one(item: CommandResult) -> Feedback | None:
+    async def read_one(item: CommandResult) -> None:
         try:
-            return await observe(item)
+            evidence = await observe(item)
+            if evidence is not None:
+                await control.append_feedback(item.command.command_id, evidence)
         except Exception as exc:
             logging.getLogger(__name__).warning(
                 "Feedback observation failed command=%s error=%s",
                 item.command.command_id,
                 type(exc).__name__,
             )
-            return None
+            return
 
     cursor = ""
     while True:
@@ -32,11 +34,8 @@ async def observe_feedback(
                 cursor = ""
                 await asyncio.sleep(0.01)
                 continue
-            observations = await asyncio.gather(*(read_one(item) for item in pending))
-            for item, evidence in zip(pending, observations, strict=True):
-                cursor = item.command.command_id
-                if evidence is not None:
-                    await control.append_feedback(cursor, evidence)
+            await asyncio.gather(*(read_one(item) for item in pending))
+            cursor = pending[-1].command.command_id
         except Exception:
             logging.getLogger(__name__).exception("Commander feedback collection failed")
             await asyncio.sleep(1)

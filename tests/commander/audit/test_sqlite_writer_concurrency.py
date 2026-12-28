@@ -968,6 +968,7 @@ async def test_crash_before_flush_loses_volatile_events_without_replay(
     db_path = tmp_path / "crash.db"
     repo = sqlite_writer.submit(lambda: EventRepository(db_path)).result()
     buffer = BufferedJournal()
+
     # 强制写入失败，避免依赖合并周期和调度时序。
     def stalled(events):
         raise OSError("storage unavailable")

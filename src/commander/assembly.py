@@ -134,6 +134,11 @@ def build_commander(
             current.sqlite_path,
             max_storage_bytes=current.max_storage_bytes,
             retention_seconds=current.retention_seconds,
+            operation_timeouts_ms={
+                p.id: p.operation_spec.timeout_ms
+                for p in source.config.policies
+                if p.kind == "operation"
+            },
         ),
         operation_check=operation_check,
         session_factory=session,

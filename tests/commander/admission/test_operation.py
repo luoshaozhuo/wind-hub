@@ -174,7 +174,13 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
         await publish("running")
         confirmed = await guard.observe(result)
         assert confirmed and confirmed.state == "CONFIRMED" and confirmed.at and confirmed.at > now
-        late = await guard.observe(replace(result, dispatched_at=now - timedelta(minutes=2)))
+        late = await guard.observe(
+            replace(
+                result,
+                dispatched_at=now - timedelta(minutes=2),
+                completed_at=now - timedelta(seconds=1),
+            )
+        )
         assert late and late.state == "TIMEOUT" and late.value is None
         for bad in (
             replace(command, value=False),
