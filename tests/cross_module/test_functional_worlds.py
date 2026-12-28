@@ -749,7 +749,6 @@ def test_chain_requires_same_model_and_execution(tmp_path):
         "request": "r",
         "cycle": "t",
         "terminal": "CONFIRMED_SUCCESS",
-        "feedback": "CONFIRMED",
         "applied": True,
         "model": ["WTG_SIM01", "APPLIED", "3", "g"],
     }
@@ -789,8 +788,10 @@ def test_chain_requires_same_model_and_execution(tmp_path):
     assert "model" in verify()
     rows.append(rows[0])
     assert "binding=2" in verify()
-    rows[:] = [r for r in rows if r["signal_id"] != "feedback"]
-    assert "feedback=0" in verify()
+    rows.pop()
+    command["model"][-1] = "g"
+    rows[:] = [r for r in rows if r["signal_id"] != "T24"]
+    assert {"T24=0", "protocol-terminal"} <= set(verify())
 
 
 def test_snapshot_conflicts_are_not_drain_success(tmp_path):
@@ -980,23 +981,33 @@ def test_clean_then_create_single_engine_plant(monkeypatch):
     assert calls[1][calls[1].index("--subnet") + 1] == "192.168.50.0/24"
 
 
-@pytest.mark.asyncio
-async def test_feedback_read_failure_is_local_to_one_command():
-    import asyncio
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
+def test_missing_model_observation_is_local_to_one_command(tmp_path):
+    """模型旁证缺失只影响对应命令，不能反写独立协议回执。"""
+    from tests.support.functional_feedback import audit
 
-    from commander.application.feedback import observe_feedback
-    from commander.domain.command import Feedback
-
-    control = AsyncMock()
-    items = [SimpleNamespace(command=SimpleNamespace(command_id=key)) for key in ("error", "ok")]
-    control.feedback_pending.side_effect = [items, asyncio.CancelledError()]
-    reply = Feedback("TIMEOUT")
-    observe = AsyncMock(side_effect=[TimeoutError(), reply])
-    with pytest.raises(asyncio.CancelledError):
-        await observe_feedback(control, observe)
-    control.append_feedback_many.assert_awaited_once_with((("ok", reply),))
+    items = [{"command_id": key, "device_id": key} for key in ("missing", "ok")]
+    execution = {"items": items, "request_id": "r", "cycle_id": "c"}
+    log = tmp_path / "events"
+    log.write_text(json.dumps({"kind": "control_execution", "data": {"data": execution}}))
+    run = tmp_path / "run"
+    with run.open("w") as stream:
+        for item in items:
+            for stage in ("ACCEPTED", "COMPLETED"):
+                event = dict(
+                    item,
+                    event_id=item["command_id"] + stage,
+                    event_type=stage,
+                    request_id="r",
+                    point_id="power",
+                    requested_value="1",
+                    outcome="CONFIRMED_SUCCESS",
+                )
+                print("windhub.commander.audit", json.dumps(event).encode(), file=stream)
+        print("ACTUAL ok ok APPLIED 3 generation", file=stream)
+    missing, ok = audit(run, [log])
+    assert missing["terminal"] == ok["terminal"] == "CONFIRMED_SUCCESS"
+    assert not missing["applied"] and ok["applied"]
+    assert ok["model"] == ["ok", "APPLIED", "3", "generation"]
 
 
 def test_environment_cleanup_order_and_empty_recheck(monkeypatch):
