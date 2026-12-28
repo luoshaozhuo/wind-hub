@@ -336,7 +336,7 @@ pre code {
 
 系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
 
-协议写入成功与反馈独立判定。应答成功后开始监视，同址下一次实际写入前结束旧监视，按第 4.5 节裁决。
+写入成功仅表示取得符合设备配置的协议肯定应答。IEC104 选择应答不能代替执行应答，仍需按点表履行终止等待和连接隔离。写前检查授权、互锁、远方许可、配置和截止。取消写后遥测监视。旧 I/O 未收束时保留隔离，不以同值、超时或重启解除。执行日志按命令保留派发时刻、协议终态与收束证据。存量库不得静默重建或丢弃未决责任。
 
 ## 1.1 原始需求
 
@@ -1846,11 +1846,11 @@ sequenceDiagram
 
 **写入与反馈分离。** 自动、周期和人工请求共用同一流程。协议明确成功记 SUCCEEDED，明确拒绝记 FAILED，交付后应答不明记 UNKNOWN 并隔离，未交付过期记 EXPIRED。禁止依据 DG 执行查询更新写结果。设定值确认与实际出力评价独立。
 
-**监视周期。** 写应答成功后开始独立观察，默认 500 ms。Commander 通过正整数毫秒参数 WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS 在启动时配置，手工操作同时遵守更严格的批准期限。协议超时、命令有效期和样本新鲜度单独校验。只允许配置代次、设备、单位、质量和时间均有效的独立样本。匹配记 CONFIRMED，届满记 TIMEOUT。无可用绑定或写入不明记 UNAVAILABLE。关闭观察不得确认写入，也不得解除围栏。
 
-**覆盖边界。** 每个物理输出只保留一个活动观察。以端点及协议地址判重，Modbus 含单元、区和寄存器范围，ADS 含目标与符号，IEC104 含公共地址及信息对象。歧义和交叠映射拒绝启动。准入和联锁校验通过后，临近实际协议调用时，先关闭该地址旧监视。相同值、不同调用者亦如此。已到期记 TIMEOUT，未到期记 SUPERSEDED 并关联后继身份，终态不可逆。被覆盖不计成功。观察独立执行，发送不等待采样或监视截止。配置换代禁止沿用旧样本。持续覆盖须另计并检查反馈链路健康。
 
 **并发和持久性。** 独立设备可以并行，单连接依驱动事务能力排序。未发送且可替换的同目标连续设定值不积压补投。启停、复位、联锁、已交付和原子批次不得任意折叠。接纳应立即唤醒持久化，写前必须取得持久身份。未决写入不允许无证自动释放。
+
+**超时后的原协议应答。** Modbus、ADS 仅在同一连接唯一未决命令的原生写入结束、原连接成功关闭、点位和派发时间有效、收到该次写入的终结成功应答时，允许据此证明旧 I/O 收敛。原命令保留 `UNKNOWN`，不得补发或改判反馈确认。跨进程恢复、响应缺失、多条未决和 IEC104 的受理应答均不能使用这条路径。
 
 ### 4.5.1 RPC 断开，但命令已接受
 
@@ -1986,7 +1986,6 @@ src/commander/
 │   ├── config_manager.py
 │   ├── control.py
 │   ├── device_queue.py
-│   ├── feedback.py
 │   ├── io_ownership.py
 │   ├── metrics.py
 │   ├── persistence.py
@@ -2027,7 +2026,7 @@ src/commander/
 └── main.py
 ```
 
-Application 使用协议应答判定写结果，异步观察独立采集反馈。
+Application 使用协议应答判定写结果，保留写入安全检查。
 
 Commander Application 仅解析活动设备的协议连接计划（Endpoint、PointTable、ProtocolOptions）；原生 Session 的具体工厂由 `commander/assembly.py` 注入，不能在 Application 中通过 Registry 创建具体 SDK Driver。连接原生任务超时且未收敛时，终态必须为 `UNKNOWN`，不得产生 `CONFIRMED_FAILURE`；保留设备阻断和原生 I/O 所有权直至安全关闭。
 
@@ -2182,9 +2181,7 @@ message SubmitCommandResponse {
 }
 message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
-  string feedback_state = 11;
-  google.protobuf.Timestamp feedback_at = 12;
-  windhub.common.ScalarValue feedback_value = 13;
+  reserved 11, 12, 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
@@ -2412,7 +2409,7 @@ sequenceDiagram
 <p class="figure-caption">图 7-1 接口协作时序流程与关系</p>
 
 
-指令的接收、队列执行、设备拒绝码与实际反馈属于 Commander 业务控制契约，不与 Configuration 数据库提交形成同一事务。
+指令的接收、队列执行、设备拒绝码与协议结果属于 Commander 业务控制契约，不与 Configuration 数据库提交形成同一事务。
 
 ## 7.5 请求级持久受理、批量执行与结果查询
 
@@ -2523,7 +2520,7 @@ SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command
 
 正常停止先停止准入并安全处置在途命令，再在有界期限内排空 PersistenceWorker，随后排空审计并关闭连接、数据库。排空失败时返回明确失败及剩余事件数量，不得报告成功停止。强制退出或突然断电不能保证内存事件保存。
 
-任何情况下不得仅凭协议 ACK 直接宣称模型执行 APPLIED；物理反馈超时但执行结果未知，应记 UNKNOWN 并查询最终状态，不能盲目使用新的 request_id 重放非幂等控制。Vendor DCEMS 源码和镜像保持不可变。
+协议 ACK 不证明模型采用。未知写入保留原身份，禁止盲重投。
 
 确定性失败必须保留协议/设备层明确返回的有限、结构化拒绝码（如 INPUT_REJECTED、PERMISSION_DENIED、EXPIRED），不得统一覆盖为 DEVICE_REJECTED；底层仅给出任意异常文本或没有结构化代码时才使用 DEVICE_REJECTED 作为保守分类。上述错误均不等于模型物理执行成功，UNKNOWN 仍需保留请求身份与不确定性。
 
@@ -2656,7 +2653,7 @@ Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配�
 
 **任务开关。** 新建任务无持久意图时默认停止，恢复已有意图仍须检查配置及未决 I/O。 GetTaskState 读取配置许可、期望运行、实际状态和未决数。SetTaskState 的 running 必须显式提供，缺省返回 INVALID_ARGUMENT，禁止解释为停止。要求独立任务管理权、非空请求键、当前配置摘要与 task_id，串行化到任务入口。停用配置不可通过启动覆盖。停止先关入口与出队闸门，未发送项终结并标明取消原因，已进入协议 I/O 的项限时等待，无法确定保留 UNKNOWN 和设备隔离。等待清零才为 STOPPED，否则 DRAINING。重启及重新启动均不得重放排队项或把未决改判失败。启动重新核对许可、资源、控制权和任务绑定，不解除未决隔离。
 
-SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必填，按任务、设备、物理点、参数单位及值域核对。接收和实际写前均查最新独立互锁、质量、模式与期限，失效拒绝。反馈按角色从授权只读实时源取发令后新样本，记录源时间、值、容差和结果。协议回执与业务生效分别返回，超时未证实不得盲重发。dispatched_at 只取协议适配器首次可证明发送的 UTC 时间。
+SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必填，按任务、设备、物理点、参数单位及值域核对。接收和实际写前均查最新独立互锁、质量、模式与期限，失效拒绝。业务发起方负责设备状态确认，超时未证实不得盲重发。dispatched_at 只取协议适配器首次可证明发送的 UTC 时间。
 
 
 **Commander DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
@@ -2665,12 +2662,12 @@ SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必�
 PRAGMA user_version=1;
 CREATE TABLE repository_meta(name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
 CREATE TABLE command_events(caller_id TEXT,request_id TEXT,item_no INTEGER,seq INTEGER,command_id TEXT NOT NULL,task_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT NOT NULL,fingerprint TEXT NOT NULL,receive_seq INTEGER NOT NULL,
- event_kind TEXT NOT NULL CHECK(event_kind IN ('ACCEPTED','CONNECTING','EXECUTING','COMPLETED','SETTLEMENT','FEEDBACK')),
+ event_kind TEXT NOT NULL CHECK(event_kind IN ('ACCEPTED','CONNECTING','EXECUTING','COMPLETED','SETTLEMENT')),
  state TEXT NOT NULL CHECK(state IN ('ACCEPTED','CONNECTING','EXECUTING','SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED')),
  at_ms INTEGER NOT NULL,dispatched_ms INTEGER,io_settled INTEGER NOT NULL CHECK(io_settled IN(0,1)),payload BLOB NOT NULL,published_ms INTEGER,
  CHECK((seq=0 AND event_kind='ACCEPTED') OR (seq>0 AND event_kind<>'ACCEPTED')),
  CHECK((event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND state=event_kind)
-    OR (event_kind IN ('COMPLETED','SETTLEMENT','FEEDBACK') AND state IN ('SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED'))),
+    OR (event_kind IN ('COMPLETED','SETTLEMENT') AND state IN ('SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED'))),
  PRIMARY KEY(caller_id,request_id,item_no,seq),UNIQUE(command_id,seq)) STRICT;
 CREATE UNIQUE INDEX command_terminal ON command_events(command_id) WHERE event_kind='COMPLETED';
 CREATE TRIGGER command_append BEFORE INSERT ON command_events WHEN NEW.seq>0 BEGIN
@@ -2679,18 +2676,18 @@ CREATE TRIGGER command_append BEFORE INSERT ON command_events WHEN NEW.seq>0 BEG
   AND (p.caller_id,p.request_id,p.item_no,p.device_id,p.point_id,p.task_id,p.fingerprint,p.receive_seq)=
       (NEW.caller_id,NEW.request_id,NEW.item_no,NEW.device_id,NEW.point_id,NEW.task_id,NEW.fingerprint,NEW.receive_seq)
   AND ((p.event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND NEW.event_kind IN ('CONNECTING','EXECUTING','COMPLETED'))
-    OR (p.event_kind IN ('COMPLETED','SETTLEMENT','FEEDBACK') AND NEW.event_kind IN ('SETTLEMENT','FEEDBACK') AND p.state=NEW.state)));
+    OR (p.event_kind IN ('COMPLETED','SETTLEMENT') AND NEW.event_kind IN ('SETTLEMENT') AND p.state=NEW.state)));
 END;
 CREATE INDEX command_outbox ON command_events(receive_seq,seq) WHERE published_ms IS NULL;
 CREATE TABLE command_task(task_id TEXT PRIMARY KEY,desired INTEGER NOT NULL CHECK(desired IN(0,1)),changed_ms INTEGER NOT NULL,config_hash TEXT NOT NULL) STRICT;
 CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,PRIMARY KEY(actor,request_id)) STRICT;
 ```
 
-序号零为受理记录，后续事件追加。payload 固化配置摘要、原指令与阶段回执，反馈证据单独序号。任务意图与回执同事务。清理按请求整组执行，已结且已发布默认保留 365 天，未决及仍在重试有效期的键禁止清理。
+序号零为受理记录，后续事件追加。payload 固化配置摘要、原指令与阶段回执。任务意图与回执同事务。清理按请求整组执行，已结且已发布默认保留 365 天，未决及仍在重试有效期的键禁止清理。
 
-**可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 dispatch、feedback。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
+**可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 dispatch。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
 
-**控制入口一致性。** SubmitCommand.operation_id（7）与 CommandItem.operation_id（6）同为操作策略版本键。所有路径在展开批次后共用同一校验器。用户来源由已认证主体确定，禁止用省略操作键、裸点写入或批量请求跳过许可。EM、G1 机器身份仅能写入明确分配的任务与点位，角色未授权则整批拒绝。映射须唯一，任务停止、版本漂移、权限失效、互锁不满足或未知时禁止开始该项 I/O。命中设备自动控制通道的人工目标和解除只由 EM 仲裁。指令受理按原请求快照重查，重试不得因切换配置重算旧指纹后重新执行。停止时具备未发送证明者记 CANCELLED，不能证明则 UNKNOWN。COMPLETED 每条命令仅一条，后续 SETTLEMENT、FEEDBACK 只追加证据，禁止更新原业务终态。查询按最大序号合并回执，执行时间取首次可证时标。TC-02 覆盖六种终态、重试、反馈晚到、停机竞态与缺少操作键的批量请求。
+**控制入口一致性。** SubmitCommand.operation_id（7）与 CommandItem.operation_id（6）同为操作策略版本键。所有路径在展开批次后共用同一校验器。用户来源由已认证主体确定，禁止用省略操作键、裸点写入或批量请求跳过许可。EM、G1 机器身份仅能写入明确分配的任务与点位，角色未授权则整批拒绝。映射须唯一，任务停止、版本漂移、权限失效、互锁不满足或未知时禁止开始该项 I/O。命中设备自动控制通道的人工目标和解除只由 EM 仲裁。指令受理按原请求快照重查，重试不得因切换配置重算旧指纹后重新执行。停止时具备未发送证明者记 CANCELLED，不能证明则 UNKNOWN。COMPLETED 每条命令仅一条，后续 SETTLEMENT 只追加证据，禁止更新原业务终态。查询按最大序号合并回执，执行时间取首次可证时标。TC-02 覆盖六种终态、重试、应答晚到、停机竞态与缺少操作键的批量请求。
 
 ## 8.7 运行状态与故障恢复
 
@@ -2912,7 +2909,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 
 ## 附录 AR112 控制链路追溯与安全边界
 
-T19～T25 按命令、协议写事务和反馈追溯。G2 一次性许可绑定命令身份，禁止用模型查询补写协议终态。
+T19～T24 按命令和协议事务追溯。G2 一次性许可绑定命令身份，禁止用模型查询补写协议终态。
 
 ## 附录 AR122 持久化、控制追溯与恢复约束
 
@@ -2920,11 +2917,10 @@ T19～T25 按命令、协议写事务和反馈追溯。G2 一次性许可绑定�
 
 ## 附录 AR132 双场联验与可靠交付
 
-按事件身份去重，冲突拒绝。反馈事件的 `state` 描述命令，反馈结论仅取 `feedback_state`。确认需实际时标和值，按原配置复核发送后窗口与容差。超时、不可用和缺项分别列示，保留命令日志，禁止补造 T25 或自动重发。换卷、写前后崩溃及迟到响应须按原执行身份与独立应用次数交叉核对。
 
 ## 附录 AR142 双场测试与恢复核验
 
-G1 普通控制仍使用认证得到的 gateway 身份，不赋予试验操作权限。实际发送后登记、观察和查询的身份规则必须一致。普通反馈要求设备和点位唯一绑定、独立遥测及有效配置。记录发送至完成、观察时间、样本时间及最后未匹配原因。反馈超时不得重发。可靠采集流的同值样本仅作旁证，不得补签实时 Redis 的确认。单个读取超时不得丢弃同批其他指令的有效观察。
+G1 普通控制使用认证的 gateway 身份，不赋予试验操作权限。
 
 ## 附录 AR242 控制请求额度与终态
 

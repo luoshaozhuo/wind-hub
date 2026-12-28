@@ -547,7 +547,7 @@ flowchart TD
 
 ## 1.4 可靠性需求
 
-**RR-01**　已提交事件重启零重复，未证实连续的区间零跨段判定，无 Storage 时在线任务继续。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
+**RR-01**　已提交事件重启零重复，缺证区间不跨段判定。Storage 不可用时继续登记待补查区间。
 
 ## 1.5 安全需求
 
@@ -568,6 +568,8 @@ flowchart TD
 | UR-03 | FR-03 | PR-01、RR-01、SR-01、CR-01 | 时段、实际电量、偏差电量与预计费用 |
 | UR-04 | FR-04 | PR-01、RR-01、SR-01、CR-01 | 重算进度、指标、差异与工况分层统计 |
 | UR-05 | FR-05 | PR-01、RR-01、SR-01、CR-01 | 结果详情、操作进度和影响条数 |
+
+**控制执行与验证边界。** 只通过 Storage 获取评价所需历史。控制事件关联输出与协议派发，实际状态来自独立采集。不得因缺少逐命令反馈事件丢弃有效目标，不以协议成功代替物理效果。空窗、缺测、迟到补算和方向冲突分别保留。
 
 # 2. 用例视图
 
@@ -711,7 +713,7 @@ flowchart TB
 | 过程 | 职责 | 持有数据 | 约束 |
 | --- | --- | --- | --- |
 | 1.0 核对数据 | 校验授权与快照，统一样本口径 | 短期重排缓冲 | 保留源时标存在性 |
-| 2.0 计算评价 | 分区事件、指标与判定 | 窗口和计算批次 | 新旧快照隔离 |
+| 2.0 计算评价 | 时段覆盖、事件、指标与判定 | 窗口和计算批次 | 新旧快照隔离 |
 | 3.0 登记与查询 | 在线提交与范围替换，受限分页 | 结果库和检查点 | 读请求绕过计算，按授权对象过滤 |
 
 ## 3.2 领域数据模型
@@ -725,7 +727,7 @@ flowchart TB
 | 事件 | 风场、任务、对象、规则版本、触发锚点、方向 | 起止、基线、工况、状态、缺口、试验 ID | 连续事件以首个越限样本为锚，跨月不改键 |
 | 评价结果 | 事件键、计算批次 | 判项、观测值、阈值、原因、证据指纹、配置摘要 | 实时批次由任务、版本及事件键确定，重算按事件起点归属 |
 | 历史操作 | 操作 ID、请求摘要、操作者 | 任务、对象范围、时间、进度、状态和原因 | 已提交片段与进度同事务；请求号冲突拒绝 |
-| 检查点 | 分区、数据源 | 末样本、未决事件、观测截止、算法摘要 | 与结果同事务，恢复时核对连续性和下一消费位置 |
+| 覆盖进度 | 任务、对象、测量绑定 | 末样本、未决事件、观测截止、算法摘要 | 与结果同事务，恢复时核对连续性和下一消费位置 |
 
 触发锚点优先使用来源、设备、点及有效 sample_id，否则使用来源、record_id 和 point_id。同一时刻多个输入共同触发时，按策略指定的主输入定位，其他输入作为证据。以触发指令或越限观测确定事件，禁止以本地到达时间作键。事件 ID 标识事实，结果 ID 标识一次计算，重算结果关联操作编号。多对象、多条款分别落账，禁止把全场、组与机组的事件数相加作为全场发生次数。
 
@@ -763,7 +765,7 @@ stateDiagram-v2
 
 ## 3.5 组件协作
 
-接入端将观测及授权快照送入分区。查询直达台账。控制执行更新以原始周期和请求归并，晚到证据追加关联，禁止覆盖原判。写入端在单一 SQLite 事务中提交事件、指标及检查点，成功后才更新可见统计。
+按授权查询 Storage 业务测量。查询直达台账。控制执行更新以原始周期和请求归并，晚到证据追加关联，禁止覆盖原判。写入端在单一 SQLite 事务中提交事件、指标及检查点，成功后才更新可见统计。
 
 # 4. 进程视图
 
@@ -808,22 +810,22 @@ stateDiagram-v2
 | 任务 | 执行单元 | 资源与职责 | 退出条件 |
 | --- | --- | --- | --- |
 | 输入归一 | 异步 I/O | 分离实时订阅、控制流与历史分页 | 取消订阅并释放连接 |
-| 判定 | 分区串行计算，批分析独立工作进程 | 单一计算分区独占窗口，批分析只读副本 | 持久化未决区间，保留排队及片段进度 |
+| 判定 | 按对象顺序计算，批分析独立工作进程 | 每个任务对象独占窗口，批分析只读副本 | 持久化未决区间，保留排队及片段进度 |
 | 台账 | 单写者与短只读事务 | SQLite WAL、FULL 同步、外键启用 | 完成提交或回滚后关闭 |
 
 ## 4.4 并发、同步与调度
 
-在线消费由协程调度，单写线程按分区顺序提交。历史重算和删除共用持久化 FIFO，一个执行、最多十个等待，满载返回 RESOURCE_EXHAUSTED。调度线程只向一个独立子进程发送历史计算，子进程不持结果库写锁。跟踪按每对象最多 60 秒切片，连续计量按完整账期范围处理。片间在线写入优先，当同一分区在一次拉取中返回多条记录时，在线优先覆盖轮次之间的位点确认期，各主题独立登记并在异常退出时释放。历史计算开始下一片和提交结果前均检查压力。写锁等待及事务总耗时达到 50 ms 时记录两段耗时作为诊断。容器内存达到限额的 85% 时让出；压力解除后恢复。以在线提交间隔、消息积压及 P99 实测验证，不能仅凭并发模型签发通过。
+在线扫描按任务和对象有界并发，结果由台账串行提交。历史重算和删除共用持久化 FIFO，一个执行、最多十个等待，满载返回 RESOURCE_EXHAUSTED。调度线程只向一个独立子进程发送历史计算，子进程不持结果库写锁。跟踪按每对象最多 60 秒切片，连续计量按完整账期范围处理。片间在线写入优先，当同一分区在一次拉取中返回多条记录时，在线优先覆盖轮次之间的位点确认期，各主题独立登记并在异常退出时释放。历史计算开始下一片和提交结果前均检查压力。写锁等待及事务总耗时达到 50 ms 时记录两段耗时作为诊断。容器内存达到限额的 85% 时让出；压力解除后恢复。以在线提交间隔、消息积压及 P99 实测验证，不能仅凭并发模型签发通过。
 
 ## 4.5 资源管理与故障恢复
 
-Kafka 禁止自动提交。连接中断时撤销就绪，按有上限的退避重建订阅并重核检查点。记录原始异常类型与分区进度，不向日志写入凭据。保留范围缺口、契约和身份冲突须安全阻断。每分区按顺序处理，所有受影响窗口的状态及结果落库后才提交下一位点。分区撤销时冻结输入并只提交连续完成前缀。恢复以持久检查点核对 Broker 位点，重复投递按来源和样本身份幂等，发现跳读则从可用位置重读。首次启动显式记录起算点，不能据此认定此前整期达标。消息保留期外的缺段只能由同口径历史补证。批量交付存在延迟，时域指标使用事件时间，另行报告交付延时，不将 EE 用作实时安全联锁。
+在线执行按采样时间定期查询 Storage，分页完成后验证实际时间覆盖。未落库时退避重查。不得用末条时间替代完整性核对。
 
-结果、事件状态与处理位置同一事务提交。恢复时校验来源身份和时间连续性，Kafka 位点超出保留范围时禁止静默跳至最新，未证明连续时关闭旧窗口并标缺口。磁盘满则停止接受计算，禁止降为内存成功。记录队列峰值、失败原因、最早未完成时间、磁盘余量及恢复耗时。
+评价结果、覆盖状态和检查点使用本地结果库事务。历史数据超出保留范围时保留缺证记录。
 
-**崩溃边界。** 每个 Kafka 来源分区保存下一消费位置。已接收但未越过事件时间水位的样本与去重键必须随检查点持久化，或将可提交位置限制在首条未持久化记录之前。多任务共享一条记录时，等待所有关联任务的状态持久化。结果库已提交而 Broker 尚未确认时，从本地已证实的连续位置续读。Broker 位置领先本地时先回退补读，不能回退就登记缺口。重启时恢复窗口前须核对绑定、算法、规则和来源，任何一项不兼容都不得续接。
+**崩溃边界。** 从持久化覆盖段恢复，未完成段可重复核验，同版本同内容不得重复生成事件。
 
-**资源隔离。** 在线检查点与重算批次使用不同键空间，重算不得加入在线消费组。原始样本复盘依赖 Storage。结果卷保存指标、规则快照、必要的窗口状态及证据引用，关闭后释放已无引用的临时样本。历史源过期不删除台账。备份使用 SQLite 一致性快照，恢复到独立卷后检查完整性、外键、未决请求及来源位置，再切换唯一写者。
+**资源隔离。** 在线覆盖与重算批次使用不同键空间，重算不得改写在线扫描进度。原始样本复盘依赖 Storage。结果卷保存指标、规则快照、必要的窗口状态及证据引用，关闭后释放已无引用的临时样本。历史源过期不删除台账。备份使用 SQLite 一致性快照，恢复到独立卷后检查完整性、外键、未决请求及来源位置，再切换唯一写者。
 
 # 5. 开发视图
 
@@ -863,8 +865,8 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 | 计价窗口与计量 | `domain/services/energy.py` |
 | 对象授权 | `application/use_cases/access.py` |
 | 规则编译 | `infrastructure/adapters/inbound/plans.py` |
-| 批次推进与账期回放 | `application/use_cases/ingest.py` |
-| 在线接入 | `infrastructure/ingestion.py` |
+| 设备测量绑定 | `infrastructure/bindings.py` |
+| 在线扫描与覆盖修订 | `infrastructure/storage_scan.py` |
 | 跟踪窗口 | `domain/services/tracking.py` |
 | 连续计量 | `domain/services/continuous.py` |
 | 任务转换 | `application/use_cases/tasks.py` |
@@ -893,7 +895,7 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 
 ## 6.1 部署拓扑及网络依赖
 
-EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对外只开放受认证 gRPC。只读订阅限定到已绑定风场和任务。第三方 DCEMS 通过采集链提供目标与反馈，缺少内部周期时不生成 EM 时延。独占 /var/lib/windhub/ee 卷，禁止挂载现场凭据和部署原库。
+EE 容器经管理网访问 Configuration、Storage 和可选的控制证据服务。只开放受认证的 gRPC，查询按风场和任务授权。
 
 ## 6.2 配置、资源和故障域
 
@@ -907,7 +909,7 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 
 ## 7.1 接口分类与责任
 
-入站为 windhub.energy_evaluator.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka 有序记录 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples；需要控制归因时还须读取 Storage.QueryControl 与 QueryCoverage，核对实例、序号、覆盖和授权，缺证不得推断执行成功。跟踪评价以 W、watt、kW、kilowatt 标识有功，var、kvar、kilovar 标识无功。在线按同一配置和采样周期内的执行帧关联。启用 EM 时历史归因要求提交、下发、确认反馈按请求、命令和信号唯一匹配，并核对配置版本和覆盖区间；歧义或缺证标记 UNRESOLVED_EXECUTION，不推定试验归属。历史读取错误中止该段，不能清空原结果。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
+入站为 EnergyEvaluatorService 及 CommonService。出站按只读身份查询配置、Storage 测量与控制证据。
 
 ## 7.2 专用接口契约
 
@@ -1198,14 +1200,11 @@ message SignalBinding {
   string device_id = 6;
 }
 message DeliverySource {
+  reserved 2, 3, 7, 8;
   string delivery_id = 1;
-  string topic = 2;
-  string cluster_ref = 3;
   repeated string device_ids = 4;
   string data_level = 5;
   repeated string point_table_ids = 6;
-  string credential_ref = 7;
-  repeated string bootstrap_servers = 8;
 }
 ```
 
@@ -1213,7 +1212,7 @@ message DeliverySource {
 
 实现 Common 九项。GetServiceInfo 和 GetCapabilities 暴露身份、方法和限制。GetServiceStatus 与 GetConfig 同源，后者返回类型化 EnergyEvaluatorServiceConfig。ReloadConfig 遵守四态和原子切换。GetMetrics 增加 operations_queued、operations_running、operations_paused。GetMetrics、GetEvents、Diagnose 提供延时、缺口、队列和依赖只读诊断。Watch 支持 service.status。参数错误 INVALID_ARGUMENT，权限未通过 UNAUTHENTICATED 或 PERMISSION_DENIED，缺对象 NOT_FOUND，前提不足 FAILED_PRECONDITION，并发冲突 ABORTED，依赖中断 UNAVAILABLE，容量不足 RESOURCE_EXHAUSTED。空查询成功返回空集合。
 
-**任务启停。** SetTaskState 以服务端当前 READY、操作授权和同场身份为前提。启动还要求服务与任务均启用。手动停止清除当前运行意图，服务恢复或配置重载不能自行重启已停止任务。进程冷启动按 enabled 与 start_on_boot 重新确定意图，配置撤销许可立即停止对应任务。内部保护性停止不受外部操作门槛限制。GetTaskState 在可查询时返回实际状态、意图及缺失依赖。requested 为真且等待必需输入时为 WAITING，处理输入后为 RUNNING，已停止为 STOPPED，需人工消除故障时为 FAULTED。缺少可选 Storage 只关闭相应历史能力。
+**任务启停。** SetTaskState 以服务端当前 READY、操作授权和同场身份为前提。启动还要求服务与任务均启用。手动停止清除当前运行意图，服务恢复或配置重载不能自行重启已停止任务。进程冷启动按 enabled 与 start_on_boot 重新确定意图，配置撤销许可立即停止对应任务。内部保护性停止不受外部操作门槛限制。GetTaskState 在可查询时返回实际状态、意图及缺失依赖。requested 为真且等待必需输入时为 WAITING，处理输入后为 RUNNING，已停止为 STOPPED，需人工消除故障时为 FAULTED。Storage 离线时保留查询进度并定期补查。
 
 **结果读取。** EventSummary.window 表示评价范围，ongoing 为真时结束字段是当前统计截止时刻。连续事件在 metrics 中按名称分别返回 duration_s、actual_energy_kwh、positive_deviation_kwh、negative_deviation_kwh、above_band_kwh、below_band_kwh 和 assessed_energy_kwh。欠发以正幅值记录。计量与估算来源写入指标质量和证据引用。未配置考核策略时 assessed_energy_kwh 为空并说明原因。GetStatistics 按批次、对象层级、规则及账期分桶，按声明的统计口径返回分子和分母。分母为零时保留零分母，不返回伪造比率。金额只从明细的十进制金额和币种字段获取，不使用浮点指标汇总跨币种金额。
 
@@ -1221,19 +1220,28 @@ message DeliverySource {
 
 # 8. 专题技术设计
 
+**20261228 冻结修订**
+
+在线任务和历史重算仅通过 Storage 读取业务级测量，使用同一信号绑定、微秒采样时标、时间顺序、质量、规则版本与算法。分发标识只用于核对数据来源和点表，EE 不连接 Kafka。服务运行期间 Storage 不可用时保留查询与任务意图，延迟评价并恢复补查。
+
+按风场、任务、规则版本、对象维护连续的左闭右开 UTC 分钟覆盖段，首段从任务实际起算点开始。记录查询状态、有效样本数、缺证原因、核查进度和修订。只有完整核查且无触发的区间才能计零，未查、无数据、坏质量和断档均不得推断无事件。当前进度与旧缺口重试分开，定期复查迟到补入。分段边界不截断观察窗。
+
+按触发时刻归属候选，每次超过门槛的相邻有效跃变独立计数。基线不稳、方向冲突、提前截断保留原因，后一跃变结束前一观察，不并入前一响应。保留理论观察边界和有效结束时间。观察期未满时显示待评价。连续型按序推进同一超限及恢复计时器，跨分钟和账期保留确认状态、前值、积分及未决费用。迟到修订从受影响区间的可信前态重新演算，缺证不得接续积分。正式事件、覆盖进度及修订原子提交。
+
+
 ## 8.1 时间、数据等级与来源
 
-按 Sink 第 8.10.1.6 节消费 Kafka 有序记录，核对设备键、授权范围、任务绑定、business 等级、device_config_id、point_table_id 和单位。以记录的 sample_time 作为该批的采样时间，publish_time 只用于交付分析。消息没有逐点设备源时标或进程实例字段，不能从到达时间或发布时刻构造这些证据。EM 的时标由对应观测独立提供。服务分别保留测量身份与本地已生效规则摘要，不从消息反推全局配置摘要。
+通过 Storage QuerySamples 查询 BUSINESS 样本，按设备、点表、业务点、单位和质量核查，以原采样时间计算，不从到达时间推断触发。
 
-按数据源、record_id 和 point_id 去重；已采集点有 sample_id 时另在同一来源、设备和点内核对跨批重复。缺少该标识时不得按相同数值去重。相同点和时刻只有完全相同的有效观测可合并，出现冲突则保留两份来源并将该时刻标为不可判。not_collected 占位点允许空 sample_id，不参与数值计算，不视为新零值。缺口以该点应采周期与最大间隔判定，不因其他点采样而把正常低频点误判为漏采。重复身份内容冲突隔离。按任务、对象及规则版本独立推进事件时间水位。每个必需输入取已见的最大有效采样时刻，取其中最小值再减 late_ms，水位只前进。可选输入及其他任务不参与取最小值。失活超过容差就封存受影响窗口并留下缺证范围；恢复后从连续基线开始。晚于已封存窗口的记录仅供独立补算。墙钟只触发超时检查，不延长观测覆盖。
+Storage 按业务物理身份、采样时刻和内容核对重复。EE 跨页检查来源、点表、时间顺序和质量，不按相同读值去重。缺值和身份冲突不得解释为零。
 
-**计算次序。** 先校验来源、类型、质量和单位，再将同一事件时间的测点组成快照，最后推进状态机。只用 good 且非空的有限数值。区间内显式 bad 或 uncertain 立即中断对应证据。相邻有效采样的间隔等于 max_gap_ms 时允许连续，超过即断开。失联计时基于本地单调时钟，诊断超时不得替代样本证明。相同输入换分区到达次序且均在迟到预算内，必须生成相同的业务结果。
+**计算次序。** 先校验来源、类型、质量和单位，再将同一事件时间的测点组成快照，最后推进状态机。只用 good 且非空的有限数值。区间内显式 bad 或 uncertain 立即中断对应证据。相邻有效采样的间隔等于 max_gap_ms 时允许连续，超过即断开。失联计时基于本地单调时钟，诊断超时不得替代样本证明。相同输入改变落库次序且均在迟到预算内，必须生成相同的业务结果。
 
-**窗口封存。** 水位覆盖观察终点且必需输入完整，才能判定未响应或未稳定。水位及以前的新有效样本与检查点同事务登记补证，记录任务、对象、事件时刻、来源分区及位点，可按窗口检索；同源重投幂等，内容冲突显式失败，禁止回写在线指标。触发和恢复均以采样时刻定位，内部保存原始精度，显示舍入只在输出时进行。无同步证明的跨源时间差不可用，不影响同一时钟下独立可算的指标。
+**窗口封存。** 观察窗已结束且证据齐全时才判定未响应。仅对本任务、同版本和同区间拥有的在线结果执行自动修订，保留原始摘要和旧结果，不替换人工重算。连续型前态改变时撤回依赖旧前态的后续在线结果，按序重建。
 
 ## 8.2 阶跃、工况与响应指标
 
-**输入失活。** 重新分配时仅在本代全部已分配分区定位完成后公布检查点，清除已撤销分区的旧展示位点。消费失败且旧会话未能释放时同时保留首抛和清理异常，禁止创建并行消费会话或按清理异常重试数据冲突。 正常水位只使用有效采样。持续无效或缺采时，按对象保留原始时刻和来源，不生成有效值。缓存覆盖预触发、观察、允许迟到和最大间隔预算后，取第二新观测时刻扣除最大间隔与迟到预算，作为缺证封存下界。单个远未来时标不得推进该边界。受影响的已触发事件保留缺口，不能据此判定响应成功或超时失败。按同一事务保存窗口、去重键与来源位点，封存后迟到样本只作补证。恢复后重新建立连续基线。去重冲突、异常密度超过硬上限及配置漂移仍拒绝。历史覆盖继续要求完整输入。
+**输入失活。** 查询不可用或存储正在恢复时登记不可用，旧缺口独立重试，禁止跨断档连续积分。后续尚无可信前态的时段保持待处理。
 
 以前置稳定段的指令和实测各自均值作基准。首次超过配置幅度的目标变化为起点，阶跃方向按新指令减旧指令基线确定，目标取首次越过幅度门槛的新指令。提前缓存观测。工程筛选默认要求阶跃保持与风速平稳在同一时段连续超过 20 秒。工况窗口固定位置、风速点来源、平均风速范围、样本标准差与均值之比、最小二乘趋势绝对值上限，至少两个不同时间点。平均风速接近零时按传感器有效下限拒算。升降裕度分别检查可发功率与最小出力。记录初始桨距角、转速、控制模式及参数快照。
 
@@ -1343,7 +1351,7 @@ $$
 
 ## 8.5 可重复分析与试验关联
 
-在线和历史均要求周期、请求、命令明确，试验编号和轮次成对存在或同时缺省。历史按请求、命令和信号唯一关联 output、dispatch、feedback，以 output 的试验归属为准。后两者可省略周期及试验字段，任何显式冲突均使归属不可用，保留原始评价。
+在线和历史均要求周期、请求、命令明确，试验编号和轮次成对存在或同时缺省。历史按请求、命令和信号唯一关联 output、dispatch，以 output 的试验归属为准。派发可省略周期及试验字段，任何显式冲突均使归属不可用，保留原始评价。
 
 历史查询冻结样本范围、等级、质量、来源配置、规则、软件版本和时间口径。计量点不足以还原中间变量。记录当前发布版本，同版本复现，异版本先试算对比，按原序流入同一内核。以 EM 试验、周期、请求和命令标识关联采集、运算、提交、Commander 发出、实际反馈。不同钟域保留各自时刻和同步不确定度，无法比较时不算链路时延。
 
@@ -1354,10 +1362,9 @@ $$
 RuleOptions.settlement 为可选结算参数，启用计费时必填。boundary 指向已校准的计量角色，方向 import 或 export；cycle 为 day、month 或 contract，按 TaskOptions.period_zone 当地日历切分，再转 UTC，跨价段和版本边界拆段。价格按 currency 最小货币单位的百万分之一每 kWh 存为整数，费率窗左闭右开，不得重叠，缺价只出电量和缺价标志。pricing_strategy 取 energy、fixed 或 tiered，分档下界严格递增，从零起，按档内增量计价。先判工况与质量，再计算响应延迟、达标时间、偏差与持续超限，达到 violation_ms 确认，连续恢复 recovery_ms 后闭合，缺样中断连续性。豁免单列命中理由和证据，不删事件。按账期汇总后封顶，十进制定点、半偶舍入到最小货币单位，禁止跨币种合计。证据项、最低覆盖率、允许缺口、账期边界和价格快照随批次固化。禁止在线修改已用条款。
 
 
-**EE Results DB 物理结构。** SQLite 独占结果卷，WAL 和 FULL 同步。版本 3 的唯一结果表为 ee_event，result 为 JSON 对象，保留指标、条件、区间、质量和证据。sample_count 是参与计算的有效实测行数，边界补点不计入。expected_count 是理论行数。algorithm_hash 标记算法实现，config_hash 标记配置快照。事件起止均为 UTC 微秒，毫秒配置只在边界换算。禁止直接截断输入时标。ee_operation、ee_pending、ee_checkpoint 分别保存操作、窗口和消费进度。ee_late_sample 是补证清单，按风场、任务、对象及微秒时刻匹配受影响的观察区间，保留分区、位点、身份和原水位。版本 2 按下述独立卷升级。
+**EE Results DB 物理结构。** SQLite 独占结果卷，WAL 和 FULL 同步。ee_event 保存正式事件，ee_coverage 保存时段、查询状态和连续前态，ee_revision 保存旧版证据。ee_operation 记录操作。有效实测与理论样本数分列。UTC 微秒存储时标，算法和配置分别保留摘要。
 
 ```sql
-PRAGMA user_version=3;
 CREATE TABLE ee_event(
  id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, task_id TEXT NOT NULL, farm_id TEXT NOT NULL,
  object_id TEXT NOT NULL, target_scope TEXT NOT NULL, rule_id TEXT NOT NULL, basis_version TEXT NOT NULL,
@@ -1369,25 +1376,28 @@ CREATE TABLE ee_event(
 ) STRICT;
 CREATE INDEX ee_lookup ON ee_event(farm_id,object_id,start_us,id);
 CREATE INDEX ee_task ON ee_event(farm_id,task_id,object_id,start_us);
-CREATE TABLE ee_checkpoint(source TEXT,partition_id INTEGER,next_offset INTEGER NOT NULL,watermark INTEGER NOT NULL,PRIMARY KEY(source,partition_id)) STRICT;
-CREATE TABLE ee_pending(task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER,
- until_us INTEGER NOT NULL,basis BLOB NOT NULL,rule BLOB NOT NULL,task BLOB NOT NULL,engine TEXT NOT NULL,
- state BLOB NOT NULL,PRIMARY KEY(task_id,object_id,source,partition_id)) STRICT;
 CREATE TABLE ee_operation(actor TEXT NOT NULL,farm_id TEXT NOT NULL,method TEXT NOT NULL,request_id TEXT NOT NULL,
  digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,id TEXT UNIQUE,state TEXT,revision TEXT,
  PRIMARY KEY(actor,farm_id,method,request_id)) STRICT;
 CREATE INDEX ee_wait ON ee_operation(state,at_ms);
-CREATE TABLE ee_late_sample(
- farm_id TEXT,task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER NOT NULL,
- point_id TEXT,sample_id TEXT,record_id TEXT NOT NULL,sample_us INTEGER NOT NULL,watermark_us INTEGER NOT NULL,
- fingerprint TEXT NOT NULL,config_hash TEXT NOT NULL,
- PRIMARY KEY(farm_id,task_id,object_id,source,point_id,sample_id),
- UNIQUE(farm_id,task_id,object_id,source,point_id,record_id)
+
+CREATE TABLE ee_coverage(
+ farm TEXT NOT NULL, scope TEXT NOT NULL, task TEXT NOT NULL, target TEXT NOT NULL,
+ binding_hash TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL CHECK(last>first),
+ status TEXT NOT NULL, events INTEGER, samples INTEGER NOT NULL, pending INTEGER NOT NULL,
+ reason TEXT NOT NULL, checked INTEGER NOT NULL, retry INTEGER NOT NULL, revision INTEGER NOT NULL,
+ fingerprint TEXT NOT NULL, state BLOB, algorithm TEXT NOT NULL, violation REAL NOT NULL, energy REAL NOT NULL,
+ PRIMARY KEY(farm,task,target,binding_hash,first)
 ) STRICT;
-CREATE INDEX ee_late_scope ON ee_late_sample(farm_id,task_id,object_id,sample_us);
+CREATE INDEX ee_due ON ee_coverage(task,target,binding_hash,retry);
+CREATE TABLE ee_revision(
+ farm TEXT NOT NULL,task TEXT NOT NULL,target TEXT NOT NULL,binding_hash TEXT NOT NULL,
+ first INTEGER NOT NULL, revision INTEGER NOT NULL, evidence TEXT NOT NULL,
+ PRIMARY KEY(farm,task,target,binding_hash,first,revision)
+) STRICT;
 ```
 
-**首次配置与升级。** 发布服务和独立结果卷，配置业务级可靠 Kafka 分发、规则依据与有效期、对象和任务，每台机组绑定目标、实测和风速及其单位、周期与允许缺口。按需绑定 Storage 和独立只读凭据。配置任务启动意图，核对运行状态、输入水位与实测结果。旧库不原地覆盖。停机备份整个旧卷并验证可回读，使用新卷及独立消费域，记录切换水位，以历史重算补齐可证明区间。缺失历史保留缺口，回退须恢复旧软件、凭据、卷及原消费域。
+**结果库初始化。** 配置 Storage 只读凭据、规则和测量绑定。仅空库初始化，非空库核验完整结构和完整性，结构不一致即停止，不自动迁移或改写。
 
 ## 8.6 运行状态与故障恢复
 
@@ -1400,7 +1410,7 @@ CREATE INDEX ee_late_scope ON ee_late_sample(farm_id,task_id,object_id,sample_us
 | 依赖异常与恢复 | 缺数据标明窗口与原因，恢复后仅在证据完备时重算。 |
 | 过载与限流 | 在线先行，限制重算并发、批量和读取量，超限暂停重算。 |
 | 停止与中断 | 先停领新窗口，结果可验证后保存检查点，未完窗口留待重算。 |
-| 重启与重放 | 同键去重，迟到数据只修正未封窗输入，已封窗进入独立重算，禁止倒拨在线水位。 |
+| 重启与重放 | 同键去重，迟到数据按同版本修订并保留旧证据，禁止倒拨在线水位。 |
 | 配置切换 | 按原规则与原任务重算，规则切换不重解释旧数据。 |
 | 观测与人工处置 | 报告迟到量、缺失字段、窗口和结果差异，冲突交人工核对。 |
 | 故障验证 | 把旧记录插入已封窗之后，检查在线水位、历史修订和重复重算结果。 |
@@ -1415,7 +1425,7 @@ CREATE INDEX ee_late_scope ON ee_late_sample(farm_id,task_id,object_id,sample_us
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| kafka_delivery_id | 任务 | 同场业务值分发 ID，消费组由部署域与服务 ID 唯一派生 | 必填 | 变更重启 |
+| kafka_delivery_id | 任务 | 同场业务历史分发 ID，只核对 Storage 来源和点表 | 必填 | 变更重启 |
 | SERVICE_ID、CONFIGURATION_ENDPOINT | 容器 | 服务标识、有效地址 | 必填 | 启动 |
 | queue_limit | 实例 | 正整数，批 | 4096 | 重启 |
 | late_ms | 任务 | 非负整数，毫秒 | 500 | 新窗口 |
@@ -1470,7 +1480,7 @@ Configuration 关联依据、条款、规则、任务和测点映射。外键保
 
 ## 10.1 测试范围与环境
 
-记录源码、镜像、依赖锁、配置摘要、时区、时钟偏差及资源上限。启动独立 Configuration、Collector、NATS、Sink、Kafka、EE，按场景加入 EM、Commander、Storage 或第三方采集源。单元可用确定性输入，正式全链遵循 NO_MOCK_FULL_CHAIN。原始库和 deploy 库只核对摘要，一律以独立卷及一次性副本执行破坏性用例。
+记录源码、镜像、依赖锁、配置摘要、时区、时钟偏差及资源上限。启动独立 Configuration、Collector、NATS、Sink、Kafka、Storage、EE，按场景加入 EM、Commander 或第三方采集源。单元可用确定性输入，正式全链遵循 NO_MOCK_FULL_CHAIN。原始库和 deploy 库只核对摘要，一律以独立卷及一次性副本执行破坏性用例。
 
 ## 10.2 用例测试与验收
 
@@ -1488,7 +1498,7 @@ Configuration 关联依据、条款、规则、任务和测点映射。外键保
 | TC-03 | 目标 10 MW，实测恒为 12 MW，正容差 1 MW，从月末 23 时 50 分持续到次月 0 时 20 分，无缺口，允许功率积分 | 实际电量估算分别为 2 和 4 MWh，正偏差共 1 MWh，带外共 0.5 MWh，违规时长分别 600 和 1200 秒，事件只计一次 |
 | TC-03 | 同一计量边界连续两条款分别命中第 0 至 20 分钟、第 10 至 30 分钟，恒定 12 MW | 并集 30 分钟、实际电量估算 6 MWh，分项各 20 分钟，不按 40 分钟计全场 |
 | TC-03 | 触发需 3 s、恢复需 2 s。第 0 秒越界，第 5 秒回带，第 6 秒再越界，第 9 秒起持续回带 | 第 3 秒确认，第 11 秒结清，违规区间为起点至第 9 秒，不含第 9 秒，未拆成两次 |
-| TC-04 | 同一批次启动回执丢失，以原启动请求 ID 查证后再提交相同请求 | 仅一个批次。不同载荷复用原 ID 被拒，在线位点不变 |
+| TC-04 | 同一批次启动回执丢失，以原启动请求 ID 查证后再提交相同请求 | 仅一个批次。不同载荷复用原 ID 被拒，在线覆盖进度不变 |
 | TC-04 | 两个对象各有 1 次合格，第一个另有 2 次不合格，第二个另有 1 次缺证 | 合并事件合格率为 50%，缺证数 1，不作为场级跟踪合格率 |
 | TC-05 | 两次同号删除与一次不同载荷冲突，跨场回读并尝试取消 | 同号同载荷只执行一次，冲突和越权均拒绝，范围外结果不变 |
 
@@ -1549,13 +1559,13 @@ Configuration 关联依据、条款、规则、任务和测点映射。外键保
 | 编号 | 动作 | 验收条件 |
 | --- | --- | --- |
 | TC-06 | 固定资源记录基线，逐级增加对象与请求并测队列峰值 | 30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，记录从观察窗闭合到结果提交的 P99 时延。该负载用作初始探索工况，验收上限按第 10.3 节实测确定 |
-| TC-07 | 终止进程并制造断线，在已提交与未提交边界恢复 | 已提交事件重启零重复，未证实连续的区间零跨段判定，无 Storage 时在线任务继续 |
+| TC-07 | 终止进程并制造断线，在已提交与未提交边界恢复 | 已提交事件重启零重复，未证实连续的区间零跨段判定，Storage 离线时登记待补查区间 |
 | TC-08 | 撤销权限、伪造跨场请求并检查所有下游副作用 | 只读数据源，未授权对象零泄露，所有 EE 路径向 Commander 和 EM 发送的控制请求数为零 |
 | TC-09 | 按请求标识对照入口、存储与查询结果 | 每次判定可回溯到事件、规则与算法版本、来源、质量和实际生效配置，缺项不得生成确定结论 |
 
 按第 1.3 节负载起步，每级增加初始负载的 25%，最多五级，出现错误、数据丢失、持续积压或资源超限即停止升载。每级从同一初始状态重复三次，保留原始样本、吞吐、P95/P99 延迟、丢弃数和资源峰值。记录首个失败负载与恢复时间。探索峰值不能充当承诺容量。
 
-**TC-07 故障注入。** 让快分区先到、慢分区暂缓，分别在窗口状态入库前、入库后提交位点前和位点确认后终止进程。每次恢复后补齐慢分区，对比不中断基准的事件键、指标、质量与分区位置，要求无漏算和重复。再将来源保留起点推进至本地检查点之后，必须返回缺口并中止跨缺口判定。单独切断 Storage 时，应可读取已保存的指标与原因，复盘能力为假，在线评价继续。
+**TC-07 故障注入。** 延迟 Storage 落库，在查询中断、结果事务提交前后和跨段观察时终止进程。恢复后核对覆盖连续性、事件唯一性、修订、质量及连续计量。永久缺口禁止判作无事件。
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 

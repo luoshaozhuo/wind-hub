@@ -640,6 +640,8 @@ Farm/对象授权、Bearer、SQL 标识符白名单、秘密不回显。
 
 六项 UR 与第2章四项 UC、11 个细化 SC、第10章原 TC 及异常分支双向追溯。
 
+**控制执行与验证边界。** Commander 归档仅接收 dispatch 阶段。业务操作证据由业务模块持有。保留历史数据和原始采样，归档不可凭指令值生成测量值。
+
 # 2. 用例视图
 
 **本阶段验收约定**
@@ -1531,6 +1533,11 @@ sequenceDiagram
 
 # 8. 专题技术设计
 
+**20261228 冻结修订**
+
+EE 以只读身份分页查询 BUSINESS 原始测量。返回相同配置和模式指纹下按采样时标排序的设备行，保留质量和缺值；查询分页结束不证明上游已排空。分页中发生身份变化或顺序回退时整段重查。相同记录身份须核验原始内容，异内容隔离；相同内容按固定物理身份与原采样时间幂等写入。消费位置只在实际持久化后推进。控制归档覆盖接口不能作为普通测量齐全的凭证。
+
+
 ## 8.1 数据库及版本化宽表
 
 <p class="table-caption">表 8-1 对象身份</p>
@@ -1674,7 +1681,7 @@ CREATE STABLE control_trace (
 ) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128), stage VARCHAR(32));
 ```
 
-ControlRecord 同名列映射，value 以 StorageValue 确定性编码存入 encoded_value，digest 取完整记录 SHA-256。按实例、序号、信号构造 evidence_id，单写者串行去重，同键同摘要重试返回原结果，不同摘要隔离。超时先按证据键查证再决定重试。读取按源时刻、实例、序号稳定分页，缺时间者单列。QueryControl 合并 sample、compute、output、dispatch、feedback 五阶段，采集和反馈只在源标识确证时关联，未关联保留独立序列。禁止跨空洞插值。
+ControlRecord 同名列映射，value 以 StorageValue 确定性编码存入 encoded_value，digest 取完整记录 SHA-256。按实例、序号、信号构造 evidence_id，单写者串行去重，同键同摘要重试返回原结果，不同摘要隔离。超时先按证据键查证再决定重试。读取按源时刻、实例、序号稳定分页，缺时间者单列。QueryControl 合并 sample、compute、output、dispatch 五阶段，采集和反馈只在源标识确证时关联，未关联保留独立序列。禁止跨空洞插值。
 
 QueryCoverage 按设备或单点和配置版本分段，返回实际首末时间、有效数、坏质量数、重复数、期望间隔、缺口与留存截止。周期任务按源计划计算应有槽位，变化上报没有心跳时不推算完整率。按最早可读时间与库策略分别报告实际及计划保留。CreateExport 固化授权、范围、列、质量和版本，GetExportTask 返回状态、artifact_id、size_bytes 与 sha256，Web 再鉴权调用 ReadExport 流式下载，不外泄宿主路径。过期文件清理不影响原数据。
 
