@@ -16,6 +16,7 @@ class QueueEntry:
     command: AcceptedCommand
     deadline: float
     finished: asyncio.Future[None]
+    replaceable: bool = False
     terminal_in_queue: bool = False
     gate_acquired: bool = False
     wakeup: asyncio.Event | None = None

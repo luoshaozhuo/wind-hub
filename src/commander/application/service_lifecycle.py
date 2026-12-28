@@ -24,10 +24,9 @@ from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.ports.journal import JournalMetrics, JournalPort
 from commander.application.ports.write import OperationCheck, WriteSession
 from commander.application.queued_executor import QueuedExecutor
-from commander.application.settings import ServiceSettings, SimulationGatewayTarget
+from commander.application.settings import PermitTarget, ServiceSettings
 from commander.domain.command import CommandSpec
 from core.application.protocol_registry import ProtocolRegistry
-from core.domain import ConnectionEndpoint, PointTable, ProtocolOptions
 
 logger = logging.getLogger(__name__)
 
@@ -88,11 +87,7 @@ class CommanderService:
         audit_transport: AuditTransport,
         journal_factory: Callable[[ServiceSettings], JournalPort],
         operation_check: OperationCheck | None = None,
-        simulation_factory: Callable[[str, SimulationGatewayTarget], WriteSession] | None = None,
-        native_session_factory: Callable[
-            [ConnectionEndpoint, PointTable, ProtocolOptions], WriteSession
-        ]
-        | None = None,
+        session_factory: Callable[[str, PermitTarget | None], WriteSession] | None = None,
         configuration_manager: CurrentCommanderConfigManager,
     ) -> None:
         self._desired: set[str] = set()
@@ -102,8 +97,7 @@ class CommanderService:
         self._injected_configuration_manager = configuration_manager
         self._journal_factory = journal_factory
         self._operation_check = operation_check
-        self._simulation_factory = simulation_factory
-        self._native_session_factory = native_session_factory
+        self._session_factory = session_factory
         self._audit: AuditDelivery | None = None
         self._state = ServiceState.STOPPED
         self._started_at: datetime | None = None
@@ -188,7 +182,7 @@ class CommanderService:
         self._startup_native = frozenset(
             str(device_id)
             for device_id, device in manager.snapshot.site.devices.items()
-            if device.enabled and str(device_id) not in manager.active_settings.simulation_targets
+            if device.enabled and str(device_id) not in manager.active_settings.permit_targets
         )
         return tuple(
             (device_id, manager.device_revision(device_id) or "")
@@ -198,7 +192,7 @@ class CommanderService:
     def _native_fence_permits(self, device_id: str) -> bool:
         return (
             not self._startup_fencing_enforced
-            or device_id in self.config_manager.active_settings.simulation_targets
+            or device_id in self.config_manager.active_settings.permit_targets
         )
 
     async def start(self) -> None:
@@ -252,19 +246,14 @@ class CommanderService:
             )
 
             def create_session(device_id: str) -> WriteSession:
-                target = settings.simulation_targets.get(device_id)
-                if target is None:
-                    if self._native_session_factory is None:
-                        raise RuntimeError("native protocol adapter is not registered")
-                    return self._native_session_factory(*manager.device_connection(device_id))
-                if self._simulation_factory is None:
-                    raise RuntimeError("simulation execution Adapter is not registered")
-                return self._simulation_factory(device_id, target)
+                if self._session_factory is None:
+                    raise RuntimeError("no authorized protocol driver")
+                return self._session_factory(device_id, settings.permit_targets.get(device_id))
 
             self._startup_native = frozenset(
                 str(device_id)
                 for device_id, device in manager.snapshot.site.devices.items()
-                if device.enabled and str(device_id) not in settings.simulation_targets
+                if device.enabled and str(device_id) not in settings.permit_targets
             )
 
             self._desired.clear()
@@ -277,8 +266,7 @@ class CommanderService:
                         enabled
                         and device not in recovered_devices
                         and (
-                            not self._startup_fencing_enforced
-                            or device in settings.simulation_targets
+                            not self._startup_fencing_enforced or device in settings.permit_targets
                         )
                     ):
                         self._running_devices.add(device)
@@ -296,6 +284,7 @@ class CommanderService:
                 authorize_fenced,
                 manager.prepare_write,
                 operation_check=self._operation_check,
+                continuous_outputs=settings.continuous_outputs,
                 global_capacity=settings.global_capacity,
                 queue_timeout=settings.queue_timeout,
                 connect_timeout=settings.connect_timeout,

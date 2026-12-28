@@ -15,8 +15,8 @@ def feedback_timeout_ms() -> int:
 
 
 @dataclass(frozen=True, slots=True)
-class SimulationGatewayTarget:
-    """A deployment-pinned Gateway endpoint for an authorized simulated device."""
+class PermitTarget:
+    """G2 的许可端点。协议数据由独立工业连接传输。"""
 
     gateway_id: str
     endpoint: str
@@ -51,5 +51,7 @@ class ServiceSettings:
     persistence_max_events: int = 100_000
     max_request_id_bytes: int = 128
     accept_commit_timeout: float = 10.0
-    simulation_targets: dict[str, SimulationGatewayTarget] = field(default_factory=dict)
+    permit_targets: dict[str, PermitTarget] = field(default_factory=dict)
+    permitted_points: dict[str, frozenset[str]] = field(default_factory=dict)
+    continuous_outputs: frozenset[tuple[str, str]] = frozenset()
     service_id: str = "commander"

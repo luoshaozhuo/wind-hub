@@ -119,6 +119,8 @@ def build_runtime_domain(
             if previous != value:
                 raise ValueError("conflicting BusinessPoint definitions")
             address = _values(point.protocol_address_fields)
+            if table.protocol in {"modbus", "ads"}:
+                address["data_type"] = point.raw_dtype
             points[point.point_name] = Point(
                 point_id=point.point_name,
                 business_point_id=business_id,

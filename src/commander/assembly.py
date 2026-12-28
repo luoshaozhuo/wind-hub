@@ -9,14 +9,15 @@ from typing import Any
 from commander.application.config_manager import CurrentCommanderConfigManager
 from commander.application.ports.write import OperationCheck
 from commander.application.service_lifecycle import CommanderService
-from commander.application.settings import ServiceSettings, SimulationGatewayTarget
+from commander.application.settings import PermitTarget, ServiceSettings
 from commander.infrastructure.adapters.inbound.configuration import project_commander
-from commander.infrastructure.adapters.outbound.gateway import GatewaySimulationSession
+from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
 from commander.infrastructure.adapters.outbound.nats_audit import NatsAuditTransport
 from commander.infrastructure.persistence.event_repository import EventRepository
 from commander.infrastructure.runtime_config import commander_plan
 from contracts.scalar_codec import decode_scalar
 from core.application.protocol_registry import ProtocolRegistry
+from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 
 
@@ -50,16 +51,40 @@ def build_commander(
     sqlite_path = Path(_required(params, "sqlite_path", str))
     if not sqlite_path.is_absolute():
         raise ValueError("Commander durable audit database must use an absolute path")
+    # 只有 G2 模拟设备启用额外的协议写许可。现场路由仍须外部写入围栏。
+    bindings = {
+        task.id: json.loads(str(decode_scalar(field.value)))
+        for task in dto.gateway_tasks
+        for field in task.control_parameters
+        if field.column == "control"
+    }
     targets = {
-        route.device_id: SimulationGatewayTarget(
+        route.device_id: PermitTarget(
             gateway_id=route.gateway_task_id,
             endpoint=route.gateway_endpoint,
             token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
         )
         for route in plan.routes
-        if route.enabled
+        if route.enabled and bindings[route.gateway_task_id].get("simulation") is not None
+    }
+    permitted = {
+        route.device_id: frozenset(
+            item["target_point_id"]
+            for item in bindings[route.gateway_task_id]["mappings"]
+            if bindings[route.gateway_task_id]["enabled"]
+        )
+        for route in plan.routes
+        if route.enabled and route.device_id in targets
     }
     settings = ServiceSettings(
+        permitted_points=permitted,
+        continuous_outputs=frozenset(
+            (device, point)
+            for device, points in permitted.items()
+            for point in points
+            if point
+            in {"sim_active_power_setpoint__wtg_sim", "sim_reactive_power_setpoint__wtg_sim"}
+        ),
         queue_timeout=_required(params, "queue_default_ms", int) / 1000,
         connect_timeout=_required(params, "connect_ms", int) / 1000,
         write_timeout=_required(params, "write_default_ms", int) / 1000,
@@ -86,15 +111,24 @@ def build_commander(
         persistence_max_events=_required(params, "persistence_max_events", int),
         max_request_id_bytes=_required(params, "max_request_id_bytes", int),
         accept_commit_timeout=_required(params, "accept_commit_timeout_ms", int) / 1000,
-        simulation_targets=targets,
+        permit_targets=targets,
         service_id=plan.service_id,
     )
     manager = CurrentCommanderConfigManager(project_commander(source), settings)
     audit = NatsAuditTransport(
         settings.nats_servers, stream=settings.audit_stream, subject=settings.audit_subject
     )
+    registry = ProtocolRegistry()
+    registry.register("modbus", ModbusDriver)
+    registry.register("ads", ADSDriver)
+    registry.register("iec104", IEC104Driver)
+
+    def session(device_id: str, target: PermitTarget | None) -> ProtocolSession:
+        driver = registry.create(*manager.device_connection(device_id))
+        return ProtocolSession(device_id, target, driver, manager.prepare_write)
+
     service = CommanderService(
-        protocol_registry=ProtocolRegistry(),
+        protocol_registry=registry,
         audit_transport=audit,
         journal_factory=lambda current: EventRepository(
             current.sqlite_path,
@@ -102,8 +136,7 @@ def build_commander(
             retention_seconds=current.retention_seconds,
         ),
         operation_check=operation_check,
-        simulation_factory=GatewaySimulationSession,
-        native_session_factory=None,
+        session_factory=session,
         configuration_manager=manager,
     )
     return service, manager

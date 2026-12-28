@@ -57,6 +57,7 @@ class QueuedExecutor:
         prepare_write: Callable[[CommandSpec], ProtocolWrite],
         *,
         operation_check: OperationCheck | None = None,
+        continuous_outputs: frozenset[tuple[str, str]] = frozenset(),
         global_capacity: int = 32,
         queue_timeout: float = 5.0,
         connect_timeout: float = 3.0,
@@ -78,6 +79,7 @@ class QueuedExecutor:
             raise ValueError("capacities must be positive")
         if min(queue_timeout, connect_timeout, write_timeout, idle_timeout) <= 0:
             raise ValueError("timeouts must be positive")
+        self._continuous_outputs = continuous_outputs
         self._control = control
         self._admission_lock = asyncio.Lock()
         self._admissions: set[asyncio.Task[tuple[AcceptedCommand, ...]]] = set()
@@ -193,7 +195,27 @@ class QueuedExecutor:
                 )
                 return accepted
             for command in accepted:
+                spec = command.spec
+                replaceable = (
+                    len(accepted) == 1
+                    and not spec.operation_id
+                    and (spec.device_id, spec.point_id) in self._continuous_outputs
+                )
+                if replaceable:
+                    for old in tuple(self._queues[spec.device_id]):
+                        previous_spec = old.command.spec
+                        if (
+                            old.replaceable
+                            and not old.gate_acquired
+                            and previous_spec.point_id == spec.point_id
+                            and previous_spec.config_reference == spec.config_reference
+                            and old.command.caller_id == caller_id
+                        ):
+                            await self._terminate_queued(
+                                old, CommandState.INTERRUPTED, "SUPERSEDED"
+                            )
                 entry = QueueEntry(
+                    replaceable=replaceable,
                     command=command,
                     deadline=started + self._queue_timeout,
                     finished=loop.create_future(),

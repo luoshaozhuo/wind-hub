@@ -554,3 +554,20 @@ async def test_global_pending_distinguishes_callers_with_same_request_id(control
             )
     finally:
         await executor.close()
+
+
+async def test_pending_continuous_setpoint_supersedes_only_unsent_single(control) -> None:
+    session = FakeSession(write_delay=0.08)
+    executor = build_executor(
+        control, {"WT01": session}, continuous_outputs=frozenset({("WT01", "setpoint")})
+    )
+    try:
+        first = await executor.accept([make_spec("pulse")], request_id="first", caller_id="em")
+        old = await executor.accept([make_spec()], request_id="old", caller_id="em")
+        new = await executor.accept([make_spec()], request_id="new", caller_id="em")
+        results = await _drain(executor, first + old + new)
+        assert results[1].state is CommandState.INTERRUPTED
+        assert results[1].outcome is CommandOutcome.NOT_SENT
+        assert session.one_calls == ["pulse", "setpoint"]
+    finally:
+        await executor.close()

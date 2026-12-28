@@ -57,6 +57,44 @@ class CurrentCommanderConfigManager:
         for device_id in self._routes:
             if DeviceId(device_id) not in self._snapshot.site.devices:
                 raise ValueError("Commander route refers to missing Device")
+        occupied: set[tuple[object, ...]] = set()
+        for name in self._routes:
+            endpoint, table, options = self.device_connection(name)
+            for key, point in table.points.items():
+                if not self.point_writable(name, key):
+                    continue
+                ext = point.ext
+                address: tuple[object, ...] = (
+                    table.protocol.name,
+                    endpoint.host.lower(),
+                    endpoint.port,
+                )
+                if table.protocol.name == "modbus":
+                    base = int(str(ext["address"]))
+                    width = int(str(ext["count"]))
+                    if width < 1 or base < 0 or base + width > 65536:
+                        raise ValueError("invalid Modbus command range")
+                    address += (
+                        int(ext.get("slave_id", options.get("slave_id", 1))),
+                        ext["register_type"],
+                    )
+                    slots = {(*address, i) for i in range(base, base + width)}
+                elif table.protocol.name == "iec104":
+                    slots = {(*address, int(str(ext["ca"])), int(str(ext["ioa"])))}
+                elif table.protocol.name == "ads":
+                    slots = {
+                        (
+                            "ads",
+                            options.get("target_net_id", endpoint.host),
+                            options.get("target_port", endpoint.port),
+                            ext["symbol"],
+                        )
+                    }
+                else:
+                    raise ValueError("unsupported control protocol")
+                if occupied.intersection(slots):
+                    raise ValueError("overlapping Commander physical outputs")
+                occupied.update(slots)
         return self._settings
 
     @property
@@ -80,6 +118,9 @@ class CurrentCommanderConfigManager:
     def point_writable(self, device_id: str, point_id: str) -> bool:
         """反映 Commander 真正可下发的活动点位，而非单纯协议 Symbol 可写性。"""
         if device_id not in self._routes:
+            return False
+        permitted = self._settings.permitted_points.get(device_id)
+        if permitted is not None and point_id not in permitted:
             return False
         device = self.snapshot.site.devices.get(DeviceId(device_id))
         if device is None or not device.enabled:
@@ -130,9 +171,12 @@ class CurrentCommanderConfigManager:
     def device_connection(
         self, device_id: str
     ) -> tuple[ConnectionEndpoint, PointTable, dict[str, Any]]:
-        raise RuntimeError(
-            f"native device control {device_id} is not enabled without external fencing"
-        )
+        device = self.snapshot.site.devices[DeviceId(device_id)]
+        if not device.enabled or device_id not in self._routes:
+            raise PermissionError("inactive device route")
+        model = self.snapshot.device_models[device.device_model_id]
+        table = self.snapshot.point_tables[model.point_table_id]
+        return device.endpoint, table, dict(device.protocol_options)
 
     def device_revision(self, device_id: str) -> str | None:
         return self.revision if device_id in self._routes else None

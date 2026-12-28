@@ -183,7 +183,7 @@ services:
       WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
       WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN: ${WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN-}
       WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
-    networks: [windhub]
+    networks: [windhub, device_field]
     volumes:
       - commander-data:/app/data/commander
     restart: unless-stopped

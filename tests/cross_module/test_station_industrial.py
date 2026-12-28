@@ -831,3 +831,53 @@ def test_station_installed_grid_input_overrides_only_its_channel(tmp_path: Path)
     assert row[GRID, "grid_frequency_2"] == 50
     assert engine.dispatch and engine.dispatch.values(68)["grid_voltage_source"] == 700
     assert PhysicalEngine(scene).advance(dt, 1360)[GRID, "grid_frequency_2"] == 49.6
+
+
+@pytest.mark.asyncio
+async def test_station_commander_protocol(tmp_path: Path) -> None:
+    """站点原始点表及工程量转换通过真实回环写帧，无 DG 查询接口。"""
+    from commander.assembly import build_commander
+    from commander.domain.command import AcceptedCommand, CommandSpec
+    from commander.infrastructure.adapters.outbound.gateway import ProtocolSession
+    from core.application.protocol_contract import WriteOutcome
+
+    build(tmp_path / "bundle", count=3, simulate_remote=True)
+    cfg = ConfigurationReader(tmp_path / "bundle/candidate/dcems/configuration.sqlite3")
+    data = cfg.get_runtime_config(pb.SERVICE_COMMANDER, "commander-main")
+    _, manager = build_commander(ConfigSource(data.config_hash, data))
+    manager.start()
+    device = "WTG_SIM01"
+    point = "sim_active_power_setpoint__wtg_sim"
+    assert manager.point_writable(device, point)
+    assert not manager.point_writable(device, "sim_power_limit_setpoint")
+    gw = cfg.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g2")
+    resolved = build_gateway_runtime(ConfigSource(gw.config_hash, gw))
+    server = next(s for s in resolved.servers.values() if s.settings.device_id == device)
+    events: list[object] = []
+
+    async def before() -> None:
+        events.append("before")
+
+    async def received(name: str, value: Scalar) -> None:
+        events.append((name, value))
+
+    async with _listener(server, received) as (_, port):
+        _, table, options = manager.device_connection(device)
+        driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", port), table, options)
+        session = ProtocolSession(device, None, driver, manager.prepare_write)
+        await session.connect()
+        try:
+            spec = CommandSpec(device, point, 350000.0, manager.revision)
+            cmd = AcceptedCommand(
+                command_id="c",
+                request_id="r",
+                caller_id="gateway",
+                spec=spec,
+                received_at=datetime.now(UTC),
+                receive_seq=1,
+            )
+            result = await session.write_authorized(cmd, before_send=before)
+            assert result.outcome == WriteOutcome.CONFIRMED_SUCCESS
+            assert events == ["before", (point, 350000.0)]
+        finally:
+            await session.close()

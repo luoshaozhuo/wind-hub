@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -66,7 +66,7 @@ def _manager(
 ) -> CurrentCommanderConfigManager:
     manager = CurrentCommanderConfigManager(
         project_commander(_source(with_mapping=with_mapping, has_symbol=has_symbol)),
-        cast(ServiceSettings, object()),
+        Mock(spec=ServiceSettings, permitted_points={}),
     )
     manager.start()
     return manager
@@ -115,7 +115,7 @@ async def test_route_change_requires_restart_and_preserves_original_command(cont
     source.config.config_hash = "b" * 64
     fresh = CurrentCommanderConfigManager(
         project_commander(ConfigSource(config_hash="b" * 64, config=source.config)),
-        cast(ServiceSettings, object()),
+        Mock(spec=ServiceSettings, permitted_points={}),
     )
     fresh.start()
     assert fresh.revision == "b" * 64
@@ -168,3 +168,23 @@ async def test_route_change_requires_restart_and_preserves_original_command(cont
         assert session.one_calls == [spec.point_id]
     finally:
         await current.close()
+
+
+def test_overlapping_ads_targets_rejected() -> None:
+    source = _source()
+    second = source.config.commander.devices.add()
+    second.CopyFrom(source.config.commander.devices[0])
+    second.device_id = "SECOND"
+    route = source.config.commander.tasks.add()
+    route.CopyFrom(source.config.commander.tasks[0])
+    route.device_id = second.device_id
+    route.id = "second"
+    route.gateway_task_id = "second"
+    gateway = source.config.commander.gateway_tasks.add()
+    gateway.CopyFrom(source.config.commander.gateway_tasks[0])
+    gateway.id = "second"
+    manager = CurrentCommanderConfigManager(
+        project_commander(source), Mock(spec=ServiceSettings, permitted_points={})
+    )
+    with pytest.raises(ValueError, match="overlapping"):
+        manager.start()

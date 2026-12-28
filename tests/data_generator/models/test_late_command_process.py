@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import grpc
 import pytest
 
-from commander.application.settings import SimulationGatewayTarget
+from commander.application.settings import PermitTarget
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
@@ -66,16 +66,11 @@ def _generator(pipe, root, params, weather):
                 receipt = await super().UpdateVariables(request, context)
                 assert receipt.accepted
                 calls.append(request.request_id)
+                pipe.send((request.request_id, receipt.effective_step))
+                # 强杀发生在模型接纳后、协议应答前，明确制造不确定写入。
+                await release.wait()
                 return receipt
 
-            async def GetInputExecution(self, request, context):  # noqa: N802
-                response = await super().GetInputExecution(request, context)
-                if response.state == "PENDING" and not pending.is_set():
-                    pending.set()
-                    pipe.send((request.request_id, response.effective_step))
-                return response
-
-        pending = asyncio.Event()
         scenario = Scenario(
             scenario_id=_SCENARIO,
             version="1",
@@ -139,14 +134,14 @@ def _generator(pipe, root, params, weather):
 def _gateway(pipe, dg_port):
     async def run():
         caller = SimpleNamespace(
-            caller_id="commander", token_env=_GW_TOKEN, permissions=("read", "simulation_execute")
+            caller_id="commander", token_env=_GW_TOKEN, permissions=("read", "prepare_write")
         )
         view = _view(free_port())
         view.settings.device_id = DEVICE_ID
         view.settings.listen_host = "127.0.0.1"
         view.settings.control = SimpleNamespace(
             enabled=True,
-            mappings=(SimpleNamespace(target_point_id=POINT_ID),),
+            mappings=(SimpleNamespace(target_point_id=POINT_ID, variable_id="power"),),
             simulation=SimpleNamespace(
                 endpoint=f"127.0.0.1:{dg_port}",
                 token_env=_DG_TOKEN,
@@ -173,7 +168,7 @@ def _gateway(pipe, dg_port):
             await runtime.start()
             await runtime.start_server(GATEWAY_ID)
             await server.start()
-            pipe.send(port)
+            pipe.send((port, view.settings.listen_port))
             assert await asyncio.to_thread(pipe.recv) == "stop"
         finally:
             await server.stop(0)
@@ -208,10 +203,14 @@ async def test_commander_kill_before_physical_step(
     try:
         generator = launch(_generator, tmp_path, make_params("turbine"), make_weather_config())
         gateway = launch(_gateway, await receive(generator))
-        target = SimulationGatewayTarget(
-            gateway_id=GATEWAY_ID,
-            endpoint=f"127.0.0.1:{await receive(gateway)}",
-            token_env=_GW_TOKEN,
+        rpc_port, port = await receive(gateway)
+        target = (
+            PermitTarget(
+                gateway_id=GATEWAY_ID,
+                endpoint=f"127.0.0.1:{rpc_port}",
+                token_env=_GW_TOKEN,
+            ),
+            port,
         )
         path = tmp_path / "commander.sqlite3"
         commander = context.Process(target=_run_until_killed, args=(path, target))
@@ -228,8 +227,8 @@ async def test_commander_kill_before_physical_step(
             generator.send("advance")
             sequence, completed, value = await receive(generator)
             assert sequence == completed and sequence >= effective_step and value == 1500.0
-            assert await executor.isolate_device(DEVICE_ID)
-            await _verify_recovered_rpc(executor, control, identity, True)
+            assert not await executor.isolate_device(DEVICE_ID)
+            await _verify_recovered_rpc(executor, control, identity, False)
             generator.send("evidence")
             assert await receive(generator) == ([identity], 1, 0)
     finally:
