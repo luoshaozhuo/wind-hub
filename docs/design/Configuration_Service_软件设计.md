@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">20261228 · Configuration Service 软件设计</p>
+<p class="subtitle">20261229 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -3262,10 +3262,9 @@ CREATE TABLE serv_energy_manager (
  redis_endpoint TEXT NOT NULL CHECK(length(trim(redis_endpoint))>0),
  commander_endpoint TEXT NOT NULL CHECK(length(trim(commander_endpoint))>0),
  t_config_rpc_s REAL NOT NULL CHECK(t_config_rpc_s>0),
- t_send_s REAL NOT NULL CHECK(t_send_s>0),
+ control_period_s REAL NOT NULL CHECK(control_period_s>0),
  t_rpc_s REAL NOT NULL CHECK(t_rpc_s>0),
- t_query_s REAL NOT NULL CHECK(t_query_s>0),
- t_state_s REAL NOT NULL CHECK(t_state_s>0),
+ query_period_s REAL NOT NULL CHECK(query_period_s>0),
  batch_size INTEGER NOT NULL CHECK(batch_size>0),
  stream_buffer_size INTEGER NOT NULL CHECK(stream_buffer_size>0),
  max_subscriptions INTEGER NOT NULL CHECK(max_subscriptions>0),
@@ -4477,7 +4476,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `EnergyOptimizationOptions.solver` (8) | 绝对调整量 LP；平方及负荷率均衡 QP；不支持的模型/求解器组合拒绝，不自动回退 |
 | `EnergyOptimizationOptions.target_loading_ratio` (9) | 仅负荷率均衡可用；有限；参与设备必须具有可信且正的额定容量 |
 | `EnergyOptimizationOptions.objective_weights` (5) | 基础三目标必须为空；未冻结成本、疲劳、多目标、自由约束集均不得假称可配置 |
-| `EnergyAllocationPolicyOptions.cycle_s` (14) | 模式/通道/上下调完整，UP 与 DOWN 周期相同且正有限；与控制目标周期、状态周期、发送周期互相独立 |
+| `EnergyManagerServiceOptions` | 服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 |
 
 旧字段 `target_bias_model_id`/`target_rate_limit_id`/`activation_model_id` (19–21)、`weight_mix` (6)、`objective_model_id`/`solver_id`/`constraint_set_id` (1/2/6)、`capability_model_id`/`power_model_id`/`command_mapping_id` (11–13) 仅作为对应消息的 `reserved` 字段号/名称存在。受控写入必须拒绝旧格式 BLOB，不能添加兼容解释器或在新模型缺项时重建一个默认宽松模型。
 
@@ -4599,6 +4598,8 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 **内容类型与唯一权威。** 服务 options 存 queue_limit、result_path 及可选 EM、Storage 服务引用。依据 options 存标题、发布机构、依据类别、管辖地区和原文引用。规则 options 存策略版本、固定项和可调参数、阈值、条件组、豁免及计价策略标识。任务 options 存 target_scope、target_ids、signal_bindings、late_ms、账期和价格引用。试验 options 存 EnergyManager 的 TrialPlan，plan_id 与 enabled 必须与关系列相符。配置表不得保存实时任务意图、事件、人工复核、费用结果或试验进度。
 
 **类型化服务配置。** `contracts/energy_evaluator_config.proto` 归 EE，包名 `windhub.energy_evaluator`。EnergyEvaluatorServiceConfig 字段为 1 service_id、2 farm_id、3 enabled、4 bind_host、5 port、6 服务选项、7 任务集合、8 规则集合、9 依据集合、10 Kafka 业务值来源集合。标识与地址为 string，端口 uint32，许可 bool，选项和集合元素为强类型消息。各集合按 ID 唯一有序。来源从 Delivery 与 Kafka 实例解析，包含分发标识、主题、集群引用、设备范围、等级、点表及受控凭据引用。配置不得携带明文密钥。options 使用所属消息的规范 Protobuf 二进制，拒绝未知字段、重复键和无类型 JSON。
+
+**评价输入。** SignalBinding 保留原字段号 4 及名称 period_ms，禁止复用。仅校验来源、点表、角色、单位及正的最大间隔，不要求任务声明周期或与上游频率同步变更。既有任务选项上线前须离线重导出并核对其余字段，禁止覆盖历史快照。采集任务不可变保护保持原状。
 
 **原子校验。** 所有资源键为 id。按依据、规则、任务、对象及分发逐层核对同一风场。允许先建依据和规则，绑定任务时必须选定 EE 与 Kafka Reliable 的 business 分发，逐个解析业务点及单位。区间采用 UTC 毫秒左闭右开，截止为空表示持续有效。同一任务与对象同一时刻仅命中一版本，独立合同允许并行。失效引用、越权分组、无兼容算法、非法豁免、未覆盖的目标设备、任务跨场或缺少必需输入均拒绝。删除按外键逆序，不级联清除证据。受控写入、Restore 和运行配置装配均执行这些检查。
 
@@ -4775,6 +4776,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 # 10. 测试与验收
 
+**联合功能复验。** 核验 EM 两个服务周期、EE 实测时间窗口以及 Sink 现有拉取上限。模式和策略旧调度字段不得投运。初始库与测试样本分别检查，禁止覆盖现场工作库。
+
 **独立验证。** 在无网关记录的场站创建控制任务，核对 DTO 的字段 7 和有效状态。重复设备、无效点、非法类别、权限扩大、跨场迁移必须被拒绝。校验 SQLite 外键、控制视图、离线副本和浏览器原生库一致。任务字段 4、运行配置字段 5 永久保留编号，不再传输路由。
 
 遵守冻结《软件设计模板.md》UR–UC–TC 多对多追溯要求，测试设计与实际执行结论分离。
@@ -4886,7 +4889,7 @@ CFG-UR01-E04 由 CFG-UC-01 的 TC-01 注入主机名冲突和 DNS 中断，确�
 
 ## 附录 AR112 控制链路追溯与安全边界
 
-设备状态、目标、分配、发送、回查周期分别校验。Redis 读取采用状态更新固定时基，不添加隐含 200 ms 下限。event_triggers 按模式和方向校验，空列表保持周期行为。无效、重复或上下调冲突拒绝整份配置。运行时切换需在安全边界完成，撤权即时生效。
+服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 Redis 读取使用控制时基。移除模式与分配时钟和事件调度枚举，旧 BLOB 拒绝载入。配置切换在安全边界完成，撤权即时生效。
 
 ## 附录 AR283 运行与验证约束
 

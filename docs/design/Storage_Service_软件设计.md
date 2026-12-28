@@ -1775,6 +1775,8 @@ flowchart TD
 
 # 10. 测试与验收
 
+**联合功能复验。** 同水位逐键比对 Kafka、Storage 及 TDengine。相同身份同内容的重投不得新增业务行，同键异内容须隔离，提交位点不得越过未决项。重复 Kafka 键与重复物理行分别判定。
+
 ## 10.1 测试范围与环境
 
 **模块独立验收（本章 TC 的默认且强制归属）**：真实 Storage 消费器、SQLite 身份账本、批写、备份/恢复、正式 RPC；Sink 上游可用符合冻结 Kafka 有序记录/历史身份契约的生产者替身。Kafka Broker 和 TDengine 的实际消费、Offset、宽表落盘/独立读回、数据库异常与恢复应使用真实第三方服务；Configuration 可通过符合 DTO/Hash 契约的受控配置替身驱动，Storage 自身元数据完整性不得 Mock。
