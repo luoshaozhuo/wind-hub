@@ -1,19 +1,51 @@
-"""Application policy for immutable Collector sample and batch identities."""
+"""Collector 按缓存点序直接编码设备采集帧。"""
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Literal
 
 from contracts import acquisition_frame as frame
 from contracts.ordered_values import micros
-from contracts.sample_batch import SampleBatch, SampleItem, validate_subject_token
+from contracts.sample_batch import validate_subject_token
 from core.application import ProtocolSample
 
 
+@dataclass(frozen=True, slots=True)
+class PackedFrame:
+    """队列只持有编码帧、共享布局及发布所需的批次信息。"""
+
+    route: str
+    layout: frame.Layout
+    batch_id: str
+    wind_farm_id: str
+    task_id: str
+    device_id: str
+    sample_time: datetime
+    received: datetime
+    max_staleness_ms: int | None
+    payload: bytes
+
+
+def _columns(
+    device_type: str, revision: str, table: str, names: tuple[str, ...]
+) -> tuple[frame.Layout, dict[str, int]]:
+    validate_subject_token(device_type)
+    if not re.fullmatch(r"pt_[0-9a-f]{64}", table) or not re.fullmatch(
+        r"dev_[0-9a-f]{64}", revision
+    ):
+        raise ValueError("immutable point_table_id and device_config_id required")
+    if any(not key.strip() or any(ord(c) < 32 or ord(c) == 127 for c in key) for key in names):
+        raise ValueError("invalid point_id")
+    layout = frame.Layout(device_type, revision, table, tuple(sorted(names, key=str.encode)))
+    return layout, {key: i for i, key in enumerate(layout.names)}
+
+
 class BatchBuilder:
-    """Validate one acquisition event and split it into bounded immutable batches."""
+    """Encode a complete device cycle in its immutable column order."""
 
     def __init__(
         self,
@@ -24,7 +56,6 @@ class BatchBuilder:
         max_staleness_ms: int,
         max_samples_per_batch: int,
         max_batch_bytes: int,
-        confirmed_tasks: frozenset[str] | None = None,
     ) -> None:
         if delivery not in {"realtime", "reliable"}:
             raise ValueError("unsupported delivery mode")
@@ -33,6 +64,7 @@ class BatchBuilder:
         if delivery == "realtime" and max_staleness_ms <= 0:
             raise ValueError("realtime max_staleness_ms must be positive")
         self._site_id = validate_subject_token(site_id)
+        self._columns = lru_cache(maxsize=256)(_columns)
         self.collector_id = validate_subject_token(collector_id)
         self._delivery = delivery
         self._staleness = max_staleness_ms
@@ -49,47 +81,11 @@ class BatchBuilder:
         self._staleness = max_staleness_ms
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
+        self._columns.cache_clear()
 
     def update_site(self, site_id: str) -> None:
         self._site_id = validate_subject_token(site_id)
-
-    def _item(self, sample: ProtocolSample, sample_time: datetime, evidence: str) -> SampleItem:
-        return SampleItem(
-            point_id=sample.point_id,
-            sample_id=evidence,
-            value=sample.value,
-            quality=sample.quality.value,
-            sample_time=sample_time,
-            source_time=sample.timestamp,
-            receive_time=sample.receive_time,
-            raw_payload_hex=sample.raw_payload.hex() if sample.raw_payload is not None else None,
-            max_staleness_ms=self._staleness if self._delivery == "realtime" else None,
-        )
-
-    def _batch(
-        self,
-        device_id: str,
-        task_id: str,
-        device_type: str,
-        point_table_id: str,
-        device_config_id: str,
-        sample_time: datetime,
-        samples: tuple[SampleItem, ...],
-    ) -> SampleBatch:
-        return SampleBatch(
-            batch_id=samples[0].sample_id.rsplit(".", 1)[0],
-            mode=self._delivery,
-            wind_farm_id=self._site_id,
-            collector_id=self.collector_id,
-            task_id=task_id,
-            device_type=device_type,
-            device_id=device_id,
-            point_table_id=point_table_id,
-            device_config_id=device_config_id,
-            sample_time=sample_time,
-            publish_time=datetime.now(UTC),
-            samples=samples,
-        )
+        self._columns.cache_clear()
 
     def pack(
         self,
@@ -102,56 +98,59 @@ class BatchBuilder:
         device_config_id: str,
         sample_time: datetime,
         expected_point_ids: tuple[str, ...],
-    ) -> list[SampleBatch]:
+    ) -> list[PackedFrame]:
         if not samples and self._delivery == "realtime":
             return []
-        point_ids = [sample.point_id for sample in samples]
-        if len(set(point_ids)) != len(point_ids):
-            raise ValueError("duplicate point_id in acquisition batch")
-        device_type = validate_subject_token(device_type)
-        task_id = validate_subject_token(task_id)
-        # 与 SampleBatch 契约一致：内容寻址的不可变点表身份（pt_<64hex>）。
-        if re.fullmatch(r"pt_[0-9a-f]{64}", point_table_id) is None:
-            raise ValueError("immutable point_table_id required")
-        if not expected_point_ids or len(set(expected_point_ids)) != len(expected_point_ids):
-            raise ValueError("complete physical PointTable point set required")
-        expected = set(expected_point_ids)
-        if any(sample.point_id not in expected for sample in samples):
-            raise ValueError("acquired point is not in the immutable PointTable")
-        route = frame.subject(self._site_id, self.collector_id, task_id, device_id)
-        key = frame.origin(route, micros(sample_time))
-        expected_point_ids = tuple(sorted(expected, key=str.encode))
-        evidence_ids = {name: f"{key}.{i}" for i, name in enumerate(expected_point_ids)}
-        by_point = {
-            sample.point_id: self._item(sample, sample_time, evidence_ids[sample.point_id])
-            for sample in samples
-        }
-        for point_id in expected_point_ids:
-            if point_id not in by_point:
-                by_point[point_id] = SampleItem(
-                    point_id=point_id,
-                    sample_id=evidence_ids[point_id],
-                    value=None,
-                    quality="not_collected",
-                    max_staleness_ms=self._staleness if self._delivery == "realtime" else None,
-                    sample_time=sample_time,
-                )
-        items = tuple(by_point[point_id] for point_id in expected_point_ids)
-        if len(items) > self._max_samples:
+        n = len(expected_point_ids)
+        if n > self._max_samples:
             raise ValueError("reliable full device sample exceeds max_samples")
-        candidate = self._batch(
-            device_id,
-            task_id,
-            device_type,
-            point_table_id,
-            device_config_id,
-            sample_time,
-            items,
+        layout, positions = self._columns(
+            device_type, device_config_id, point_table_id, expected_point_ids
         )
-        candidate._frame = frame.encode(
-            candidate,
-            max_samples=self._max_samples,
+        route = frame.subject(self._site_id, self.collector_id, task_id, device_id)
+        at = micros(sample_time)
+        values: list[float | int | bool | str | None] = [None] * n
+        qualities = ["not_collected"] * n
+        source: list[datetime | None] = [None] * n
+        received: list[datetime | None] = [None] * n
+        raw: list[bytes | None] = [None] * n
+        for sample in samples:
+            pos = positions.get(sample.point_id)
+            if pos is None:
+                raise ValueError("acquired point is not in the immutable PointTable")
+            if source[pos] is not None:
+                raise ValueError("duplicate point_id in acquisition batch")
+            if isinstance(sample.value, bytes):
+                raise ValueError("RAW only allowed in raw_payload")
+            values[pos] = sample.value
+            qualities[pos] = sample.quality.value
+            source[pos] = sample.timestamp
+            received[pos] = sample.receive_time
+            raw[pos] = sample.raw_payload
+        payload = frame.encode_columns(
+            route,
+            device_config_id,
+            at,
+            micros(datetime.now(UTC)),
+            values=values,
+            qualities=qualities,
+            source=source,
+            received=received,
+            raw=raw,
             max_bytes=self._max_bytes,
             ttl=self._staleness,
         )
-        return [candidate]
+        return [
+            PackedFrame(
+                route,
+                layout,
+                frame.origin(route, at),
+                self._site_id,
+                task_id,
+                device_id,
+                sample_time,
+                min(t or sample_time for t in received),
+                self._staleness if self._delivery == "realtime" else None,
+                payload,
+            )
+        ]

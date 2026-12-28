@@ -29,18 +29,22 @@ def _units() -> dict[str, Unit]:
 _UNITS = _units()
 
 
+_CONTROL = {
+    "active_power": "kW",
+    "reactive_power": "kvar",
+    "electric_voltage": "V",
+    "frequency": "Hz",
+    "frequency_rate": "Hz/s",
+    "dimensionless": "1",
+}
+_ALIASES = {"meter_per_second": "m/s", "degree": "deg", "°": "deg"}
+
+
 def control_unit(unit: str) -> str:
     """把配置中的业务单位映射到控制算法的单位。"""
     if unit not in _UNITS:
-        return {"meter_per_second": "m/s", "degree": "deg", "°": "deg"}.get(unit, unit)
-    return {
-        "active_power": "kW",
-        "reactive_power": "kvar",
-        "electric_voltage": "V",
-        "frequency": "Hz",
-        "frequency_rate": "Hz/s",
-        "dimensionless": "1",
-    }[_UNITS[unit].quantity.quantity_id]
+        return _ALIASES.get(unit, unit)
+    return _CONTROL[_UNITS[unit].quantity.quantity_id]
 
 
 def business_number(value: float, source: str, target: str) -> float:

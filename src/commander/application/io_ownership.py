@@ -18,24 +18,30 @@ class Permits:
         self._gate.release()
 
     async def acquire(self, entry: QueueEntry) -> bool:
+        if entry.terminal_in_queue or entry.deadline <= time.monotonic():
+            return False
+        # 无排队者且有空位时，Semaphore.acquire 直接返回，不另建竞争任务。
+        if not self._gate.locked():
+            await self._gate.acquire()
+            if entry.terminal_in_queue or entry.deadline <= time.monotonic():
+                self._gate.release()
+                return False
+            return True
+        entry.wakeup = asyncio.Event()
         acquire = asyncio.create_task(self._gate.acquire())
-        wakeup = asyncio.create_task(entry.wakeup.wait()) if entry.wakeup else None
+        wakeup = asyncio.create_task(entry.wakeup.wait())
         interrupted = False
         try:
-            participants = {acquire}
-            if wakeup is not None:
-                participants.add(wakeup)
             await asyncio.wait(
-                participants,
+                {acquire, wakeup},
                 timeout=max(entry.deadline - time.monotonic(), 0.0),
                 return_when=asyncio.FIRST_COMPLETED,
             )
         except asyncio.CancelledError:
             interrupted = True
         finally:
-            if wakeup is not None:
-                wakeup.cancel()
-                await asyncio.gather(wakeup, return_exceptions=True)
+            wakeup.cancel()
+            await asyncio.gather(wakeup, return_exceptions=True)
             if not acquire.done():
                 acquire.cancel()
                 await asyncio.gather(acquire, return_exceptions=True)

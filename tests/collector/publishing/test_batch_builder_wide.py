@@ -6,6 +6,7 @@ import pytest
 
 from collector.application.batch_builder import BatchBuilder
 from core.application.protocol_contract import ProtocolSample
+from tests.support.frame import unpack
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
 _POINT_TABLE_ID = "pt_" + "a" * 64
@@ -51,12 +52,11 @@ def test_reliable_full_cycle_preserves_original_timestamp_and_missing_points() -
     batches = _pack(_builder(), (sample,), now)
     assert len(batches) == 1
     batch = batches[0]
-    from tests.support.frame import roundtrip
 
-    assert batch._frame
-    assert batch.device_config_id == _DEVICE_CONFIG_ID
+    assert batch.payload
+    assert batch.layout.device_config_id == _DEVICE_CONFIG_ID
     assert batch.sample_time == now
-    decoded = roundtrip(batch)
+    decoded = unpack(batch)
     assert [point.point_id for point in decoded.samples] == ["active_power", "wind_speed"]
     assert decoded.samples[1].source_time == source_time
     assert decoded.samples[1].raw_payload_hex == "0102"
@@ -69,7 +69,7 @@ def test_empty_reliable_cycle_is_complete_not_collected_batch() -> None:
     now = datetime(2026, 11, 25, 12, tzinfo=UTC)
     batches = _pack(_builder(), (), now)
     assert len(batches) == 1
-    assert all(point.quality == "not_collected" for point in batches[0].samples)
+    assert all(point.quality == "not_collected" for point in unpack(batches[0]).samples)
 
 
 def test_reliable_device_cycle_never_splits() -> None:

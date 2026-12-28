@@ -31,6 +31,7 @@ class LatencyWindow:
             raise ValueError("invalid latency window")
         self._max_ticks = ceil(window_ms * _TICKS_PER_SECOND / 1000) + 2
         self._ticks: deque[tuple[int, Counter[int]]] = deque()
+        self._totals: Counter[int] = Counter()
 
     @staticmethod
     def _bin(latency_ms: float) -> int:
@@ -43,15 +44,38 @@ class LatencyWindow:
     def add(self, timestamp: datetime, latency_ms: float, *, count: int = 1) -> None:
         if count <= 0:
             raise ValueError("latency count must be positive")
+        bucket = self._bin(latency_ms)
         tick = int(timestamp.timestamp() * _TICKS_PER_SECOND)
         if self._ticks and tick < self._ticks[-1][0]:
             tick = self._ticks[-1][0]
         if not self._ticks or tick > self._ticks[-1][0]:
             self._ticks.append((tick, Counter()))
-        self._ticks[-1][1][self._bin(latency_ms)] += count
+        self._ticks[-1][1][bucket] += count
+        self._totals[bucket] += count
         cutoff = tick - self._max_ticks + 1
         while self._ticks and self._ticks[0][0] < cutoff:
-            self._ticks.popleft()
+            _, retired = self._ticks.popleft()
+            for key, amount in retired.items():
+                self._totals[key] -= amount
+                if not self._totals[key]:
+                    del self._totals[key]
+
+    def current_p99(self, *, now: datetime, window_ms: int) -> float | None:
+        """正常采样只扣除边界桶。时钟回拨仍排除未来数据。"""
+        latest = int(now.timestamp() * _TICKS_PER_SECOND)
+        cutoff = int((now.timestamp() - window_ms / 1000) * _TICKS_PER_SECOND)
+        if not self._ticks or self._ticks[-1][0] < cutoff or self._ticks[0][0] > latest:
+            return None
+        counts = self._totals.copy()
+        for tick, bins in self._ticks:
+            if tick >= cutoff:
+                break
+            counts.subtract(bins)
+        for tick, bins in reversed(self._ticks):
+            if tick <= latest:
+                break
+            counts.subtract(bins)
+        return self.percentile_bins(counts)
 
     def snapshot(self) -> HistogramSnapshot:
         return tuple((tick, tuple(sorted(counts.items()))) for tick, counts in self._ticks)
@@ -65,6 +89,10 @@ class LatencyWindow:
         self._ticks = deque(
             (tick, merged[tick]) for tick in sorted(merged) if tick >= newest - self._max_ticks + 1
         )
+
+        self._totals.clear()
+        for _, bins in self._ticks:
+            self._totals.update(bins)
 
     def absorb(self, other: LatencyWindow) -> None:
         self.absorb_snapshot(other.snapshot())

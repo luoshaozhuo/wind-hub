@@ -768,5 +768,9 @@ class CommanderClient:
         return tuple(completed)
 
     @property
+    def unresolved_count(self) -> int:
+        return len(self._unresolved)
+
+    @property
     def unresolved(self) -> frozenset[str]:
         return frozenset(self._unresolved)

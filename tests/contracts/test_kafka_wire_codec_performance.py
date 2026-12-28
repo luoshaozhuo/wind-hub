@@ -18,6 +18,7 @@ from core.application import ProtocolSample
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
+from tests.support.frame import unpack
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
 _POINT_TABLE_ID = "pt_" + "a" * 64
@@ -66,6 +67,7 @@ def test_kafka_binary_encode_and_storage_validation_baseline(record_property: An
         sample_time=samples[0].timestamp,
         expected_point_ids=tuple(sample.point_id for sample in samples),
     )[0]
+    batch = unpack(batch)
     physical_points = tuple(sample.point_id for sample in batch.samples)
     point_types = {point_id: "float64" for point_id in physical_points}
     encode_latency_ms: list[float] = []

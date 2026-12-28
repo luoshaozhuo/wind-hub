@@ -1,4 +1,4 @@
-"""CollectorPublisher v2（SampleBatch 批次管线）组件测试。
+"""CollectorPublisher（编码帧管线）组件测试。
 
 Fake NATS 只隔离传输 I/O，批次封装、背压、过期、重投身份与计数语义均为
 真实生产代码路径。真实 NATS/JetStream 链路见 integration 层测试。
@@ -15,6 +15,7 @@ import pytest
 from collector.infrastructure.adapters.outbound import publisher as publisher_module
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from core.application import ProtocolSample
+from tests.support.frame import unpack
 from tests.support.semantic_identity import synthetic_device_config_id
 
 pytestmark = [pytest.mark.module, pytest.mark.mock_service, pytest.mark.overload]
@@ -252,7 +253,7 @@ async def test_overflow_discards_oldest_unsent_frame(
         task_id="task-component",
     )
     assert publisher.dropped == 1
-    assert publisher._queue.pending()[0].samples[0].point_id == "p2"
+    assert unpack(publisher._queue.pending()[0]).samples[0].point_id == "p2"
     assert publisher.not_attempted >= 1
     assert publisher.backpressure == 1
 
@@ -443,10 +444,18 @@ async def test_unified_puback_preserves_publish_mark(fake_nats: FakeNatsClient) 
     timing = Mock(farm="farm-a", close=AsyncMock())
     publisher._timing = timing
     before = publisher_module.time.time_ns()
-    await _publish(publisher, "wtg-01", (_sample("p1"),))
+    token = publisher_module.read_timing.set((before, before, 0, 0, 0, 10, 110))
+    try:
+        await _publish(publisher, "wtg-01", (_sample("p1"),))
+    finally:
+        publisher_module.read_timing.reset(token)
     await publisher.stop()
     after = publisher_module.time.time_ns()
-    timing.timing.assert_called_once()
+    assert timing.timing.call_count == 2
+    read = timing.timing.call_args_list[0].kwargs
+    assert read["signal"] == "read"
+    assert read["detail"]["slot_mono_ns"] == 10
+    assert read["detail"]["validated_mono_ns"] == 110
     event = timing.timing.call_args.kwargs
     assert event["cycle"] == fake_nats.jetstream_calls[0]["headers"]["Nats-Msg-Id"]
     assert event["signal"] == "publish"

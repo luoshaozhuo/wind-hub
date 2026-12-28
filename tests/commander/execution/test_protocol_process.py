@@ -552,7 +552,7 @@ async def test_late_wire_reply_after_timeout(control, protocol):
 
     async with _peer(protocol, blocked=True) as (port, read, entered, release):
         driver, point = await _native(protocol, port)
-        session = ProtocolSession("WT01", driver, prepare_write, protocol=protocol)
+        session = ProtocolSession("WT01", driver, protocol=protocol)
         executor = QueuedExecutor(
             control, lambda _: session, lambda _: True, prepare_write, write_timeout=0.15
         )

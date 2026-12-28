@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import deque
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
@@ -53,8 +53,8 @@ def check_capacity(
     blocked: set[str],
     authorize: Callable[[CommandSpec], bool],
     prepare: Callable[[CommandSpec], ProtocolWrite],
-) -> dict[str, int]:
-    counts: dict[str, int] = defaultdict(int)
+) -> list[ProtocolWrite]:
+    writes: list[ProtocolWrite] = []
     for spec in commands:
         if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
             raise AdmissionExpiredError("expires_at is in the past")
@@ -63,9 +63,8 @@ def check_capacity(
         if not authorize(spec):
             raise AdmissionDeniedError("command device/point/config reference is not authorized")
         # Reject invalid values before admitting them to the in-memory journal.
-        prepare(spec)
-        counts[spec.device_id] += 1
-    for device_id in counts:
+        writes.append(prepare(spec))
+    for device_id in {spec.device_id for spec in commands}:
         pending = {(item.command.caller_id, item.command.request_id) for item in queues[device_id]}
         if len(pending) >= device_limit:
             raise AdmissionFullError("per-device pending batch capacity exceeded")
@@ -76,4 +75,4 @@ def check_capacity(
     }
     if len(pending_global) >= global_limit:
         raise AdmissionFullError("global pending batch capacity exceeded")
-    return counts
+    return writes

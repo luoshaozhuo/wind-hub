@@ -16,7 +16,7 @@ from core.domain import (
     PointTable,
     convert_value,
 )
-from core.domain.point import raw_write_value
+from core.domain.point import BusinessPoint, Point, raw_write_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +48,7 @@ class CurrentCommanderConfigManager:
         self._settings = settings
         self._snapshot: SharedDomainSnapshot | None = None
         self._routes = frozenset(device for device, _, enabled in source.tasks.values() if enabled)
-        self._control_points = source.control_points
+        self._outputs: dict[tuple[str, str], tuple[Point, BusinessPoint]] = {}
 
     def start(self) -> ServiceSettings:
         if self._snapshot is not None:
@@ -57,11 +57,16 @@ class CurrentCommanderConfigManager:
         for device_id in self._routes:
             if DeviceId(device_id) not in self._snapshot.site.devices:
                 raise ValueError("Commander route refers to missing Device")
+        outputs: dict[tuple[str, str], tuple[Point, BusinessPoint]] = {}
         occupied: set[tuple[object, ...]] = set()
         for name in self._routes:
             endpoint, table, options = self.device_connection(name)
+            permitted = self._source.control_points.get(name, frozenset())
             for key, point in table.points.items():
-                if not self.point_writable(name, key):
+                if key not in permitted or point.access not in (
+                    PointAccess.WRITE,
+                    PointAccess.READ_WRITE,
+                ):
                     continue
                 ext = point.ext
                 address: tuple[object, ...] = (
@@ -95,6 +100,8 @@ class CurrentCommanderConfigManager:
                 if occupied.intersection(slots):
                     raise ValueError("overlapping Commander physical outputs")
                 occupied.update(slots)
+                outputs[name, key] = point, self.snapshot.business_points[point.business_point_id]
+        self._outputs = outputs
         return self._settings
 
     @property
@@ -117,41 +124,27 @@ class CurrentCommanderConfigManager:
 
     def point_writable(self, device_id: str, point_id: str) -> bool:
         """反映 Commander 真正可下发的活动点位，而非单纯协议 Symbol 可写性。"""
-        if device_id not in self._routes:
-            return False
-        device = self.snapshot.site.devices.get(DeviceId(device_id))
-        if device is None or not device.enabled:
-            return False
-        model = self.snapshot.device_models[device.device_model_id]
-        table = self.snapshot.point_tables[model.point_table_id]
-        point = table.points.get(point_id)
-        if point is None or point.access not in {PointAccess.WRITE, PointAccess.READ_WRITE}:
-            return False
-        return point_id in self._control_points.get(device_id, frozenset())
+        return (device_id, point_id) in self._outputs
 
     def authorized(self, spec: CommandSpec) -> bool:
-        if spec.config_reference != self.revision or not self.point_writable(
-            spec.device_id, spec.point_id
-        ):
+        binding = self._outputs.get((spec.device_id, spec.point_id))
+        if spec.config_reference != self.revision or binding is None:
             return False
-        device = self.snapshot.site.devices[DeviceId(spec.device_id)]
-        model = self.snapshot.device_models[device.device_model_id]
-        point = self.snapshot.point_tables[model.point_table_id].points[spec.point_id]
-        business = self.snapshot.business_points[point.business_point_id]
         try:
-            business.coerce(spec.value)
+            binding[1].coerce(spec.value)
         except (TypeError, ValueError, OverflowError):
             return False
         return True
 
     def prepare_write(self, spec: CommandSpec) -> ProtocolWrite:
-        if not self.authorized(spec):
+        binding = self._outputs.get((spec.device_id, spec.point_id))
+        if spec.config_reference != self.revision or binding is None:
             raise PermissionError("not an authorized current-configuration command")
-        device = self.snapshot.site.devices[DeviceId(spec.device_id)]
-        model = self.snapshot.device_models[device.device_model_id]
-        point = self.snapshot.point_tables[model.point_table_id].point(spec.point_id)
-        business = self.snapshot.business_points[point.business_point_id]
-        typed = business.coerce(spec.value)
+        point, business = binding
+        try:
+            typed = business.coerce(spec.value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise PermissionError("invalid command value") from exc
         value: Any = typed
         if (
             isinstance(typed, int | float)

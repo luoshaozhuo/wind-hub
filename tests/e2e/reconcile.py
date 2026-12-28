@@ -133,6 +133,36 @@ def reconcile_persisted(
     }
 
 
+def poll_acceptance(
+    frequency_hz: int, planned: int, outcomes: Sequence[int | str]
+) -> dict[str, int | bool]:
+    """单个正常主窗。逐计划槽输入校验完成延时（纳秒），或已证实的跳过、失败。"""
+    if frequency_hz not in (5, 10) or planned <= 0 or len(outcomes) != planned:
+        raise ValueError("invalid or incomplete poll window")
+    period = 1_000_000_000 // frequency_hz
+    late = skipped = failed = over_100_ms = 0
+    for elapsed in outcomes:
+        if elapsed == "skipped":
+            skipped += 1
+        elif elapsed == "failed":
+            failed += 1
+        elif type(elapsed) is int and elapsed >= 0:
+            late += elapsed >= period
+            over_100_ms += elapsed >= 100_000_000
+        else:
+            raise ValueError("missing or invalid poll evidence")
+    missed = late + skipped + failed
+    return {
+        "planned": planned,
+        "timely": planned - missed,
+        "late": late,
+        "skipped": skipped,
+        "failed": failed,
+        "at_least_100_ms": over_100_ms,
+        "passed": missed * 1000 <= planned,
+    }
+
+
 def reconcile_fault_slots(
     source: Sequence[dict[str, Any]],
     persisted: Sequence[dict[str, Any]],
@@ -157,15 +187,24 @@ def reconcile_fault_slots(
     if not expected:
         raise ValueError("empty acquisition window")
     rows = [r for r in persisted if start <= r["time"] < end]
-    counts = Counter(r["time"] for r in rows)
-    unique = [r for r in rows if r["time"] in expected and counts[r["time"]] == 1]
-    # 反向检查每个已采值有唯一的生成来源，绝不把 DG 全步数当作应采数。
-    # 先按采集相位核对键，再按冻结容差核对点值，最多允许相邻一个采集周期。
+    if not 0 <= max_time_error_seconds <= 1:
+        raise ValueError("invalid storage tolerance")
+    tolerance = min(max_time_error_seconds, 0.020)
+    # 仅归属计划槽，不改写实际时标。20 ms 小于半周期，最多匹配一个槽。
+    aligned = []
+    for row in rows:
+        stamp = row["time"]
+        slot = first + ((stamp - first + period / 2) // period) * period
+        if slot in expected and abs((stamp - slot).total_seconds()) <= tolerance:
+            aligned.append((slot, row))
+    counts = Counter(slot for slot, _ in aligned)
+    unique = [row for slot, row in aligned if counts[slot] == 1]
+    # 每条源记录最多使用一次，仍按实际时标及原始值比较。
     comparison = (
         reconcile_persisted(
             unique,
             source,
-            max_time_error_seconds=min(max_time_error_seconds, period.total_seconds()),
+            max_time_error_seconds=tolerance,
             relative_value_error=relative_value_error,
         )
         if unique
@@ -180,7 +219,7 @@ def reconcile_fault_slots(
         "missing": len(expected) - matched,
         "missing_slots": [s.isoformat() for s in sorted(expected - counts.keys())],
         "duplicate_persisted": sum(v - 1 for v in counts.values()),
-        "off_grid": sum(v for k, v in counts.items() if k not in expected),
+        "off_grid": len(rows) - len(aligned),
         "coverage_fraction": matched / len(expected),
         "value_check": comparison,
     }

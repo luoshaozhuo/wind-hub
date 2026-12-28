@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
 from commander.application.ports.write import BeforeSend, WriteSession
-from commander.domain.command import AcceptedCommand, CommandSpec
+from commander.domain.command import AcceptedCommand
 from core.application.protocol_contract import (
     ProtocolCapability,
     ProtocolWrite,
@@ -26,7 +26,6 @@ class ProtocolSession:
         self,
         device_id: str,
         driver: WriteSession,
-        prepare: Callable[[CommandSpec], ProtocolWrite],
         *,
         protocol: str,
     ) -> None:
@@ -34,7 +33,6 @@ class ProtocolSession:
         self._protocol = protocol
         self._acknowledged: str | None = None
         self._driver = driver
-        self._prepare = prepare
         self._device_id = device_id
 
     async def connect(self) -> None:
@@ -53,14 +51,15 @@ class ProtocolSession:
         raise RuntimeError("protocol writes require per-command identities")
 
     async def write_authorized(
-        self, command: AcceptedCommand, *, before_send: BeforeSend
+        self, command: AcceptedCommand, write: ProtocolWrite, *, before_send: BeforeSend
     ) -> ProtocolWriteResult:
         begin = time.monotonic()
         self._acknowledged = None
         spec = command.spec
         if spec.device_id != self._device_id or not self.is_open():
             raise RuntimeError("device connection mismatch")
-        write = self._prepare(spec)
+        if write.point != spec.point_id or write.before_execute is not None:
+            raise ValueError("invalid prepared command point or callback")
         if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
             return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "EXPIRED")
         await before_send()

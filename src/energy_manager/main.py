@@ -7,12 +7,14 @@ import logging
 
 import grpc
 
+from core.infrastructure.process_gc import freeze_startup_objects
 from energy_manager.bootstrap import serve
 
 _LOG = logging.getLogger(__name__)
 
 
 def main() -> int:
+    freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
         asyncio.run(serve())

@@ -44,7 +44,7 @@ class AuthorizedWriteSession(Protocol):
     """Optional command-aware Port preserving the durable per-command identity."""
 
     async def write_authorized(
-        self, command: AcceptedCommand, *, before_send: BeforeSend
+        self, command: AcceptedCommand, write: ProtocolWrite, *, before_send: BeforeSend
     ) -> ProtocolWriteResult: ...
 
 

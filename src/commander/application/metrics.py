@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from math import ceil
 from time import monotonic
@@ -42,7 +42,7 @@ class CommandMetrics:
 
     def __init__(self) -> None:
         self._accepted = _Series()
-        self._completed: dict[str, _Series] = {}
+        self._completed: dict[str, _Series] = defaultdict(_Series)
         self._accept_latency = _Series()
         self._query_latency = _Series()
         self._config_failures = _Series()
@@ -52,7 +52,7 @@ class CommandMetrics:
             self._accepted.observe()
 
     def completed(self, outcome: str) -> None:
-        self._completed.setdefault(outcome, _Series()).observe()
+        self._completed[outcome].observe()
 
     def accept_latency(self, elapsed_ms: float) -> None:
         self._accept_latency.observe(elapsed_ms)

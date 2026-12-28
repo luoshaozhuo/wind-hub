@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from types import MappingProxyType
 
 from energy_manager.domain.entities.device import (
@@ -26,7 +27,7 @@ class DeviceStateUpdater:
     """按设备缓存最新原始样本，在状态槽产生一致快照。"""
 
     def __init__(self) -> None:
-        self._latest: dict[str, dict[str, Sample]] = {}
+        self._latest: dict[str, dict[str, Sample]] = defaultdict(dict)
         self._revisions: dict[str, int] = {}
         self._filters: dict[tuple[str, str], FirstOrderFilter] = {}
 
@@ -35,7 +36,7 @@ class DeviceStateUpdater:
             raise DeviceStateError("device/role missing")
         if not math.isfinite(sample.source_timestamp):
             return False
-        incoming = self._latest.setdefault(device_id, {})
+        incoming = self._latest[device_id]
         previous = incoming.get(role)
         if previous is not None and sample.source_timestamp <= previous.source_timestamp:
             return False
@@ -52,7 +53,7 @@ class DeviceStateUpdater:
     ) -> DeviceState:
         if not math.isfinite(now):
             raise DeviceStateError("invalid state timestamp")
-        signals = dict(self._latest.get(definition.device_id, {}))
+        signals = dict(self._latest.get(definition.device_id, ()))
         diagnostics: list[str] = []
         for role, filtered_role, tau in (
             ("p_meas", "p_filt", definition.t_p_filt),
@@ -60,7 +61,9 @@ class DeviceStateUpdater:
         ):
             sample = signals.get(role)
             key = (definition.device_id, role)
-            filt = self._filters.setdefault(key, FirstOrderFilter(tau))
+            filt = self._filters.get(key)
+            if filt is None:
+                filt = self._filters[key] = FirstOrderFilter(tau)
             if sample is None or not sample.valid_at(now) or isinstance(sample.value, bool | str):
                 filt.reset()
                 continue

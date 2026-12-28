@@ -10,7 +10,7 @@ import pytest
 
 from data_generator.application.simulation import SimulationCoordinator
 from data_generator.domain.scenario import Scenario
-from tests.e2e.reconcile import execution_windows, reconcile_fault_slots
+from tests.e2e.reconcile import execution_windows, poll_acceptance, reconcile_fault_slots
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 _START = datetime(2026, 12, 26, tzinfo=UTC)
@@ -65,6 +65,9 @@ def test_left_closed_windows_preserve_empty_and_multiple_steps() -> None:
         "missing",
         "duplicate",
         "off_grid",
+        "jitter",
+        "same_slot",
+        "source_too_far",
         "wrong_value",
         "wrong_point",
         "bad_quality",
@@ -79,7 +82,13 @@ def test_fault_slots(fault: str) -> None:
     elif fault == "duplicate":
         rows.append(rows[0])
     elif fault == "off_grid":
+        rows[0] = _row(36, 0)
+    elif fault == "jitter":
         rows[0] = _row(16, 0)
+    elif fault == "same_slot":
+        rows.append(_row(16, 0))
+    elif fault == "source_too_far":
+        rows[0] = _row(21, 0)
     elif fault == "wrong_value":
         rows[0]["value"] = 99
     elif fault == "wrong_point":
@@ -98,8 +107,8 @@ def test_fault_slots(fault: str) -> None:
         relative_value_error=0,
     )
     assert result["expected_slots"] == 3
-    assert (result["coverage_fraction"] == 1) == (fault == "none")
-    assert result["duplicate_persisted"] == int(fault == "duplicate")
+    assert (result["coverage_fraction"] == 1) == (fault in {"none", "jitter"})
+    assert result["duplicate_persisted"] == int(fault in {"duplicate", "same_slot"})
     assert result["off_grid"] == int(fault == "off_grid")
 
 
@@ -122,3 +131,22 @@ def test_catch_up_never_counts_as_industrial_delivery(tmp_path: Path) -> None:
     assert [
         r["sequence"] for r in _truth(config, "test", _START, with_sequence=True, execution=True)
     ] == [1, 2, 3]
+
+
+@pytest.mark.parametrize(("hz", "slots"), [(5, 3000), (10, 6000)])
+def test_poll_timing_gate(hz: int, slots: int) -> None:
+    period = 1_000_000_000 // hz
+    evidence: list[int | str] = [period - 1] * slots
+    evidence[:3] = ["skipped", "failed", period]
+    for i in range(3, slots // 1000):
+        evidence[i] = period
+    result = poll_acceptance(hz, slots, evidence)
+    assert result["passed"] and result["timely"] == slots - slots // 1000
+    assert result["at_least_100_ms"] == (slots - 2 if hz == 5 else slots // 1000 - 2)
+    evidence[-1] = period
+    assert not poll_acceptance(hz, slots, evidence)["passed"]
+    with pytest.raises(ValueError):
+        poll_acceptance(hz, slots, evidence[:-1])
+    evidence[-1] = "unknown"
+    with pytest.raises(ValueError):
+        poll_acceptance(hz, slots, evidence)

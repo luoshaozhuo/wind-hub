@@ -20,6 +20,7 @@ from collector.infrastructure.adapters.outbound.publisher import (
 )
 from core.application import ProtocolSample
 from core.application.runtime_reload import RestartRequiredError
+from tests.support.frame import unpack
 from tests.support.semantic_identity import synthetic_device_config_id
 
 pytestmark = [pytest.mark.module, pytest.mark.mock_service]
@@ -105,7 +106,7 @@ async def test_shrink_below_queued_batches_is_rejected_and_keeps_old_policy() ->
         assert publisher._queue.maxsize == 4
         assert publisher._queue.qsize() == 2
         pending = publisher._queue.pending()
-        assert [batch.point_table_id for batch in pending] == [POINT_TABLE] * 2
+        assert [batch.layout.point_table_id for batch in pending] == [POINT_TABLE] * 2
     finally:
         await publisher.stop()
 
@@ -148,7 +149,7 @@ async def test_sample_limit_change_takes_effect_on_new_batches() -> None:
         with pytest.raises(ValueError, match="max_samples"):
             await _publish(realtime, ("a", "b", "c"))
         await _publish(realtime, ("a", "b"))
-        assert [len(batch.samples) for batch in realtime._queue.pending()] == [2]
+        assert [len(batch.layout.names) for batch in realtime._queue.pending()] == [2]
     finally:
         await realtime.stop()
 
@@ -182,7 +183,7 @@ async def test_staleness_change_takes_effect_on_new_batches() -> None:
         )
         await _publish(publisher, ("power",))
         batch = publisher._queue.pending()[0]
-        assert [item.max_staleness_ms for item in batch.samples] == [7]
+        assert [item.max_staleness_ms for item in unpack(batch).samples] == [7]
     finally:
         await publisher.stop()
 
@@ -199,7 +200,10 @@ async def test_shrink_preserves_latest_full_cycle_and_rejects_after_close() -> N
     )
     await _publish(publisher, ("third", "fourth"))
     assert publisher.dropped == 1
-    assert [item.point_id for item in publisher._queue.pending()[0].samples] == ["fourth", "third"]
+    assert [item.point_id for item in unpack(publisher._queue.pending()[0]).samples] == [
+        "fourth",
+        "third",
+    ]
     await publisher.stop()
     with pytest.raises(RuntimeError, match="stopping"):
         await _publish(publisher, ("first",))

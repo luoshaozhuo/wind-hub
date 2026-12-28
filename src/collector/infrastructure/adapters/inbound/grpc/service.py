@@ -90,6 +90,7 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         self._service_id = service_id
         self._manager = manager
         self._watch_slots = asyncio.Semaphore(8)
+        self._window_query = asyncio.Lock()
         self._event_cursor_key = secrets.token_bytes(32)
         self._acquisition = acquisition
         self._publisher = publisher
@@ -187,33 +188,26 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                 for task in self._manager.current.source.config.collector.tasks
             ):
                 raise ValueError("unknown metric Task scope")
+            prefix = ""
+            if scope.startswith("device:"):
+                prefix = f"collector.device.{scope.removeprefix('device:')}."
+            elif scope.startswith("task:"):
+                prefix = f"collector.task.{scope.removeprefix('task:')}."
             if request.window_ms:
                 if request.window_ms % 1000 != 0:
                     raise ValueError("metrics window must be whole seconds")
-                window_seconds = request.window_ms // 1000
-                values = self._telemetry.window_metrics(window_seconds)
-                if self._telemetry.enabled:
-                    values.update(self._telemetry.percentiles(window_seconds))
+                # 仅串行化窗口查询，避免并发复制历史数据。采集和发布无需此锁。
+                async with self._window_query:
+                    sampled_at = _time(datetime.now(UTC))
+                    values = await self._telemetry.window_metrics(request.window_ms // 1000, prefix)
             else:
+                sampled_at = _time(datetime.now(UTC))
                 values = self._telemetry.metrics()
-            if scope.startswith("device:"):
-                device = scope.removeprefix("device:")
-                values = {
-                    key: value
-                    for key, value in values.items()
-                    if key.startswith(f"collector.device.{device}.")
-                }
-            elif scope.startswith("task:"):
-                task_id = scope.removeprefix("task:")
-                values = {
-                    key: value
-                    for key, value in values.items()
-                    if key.startswith(f"collector.task.{task_id}.")
-                }
+                if prefix:
+                    values = {key: value for key, value in values.items() if key.startswith(prefix)}
         except ValueError as exc:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
             raise AssertionError("unreachable") from exc
-        sampled_at = _time(datetime.now(UTC))
         return common.GetMetricsResponse(
             metrics=[
                 common.Metric(
@@ -384,7 +378,9 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
             elif name == "DEVICE_HEALTH":
                 try:
                     healthy = await asyncio.wait_for(
-                        asyncio.shield(worker.submit_health()),
+                        worker.probe_health(
+                            deadline=min(deadline, time.monotonic() + worker.timeout)
+                        ),
                         min(worker.timeout, remaining),
                     )
                     record(
@@ -408,7 +404,10 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                     continue
                 try:
                     observed_samples = await asyncio.wait_for(
-                        asyncio.shield(worker.submit_read(readable[:500])),
+                        worker.read(
+                            readable[:500],
+                            deadline=min(deadline, time.monotonic() + worker.timeout),
+                        ),
                         min(worker.timeout, remaining),
                     )
                     failures = sum(
@@ -567,10 +566,14 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
             selected_devices: dict[str, list[DeviceWorker]] = defaultdict(list)
             for (device_id, _), worker in sorted(self._acquisition.workers.items()):
                 selected_devices[device_id].append(worker)
+            selected, token = _page(
+                [name for name in selected_devices if request.filter in name],
+                request.page_size,
+                request.page_token,
+            )
             items = []
-            for device_id, workers in sorted(selected_devices.items()):
-                if request.filter and request.filter not in device_id:
-                    continue
+            for device_id in selected:
+                workers = selected_devices[device_id]
                 device = self._device(workers[0])
                 if len(workers) != 1:
                     device.task_id = ""
@@ -580,8 +583,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                         else "PARTIAL"
                     )
                 items.append(device)
-            selected, token = _page(items, request.page_size, request.page_token)
-            return collector_pb.ListDevicesResponse(devices=selected, next_page_token=token)
+            return collector_pb.ListDevicesResponse(devices=items, next_page_token=token)
         except (ValueError, LookupError) as exc:
             await self._abort(context, exc)
             raise AssertionError("unreachable") from exc
@@ -603,20 +605,22 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
         self, request: collector_pb.ListPointsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> collector_pb.ListPointsResponse:  # noqa: N802
         try:
-            points: dict[str, common.PointMetadata] = {}
+            points: dict[str, DeviceWorker] = {}
             for worker in self._device_workers(request.device_id):
-                for point_id in sorted(worker.plan.point_table.points):
+                for point_id in worker.plan.point_table.points:
                     if request.filter and request.filter not in point_id:
                         continue
                     if point_id in points:
                         raise ValueError("same device point belongs to multiple Collector Tasks")
-                    points[point_id] = self._point(worker, point_id)
+                    points[point_id] = worker
             selected, token = _page(
-                [points[name] for name in sorted(points)],
+                sorted(points),
                 request.page_size,
                 request.page_token,
             )
-            return collector_pb.ListPointsResponse(points=selected, next_page_token=token)
+            return collector_pb.ListPointsResponse(
+                points=[self._point(points[name], name) for name in selected], next_page_token=token
+            )
         except (ValueError, LookupError) as exc:
             await self._abort(context, exc)
             raise AssertionError("unreachable") from exc
@@ -667,7 +671,10 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                     continue
                 try:
                     samples = await asyncio.wait_for(
-                        asyncio.shield(worker.submit_read(tuple(points))), remaining
+                        worker.read(
+                            tuple(points), deadline=min(deadline, time.monotonic() + remaining)
+                        ),
+                        remaining,
                     )
                     received.update({sample.point_id: sample for sample in samples})
                 except TimeoutError:
@@ -699,10 +706,17 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
             mapping: dict[str, list[DeviceWorker]] = defaultdict(list)
             for worker in self._acquisition.workers.values():
                 mapping[worker.plan.task_id].append(worker)
+            selected, token = _page(
+                [
+                    task
+                    for task in self._manager.current.source.config.collector.tasks
+                    if request.filter in task.id
+                ],
+                request.page_size,
+                request.page_token,
+            )
             items = []
-            for task in self._manager.current.source.config.collector.tasks:
-                if request.filter and request.filter not in task.id:
-                    continue
+            for task in selected:
                 workers = mapping.get(task.id, [])
                 states = {worker.actual_state for worker in workers}
                 items.append(
@@ -715,8 +729,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                         revision=self._acquisition.task_revision(task.id),
                     )
                 )
-            selected, token = _page(items, request.page_size, request.page_token)
-            return collector_pb.ListTasksResponse(tasks=selected, next_page_token=token)
+            return collector_pb.ListTasksResponse(tasks=items, next_page_token=token)
         except (ValueError, LookupError) as exc:
             await self._abort(context, exc)
             raise AssertionError("unreachable") from exc
@@ -844,10 +857,9 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                     continue
                 try:
                     samples = await asyncio.wait_for(
-                        asyncio.shield(
-                            worker.submit_interrogation(
-                                InterrogationRequest(common_address=address)
-                            )
+                        worker.interrogate(
+                            InterrogationRequest(common_address=address),
+                            deadline=min(deadline, time.monotonic() + remaining),
                         ),
                         remaining,
                     )

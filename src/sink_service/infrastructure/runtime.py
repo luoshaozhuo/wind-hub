@@ -224,6 +224,7 @@ class SinkRuntime:
         child.uncertain_request_id = ""
         if response.get("ok") and child.pending_command == "REPIN":
             child.generation = child.pending_new_hash
+            child.metrics = {}
         child.pending_command = ""
         child.pending_new_hash = ""
         if not response.get("ok"):
@@ -315,18 +316,9 @@ class SinkRuntime:
             child.error = ""
             if command == "REPIN":
                 child.generation = new_hash
+                child.metrics = {}
             if isinstance(response.get("deliveries"), dict):
                 child.status = response["deliveries"]
-            if isinstance(response.get("metrics"), dict):
-                if offset == 0:
-                    child.metrics = {}
-                child.metrics.update(
-                    {
-                        str(name): item
-                        for name, item in response["metrics"].items()
-                        if isinstance(item, dict)
-                    }
-                )
             return response
 
     async def start(self) -> None:
@@ -342,6 +334,26 @@ class SinkRuntime:
                 _LOG.error("Sink %s data plane unavailable: %s", role, exc)
         self._started = True
         self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
+
+    async def _refresh_metrics(self, child: _Child) -> None:
+        """完整接收同一代快照后再发布，避免查询读到半张表。"""
+        generation = child.generation
+        metrics: dict[str, dict[str, float | int | str]] = {}
+        cursor = 0
+        while True:
+            page = await self._call(child, "METRICS", offset=cursor, timeout=2.0)
+            if child.generation != generation:
+                return
+            items = page.get("metrics")
+            if not isinstance(items, dict) or not all(isinstance(v, dict) for v in items.values()):
+                raise ValueError("invalid Sink metrics page")
+            metrics.update(items)
+            cursor = page.get("next_offset", 0)
+            if not cursor:
+                child.metrics = metrics
+                return
+            if cursor != len(metrics) or not items:
+                raise ValueError("invalid Sink metrics cursor")
 
     async def _supervise(self) -> None:
         while not self._closed:
@@ -401,12 +413,7 @@ class SinkRuntime:
                             timeout=2.0,
                         )
                     await self._call(child, "STATUS", timeout=2.0)
-                    cursor = 0
-                    while True:
-                        page = await self._call(child, "METRICS", offset=cursor, timeout=2.0)
-                        cursor = page.get("next_offset", 0)
-                        if not cursor:
-                            break
+                    await self._refresh_metrics(child)
                 except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
                     if child.error != str(exc):
                         self.record("WORKER_IPC_UNAVAILABLE", role, "ERROR")

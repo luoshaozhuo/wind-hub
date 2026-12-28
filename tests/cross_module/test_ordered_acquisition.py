@@ -321,3 +321,73 @@ def test_disabled_collector_preserves_one_stop_per_device(config: Path) -> None:
         if str(d.device.device_id) == "WTG_SIM01"
     ]
     assert states == ["STOP"]
+
+
+def test_actual_receipt_preserves_history_without_refreshing_live_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collector.application.batch_builder import BatchBuilder
+    from energy_manager.domain.value_objects.device import Sample
+    from web_server.infrastructure.adapters.outbound import observations
+    from web_server.infrastructure.persistence.store import database
+
+    builder = BatchBuilder(
+        site_id="farm",
+        collector_id="cc",
+        delivery="reliable",
+        max_staleness_ms=500,
+        max_samples_per_batch=2,
+        max_batch_bytes=4096,
+    )
+    start = datetime(2026, 12, 28, tzinfo=UTC)
+    identity = WideIdentity("farm", "dev_" + "a" * 64, "wtg", WideDataLevel.BUSINESS)
+    rows = []
+    with closing(database(tmp_path, "business")) as db:
+        for offset, age in ((127, 150), (168, 500), (130, 100)):
+            at = start + timedelta(milliseconds=offset)
+            (packed,) = builder.pack(
+                "device",
+                (ProtocolSample("p", 42, at, receive_time=at),),
+                device_type="wtg",
+                point_table_id="pt_" + "b" * 64,
+                task_id="task",
+                device_config_id=identity.device_config_id,
+                sample_time=at,
+                expected_point_ids=("p",),
+            )
+            batch = frame.decode(
+                packed.route,
+                packed.payload,
+                packed.layout,
+                mode="realtime",
+                max_samples=2,
+                max_bytes=4096,
+            )
+            (item,) = batch.samples
+            assert item.receive_time == batch.sample_time == at
+            received = micros(at) // 1000 + age
+            monkeypatch.setattr(observations, "now", lambda now_ms=received: now_ms)
+            observations.record(db, "farm", batch, {"p"}, "v")
+            measurement = Sample(42, at.timestamp(), "GOOD", 0.4)
+            assert measurement.valid_at(at.timestamp() + age / 1000) == (age < 400)
+            record = OrderedRecord.decode(
+                ordered_payload(
+                    identity,
+                    "dist",
+                    "cc",
+                    "task",
+                    micros(batch.sample_time),
+                    [item.value],
+                    [item.quality],
+                )
+            )
+            rows.append(WideRecord.from_ordered(record, ("p",)).sample_time_us)
+        assert rows == [micros(start) + n for n in (127000, 168000, 130000)]
+        assert (
+            db.execute("SELECT watermark_ms FROM monitor_cursor").fetchone()[0]
+            == micros(start) // 1000 + 168
+        )
+        assert (
+            db.execute("SELECT start_ms FROM quality_event WHERE end_ms IS NULL").fetchone()[0]
+            == micros(start) // 1000 + 168
+        )

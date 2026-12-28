@@ -9,8 +9,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sink_service.application.latency_window import LatencyWindow
-
 
 @dataclass(frozen=True, slots=True)
 class MetricValue:
@@ -119,11 +117,7 @@ class DeliveryMetricSampler:
                     "ratio",
                     self.window_ms,
                 )
-            p99 = LatencyWindow.percentile(
-                (engine.latency_window.snapshot(),),
-                now=utc,
-                window_ms=self.window_ms,
-            )
+            p99 = engine.latency_window.current_p99(now=utc, window_ms=self.window_ms)
             if p99 is not None:
                 record(prefix + "write_latency_ms_p99", p99, "ms", self.window_ms)
             if reliable:

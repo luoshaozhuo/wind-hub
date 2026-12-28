@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import struct
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from contracts.ordered_values import decode_values, encode_values, instant, micros
@@ -55,9 +56,40 @@ def encode(batch: SampleBatch, *, max_samples: int, max_bytes: int, ttl: int) ->
     if any(a.point_id >= b.point_id for a, b in zip(items, items[1:], strict=False)):
         raise ValueError("采集列错序")
     route = subject(batch.wind_farm_id, batch.collector_id, batch.task_id, batch.device_id)
-    at = micros(batch.sample_time)
-    output = bytearray(_HEADER.pack(at, micros(batch.publish_time), ttl))
-    for times in ([i.source_time for i in items], [i.receive_time for i in items]):
+    return encode_columns(
+        route,
+        batch.device_config_id,
+        micros(batch.sample_time),
+        micros(batch.publish_time),
+        values=[i.value for i in items],
+        qualities=[i.quality for i in items],
+        source=[i.source_time for i in items],
+        received=[i.receive_time for i in items],
+        raw=[bytes.fromhex(i.raw_payload_hex) if i.raw_payload_hex else None for i in items],
+        max_bytes=max_bytes,
+        ttl=ttl,
+    )
+
+
+def encode_columns(
+    route: str,
+    revision: str,
+    at: int,
+    published: int,
+    *,
+    values: list[float | int | bool | str | None],
+    qualities: list[str],
+    source: list[datetime | None],
+    received: list[datetime | None],
+    raw: list[bytes | None],
+    max_bytes: int,
+    ttl: int,
+) -> bytes:
+    """按已校验布局直接编码，发布方无需生成逐点文本身份。"""
+    if not 0 < ttl <= 2**31 - 1 or not len(values) == len(source) == len(received) == len(raw):
+        raise ValueError("采集帧列数或有效期无效")
+    output = bytearray(_HEADER.pack(at, published, ttl))
+    for times in (source, received):
         if all(t is None for t in times):
             output.append(0)
         elif all(t == times[0] for t in times):
@@ -68,18 +100,18 @@ def encode(batch: SampleBatch, *, max_samples: int, max_bytes: int, ttl: int) ->
             output.append(2)
             for t in times:
                 output.extend(_TIME.pack(_ABSENT if t is None else micros(t)))
-    raw = any(i.raw_payload_hex is not None for i in items)
-    output.append(int(raw))
-    if raw:
-        for item in items:
-            data = bytes.fromhex(item.raw_payload_hex or "")
-            output.extend(_SIZE.pack(len(data)))
-            output.extend(data)
-    output.extend(encode_values([i.value for i in items], [i.quality for i in items]))
+    has_raw = any(raw)
+    output.append(int(has_raw))
+    if has_raw:
+        for data in raw:
+            output.extend(_SIZE.pack(len(data) if data else 0))
+            if data:
+                output.extend(data)
+    output.extend(encode_values(values, qualities))
     if len(output) + 16 > max_bytes:
         raise ValueError("采集帧超过字节预算")
     body = bytes(output)
-    return _seal(route, batch.device_config_id, body) + body
+    return _seal(route, revision, body) + body
 
 
 def decode(

@@ -11,6 +11,7 @@ from nats.aio.msg import Msg
 from starlette.datastructures import State
 
 from contracts import acquisition_frame as frame
+from contracts.ordered_values import micros
 from contracts.sample_batch import SampleBatch
 from core.configuration.iec104_history import historical_point_readable
 from web_server.domain.exceptions import Reason, require
@@ -85,7 +86,7 @@ def subscriptions(
 def record(
     db: sqlite3.Connection, farm: str, batch: SampleBatch, points: set[str], version: str
 ) -> None:
-    at = int(batch.sample_time.timestamp() * 1000)
+    at = micros(batch.sample_time) // 1000
     received = now()
     if at > received or not points or any(s.point_id not in points for s in batch.samples):
         return
@@ -98,7 +99,7 @@ def record(
     if last and last[0] >= at:
         return
     bad = sum(
-        s.quality != "good" or s.max_staleness_ms is None or received - at > s.max_staleness_ms
+        s.quality != "good" or s.max_staleness_ms is None or received - at >= s.max_staleness_ms
         for s in batch.samples
     )
     reason = (

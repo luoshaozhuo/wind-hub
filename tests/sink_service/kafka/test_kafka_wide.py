@@ -118,8 +118,8 @@ def test_raw_requires_original_capture() -> None:
 def test_business_columns_keep_source_point_id_with_business_identity() -> None:
     batch = _batch()
     projected = {
-        "s1": BusinessValue("hub_wind_speed", "m_per_s", 8.2),
-        "s2": BusinessValue("grid_active_power", "kw", None),
+        "wind_speed": BusinessValue("hub_wind_speed", "m_per_s", 8.2),
+        "active_power": BusinessValue("grid_active_power", "kw", None),
     }
     raw = encode_kafka_wide(
         project_cycle(batch, batch.samples, "business", projected),
@@ -238,4 +238,30 @@ def test_wide_encoder_rejects_timestamp_mismatch_with_batch() -> None:
             device_config_id=batch.device_config_id,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
+        )
+
+
+def test_business_uses_physical_columns_across_sample_ids() -> None:
+    batch = _batch()
+    values = {i.point_id: BusinessValue(i.point_id, "kW", i.value) for i in batch.samples}
+
+    def wire(source: SampleBatch) -> bytes:
+        return encode_kafka_wide(
+            project_cycle(source, source.samples, "business", values),
+            delivery_id="history",
+            device_config_id=_DEVICE_CONFIG_ID,
+            physical_points=tuple(_POINT_TYPES),
+            point_types=_POINT_TYPES,
+        )
+
+    changed = tuple(
+        i.model_copy(update={"sample_id": "new." + i.sample_id}) for i in reversed(batch.samples)
+    )
+    assert wire(batch.model_copy(update={"samples": changed})) == wire(batch)
+    with pytest.raises(ValueError, match="complete historical projection"):
+        project_cycle(
+            batch,
+            batch.samples,
+            "business",
+            {i.sample_id: values[i.point_id] for i in batch.samples},
         )

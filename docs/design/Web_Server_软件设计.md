@@ -1067,6 +1067,8 @@ GET /observations 使用同源 SSE，按订阅对象授权。事件类型为 sna
 
 **分析请求。** method 枚举 spectrum、distribution、identification、association、prediction、clustering、anomaly、attribution、comparison、regime、residual、fatigue，params 只允许对应方法字段。依次为窗长与重叠、箱宽与分位列表、输入输出角色与阶次、相关方法与滞后上限、目标与分类或回归、主成分数及簇数、基准窗与阈值、故障 ID 与候选点、参考设备、分箱边界与载荷角色、曲线版本、材料曲线版本与应力单位。窗口和阶次为正，重叠小于窗长，分位限 0～1，分箱递增。超范围返回 400 和字段位置。任务状态限 queued、running、succeeded、failed、cancelled，progress 为 0～1，结果含 summary、file_id、coverage、gaps 与 engine。下载按原对象与当前权限重新鉴权。
 
+**采集质量。** 历史展示保留实际采集时刻。实时质量按原始采集时间和有效期判断，到期即失效。迟到但仍新鲜的合格数据可用，较旧的事件不得回退监控水位。
+
 **缓存边界。** 页面缓存按授权主体与过滤条件隔离，命中不绕过授权。录波按采集源和点表版本使用有界时间环，分析仅复用相同快照、质量掩码和参数摘要的只读结果。每个写入以资源绑定的 ttl_ms、quota_bytes 和 rate_limit 校验，超额直接降级，不允许全库驱逐。共享 Redis 时独立凭据和连接池，生产键只读，禁止 Web 执行管理命令。
 
 ## 7.3 公共接口实现和错误映射

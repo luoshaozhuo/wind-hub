@@ -17,7 +17,7 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafk
 from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
-from tests.support.frame import roundtrip
+from tests.support.frame import unpack
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -89,7 +89,7 @@ def test_protocol_roundtrip_uses_complete_device_row() -> None:
 def test_business_roundtrip_requires_verified_projection() -> None:
     batch = _batch()
     projection = {
-        "sample-f6-0001": BusinessValue(
+        _POINT: BusinessValue(
             business_point_id="bp.active_power",
             unit="kW",
             value=25.0,
@@ -159,7 +159,7 @@ def test_collector_preserves_driver_payload_through_wide_wire() -> None:
         expected_point_ids=(_POINT,),
     )
     assert len(built) == 1
-    decoded = roundtrip(built[0])
+    decoded = unpack(built[0])
     row = _decode(_wire(decoded, decoded.samples, level="raw"), level=WideDataLevel.RAW)
     assert row.values == (original.hex(),)
 

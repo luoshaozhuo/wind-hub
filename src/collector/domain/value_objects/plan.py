@@ -18,6 +18,10 @@ class DevicePlan:
     task_id: str
     device_config_id: str
     data_types: Mapping[str, str] = field(default_factory=dict)
+    point_ids: tuple[str, ...] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "point_ids", tuple(self.point_table.points))
 
 
 @dataclass(frozen=True, slots=True)

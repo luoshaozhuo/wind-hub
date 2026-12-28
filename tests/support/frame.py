@@ -1,7 +1,14 @@
 """按冻结布局穿过采集帧编解码边界。"""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch
+
+if TYPE_CHECKING:
+    from collector.application.batch_builder import PackedFrame
 
 
 def route(batch: SampleBatch) -> str:
@@ -34,6 +41,18 @@ def roundtrip(batch: SampleBatch) -> SampleBatch:
         wire(batch),
         layout(batch),
         mode=batch.mode,
+        max_samples=100000,
+        max_bytes=16777216,
+    )
+
+
+def unpack(packed: PackedFrame) -> SampleBatch:
+    """独立解码 Collector 实际交给发布队列的字节。"""
+    return frame.decode(
+        packed.route,
+        packed.payload,
+        packed.layout,
+        mode="realtime" if packed.max_staleness_ms is not None else "reliable",
         max_samples=100000,
         max_bytes=16777216,
     )

@@ -359,12 +359,13 @@ class ModbusDriver:
         async with self._mapping_barrier.read():
             if not point_ids:
                 return ()
-            points = tuple(self._point(point_id) for point_id in point_ids)
-            if any(point.point_id not in self._readable for point in points):
-                raise ConfigError("Modbus read_many contains a write-only point")
-            session = self._require_session()
             key = tuple(point_ids)
             groups = self._read_plan_cache.get(key)
+            if groups is None:
+                points = tuple(self._point(point_id) for point_id in key)
+                if any(point.point_id not in self._readable for point in points):
+                    raise ConfigError("Modbus read_many contains a write-only point")
+            session = self._require_session()
             if groups is None:
                 # 同一测点只执行一次物理读取，结果仍按请求序列恢复重复位置。
                 unique_points = tuple(dict.fromkeys(points))
@@ -380,7 +381,8 @@ class ModbusDriver:
                         self._read_plan_cache.popitem(last=False)
             else:
                 self._read_plan_cache.move_to_end(key)
-            samples: dict[ModbusPoint, ProtocolSample] = {}
+            # 映射或读权限变更时，update_point_table 已在写屏障内清除相关计划。
+            samples: dict[str, ProtocolSample] = {}
             safe_groups: list[tuple[ModbusPoint, ...]] = []
             try:
                 for group in groups:
@@ -392,7 +394,9 @@ class ModbusDriver:
                         start = subgroup[0].address
                         for point in subgroup:
                             offset = point.address - start
-                            samples[point] = _sample(point, raw, received_at, offset=offset)
+                            samples[point.point_id] = _sample(
+                                point, raw, received_at, offset=offset
+                            )
                     logging.getLogger(__name__).debug(
                         "Modbus read slave=%d first=%d points=%d groups=%d io_ns=%d decode_ns=%d",
                         group[0].slave_id,
@@ -411,7 +415,7 @@ class ModbusDriver:
                     contiguous = tuple(
                         tuple(group)
                         for group in group_consecutive_reads(
-                            tuple(dict.fromkeys(points)), max_gap=0
+                            tuple(self._point(name) for name in dict.fromkeys(key)), max_gap=0
                         )
                     )
                     # Persist the safe plan even when this call already used it.
@@ -424,7 +428,7 @@ class ModbusDriver:
             # response; do not trigger the same invalid merged read every cycle.
             if len(safe_groups) > len(groups) and key in self._read_plan_cache:
                 self._read_plan_cache[key] = tuple(safe_groups)
-            return tuple(samples[point] for point in points)
+            return tuple(samples[name] for name in key)
 
     async def write_one(self, write: ProtocolWrite) -> ProtocolWriteResult:
         async with self._mapping_barrier.read():

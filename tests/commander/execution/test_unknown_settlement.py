@@ -127,7 +127,6 @@ async def test_late_original_protocol_response_isolation(control, mode):
 
     from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
     from core.application.protocol_contract import ProtocolWriteResult, WriteOutcome
-    from tests.commander.component_helpers import prepare_write
 
     entered = asyncio.Event()
     release = asyncio.Event()
@@ -150,9 +149,7 @@ async def test_late_original_protocol_response_isolation(control, mode):
             )
 
     raw = Driver(close_error=RuntimeError("close failed") if mode == "close_failed" else None)
-    target = ProtocolSession(
-        "WT01", raw, prepare_write, protocol=mode if mode in {"ads", "iec104"} else "modbus"
-    )
+    target = ProtocolSession("WT01", raw, protocol=mode if mode in {"ads", "iec104"} else "modbus")
     peer = FakeSession()
     executor = build_executor(control, {"WT01": target, "WT02": peer}, write_timeout=0.05)
     try:
@@ -183,3 +180,36 @@ async def test_late_original_protocol_response_isolation(control, mode):
     finally:
         release.set()
         await executor.close(grace_seconds=0.2)
+
+
+async def test_prepared_write_reused_without_replaying_request(control):
+    from commander.application.queued_executor import QueuedExecutor
+    from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
+    from tests.commander.component_helpers import prepare_write
+
+    prepared = []
+    sent = []
+
+    def prepare(spec):
+        write = prepare_write(spec)
+        prepared.append(write)
+        return write
+
+    class Driver(FakeSession):
+        async def write_one(self, write):
+            sent.append(write)
+            return await super().write_one(write)
+
+    session = ProtocolSession("WT01", Driver(), protocol="modbus")
+    executor = QueuedExecutor(control, lambda _: session, lambda _: True, prepare)
+    try:
+        specs = (make_spec("P"), make_spec("Q", value=-2.0))
+        commands = await executor.accept(specs, caller_id="energy_manager", request_id="pq")
+        for command in commands:
+            assert (await executor.wait(command.command_id)).state is CommandState.SUCCEEDED
+        replay = await executor.accept(specs, caller_id="energy_manager", request_id="pq")
+        assert replay == commands
+        assert len(prepared) == len(sent) == 2
+        assert sent[0] is prepared[0] and sent[1] is prepared[1]
+    finally:
+        await executor.close()

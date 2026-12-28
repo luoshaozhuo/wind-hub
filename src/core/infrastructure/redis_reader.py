@@ -34,6 +34,8 @@ class RedisReader:
             raise RedisStateError("invalid Redis database index")
         self._db_index = db_index
         self._password = password
+        self._last_keys: tuple[str, ...] = ()
+        self._request = b""
 
     async def _line(self, reader: asyncio.StreamReader) -> bytes:
         value = await asyncio.wait_for(reader.readline(), self._timeout)
@@ -87,14 +89,21 @@ class RedisReader:
 
     async def mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
         """只读精确键，不扫描，也不从其他逻辑库回退。"""
-        if not keys or len(keys) > 4096 or len(set(keys)) != len(keys):
+        if not keys or len(keys) > 4096:
             raise RedisStateError("duplicate or invalid Redis point selection")
+        if keys != self._last_keys:
+            if len(set(keys)) != len(keys):
+                raise RedisStateError("duplicate or invalid Redis point selection")
+            self._request = _command("MGET", *keys)
+            self._last_keys = tuple(keys)
+        # 只复用请求字节，不能跨并发读取借用后一次调用的键或数据。
+        request = self._request
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self._host, self._port), self._timeout
         )
         try:
             await self._select(reader, writer)
-            writer.write(_command("MGET", *keys))
+            writer.write(request)
             await asyncio.wait_for(writer.drain(), self._timeout)
             header = await self._line(reader)
             if not header.startswith(b"*") or int(header[1:]) != len(keys):

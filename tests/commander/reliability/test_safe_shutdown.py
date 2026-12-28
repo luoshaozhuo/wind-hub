@@ -18,6 +18,7 @@ def test_unsettled_stop_exits_nonzero(monkeypatch: pytest.MonkeyPatch) -> None:
         service = Mock(stop=AsyncMock(return_value=frozenset({"WTG_SIM01"})))
         await main._shutdown(service, None, asyncio.Event())
 
+    monkeypatch.setattr(main, "freeze_startup_objects", Mock())
     monkeypatch.setattr(main, "serve", serve)
     assert main.main() == 1
 

@@ -39,3 +39,39 @@ def test_reliable_metrics_expose_invalid_batch_dlq_and_filtered_ack() -> None:
     assert snapshot[prefix + "filtered_ack_batches_total"]["value"] == 2
     assert snapshot[prefix + "filtered_ack_values_total"]["value"] == 7
     assert snapshot[prefix + "rejected_batches_total"]["value"] == 1
+
+
+def test_online_latency_matches_snapshot_after_rollover_and_merge() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    window = LatencyWindow(window_ms=2000)
+    old = LatencyWindow(window_ms=2000)
+    old.add(start, 80, count=4)
+    for i in range(36):
+        now = start + timedelta(milliseconds=125 * i)
+        window.add(now, 4_000_000.0 if i == 12 else float(i % 9), count=i + 1)
+        if i == 4:
+            window.absorb(old)
+        for dt in (-500, 0, 250, 3000):
+            at = now + timedelta(milliseconds=dt)
+            ref = LatencyWindow.percentile((window.snapshot(),), now=at, window_ms=2000)
+            assert window.current_p99(now=at, window_ms=2000) == ref
+
+
+async def test_partial_metric_refresh_does_not_publish_a_torn_snapshot() -> None:
+    from unittest.mock import AsyncMock
+
+    from sink_service.infrastructure.runtime import SinkRuntime
+
+    old = {"old": {"value": 1}}
+    child = SimpleNamespace(generation="a", metrics=old)
+    first = {"metrics": {"a": {"value": 2}}, "next_offset": 1}
+    last = {"metrics": {"b": {"value": 3}}, "next_offset": 0}
+    runtime = object.__new__(SinkRuntime)
+    runtime._call = AsyncMock(side_effect=[first, TimeoutError(), first, last])
+    with pytest.raises(TimeoutError):
+        await runtime._refresh_metrics(child)
+    assert child.metrics == {"old": {"value": 1}}
+    await runtime._refresh_metrics(child)
+    assert child.metrics == {"a": {"value": 2}, "b": {"value": 3}}

@@ -149,7 +149,7 @@ def _session(device, port, pause):
             await asyncio.Event().wait()
 
         driver.write_one = blocked
-    return ProtocolSession(device, driver, prepare_write, protocol="modbus")
+    return ProtocolSession(device, driver, protocol="modbus")
 
 
 @pytest.mark.parametrize("pending", [False, True])

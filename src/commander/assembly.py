@@ -99,9 +99,7 @@ def build_commander(
     def session(device_id: str) -> ProtocolSession:
         endpoint, table, options = manager.device_connection(device_id)
         driver = registry.create(endpoint, table, options)
-        return ProtocolSession(
-            device_id, driver, manager.prepare_write, protocol=table.protocol.name
-        )
+        return ProtocolSession(device_id, driver, protocol=table.protocol.name)
 
     service = CommanderService(
         protocol_registry=registry,

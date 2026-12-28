@@ -69,6 +69,7 @@ async def serve() -> None:
         else:
             # A structurally invalid model is not a transient connection failure.
             runtime = EnergyService(bootstrap, source)
+            del source
             break
         try:
             await asyncio.wait_for(stop.wait(), timeout=2)

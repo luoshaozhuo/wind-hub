@@ -9,7 +9,7 @@ import json
 import logging
 import time
 from collections import deque
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,7 +25,7 @@ from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
-from core.configuration.semantic_archive import SemanticBindingArchive
+from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
 from core.configuration.semantic_identity import (
     delivery_table,
     device_config_identity,
@@ -77,6 +77,18 @@ def _historical_readable_points(table: pb.RuntimePointTable) -> frozenset[str]:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _HistoryColumns:
+    """当前分发任务下，按已验证的源配置固定列映射，不缓存任何采样值。"""
+
+    physical: frozenset[str]
+    types: dict[str, str]
+    names: tuple[str, ...]
+    device_config_id: str
+    point_table_id: str
+    projection: HistoricalPointTable | None
+
+
 class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     """One serial JetStream Durable Consumer and one Kafka Device-wide ACK owner."""
 
@@ -110,7 +122,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         }
         self._data_level = delivery.data_level
         self._archive = archive
-        self._projections: dict[tuple[str, str], HistoricalPointTable] = {}
+        self._columns: dict[tuple[str, str], _HistoryColumns] = {}
         self._config_hash = source.config_hash
         settings = source.service_settings
         super().__init__(self)
@@ -535,6 +547,44 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             )
             return False
 
+    def _compile_columns(
+        self, binding: SemanticBinding, device_config_id: str, table_id: str
+    ) -> _HistoryColumns:
+        physical_points = _historical_readable_points(binding.point_table)
+        point_types = {
+            point.point_name: (
+                point.dtype
+                if self._data_level == "business"
+                else normalize_protocol_scalar_type(
+                    binding.point_table.protocol, point.raw_dtype
+                ).value
+            )
+            for point in binding.point_table.points
+            if point.point_name in physical_points
+        }
+        historical_group = frozenset(
+            point.point_name
+            for point in binding.point_table.points
+            if point.point_name in physical_points
+            and (
+                self._selector["point_group"] == "all"
+                or self._selector["point_group"] in point.point_groups
+            )
+        )
+        if historical_group != physical_points:
+            projected = delivery_table(binding.point_table, self._selector["point_group"])
+            point_types = {k: v for k, v in point_types.items() if k in historical_group}
+            device_config_id = device_config_identity(binding.device, projected)
+            table_id = point_table_identity(projected)
+        projection = (
+            bind_projection(binding.device, binding.point_table, device_config_id, table_id)
+            if self._data_level == "business"
+            else None
+        )
+        return _HistoryColumns(
+            physical_points, point_types, tuple(point_types), device_config_id, table_id, projection
+        )
+
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]
     ) -> tuple[bytes, ...]:
@@ -564,68 +614,43 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             or binding.device.farm_id != batch.wind_farm_id
         ):
             raise ValueError("source SampleBatch device identity conflicts with archive")
-        # Resolve full source columns from the immutable historical PointTable,
-        # not the selected Task PointGroup or the items themselves.
-        physical_points = _historical_readable_points(binding.point_table)
-        point_types = {
-            point.point_name: (
-                point.dtype
-                if self._data_level == "business"
-                else normalize_protocol_scalar_type(
-                    binding.point_table.protocol, point.raw_dtype
-                ).value
-            )
-            for point in binding.point_table.points
-            if point.point_name in physical_points
-        }
-        historical_group = frozenset(
-            point.point_name
-            for point in binding.point_table.points
-            if point.point_name in physical_points
-            and (
-                self._selector["point_group"] == "all"
-                or self._selector["point_group"] in point.point_groups
-            )
-        )
-        if frozenset(item.point_id for item in items) != physical_points:
+        # 每次都读取并核验归档。历史重放不能借用当前设备的点表。
+        key = batch.device_config_id, batch.point_table_id
+        columns = self._columns.get(key)
+        if columns is None:
+            columns = self._compile_columns(binding, *key)
+            if len(self._columns) >= 16:
+                del self._columns[next(iter(self._columns))]
+            self._columns[key] = columns
+        if frozenset(item.point_id for item in items) != columns.physical:
             raise ValueError("Kafka source batch is missing historical physical columns")
-        if historical_group != physical_points:
-            if historical_group != self._selector["points_by_device"][batch.device_id]:
+        if len(columns.names) != len(columns.physical):
+            if columns.types.keys() != self._selector["points_by_device"][batch.device_id]:
                 raise ValueError("分发列与历史绑定不一致")
-            projected = delivery_table(binding.point_table, self._selector["point_group"])
-            items = tuple(item for item in items if item.point_id in historical_group)
-            point_types = {k: v for k, v in point_types.items() if k in historical_group}
+            items = tuple(item for item in items if item.point_id in columns.types)
             batch = batch.model_copy(
                 update={
                     "samples": items,
-                    "device_config_id": device_config_identity(binding.device, projected),
-                    "point_table_id": point_table_identity(projected),
+                    "device_config_id": columns.device_config_id,
+                    "point_table_id": columns.point_table_id,
                 }
             )
         business_values = None
-        if self._data_level == "business":
-            # 每批仍读取并验证归档；相同语义身份无需重复构建整个运行域。
-            identity = (batch.device_config_id, batch.point_table_id)
-            history = self._projections.get(identity)
-            if history is None:
-                history = bind_projection(binding.device, binding.point_table, *identity)
-                if len(self._projections) >= 16:
-                    del self._projections[next(iter(self._projections))]
-                self._projections[identity] = history
+        history = columns.projection
+        if history is not None:
             try:
                 business_values = {
-                    item.sample_id: history.project(item.point_id, item.value) for item in items
+                    item.point_id: history.project(item.point_id, item.value) for item in items
                 }
             except Exception as exc:
                 raise ValueError(f"permanent BUSINESS projection failure: {exc}") from exc
         # The Kafka point_id always identifies the immutable source column.
         # 业务身份与单位由消费端的不可变任务解析。
-        names = tuple(sorted(point_types, key=str.encode))
         payload = encode_kafka_wide(
             project_cycle(batch, items, self._data_level, business_values),
             device_config_id=batch.device_config_id,
-            physical_points=names,
-            point_types=point_types,
+            physical_points=columns.names,
+            point_types=columns.types,
             delivery_id=self._definition.delivery_id,
         )
         # The Kafka Producer's physical Builder has a stricter ceiling than

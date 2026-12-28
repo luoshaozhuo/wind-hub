@@ -65,3 +65,66 @@ def test_remote_control_requires_explicit_boolean_binding() -> None:
     assert (
         RedisPoint("farm", "d", "is_fault", "key", 5, "none", name).business_value(payload) is True
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trace", [False, True])
+async def test_trace_optional_but_source_binding_required(trace: bool) -> None:
+    import json
+
+    from energy_manager.infrastructure.adapters.outbound.redis_state import RedisStateReader
+
+    point = RedisPoint("farm", "", "p_meas", "rt:grid:p", 1, "kW", "active")
+    row = {
+        "wind_farm_id": "farm",
+        "device_id": "grid",
+        "point_id": "p",
+        "data_level": "business",
+        "business_point_id": "active",
+        "unit": "watt",
+        "value": 750000,
+        "quality": "good",
+        "sample_time": "2026-12-01T00:00:00Z",
+        "source_time": "2026-12-01T00:00:00Z",
+        "batch_id": "cycle",
+        "sample_id": "cycle.0",
+    }
+
+    class Reader(RedisStateReader):
+        async def mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
+            assert keys == (point.redis_key,)
+            return [json.dumps(row).encode()]
+
+    reader = Reader("127.0.0.1:6379", timeout_s=1)
+    reader.trace_inputs = trace
+    sample = (await reader.read((point,)))["", "p_meas"]
+    assert (sample.value, sample.source_device, sample.batch_id) == (750, "grid", "cycle")
+    assert bool(sample.read_ns) == bool(sample.sample_id) == bool(sample.device_time) == trace
+    row["device_id"] = "other"
+    with pytest.raises(RedisStateError, match="invalid Redis sample") as error:
+        await reader.read((point,))
+    assert str(error.value.__cause__) == "Redis sample identity mismatch"
+
+
+@pytest.mark.asyncio
+async def test_redis_reuses_request_only_for_same_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from core.infrastructure.redis_reader import RedisReader
+
+    async def offline(*args: object) -> None:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(asyncio, "open_connection", offline)
+    reader = RedisReader("localhost:6379", timeout_s=1)
+    with pytest.raises(ConnectionRefusedError):
+        await reader.mget(("a", "b"))
+    first = reader._request
+    with pytest.raises(ConnectionRefusedError):
+        await reader.mget(("a", "b"))
+    assert reader._request is first
+    with pytest.raises(RedisStateError):
+        await reader.mget(("a", "a"))
+    with pytest.raises(ConnectionRefusedError):
+        await reader.mget(("b", "a"))
+    assert reader._request != first

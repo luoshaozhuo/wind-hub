@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gc
 import json
 import logging
 import signal
@@ -32,6 +33,7 @@ from core.application.runtime_reload import (
 )
 from core.domain import Device, PointTable
 from core.infrastructure.executor import configure_default_thread_pool
+from core.infrastructure.process_gc import freeze_startup_objects
 from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
 from core.infrastructure.rpc_auth import (
     ScopedBearerInterceptor,
@@ -177,7 +179,9 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         return await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
 
     async def prepare(source: CurrentRuntimeConfig) -> CollectorCandidate:
-        candidate = CollectorCandidate(source=source, plan=collector_plan(source.config))
+        candidate = CollectorCandidate(
+            source=source, plan=await asyncio.to_thread(collector_plan, source.config)
+        )
         if _static_signature(source) != static_signature:
             raise RestartRequiredError(
                 "Collector connection, listener or runtime parameters changed"
@@ -296,6 +300,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     started_acquisition = False
     started_server = False
     started_metrics = False
+    gc.callbacks.append(telemetry.observe_gc)
     try:
         await acquisition.start(plan, revision=initial.config_hash)
         started_acquisition = True
@@ -314,8 +319,10 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
                 failures,
                 initial.config_hash,
             )
+        del initial, effective, config, plan  # 热更新后由运行时持有当前配置。
         await stopped.wait()
     finally:
+        gc.callbacks.remove(telemetry.observe_gc)
         try:
             if started_server:
                 await server.stop(grace=5)
@@ -333,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--configuration-endpoint")
     parser.add_argument("--service-id")
     args = parser.parse_args(argv)
+    freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
         if args.configuration_endpoint is None and args.service_id is None:

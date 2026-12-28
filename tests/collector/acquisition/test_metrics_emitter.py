@@ -11,7 +11,7 @@ from collector.application.telemetry import CollectorTelemetry
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
-def test_fixed_window_reports_only_observed_counts() -> None:
+async def test_fixed_window_reports_only_observed_counts() -> None:
     telemetry = CollectorTelemetry(windows_seconds=(60, 300))
     now = int(datetime.now(UTC).timestamp())
     assert telemetry.fixed_window(now - 1, now + 2) == {}
@@ -22,7 +22,7 @@ def test_fixed_window_reports_only_observed_counts() -> None:
         "collector.points.collected": 4,
         "collector.points.bad": 1,
     }
-    assert telemetry.window_metrics(60)["collector.points.collected"] == 4.0
+    assert (await telemetry.window_metrics(60))["collector.points.collected"] == 4.0
     assert telemetry.metrics()["collector.points.bad"] == 1.0
 
 

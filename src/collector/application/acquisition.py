@@ -11,12 +11,13 @@ import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from collector.domain.value_objects.plan import AcquisitionPlan as AcquisitionPlan
 from collector.domain.value_objects.plan import DevicePlan as DevicePlan
 from collector.domain.value_objects.plan import apply_intent
+from contracts.ordered_values import instant
 from core.application import (
     InterrogationRequest,
     ListenHandle,
@@ -37,7 +38,7 @@ T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
 event_timing: ContextVar[int | None] = ContextVar("event_timing", default=None)
-read_timing: ContextVar[tuple[int, int, int, int, int] | None] = ContextVar(
+read_timing: ContextVar[tuple[int, int, int, int, int, int, int] | None] = ContextVar(
     "read_timing", default=None
 )
 
@@ -68,7 +69,7 @@ class DeviceWorker:
     _subscription: SubscriptionHandle | None = None
     _listener: ListenHandle | None = None
     _inflight: asyncio.Future[Any] | None = None
-    _operations: set[asyncio.Task[Any]] = field(default_factory=set)
+    _operation: asyncio.Task[Any] | None = field(default=None, init=False)
     _closed: bool = False
     _wake: asyncio.Event = field(default_factory=asyncio.Event)
     _needs_reconnect: bool = False
@@ -163,7 +164,7 @@ class DeviceWorker:
                     if (
                         self._inflight is not None
                         and not self._inflight.done()
-                        or any(not task.done() for task in self._operations)
+                        or self._operation is not None
                     ):
                         self.actual_state = "ISOLATED"
                     elif self.driver.is_open() or any(
@@ -217,8 +218,8 @@ class DeviceWorker:
             self._wake.clear()
 
     async def _recover(self) -> None:
+        """重连前释放旧采集句柄。"""
         self._good_until = 0.0
-        """Release the old acquisition handle before reconnecting."""
         self.actual_state = "RECOVERING"
         if self._recovery_started is None:
             self._recovery_started = time.monotonic()
@@ -227,14 +228,14 @@ class DeviceWorker:
                 f"collector.device.{self.plan.device.device_id}.disconnections"
             )
         self._needs_reconnect = True
-        if any(not task.done() for task in self._operations) or (
+        if self._operation is not None or (
             self._inflight is not None and not self._inflight.done()
         ):
             self.actual_state = "ISOLATED"
             return
         await self._release_handle()
         async with self._lock:
-            if any(not task.done() for task in self._operations) or (
+            if self._operation is not None or (
                 self._inflight is not None and not self._inflight.done()
             ):
                 self.actual_state = "ISOLATED"
@@ -243,6 +244,8 @@ class DeviceWorker:
             self._needs_reconnect = False
 
     async def _release_handle(self) -> None:
+        self.last_samples = ()
+        self._good_until = 0.0
         if self._poll is not None:
             self._poll.cancel()
             await asyncio.gather(self._poll, return_exceptions=True)
@@ -258,23 +261,26 @@ class DeviceWorker:
 
     async def _check_health(self) -> bool:
         async with self._lock:
-            if self._inflight is not None and not self._inflight.done():
-                self.actual_state = "ISOLATED"
-                return False
-            if not self.driver.is_open():
-                return False
-            try:
-                result = await self._bounded(self.driver.health(), self.health_timeout)
-                if not result.healthy:
-                    self.last_error = result.message or "device health check failed"
-                return bool(result.healthy)
-            except Exception as exc:
-                self.last_error = str(exc)
-                return False
+            return await self._health_locked()
 
-    async def probe_health(self) -> bool:
-        """Perform a serialized protocol health probe without reconnecting."""
-        return await self._check_health()
+    async def _health_locked(self) -> bool:
+        if self._inflight is not None and not self._inflight.done():
+            self.actual_state = "ISOLATED"
+            return False
+        if not self.driver.is_open():
+            return False
+        try:
+            result = await self._bounded(self.driver.health(), self.health_timeout)
+            if not result.healthy:
+                self.last_error = result.message or "device health check failed"
+            return bool(result.healthy)
+        except Exception as exc:
+            self.last_error = str(exc)
+            return False
+
+    async def probe_health(self, *, deadline: float) -> bool:
+        """诊断探测不触发重连。"""
+        return await self._rpc(self._health_locked, deadline)
 
     async def _start_collection(self) -> None:
         point_ids = tuple(
@@ -357,36 +363,39 @@ class DeviceWorker:
             return
         # Preserve protocol-decoded scalars. Scale/offset and BusinessPoint
         # conversion belong to Sink, using the immutable PointTable closure.
-        converted = [
-            sample for sample in samples if sample.point_id in self.plan.point_table.points
-        ]
-        if any(sample.quality is Quality.GOOD for sample in converted):
+        points = self.plan.point_table.points
+        if not all(sample.point_id in points for sample in samples):
+            samples = tuple(sample for sample in samples if sample.point_id in points)
+        if any(sample.quality is Quality.GOOD for sample in samples):
             self._mark_running()
-        if converted or self.plan.mode == "poll":
+        if samples or self.plan.mode == "poll":
             if self.telemetry is not None:
-                self.telemetry.increment("collector.points.collected", len(converted))
-                bad = sum(item.quality is Quality.BAD for item in converted)
+                self.telemetry.increment("collector.points.collected", len(samples))
+                bad = sum(item.quality is Quality.BAD for item in samples)
                 self.telemetry.increment("collector.points.bad", bad)
                 prefix = f"collector.device.{self.plan.device.device_id}."
-                self.telemetry.increment(prefix + "points.collected", len(converted))
+                self.telemetry.increment(prefix + "points.collected", len(samples))
                 self.telemetry.increment(prefix + "points.bad", bad)
-            self.last_samples = tuple(converted)
+            self.last_samples = samples
             await self.sink.publish(
                 str(self.plan.device.device_id),
-                tuple(converted),
+                samples,
                 device_type=self.plan.device_type,
                 point_table_id=self.plan.point_table_id,
                 task_id=self.plan.task_id,
                 device_config_id=self.plan.device_config_id,
                 sample_time=sample_time or datetime.now(UTC),
-                expected_point_ids=tuple(self.plan.point_table.points),
+                expected_point_ids=self.plan.point_ids,
             )
 
     @staticmethod
     def _open_slot(scheduled: float, now: float, interval: float) -> tuple[float, int]:
         """只跳过已经关闭的周期，保留当前周期原截止时间，不追补历史数据。"""
-        skipped = max(0, int((now - scheduled) / interval))
-        return scheduled + skipped * interval, skipped
+        # 二进制浮点相减可能把恰好到达的下一槽归入前一槽。
+        start_ns = round(scheduled * 1e9)
+        step_ns = round(interval * 1e9)
+        skipped = max(0, (round(now * 1e9) - start_ns) // step_ns)
+        return (start_ns + skipped * step_ns) / 1e9, skipped
 
     async def _poll_loop(self, point_ids: tuple[str, ...]) -> None:
         # 每台设备至多一个未结算事件。下次协议读取可与前次接纳重叠，
@@ -394,12 +403,32 @@ class DeviceWorker:
         pending: asyncio.Task[None] | None = None
         prefix = f"collector.device.{self.plan.device.device_id}.poll."
 
+        async def read_slot() -> tuple[tuple[ProtocolSample, ...], int, int, float]:
+            # 读取和校验都在受保护的 I/O 任务中完成。外层恢复可能晚于槽截止。
+            if ProtocolCapability.READ_MANY in self.driver.capabilities():
+                received = await self.driver.read_many(point_ids)
+                read_end = time.time_ns()
+                returned = time.monotonic_ns()
+                samples = tuple(received)
+                validate_read_many_results(point_ids, samples)
+            else:
+                # 总召只能使用本次返回值，不与监听回调或前一周期合并。
+                received = await self.driver.interrogate(InterrogationRequest())
+                read_end = time.time_ns()
+                returned = time.monotonic_ns()
+                by_point = {sample.point_id: sample for sample in received}
+                if len(by_point) != len(received) or not by_point.keys() <= set(point_ids):
+                    raise ValueError("IEC104 interrogation returned duplicate or foreign points")
+                samples = tuple(by_point[key] for key in point_ids if key in by_point)
+            return samples, read_end, returned, time.monotonic()
+
         async def admit(
             values: tuple[ProtocolSample, ...],
             stamp: datetime,
             started: float,
             read_finished: float,
             skipped: int,
+            scheduled: float,
             deadline: float,
             read_start_ns: int,
             read_end_ns: int,
@@ -411,7 +440,9 @@ class DeviceWorker:
                     read_end_ns,
                     duration_ns,
                     skipped,
-                    round((started - deadline + self.plan.interval) * 1e9),
+                    max(0, round((started - scheduled) * 1e9)),
+                    round(scheduled * 1e9),
+                    round(read_finished * 1e9),
                 )
             )
             try:
@@ -426,7 +457,7 @@ class DeviceWorker:
                     self.plan.device.device_id,
                     stamp.isoformat(),
                     skipped,
-                    (started - deadline + self.plan.interval) * 1000,
+                    max(0.0, (started - scheduled) * 1000),
                     (read_finished - started) * 1000,
                     (ended - read_finished) * 1000,
                     read_finished >= deadline,
@@ -449,30 +480,10 @@ class DeviceWorker:
                 if delay:
                     await asyncio.sleep(delay)
                 next_slot = time.monotonic()
-                origin = datetime.now(UTC)
-                slot = 0
-                step = timedelta(seconds=self.plan.interval)
                 while self.desired_state == "START" and not self._closed:
                     started = time.monotonic()
-                    next_slot, skipped = self._open_slot(next_slot, started, self.plan.interval)
-                    next_slot += self.plan.interval
-                    slot += skipped
-                    cycle_time = origin + step * slot
-                    slot += 1
-                    if self.telemetry is not None:
-                        if skipped:
-                            self.telemetry.increment("collector.poll.skipped_slots", skipped)
-                            self.telemetry.increment(prefix + "skipped_slots", skipped)
-                        self.telemetry.increment("collector.poll.executions")
-                        self.telemetry.increment(prefix + "executions")
-                        self.telemetry.observe_milliseconds(
-                            prefix + "scheduler_deviation_ms",
-                            max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
-                        )
-                        self.telemetry.observe_milliseconds(
-                            "collector.poll.scheduler_deviation_ms",
-                            max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
-                        )
+                    cpu_start = time.thread_time_ns()
+                    gc_start = self.telemetry.gc_elapsed_ns if self.telemetry else 0
                     if pending is not None and pending.done():
                         pending.result()
                         pending = None
@@ -481,43 +492,34 @@ class DeviceWorker:
                         acquired_ns = time.monotonic_ns()
                         if self._needs_reconnect or self._closed or self.desired_state != "START":
                             return
-                        # A poll slot is a scheduling target, not the protocol I/O
-                        # deadline. A slow but healthy response skips subsequent
-                        # slots without forcing a reconnect or overlapping reads.
+                        # 等锁时可能跨过多个周期。拿到会话后只启动当前槽的一次读取。
+                        interval = self.plan.interval
+                        scheduled, skipped = self._open_slot(next_slot, acquired_ns / 1e9, interval)
+                        next_slot = scheduled + interval
+                        if self.telemetry is not None:
+                            if skipped:
+                                self.telemetry.increment("collector.poll.skipped_slots", skipped)
+                                self.telemetry.increment(prefix + "skipped_slots", skipped)
+                            self.telemetry.increment("collector.poll.executions")
+                            self.telemetry.increment(prefix + "executions")
+                            self.telemetry.observe_milliseconds(
+                                prefix + "scheduler_deviation_ms",
+                                max(0.0, (started - scheduled) * 1000),
+                            )
+                            self.telemetry.observe_milliseconds(
+                                "collector.poll.scheduler_deviation_ms",
+                                max(0.0, (started - scheduled) * 1000),
+                            )
                         read_start_ns = time.time_ns()
                         read_mono = time.monotonic_ns()
-                        if ProtocolCapability.READ_MANY in self.driver.capabilities():
-                            received = await self._bounded(
-                                self.driver.read_many(point_ids), self.timeout
-                            )
-                            read_end_ns = time.time_ns()
-                            duration_ns = time.monotonic_ns() - read_mono
-                            samples = tuple(received)
-                            validate_read_many_results(point_ids, samples)
-                        else:
-                            # IEC104 has no native READ_MANY. A station interrogation
-                            # completes per CA; do not merge unrelated LISTEN callbacks.
-                            received = await self._bounded(
-                                self.driver.interrogate(InterrogationRequest()), self.timeout
-                            )
-                            read_end_ns = time.time_ns()
-                            duration_ns = time.monotonic_ns() - read_mono
-                            by_point = {sample.point_id: sample for sample in received}
-                            if len(by_point) != len(received) or not by_point.keys() <= set(
-                                point_ids
-                            ):
-                                raise ValueError(
-                                    "IEC104 interrogation returned duplicate or foreign points"
-                                )
-                            # 只有正常结束的总召允许缺测。发布器按冻结点表补缺测位，
-                            # 不能把上周期的值带入，也不能抹掉本周期已返回的其他点。
-                            samples = tuple(by_point[key] for key in point_ids if key in by_point)
-                    read_finished = time.monotonic()
+                        samples, read_end_ns, returned, read_finished = await self._bounded(
+                            read_slot(), self.timeout
+                        )
+                        duration_ns = returned - read_mono
                     self._good_until = (
-                        read_finished + 2 * self.plan.interval
+                        read_finished + 2 * interval
                         if len(samples) == len(point_ids)
                         and all(s.quality is Quality.GOOD for s in samples)
-                        and read_finished < next_slot
                         else 0.0
                     )
                     if self.telemetry is not None:
@@ -527,40 +529,45 @@ class DeviceWorker:
                         self.telemetry.observe_milliseconds(
                             prefix + "read_ms", (read_finished - started) * 1000
                         )
-                    # Never fill a closed cycle with data received after its deadline.
+                    # 多块读取以最早的协议接收时间计龄，后续块和排队不得刷新旧值。
+                    sample_time = (
+                        min(item.receive_time for item in samples)
+                        if samples
+                        else instant(read_end_ns // 1000)
+                    )
                     if read_finished >= next_slot:
+                        gc_end = self.telemetry.gc_elapsed_ns if self.telemetry else 0
                         logger.warning(
-                            "Late acquisition device=%s protocol=%s points=%d slot=%s "
+                            "Late acquisition device=%s protocol=%s points=%d sampled_at=%s "
                             "wake_delay_ms=%.3f lock_ms=%.3f setup_ms=%.3f "
-                            "io_ms=%.3f decode_ms=%.3f late_ms=%.3f",
+                            "io_ms=%.3f decode_ms=%.3f late_ms=%.3f "
+                            "loop_cpu_ms=%.3f gc_ms=%.3f",
                             self.plan.device.device_id,
                             self.plan.point_table.protocol.name,
                             len(point_ids),
-                            cycle_time.isoformat(),
-                            (started - next_slot + self.plan.interval) * 1000,
+                            sample_time.isoformat(),
+                            max(0.0, (started - scheduled) * 1000),
                             (acquired_ns - queued_ns) / 1e6,
                             (read_mono - acquired_ns) / 1e6,
                             duration_ns / 1e6,
                             (read_finished - (read_mono + duration_ns) / 1e9) * 1000,
                             (read_finished - next_slot) * 1000,
+                            (time.thread_time_ns() - cpu_start) / 1e6,
+                            (gc_end - gc_start) / 1e6,
                         )
                         if self.telemetry is not None:
-                            self.telemetry.increment("collector.poll.late_discarded")
-                            self.telemetry.increment(prefix + "late_discarded")
-                        # The data missed its sampling window, but a completed
-                        # healthy read still establishes a working session.
-                        if any(sample.quality is Quality.GOOD for sample in samples):
-                            self._mark_running()
-                        samples = ()
+                            self.telemetry.increment("collector.poll.late_reads")
+                            self.telemetry.increment(prefix + "late_reads")
                     if pending is not None:
                         await asyncio.shield(pending)
                     pending = asyncio.create_task(
                         admit(
                             samples,
-                            cycle_time,
+                            sample_time,
                             started,
                             read_finished,
                             skipped,
+                            scheduled,
                             next_slot,
                             read_start_ns,
                             read_end_ns,
@@ -588,6 +595,8 @@ class DeviceWorker:
 
     async def stop(self) -> None:
         self._closed = True
+        self.last_samples = ()
+        self._good_until = 0.0
         self.desired_state = "STOP"
         self.actual_state = "STOPPING"
         if self._monitor is not None:
@@ -600,8 +609,8 @@ class DeviceWorker:
             self._poll = None
         # Active RPC work and protocol I/O own the same session. Wait for
         # both before releasing it, without holding their acquisition lock.
-        if self._operations:
-            await asyncio.gather(*tuple(self._operations), return_exceptions=True)
+        if self._operation is not None:
+            await asyncio.gather(self._operation, return_exceptions=True)
         await self._settle()
         async with self._lock:
             if self._subscription is not None:
@@ -613,66 +622,79 @@ class DeviceWorker:
             await self.driver.close()
             self.actual_state = "STOPPED"
 
-    def submit_health(self) -> asyncio.Task[bool]:
-        """Own diagnostic health I/O beyond gRPC cancellation or timeout."""
-        task = asyncio.create_task(self.probe_health())
-        self._operations.add(task)
-        task.add_done_callback(self._operations.discard)
-        return task
+    async def _rpc(self, call: Callable[[], Awaitable[T]], deadline: float) -> T:
+        """排队可以撤销，启动后的操作持有会话直到结束。"""
 
-    def submit_read(self, point_ids: tuple[str, ...]) -> asyncio.Task[tuple[ProtocolSample, ...]]:
-        """Own active reads after the requesting RPC times out or disconnects."""
-        task = asyncio.create_task(self.read(point_ids))
-        self._operations.add(task)
-        task.add_done_callback(self._operations.discard)
-        return task
+        async def invoke() -> T:
+            async with self._lock:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("device RPC expired in queue")
+                if self._closed or self._needs_reconnect:
+                    raise RuntimeError("device session unavailable")
+                self._operation = asyncio.current_task()
+                try:
+                    return await call()
+                finally:
+                    self._operation = None
 
-    def submit_interrogation(
-        self, request: InterrogationRequest
-    ) -> asyncio.Task[tuple[ProtocolSample, ...]]:
-        task = asyncio.create_task(self.interrogate(request))
-        self._operations.add(task)
-        task.add_done_callback(self._operations.discard)
-        return task
+        task = asyncio.create_task(invoke())
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if self._operation is not task:
+                task.cancel()
+            # 已开始的协议调用可能在 RPC 退出后才失败。
+            task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+            raise
 
-    async def read(self, point_ids: tuple[str, ...]) -> tuple[ProtocolSample, ...]:
+    async def read(
+        self, point_ids: tuple[str, ...], *, deadline: float
+    ) -> tuple[ProtocolSample, ...]:
         """One active read, sharing exclusive session access with background reads."""
         for point_id in point_ids:
             point = self.plan.point_table.points.get(point_id)
             if point is None or point.access not in (PointAccess.READ, PointAccess.READ_WRITE):
                 raise ValueError(f"unknown or non-readable point: {point_id}")
-        async with self._lock:
-            if not self.driver.is_open():
-                raise RuntimeError("device is not connected")
-            capabilities = self.driver.capabilities()
-            if ProtocolCapability.READ_MANY in capabilities:
-                samples = tuple(await self._bounded(self.driver.read_many(point_ids), self.timeout))
-            elif ProtocolCapability.READ in capabilities:
-                deadline = time.monotonic() + self.timeout
-                values: list[ProtocolSample] = []
-                for point_id in point_ids:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise TimeoutError("active read deadline expired")
-                    values.append(await self._bounded(self.driver.read_one(point_id), remaining))
-                samples = tuple(values)
-            else:
-                raise ValueError("device does not support active reading")
-            expected = set(point_ids)
-            received_ids = [sample.point_id for sample in samples]
-            if len(received_ids) != len(set(received_ids)):
-                raise ValueError("duplicate points returned by protocol")
-            if not set(received_ids).issubset(expected):
-                raise ValueError("protocol returned unrequested points")
-            return samples
+        return await self._rpc(lambda: self._read_locked(point_ids, deadline), deadline)
 
-    async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
-        async with self._lock:
+    async def _read_locked(
+        self, point_ids: tuple[str, ...], deadline: float
+    ) -> tuple[ProtocolSample, ...]:
+        if not self.driver.is_open():
+            raise RuntimeError("device is not connected")
+        capabilities = self.driver.capabilities()
+        if ProtocolCapability.READ_MANY in capabilities:
+            samples = tuple(await self._bounded(self.driver.read_many(point_ids), self.timeout))
+        elif ProtocolCapability.READ in capabilities:
+            deadline = min(deadline, time.monotonic() + self.timeout)
+            values: list[ProtocolSample] = []
+            for point_id in point_ids:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("active read deadline expired")
+                values.append(await self._bounded(self.driver.read_one(point_id), remaining))
+            samples = tuple(values)
+        else:
+            raise ValueError("device does not support active reading")
+        expected = set(point_ids)
+        received_ids = [sample.point_id for sample in samples]
+        if len(received_ids) != len(set(received_ids)):
+            raise ValueError("duplicate points returned by protocol")
+        if not set(received_ids).issubset(expected):
+            raise ValueError("protocol returned unrequested points")
+        return samples
+
+    async def interrogate(
+        self, request: InterrogationRequest, *, deadline: float
+    ) -> tuple[ProtocolSample, ...]:
+        async def invoke() -> tuple[ProtocolSample, ...]:
             if not self.driver.is_open():
                 raise RuntimeError("device is not connected")
             if ProtocolCapability.INTERROGATE not in self.driver.capabilities():
                 raise ValueError("interrogation not supported")
             return tuple(await self._bounded(self.driver.interrogate(request), self.timeout))
+
+        return await self._rpc(invoke, deadline)
 
 
 class CollectorAcquisition:

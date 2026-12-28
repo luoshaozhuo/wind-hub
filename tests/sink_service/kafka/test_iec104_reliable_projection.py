@@ -87,6 +87,7 @@ def _runtime(table: pb.RuntimePointTable) -> CurrentReliableDeliveryRuntime:
         delivery_id="delivery-rel", sink_id="target", channel="reliable", desired_state="START"
     )
     runtime._data_level = "protocol"
+    runtime._columns = {}
     runtime._selector = {"point_group": "all", "collector_task_id": "collect"}
     runtime._reliable = {"max_record_bytes": 131072}
     return runtime
@@ -135,3 +136,23 @@ def test_conflicting_iec104_asdu_declarations_are_rejected() -> None:
     field.value.string_value = "C_SE_NC_1"
     with pytest.raises(ValueError, match="conflicting ASDU"):
         _historical_readable_points(table)
+
+
+async def test_reuse_only_columns_and_revalidate_archive() -> None:
+    batch = _batch()
+    runtime = _runtime(_table())
+    first = await runtime._encode_kafka_wide(batch, batch.samples)
+    plan = next(iter(runtime._columns.values()))
+    samples = (batch.samples[0].model_copy(update={"value": 41}), *batch.samples[1:])
+    second = await runtime._encode_kafka_wide(
+        batch.model_copy(update={"samples": samples}), samples
+    )
+    assert second != first
+    assert next(iter(runtime._columns.values())) is plan
+
+    def missing(*_args: str) -> None:
+        raise FileNotFoundError
+
+    runtime._archive = SimpleNamespace(load=missing)  # type: ignore[assignment]
+    with pytest.raises(ValueError, match="historical semantic binding"):
+        await runtime._encode_kafka_wide(batch, batch.samples)

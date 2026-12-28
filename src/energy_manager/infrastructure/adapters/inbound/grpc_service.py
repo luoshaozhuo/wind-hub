@@ -427,13 +427,14 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
                 grpc.StatusCode.INVALID_ARGUMENT, "unsupported metrics scope/window"
             )
         reply = common.GetMetricsResponse()
+        sampled_at = _processed()
         for name, value in self._service.metrics().items():
             reply.metrics.add(
                 name=name,
                 value=value,
                 unit="count",
                 window_ms=0,
-                sampled_at=_processed(),
+                sampled_at=sampled_at,
             )
         return reply
 

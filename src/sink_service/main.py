@@ -19,6 +19,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.infrastructure.process_gc import freeze_startup_objects
 from core.infrastructure.rpc_auth import (
     ScopedBearerInterceptor,
     load_role_tokens,
@@ -70,7 +71,7 @@ async def serve() -> None:
     async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
         # Complete DTO validation cannot mutate a child process or consume an
         # ACK. An unrelated global View change needs only a hash repin.
-        sink_plan(candidate)
+        await asyncio.to_thread(sink_plan, candidate)
         old_service = runtime.source.config.sink.service
         new_service = candidate.config.sink.service
         if (
@@ -166,6 +167,7 @@ async def serve() -> None:
                 failures,
                 source.config_hash,
             )
+        del source, sink_service  # 热更新后由运行时持有当前配置。
         await stopped.wait()
     finally:
         timing.cancel()
@@ -180,6 +182,7 @@ async def serve() -> None:
 
 
 def main() -> int:
+    freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
         asyncio.run(serve())

@@ -866,9 +866,7 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
     async with _listener(server, received) as (_, port):
         _, table, options = manager.device_connection(device)
         driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", port), table, options)
-        session = ProtocolSession(
-            device, driver, manager.prepare_write, protocol=table.protocol.name
-        )
+        session = ProtocolSession(device, driver, protocol=table.protocol.name)
         await session.connect()
         try:
             spec = CommandSpec(device, point, 350000.0, manager.revision)
@@ -880,7 +878,9 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
                 received_at=datetime.now(UTC),
                 receive_seq=1,
             )
-            result = await session.write_authorized(cmd, before_send=before)
+            result = await session.write_authorized(
+                cmd, manager.prepare_write(spec), before_send=before
+            )
             assert result.outcome == WriteOutcome.CONFIRMED_SUCCESS
             assert events == ["before", (point, 350000.0)]
         finally:
@@ -938,7 +938,6 @@ async def test_station_direct_protocol_frame(
     session = ProtocolSession(
         device,
         driver,
-        manager.prepare_write,
         protocol=table.protocol.name,
     )
     try:
@@ -948,7 +947,9 @@ async def test_station_direct_protocol_frame(
         command = AcceptedCommand(
             "command", "request", "energy_manager", spec, datetime.now(UTC), 1
         )
-        result = await session.write_authorized(command, before_send=before)
+        result = await session.write_authorized(
+            command, manager.prepare_write(spec), before_send=before
+        )
         assert result.outcome == WriteOutcome.CONFIRMED_SUCCESS and result.dispatched_at
         assert events == ["before", (runtime.write_events[0].event_id, point, -8000.0)]
         assert len(runtime.write_events) == 1

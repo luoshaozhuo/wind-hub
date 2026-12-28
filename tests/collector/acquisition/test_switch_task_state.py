@@ -20,6 +20,7 @@ from collector.application.acquisition import (
     AcquisitionPlan,
     CollectorAcquisition,
     DevicePlan,
+    DeviceWorker,
 )
 from core.application import (
     ConnectionHealth,
@@ -187,7 +188,10 @@ async def test_unchanged_device_keeps_driver_and_task_intent() -> None:
     try:
         key = (str(device.device_id), "task-component")
         original = runtime.workers[key]
+        await _wait_until(lambda: bool(original.last_samples))
         await runtime.set_task_intent("task-component", "STOP", "0")
+        await _wait_until(lambda: original.actual_state == "STOPPED")
+        assert not original.last_samples
         before = drivers[0]
 
         await runtime.switch_task_state(_plan(table, device), revision="r2")
@@ -198,6 +202,9 @@ async def test_unchanged_device_keeps_driver_and_task_intent() -> None:
         # A reload must not resurrect a manually stopped Task.
         assert runtime.task_intent("task-component") == "STOP"
         assert runtime.workers[key].desired_state == "STOP"
+        await runtime.set_task_intent("task-component", "START", "1")
+        await _wait_until(lambda: bool(original.last_samples))
+        assert before.connects == 2
     finally:
         await runtime.stop()
 
@@ -397,5 +404,47 @@ async def test_failed_runtime_policy_rolls_back_the_acquisition_plan() -> None:
         assert runtime.workers[old_key] is old_worker
         assert old_worker._monitor is not None
         await _wait_until(lambda: old_worker.actual_state == "RUNNING")
+    finally:
+        await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_interval_reload_changes_schedule_but_preserves_receipts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slots: list[tuple[float, float]] = []
+    open_slot = DeviceWorker._open_slot
+
+    def track(scheduled: float, now: float, interval: float) -> tuple[float, int]:
+        slot, skipped = open_slot(scheduled, now, interval)
+        slots.append((slot, interval))
+        return slot, skipped
+
+    monkeypatch.setattr(DeviceWorker, "_open_slot", staticmethod(track))
+    receipts: list[datetime] = []
+    stamps: list[datetime] = []
+
+    class Publisher(RecordingPublisher):
+        async def publish(self, *args: Any, **kwargs: Any) -> None:
+            receipts.append(min(item.receive_time for item in args[1]))
+            stamps.append(kwargs["sample_time"])
+
+    driver = FakeDriver()
+    runtime = CollectorAcquisition(lambda *_: driver, Publisher())
+    table, device = _table(), _device()
+    await runtime.start(_plan(table, device), revision="r1")
+    try:
+        await _wait_until(lambda: len(stamps) >= 2)
+        await runtime.switch_task_state(_plan(table, device, interval=0.03), revision="r2")
+        count = len(stamps)
+        await _wait_until(lambda: len(stamps) >= count + 5)
+        assert driver.connects == 1
+        assert stamps == receipts
+        assert all(a < b for a, b in zip(stamps, stamps[1:], strict=False))
+        assert slots[0][1] == 0.05
+        for (before, interval), (after, _) in zip(slots[-4:-1], slots[-3:], strict=True):
+            assert interval == 0.03
+            steps = round((after - before) / interval)
+            assert steps >= 1 and after - before == pytest.approx(steps * interval)
     finally:
         await runtime.stop()

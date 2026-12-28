@@ -601,6 +601,11 @@ async def test_real_grpc_control_watch_and_scope_separation(
     common_stub = common_rpc.CommonServiceStub(channel)
     control_stub = energy_rpc.EnergyManagerServiceStub(channel)
 
+    metrics = await common_stub.GetMetrics(
+        common.GetMetricsRequest(), metadata=_meta(QUERY_TOKEN), timeout=5
+    )
+    assert any(item.name == "pending_commander_requests" for item in metrics.metrics)
+    assert len({item.sampled_at.ToNanoseconds() for item in metrics.metrics}) == 1
     # Common query surface with typed GetConfig and Watch first frame.
     applied = await common_stub.GetConfig(common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5)
     payload = config_pb.EnergyManagerRuntimeConfig()
@@ -1145,6 +1150,7 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
             assert all(not frame.items for frame in rejected)
             assert tracked.progress == result.state and not tracked.io_settled
             assert client.unresolved == {"original"}
+            assert client.unresolved_count == 1
             with pytest.raises(CommanderAdapterError, match="unresolved"):
                 await client.submit(
                     joint, bindings, now_utc=datetime.now(UTC).timestamp(), request_id="other"

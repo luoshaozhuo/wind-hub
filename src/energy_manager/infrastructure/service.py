@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import os
 import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -55,6 +56,24 @@ class RuntimeEvent:
     observed_at: datetime
 
 
+def _redis_points(prepared: PreparedRuntime) -> tuple[RedisPoint, ...]:
+    """每个配置代只绑定一次；旧读操作仍由 DTO 身份检查隔离。"""
+    dto = prepared.dto
+    return tuple(
+        RedisPoint(
+            farm_id=dto.farm_id,
+            device_id=item.device_id,
+            role=item.point_role,
+            redis_key=item.redis_key,
+            valid_for_s=item.valid_for_s,
+            unit=item.unit,
+            business_point_id=item.business_point_id,
+        )
+        for item in dto.point_bindings
+        if item.scope in {"DEVICE", "FARM"} and item.redis_key
+    )
+
+
 class EnergyService:
     """Own active runtime, streaming state, explicit Reload and all outbound clients."""
 
@@ -62,6 +81,7 @@ class EnergyService:
         self.bootstrap = bootstrap
         prepared = prepare_runtime(first)
         self._prepared = prepared
+        self._redis_points = _redis_points(prepared)
         self.inputs: ControlInputManager = prepared.new_inputs()
         directory = Path(
             os.environ.get("WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager")
@@ -77,9 +97,8 @@ class EnergyService:
             frozenset(item.device_id for item in prepared.device_config.definitions),
         )
         self._loaded_at = datetime.now(UTC)
-        self._events: list[RuntimeEvent] = []
+        self._events: deque[RuntimeEvent] = deque(maxlen=512)
         self._next_event_id = 0
-        self._event_limit = 512
         self._started = False
         self._stopping = False
         self._redis_ok = False
@@ -102,7 +121,7 @@ class EnergyService:
             )
 
         async def prepare(candidate: CurrentRuntimeConfig) -> PreparedRuntime:
-            replacement = prepare_runtime(candidate)
+            replacement = await asyncio.to_thread(prepare_runtime, candidate)
             if (
                 replacement.dto.service_id != self._prepared.dto.service_id
                 or replacement.dto.farm_id != self._prepared.dto.farm_id
@@ -132,6 +151,7 @@ class EnergyService:
             return replacement
 
         async def activate(candidate: PreparedRuntime) -> None:
+            points = _redis_points(candidate)
             # The same lock fences Redis snapshot adoption and configuration
             # replacement. No samples from the old DTO can reach the new engine.
             async with self._read_lock:
@@ -155,6 +175,7 @@ class EnergyService:
                     if self._watch is not None:
                         await self._watch.revoke_subscriptions()
                     self._cycle_failed = False
+                self._redis_points = points
                 self._prepared = candidate
                 self._readings.clear()
             self.record("CONFIG_APPLIED", candidate.source.config_hash)
@@ -227,8 +248,6 @@ class EnergyService:
     def record(self, code: str, detail: str) -> None:
         self._next_event_id += 1
         self._events.append(RuntimeEvent(str(self._next_event_id), code, detail, datetime.now(UTC)))
-        if len(self._events) > self._event_limit:
-            del self._events[: len(self._events) - self._event_limit]
 
     def events(self) -> tuple[RuntimeEvent, ...]:
         return tuple(self._events)
@@ -249,7 +268,7 @@ class EnergyService:
             "active_control_runner": float(self._runner is not None and self._runner.running),
             "control_runner_failed": float(self._cycle_failed),
             "pending_commander_requests": float(
-                len(self._commander.unresolved) if self._commander is not None else 0
+                self._commander.unresolved_count if self._commander is not None else 0
             ),
             "runtime_events_retained": float(len(self._events)),
         }
@@ -277,12 +296,14 @@ class EnergyService:
                     or not (password := os.getenv(key))
                 ):
                     raise ValueError("invalid or unavailable Redis credential reference")
-        self._redis = RedisStateReader(
+        reader = RedisStateReader(
             dto.service.redis_endpoint,
             timeout_s=dto.service.t_rpc_s,
             password=password,
             db_index=binding.db_index if binding else 0,
         )
+        reader.trace_inputs = self._archive.mode in ("full", "incident")
+        self._redis = reader
         self._commander = CommanderClient(
             dto.service.commander_endpoint,
             token=commander_token,
@@ -395,19 +416,7 @@ class EnergyService:
         binding = self._prepared.redis_binding
         if binding:
             binding.check_active()
-        points = tuple(
-            RedisPoint(
-                farm_id=dto.farm_id,
-                device_id=item.device_id,
-                role=item.point_role,
-                redis_key=item.redis_key,
-                valid_for_s=item.valid_for_s,
-                unit=item.unit,
-                business_point_id=item.business_point_id,
-            )
-            for item in dto.point_bindings
-            if item.scope in {"DEVICE", "FARM"} and item.redis_key
-        )
+        points = self._redis_points
         if self._redis is None:
             raise RuntimeError("Redis dependency not initialized")
         if not points:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
@@ -15,12 +16,14 @@ from collector.application.acquisition import (
     DevicePlan,
     DeviceWorker,
 )
+from collector.application.telemetry import CollectorTelemetry
 from core.application import (
     ConnectionHealth,
     InterrogationRequest,
     ProtocolCapability,
     ProtocolPort,
     ProtocolSample,
+    Quality,
 )
 from core.domain import Device, DeviceId, PointTable
 from core.domain.point import Point
@@ -91,6 +94,7 @@ class FakeDriver:
 class FakePublisher:
     def __init__(self) -> None:
         self.received: list[tuple[str, tuple[ProtocolSample, ...]]] = []
+        self.stamps: list[datetime] = []
 
     def update_site(self, site_id: str) -> None:
         self.site_id = site_id
@@ -115,6 +119,7 @@ class FakePublisher:
     ) -> None:
         self.expected_point_ids = expected_point_ids
         self.last_task_id = task_id
+        self.stamps.append(sample_time)
         self.received.append((device_id, samples))
         self.last_device_type = device_type
         self.last_point_table_id = point_table_id
@@ -518,7 +523,7 @@ async def test_active_read_falls_back_to_serial_read_one() -> None:
         for point in table.points.values()
         if point.access.value in {"read", "read_write"}
     )
-    received = await worker.read(ids)
+    received = await worker.read(ids, deadline=time.monotonic() + worker.timeout)
     assert tuple(item.point_id for item in received) == ids
     assert driver.read_one_count == len(ids)
     assert driver.reads == 0
@@ -548,7 +553,7 @@ async def test_interrogation_requires_protocol_capability() -> None:
         watchdog_interval=1,
     )
     with pytest.raises(ValueError, match="interrogation not supported"):
-        await worker.interrogate(InterrogationRequest())
+        await worker.interrogate(InterrogationRequest(), deadline=time.monotonic() + worker.timeout)
 
 
 class FakeBlockedHealthDriver(FakeDriver):
@@ -826,11 +831,12 @@ async def test_timed_out_active_rpc_keeps_device_session_owned() -> None:
         watchdog_interval=0.1,
     )
     point_ids = tuple(table.points)
-    task = worker.submit_read(point_ids)
     with pytest.raises(TimeoutError):
-        await asyncio.wait_for(asyncio.shield(task), timeout=0.02)
-    assert not task.done()
-    assert task in worker._operations
+        await asyncio.wait_for(
+            worker.read(point_ids, deadline=time.monotonic() + worker.timeout), timeout=0.05
+        )
+    task = worker._operation
+    assert task is not None and not task.done() and driver.reads == 1
     stopping = asyncio.create_task(worker.stop())
     await asyncio.sleep(0.02)
     assert not stopping.done()
@@ -1097,6 +1103,9 @@ async def test_iec104_ambiguous_interrogation_never_publishes_history(
 
 
 def test_overrun_preserves_open_slot_without_replaying_expired_cycles() -> None:
+    assert DeviceWorker._open_slot(10, 10.099999999, 0.1) == (10, 0)
+    assert DeviceWorker._open_slot(10, 10.1, 0.1) == (10.1, 1)
+    assert DeviceWorker._open_slot(10, 10.2, 0.1) == (10.2, 2)
     assert DeviceWorker._open_slot(10, 10.001, 0.1) == (10, 0)
     assert DeviceWorker._open_slot(10, 10.245, 0.1) == (10.2, 2)
     assert DeviceWorker._open_slot(10, 10.5, 0.125) == (10.5, 4)
@@ -1129,3 +1138,152 @@ async def test_poll_overlaps_one_admission_without_unbounded_prefetch(monkeypatc
         release.set()
         await asyncio.gather(task, return_exceptions=True)
     assert len(publisher.received) == 1
+
+
+@pytest.mark.parametrize("late_driver", [False, True])
+async def test_poll_keeps_original_reception_across_slot_boundary(late_driver: bool) -> None:
+    device, table, device_type, point_table_id = _device()
+
+    class DelayedDriver(FakeDriver):
+        async def read_many(self, point_ids: tuple[str, ...]) -> tuple[ProtocolSample, ...]:
+            result = await super().read_many(point_ids)
+            if self.reads == 1:
+                if late_driver:
+                    await asyncio.sleep(0.08)
+                else:
+                    # 驱动已返回，阻塞外层轮询恢复，不延迟本次读取。
+                    asyncio.get_running_loop().call_soon(time.sleep, 0.08)
+            return result
+
+    publisher = FakePublisher()
+    worker = DeviceWorker(
+        DevicePlan(
+            device,
+            table,
+            0.05,
+            "START",
+            "poll",
+            device_type,
+            point_table_id,
+            "task-component",
+            "device_farm-a.0.0",
+        ),
+        cast(ProtocolPort, DelayedDriver()),
+        publisher,
+        1,
+        1,
+        1,
+    )
+    worker.telemetry = CollectorTelemetry()
+    await worker.start()
+    try:
+        async with asyncio.timeout(1):
+            while not publisher.received:
+                await asyncio.sleep(0.005)
+        (sample,) = publisher.received[0][1]
+        assert sample.value == 1 and sample.quality is Quality.GOOD
+        assert publisher.stamps[0] == sample.receive_time
+        if late_driver:
+            assert worker.telemetry.metrics()["collector.poll.late_reads"] >= 1
+    finally:
+        await worker.stop()
+
+
+async def test_late_interrogation_preserves_oldest_receipt_and_quality(monkeypatch) -> None:
+    worker, driver, publisher = _iec104_history_worker(("p2", "p1"))
+    worker.plan = replace(worker.plan, interval=0.02)
+    first = datetime.now(UTC)
+
+    async def read(request):
+        await asyncio.sleep(0.055)
+        last = datetime.now(UTC)
+        return (
+            ProtocolSample("p2", 42, first, receive_time=first),
+            ProtocolSample("p1", None, last, receive_time=last, quality=Quality.BAD),
+        )
+
+    monkeypatch.setattr(driver, "interrogate", read)
+    task = asyncio.create_task(worker._poll_loop(("p1", "p2")))
+    try:
+        async with asyncio.timeout(1):
+            while not publisher.received:
+                await asyncio.sleep(0.002)
+        assert publisher.stamps[0] == first
+        bad, good = publisher.received[0][1]
+        assert bad.quality is Quality.BAD and bad.receive_time > first
+        assert good.quality is Quality.GOOD and good.value == 42
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await worker._settle()
+
+
+async def test_communication_timeout_never_admits_unsettled_read(monkeypatch) -> None:
+    worker, driver, publisher = _iec104_history_worker(("p1", "p2"))
+    worker.timeout = 0.02
+    release = asyncio.Event()
+    read = driver.interrogate
+
+    async def blocked(request):
+        await release.wait()
+        return await read(request)
+
+    monkeypatch.setattr(driver, "interrogate", blocked)
+    try:
+        await asyncio.wait_for(worker._poll_loop(("p1", "p2")), 1)
+        assert worker.actual_state == "FAULTED"
+        assert worker._inflight is not None
+    finally:
+        release.set()
+        await worker._settle()
+    assert driver.reads == 1 and not publisher.received
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_queued_rpc_cannot_start_after_expiry_or_cancellation(cancel: bool) -> None:
+    worker, driver, _ = _iec104_history_worker(("p1", "p2"))
+    async with worker._lock:
+        deadline = time.monotonic() + (1 if cancel else 0.01)
+        task = asyncio.create_task(worker.interrogate(InterrogationRequest(), deadline=deadline))
+        await asyncio.sleep(0.02)
+        if cancel:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+    if not cancel:
+        with pytest.raises(TimeoutError):
+            await task
+    await asyncio.sleep(0)
+    assert driver.reads == 0 and worker._operation is None
+
+
+async def test_poll_skips_slots_closed_while_waiting_for_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker, driver, publisher = _iec104_history_worker(("p1", "p2"))
+    worker.plan = replace(worker.plan, interval=0.05)
+    worker.telemetry = CollectorTelemetry()
+    monkeypatch.setattr("collector.application.acquisition.first_tick_delay", lambda *a, **k: 0.0)
+    original = worker._open_slot
+    openings = []
+
+    def observe(scheduled, now, interval):
+        openings.append((scheduled, now))
+        return original(scheduled, now, interval)
+
+    monkeypatch.setattr(DeviceWorker, "_open_slot", staticmethod(observe))
+    async with worker._lock:
+        task = asyncio.create_task(worker._poll_loop(("p1", "p2")))
+        await asyncio.sleep(0.125)
+        release = time.monotonic()
+    try:
+        async with asyncio.timeout(1):
+            while not publisher.received:
+                await asyncio.sleep(0.001)
+        assert openings[0][1] >= release
+        assert worker.telemetry.metrics()["collector.poll.skipped_slots"] >= 2
+        assert driver.reads == len(openings)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await worker._settle()

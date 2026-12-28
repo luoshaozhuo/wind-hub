@@ -403,21 +403,35 @@ async def test_same_caller_request_id_retry_returns_accepted_without_second_exec
     assert session.one_calls == ["setpoint"]
 
 
-async def test_same_request_id_with_different_content_is_conflict(control) -> None:
-    """同 caller_id+request_id 但规范化内容不同必须冲突拒绝。"""
-    session = FakeSession()
+@pytest.mark.parametrize("completed", [False, True])
+async def test_same_request_id_with_different_content_is_conflict(control, completed: bool) -> None:
+    """明确控制首条命令所处阶段，冲突请求不得产生第二次发送。"""
+    connected = asyncio.Event()
+
+    class Session(FakeSession):
+        async def connect(self) -> None:
+            await connected.wait()
+            await super().connect()
+
+    session = Session()
     executor = build_executor(control, {"WT01": session})
     request_id = f"req-qe-{uuid4().hex}"
-    await executor.accept([make_spec("p1")], request_id=request_id, caller_id="op")
     try:
+        (accepted,) = await executor.accept(
+            [make_spec("p1")], request_id=request_id, caller_id="op"
+        )
+        if completed:
+            connected.set()
+            assert (await wait_for_result(executor, accepted)).state is CommandState.SUCCEEDED
         with pytest.raises(
             FileExistsError,
             match="request_id already belongs to different commands",
         ):
             await executor.accept([make_spec("p2")], request_id=request_id, caller_id="op")
     finally:
+        connected.set()
         await executor.close()
-    assert session.one_calls == []
+    assert session.one_calls == (["p1"] if completed else [])
 
 
 async def test_close_keeps_hanging_native_workers_blocked(control) -> None:
@@ -605,3 +619,34 @@ async def test_replace_whole_queued_pair_without_touching_active_write(control) 
         assert session.one_calls == ["enable", "p", "q"]
     finally:
         await executor.close()
+
+
+async def test_uncontended_permit_and_cancelled_waiter() -> None:
+    import time
+
+    from commander.application.device_queue import QueueEntry
+    from commander.application.io_ownership import Permits
+
+    def entry() -> QueueEntry:
+        command = AcceptedCommand("c", "r", "operator", make_spec(), datetime.now(UTC), 1)
+        return QueueEntry(
+            command,
+            ProtocolWrite("setpoint", 12.5),
+            time.monotonic() + 5,
+            asyncio.get_running_loop().create_future(),
+        )
+
+    permits = Permits(1)
+    first = entry()
+    assert await permits.acquire(first)
+    assert first.wakeup is None
+    waiting = entry()
+    task = asyncio.create_task(permits.acquire(waiting))
+    await asyncio.sleep(0)
+    assert waiting.wakeup is not None
+    waiting.terminal_in_queue = True
+    waiting.wakeup.set()
+    assert not await task
+    permits.release()
+    assert await permits.acquire(entry())
+    permits.release()

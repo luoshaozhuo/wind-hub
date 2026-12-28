@@ -68,7 +68,16 @@ class ModeSignalBank:
         self._config = {config.mode: config for config in configs}
         if len(configs) != len(self._config):
             raise MeasurementError("duplicate mode signal configuration")
-        self._filters: dict[tuple[Mode, str], SignalPipeline] = {}
+        self._filters = {
+            (config.mode, role): SignalPipeline((LowPassOperator(tau),))
+            for config in configs
+            for role, tau in (
+                ("p_meas", config.p_time_s),
+                ("q_meas", config.q_time_s),
+                ("u_meas", config.u_time_s),
+                ("f_meas", config.f_time_s),
+            )
+        }
         self._last: dict[tuple[Mode, str], SignalValue] = {}
         self._raw: dict[tuple[Mode, str], float] = {}
         self._derivatives = {
@@ -93,19 +102,18 @@ class ModeSignalBank:
         *,
         now: float,
     ) -> ModeSignalSnapshot:
-        config = self._config.get(mode)
-        if config is None or not math.isfinite(now):
+        if mode not in self._config or not math.isfinite(now):
             raise MeasurementError("unknown mode or invalid time")
         results: dict[str, Sample] = {}
-        for role, output, tau in (
-            ("p_meas", "p_filt", config.p_time_s),
-            ("q_meas", "q_filt", config.q_time_s),
-            ("u_meas", "u_filt", config.u_time_s),
-            ("f_meas", "f_filt", config.f_time_s),
+        for role, output, unit in (
+            ("p_meas", "p_filt", "kW"),
+            ("q_meas", "q_filt", "kvar"),
+            ("u_meas", "u_filt", "V"),
+            ("f_meas", "f_filt", "Hz"),
         ):
             sample = incoming.get(role)
             key = (mode, role)
-            pipeline = self._filters.setdefault(key, SignalPipeline((LowPassOperator(tau),)))
+            pipeline = self._filters[key]
             if sample is None or not sample.valid_at(now) or isinstance(sample.value, bool | str):
                 pipeline.reset()
                 self._last.pop(key, None)
@@ -122,12 +130,6 @@ class ModeSignalBank:
                     raise MeasurementError(f"conflicting duplicate sample for {role}")
                 filtered = previous
             else:
-                unit = {
-                    "p_meas": "kW",
-                    "q_meas": "kvar",
-                    "u_meas": "V",
-                    "f_meas": "Hz",
-                }[role]
                 filtered = pipeline.apply(
                     SignalValue(float(sample.value), sample.source_timestamp, unit)
                 )

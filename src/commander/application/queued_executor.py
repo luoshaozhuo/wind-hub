@@ -129,7 +129,9 @@ class QueuedExecutor:
     ) -> tuple[AcceptedCommand, ...]:
         """Do not revoke an in-progress admission on gRPC cancellation."""
         operation = asyncio.create_task(
-            self._accept_persist_and_queue(commands, caller_id=caller_id, request_id=request_id),
+            self._accept_persist_and_queue(
+                tuple(commands), caller_id=caller_id, request_id=request_id
+            ),
             name="commander:request-admission",
         )
         self._admissions.add(operation)
@@ -168,7 +170,7 @@ class QueuedExecutor:
                 await self._writer.check_operation(item, caller_id)
             if self._closed or self._fatal or not self._storage_admission_open:
                 raise AdmissionUnavailableError("admission closed while checking permission")
-            counts = check_capacity(
+            writes = check_capacity(
                 commands,
                 self._queues,
                 self._device_batch_limit,
@@ -260,20 +262,20 @@ class QueuedExecutor:
                     raise
                 for old in old_group:
                     self._retire_queued(old)
-            for command in accepted:
+            for command, write in zip(accepted, writes, strict=True):
                 spec = command.spec
                 replaceable = spec.device_id in replaceable_devices
                 entry = QueueEntry(
                     replaceable=replaceable,
+                    write=write,
                     command=command,
                     deadline=started + self._queue_timeout,
                     finished=loop.create_future(),
-                    wakeup=asyncio.Event(),
                 )
                 entry.deadline_handle = loop.call_at(entry.deadline, self._schedule_expiry, entry)
                 self._entries[command.command_id] = entry
                 self._queues[command.spec.device_id].append(entry)
-            for device_id in counts:
+            for device_id in groups:
                 self._ensure_worker(device_id)
             return accepted
 
@@ -559,8 +561,8 @@ class QueuedExecutor:
                     member.deadline_handle.cancel()
             batch_completed = False
             try:
-                # Validate and normalize every value before recording T2.
-                writes = tuple(self._prepare_write(member.command.spec) for member in group)
+                # 接纳时已完成转换。发送前仍检查当前授权、配置版本与有效期。
+                writes = tuple(member.write for member in group)
                 # Record the complete T2 batch in memory before native I/O.
                 await self._control.executing_many(
                     tuple(member.command.command_id for member in group)

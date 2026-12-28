@@ -145,7 +145,7 @@ def test_header_does_not_repeat_point_metadata() -> None:
 def test_protocol_rejects_business_projection() -> None:
     batch = _batch(1.0, TIMES[0])
     with pytest.raises(ValueError, match="RAW/PROTOCOL"):
-        _encode(batch, projection={"s-parity-0": object()})  # type: ignore[dict-item]
+        _encode(batch, projection={"p000": object()})  # type: ignore[dict-item]
 
 
 def test_raw_requires_original_bytes() -> None:
@@ -164,7 +164,7 @@ def test_business_requires_complete_projection() -> None:
 def test_business_projection_uses_business_point_identity() -> None:
     batch = _batch(1.0, TIMES[0])
     projection = {
-        "s-parity-0": BusinessValue(
+        "p000": BusinessValue(
             business_point_id="bp.p000",
             unit="kilowatt",
             value=2.5,

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -53,6 +53,9 @@ class RedisPoint:
     valid_for_s: float
     unit: str
     business_point_id: str = ""
+    point_id: str = field(init=False)
+    origin: str | None = field(init=False)
+    target_unit: str = field(init=False)
 
     def business_value(self, payload: dict[str, Any]) -> float | bool | str:
         """拒绝旧协议值、业务点错配和跨物理量输入。"""
@@ -65,11 +68,11 @@ class RedisPoint:
             or (self.business_point_id and self.business_point_id != identity)
             or not isinstance(unit, str)
             or not unit
-            or control_unit(unit) != control_unit(self.unit)
+            or control_unit(unit) != self.target_unit
         ):
             raise RedisStateError("invalid Sink business binding")
         value = payload["value"]
-        target = control_unit(self.unit)
+        target = self.target_unit
         if self.role == "local_state_rep" and identity == "device_remote_control_enabled":
             if self.business_point_id != identity or target != "1" or type(value) is not bool:
                 raise RedisStateError("invalid remote-control status binding")
@@ -85,14 +88,18 @@ class RedisPoint:
         return value
 
     def __post_init__(self) -> None:
+        parts = self.redis_key.rsplit(":", 2)
+        object.__setattr__(self, "point_id", parts[-1])
+        object.__setattr__(
+            self, "origin", self.device_id or (parts[1] if len(parts) == 3 else None)
+        )
+        object.__setattr__(self, "target_unit", control_unit(self.unit))
         if (
             not self.farm_id
             or not self.role
             or not self.redis_key
             or not self.unit
-            or (
-                self.role in _CONTROL_UNITS and control_unit(self.unit) != _CONTROL_UNITS[self.role]
-            )
+            or (self.role in _CONTROL_UNITS and self.target_unit != _CONTROL_UNITS[self.role])
             or not math.isfinite(self.valid_for_s)
             or self.valid_for_s <= 0
         ):
@@ -102,15 +109,22 @@ class RedisPoint:
 class RedisStateReader(RedisReader):
     """Read business samples from the configured logical database."""
 
+    trace_inputs = False
+    _bindings: tuple[RedisPoint, ...] = ()
+    _keys: tuple[str, ...] = ()
+
     async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
         if not bindings:
             return {}
-        keys = tuple(item.redis_key for item in bindings)
-        started = time.time_ns()
-        mono = time.monotonic_ns()
+        if bindings is not self._bindings:
+            self._keys = tuple(item.redis_key for item in bindings)
+            self._bindings = bindings
+        keys = self._keys
+        started = time.time_ns() if self.trace_inputs else 0
+        mono = time.monotonic_ns() if self.trace_inputs else 0
         blobs = await self.mget(keys)
-        elapsed = time.monotonic_ns() - mono
-        received = time.time_ns()
+        elapsed = time.monotonic_ns() - mono if self.trace_inputs else 0
+        received = time.time_ns() if self.trace_inputs else 0
         result: dict[tuple[str, str], Sample] = {}
         for binding, blob in zip(bindings, blobs, strict=True):
             if blob is None:
@@ -121,13 +135,8 @@ class RedisStateReader(RedisReader):
                     raise TypeError("Redis sample must be object")
                 if (
                     payload.get("wind_farm_id") != binding.farm_id
-                    or (binding.device_id and payload.get("device_id") != binding.device_id)
-                    or payload.get("point_id") != binding.redis_key.split(":")[-1]
-                    or (
-                        not binding.device_id
-                        and len(binding.redis_key.rsplit(":", 2)) == 3
-                        and payload.get("device_id") != binding.redis_key.rsplit(":", 2)[1]
-                    )
+                    or (binding.origin is not None and payload.get("device_id") != binding.origin)
+                    or payload.get("point_id") != binding.point_id
                 ):
                     raise RedisStateError("Redis sample identity mismatch")
                 raw = binding.business_value(payload)
@@ -142,10 +151,10 @@ class RedisStateReader(RedisReader):
                     source_timestamp=original.timestamp(),
                     quality=quality,
                     valid_for_s=binding.valid_for_s,
-                    sample_id=str(payload.get("sample_id") or ""),
+                    sample_id=str(payload.get("sample_id") or "") if self.trace_inputs else "",
                     batch_id=str(payload.get("batch_id") or ""),
                     source_device=str(payload.get("device_id") or ""),
-                    device_time=str(payload.get("source_time") or ""),
+                    device_time=str(payload.get("source_time") or "") if self.trace_inputs else "",
                     read_ns=started,
                     received_ns=received,
                     read_duration_ns=elapsed,

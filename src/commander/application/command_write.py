@@ -89,9 +89,9 @@ class CommandWriter:
             raise SerialWriteError(
                 (), PermissionError("task authorization revoked"), current_unconfirmed=False
             )
-        authorized = isinstance(session, AuthorizedWriteSession)
+        authorized = session if isinstance(session, AuthorizedWriteSession) else None
         if (
-            not authorized
+            authorized is None
             and all(not command.spec.operation_id for command in commands)
             and len(writes) > 1
             and ProtocolCapability.WRITE_MANY in session.capabilities()
@@ -157,8 +157,10 @@ class CommandWriter:
                     )
 
                 with write_window(valid):
-                    if isinstance(session, AuthorizedWriteSession):
-                        result = await session.write_authorized(command, before_send=check)
+                    if authorized is not None:
+                        result = await authorized.write_authorized(
+                            command, write, before_send=check
+                        )
                     else:
                         await check()
                         result = await session.write_one(write)

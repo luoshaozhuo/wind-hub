@@ -14,13 +14,11 @@ import nats
 from nats.aio.client import Client
 
 from collector.application.acquisition import event_timing, read_timing
-from collector.application.batch_builder import BatchBuilder
+from collector.application.batch_builder import BatchBuilder, PackedFrame
 from collector.application.telemetry import CollectorTelemetry
-from contracts import acquisition_frame as frame
 from contracts.sample_batch import (
     DEFAULT_MAX_BATCH_BYTES,
     DEFAULT_MAX_SAMPLES_PER_BATCH,
-    SampleBatch,
 )
 from core.application import ProtocolSample
 from core.application.runtime_reload import RestartRequiredError
@@ -29,7 +27,7 @@ from core.infrastructure.control_archive import ControlArchive, start_timing
 logger = logging.getLogger(__name__)
 
 
-class _ResizableBatchQueue(asyncio.Queue[SampleBatch]):
+class _ResizableBatchQueue(asyncio.Queue[PackedFrame]):
     """A bounded async queue with a checked runtime capacity.
 
     Admission is atomic on the publisher event loop
@@ -41,22 +39,22 @@ class _ResizableBatchQueue(asyncio.Queue[SampleBatch]):
 
     def __init__(self, maxsize: int = 0) -> None:
         super().__init__(maxsize=maxsize)
-        self._pending: deque[SampleBatch] = deque()
+        self._pending: deque[PackedFrame] = deque()
 
     def resize(self, capacity: int) -> None:
         if capacity <= 0 or self.qsize() > capacity:
             raise RestartRequiredError("queued batches exceed new Collector capacity")
         self._maxsize = capacity
 
-    def pending(self) -> list[SampleBatch]:
+    def pending(self) -> list[PackedFrame]:
         """Return the batches still queued, in queue order."""
         return list(self._pending)
 
-    def put_nowait(self, item: SampleBatch) -> None:
+    def put_nowait(self, item: PackedFrame) -> None:
         super().put_nowait(item)
         self._pending.append(item)
 
-    def get_nowait(self) -> SampleBatch:
+    def get_nowait(self) -> PackedFrame:
         # asyncio.Queue.get() delegates to get_nowait(), so this covers both
         # the blocking and the non-blocking consumer.
         item = super().get_nowait()
@@ -66,14 +64,6 @@ class _ResizableBatchQueue(asyncio.Queue[SampleBatch]):
 
 class CollectorPublisher:
     """Publish bounded immutable batches to Core NATS or JetStream."""
-
-    # Keep a short per-(device, point) history of transport-confirmed samples
-    # instead of a global tail. A global tail rotates a Sink-subscribed point
-    # out under wide point fan-out, and a single latest entry loses the race
-    # against the next batch; bounded per-point history keeps correlation
-    # provable while the diagnostic payload stays small.
-    _EVIDENCE_HISTORY = 8
-    _EVIDENCE_MAX_KEYS = 256
 
     def __init__(
         self,
@@ -113,7 +103,6 @@ class CollectorPublisher:
             site_id=site_id,
             collector_id=collector_id,
             delivery=self._delivery,
-            confirmed_tasks=confirmed_tasks,
             max_staleness_ms=max_staleness_ms,
             max_samples_per_batch=max_samples_per_batch,
             max_batch_bytes=max_batch_bytes,
@@ -123,7 +112,7 @@ class CollectorPublisher:
         self._max_bytes = max_batch_bytes
         self._enqueue_timeout_s = enqueue_timeout_s
         self._queue: _ResizableBatchQueue = _ResizableBatchQueue(maxsize=capacity)
-        self._active_batch: SampleBatch | None = None
+        self._active_batch: PackedFrame | None = None
         self._connection: Client | None = None
         self._task: asyncio.Task[None] | None = None
         self.last_error = ""
@@ -141,17 +130,6 @@ class CollectorPublisher:
         self.attempted_samples = 0
         self.published_samples = 0
         self.pubacked_samples = 0
-        self._evidence: dict[tuple[str, str], deque[dict[str, str]]] = {}
-
-    @property
-    def last_sample_evidence(self) -> tuple[dict[str, str], ...]:
-        """返回按设备可过滤的有界传输确认证据，而非全局匿名 ID。"""
-        return tuple(entry.copy() for history in self._evidence.values() for entry in history)
-
-    @property
-    def last_sample_ids(self) -> tuple[str, ...]:
-        """Return identities for existing metrics consumers."""
-        return tuple(item["sample_id"] for history in self._evidence.values() for item in history)
 
     @property
     def connected(self) -> bool:
@@ -194,9 +172,9 @@ class CollectorPublisher:
         for batch in {item.batch_id: item for item in pending}.values():
             try:
                 if (
-                    not batch._frame
-                    or len(batch.samples) > max_samples_per_batch
-                    or len(batch._frame) > max_batch_bytes
+                    not batch.payload
+                    or len(batch.layout.names) > max_samples_per_batch
+                    or len(batch.payload) > max_batch_bytes
                 ):
                     raise ValueError("待发送帧缺失或超出新配置")
             except ValueError as exc:
@@ -299,7 +277,7 @@ class CollectorPublisher:
                             "callback_ns": str(entered),
                             "T04": str(end),
                             "mode": self._delivery,
-                            "count": len(batch.samples),
+                            "count": len(batch.layout.names),
                         },
                     )
         elif self._timing and (clock := read_timing.get()):
@@ -321,6 +299,8 @@ class CollectorPublisher:
                             "duration_ns": clock[2],
                             "skipped": clock[3],
                             "wake_ns": clock[4],
+                            "slot_mono_ns": clock[5],
+                            "validated_mono_ns": clock[6],
                             "count": len(samples),
                             "mode": self._delivery,
                         },
@@ -363,12 +343,12 @@ class CollectorPublisher:
         )
         return self._connection
 
-    def _needs_ack(self, batch: SampleBatch) -> bool:
+    def _needs_ack(self, batch: PackedFrame) -> bool:
         if self._confirmed_tasks is None:
             return self._delivery == "reliable"
         return batch.task_id in self._confirmed_tasks
 
-    def _mark_publish(self, batch: SampleBatch, sent_ns: int) -> None:
+    def _mark_publish(self, batch: PackedFrame, sent_ns: int) -> None:
         """T05 是调用传输的时刻，返回时间单独保留。"""
         if self._timing and self._timing.farm == batch.wind_farm_id:
             self._timing.timing(
@@ -376,13 +356,13 @@ class CollectorPublisher:
                 signal="publish",
                 at=sent_ns,
                 cycle=batch.batch_id,
-                revision=batch.device_config_id,
+                revision=batch.layout.device_config_id,
                 verbose=True,
                 detail={"T05": str(sent_ns), "returned_ns": str(time.time_ns())},
             )
 
-    async def _send(self, batch: SampleBatch) -> None:
-        ttl = batch.samples[0].max_staleness_ms
+    async def _send(self, batch: PackedFrame) -> None:
+        ttl = batch.max_staleness_ms
         if (
             not self._needs_ack(batch)
             and ttl is not None
@@ -395,17 +375,17 @@ class CollectorPublisher:
                 self._telemetry.increment("collector.publisher.dropped")
             return
         connection = await self._connect()
-        payload = batch._frame
+        payload = batch.payload
         if not payload:
             raise ValueError("缺少已编码采集帧")
-        subject = frame.subject(
-            batch.wind_farm_id, batch.collector_id, batch.task_id, batch.device_id
-        )
+        subject = batch.route
         self.attempted += 1
-        self.attempted_samples += len(batch.samples)
+        self.attempted_samples += len(batch.layout.names)
         if self._telemetry is not None:
             self._telemetry.increment("collector.publisher.attempted")
-            self._telemetry.increment("collector.publisher.samples_attempted", len(batch.samples))
+            self._telemetry.increment(
+                "collector.publisher.samples_attempted", len(batch.layout.names)
+            )
         if not self._needs_ack(batch):
             sent_ns = time.time_ns()
             await connection.publish(subject, payload)
@@ -442,42 +422,21 @@ class CollectorPublisher:
                     f"collector.device.{batch.device_id}.publisher.puback_ms", elapsed
                 )
             self.pubacked += 1
-            self.pubacked_samples += len(batch.samples)
+            self.pubacked_samples += len(batch.layout.names)
             if self._telemetry is not None:
                 self._telemetry.increment("collector.publisher.pubacked")
                 self._telemetry.increment(
-                    "collector.publisher.samples_pubacked", len(batch.samples)
+                    "collector.publisher.samples_pubacked", len(batch.layout.names)
                 )
         self.published += 1
-        self.published_samples += len(batch.samples)
-        confirmed_at = datetime.now(UTC).isoformat()
-        evidence = self._evidence
-        for sample in batch.samples:
-            key = (batch.device_id, sample.point_id)
-            history = evidence.get(key)
-            if history is None:
-                history = deque(maxlen=self._EVIDENCE_HISTORY)
-                evidence[key] = history
-            history.append(
-                {
-                    "device_id": batch.device_id,
-                    "point_id": sample.point_id,
-                    "sample_id": sample.sample_id,
-                    "confirmed_at": confirmed_at,
-                }
-            )
-        overflow = len(evidence) - self._EVIDENCE_MAX_KEYS
-        if overflow > 0:
-            for stale_key in tuple(evidence)[:overflow]:
-                del evidence[stale_key]
+        self.published_samples += len(batch.layout.names)
         if self._telemetry is not None:
-            self._telemetry.increment("collector.publisher.samples_published", len(batch.samples))
-            received = min(
-                (item.receive_time or item.sample_time for item in batch.samples),
+            self._telemetry.increment(
+                "collector.publisher.samples_published", len(batch.layout.names)
             )
             self._telemetry.observe_milliseconds(
                 "collector.publisher.latency_ms",
-                max(0.0, (datetime.now(UTC) - received).total_seconds() * 1000),
+                max(0.0, (datetime.now(UTC) - batch.received).total_seconds() * 1000),
             )
 
     async def _run(self) -> None:

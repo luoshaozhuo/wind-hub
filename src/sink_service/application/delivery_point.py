@@ -115,7 +115,7 @@ class DeliveryCycle:
 
     batch: SampleBatch
     data_level: str
-    values: Mapping[str, DeliveryValue]
+    business: Mapping[str, BusinessValue] | None
 
 
 def project_cycle(
@@ -128,17 +128,17 @@ def project_cycle(
     if not items or items != batch.samples:
         raise ValueError("Kafka requires one entire immutable device source batch")
     if level == "business":
-        if business_values is None or set(business_values) != {item.sample_id for item in items}:
+        if (
+            business_values is None
+            or len(business_values) != len(items)
+            or any(item.point_id not in business_values for item in items)
+        ):
             raise ValueError("BUSINESS requires complete historical projection")
     elif business_values is not None:
         raise ValueError("RAW/PROTOCOL cannot include business projections")
-    values = {
-        item.point_id: project_value(
-            item, level, business_values[item.sample_id] if business_values is not None else None
-        )
-        for item in items
-    }
-    return DeliveryCycle(batch, level, values)
+    elif level not in ("protocol", "raw"):
+        raise ValueError("unknown Delivery data level")
+    return DeliveryCycle(batch, level, business_values)
 
 
 def target_value(value: Scalar, conversion: str, unit: str | None) -> Scalar:

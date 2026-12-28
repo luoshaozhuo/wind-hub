@@ -16,6 +16,7 @@ import asyncio
 
 import pytest
 
+from core.application.errors import ConfigError
 from core.application.protocol_contract import PointTableUpdateStatus
 from core.domain import ConnectionEndpoint, Point, PointAccess, PointTable, Protocol
 from core.domain.identities import BusinessPointId, PointTableId
@@ -275,3 +276,18 @@ async def test_st_54_invalid_timeout_arguments_rejected_before_any_io() -> None:
     with pytest.raises(ValueError, match="timeout"):
         await driver.update_point_table(new_table, timeout=True)  # type: ignore[arg-type]
     assert driver._active_version == 1
+
+
+async def test_cached_read_plan_is_invalidated_when_only_access_changes() -> None:
+    driver = _driver(_table("t1", {"p0": _point("p0", 0)}))
+    driver._session = _OkSession()
+    key = ("p0", "p0")
+    await driver.read_many(key)
+    assert [sample.point_id for sample in await driver.read_many(key)] == list(key)
+    assert key in driver._read_plan_cache
+    changed = _table("t2", {"p0": _point("p0", 0, access=PointAccess.WRITE)})
+    result = await driver.update_point_table(changed, timeout=5.0)
+    assert result.applied
+    assert key not in driver._read_plan_cache
+    with pytest.raises(ConfigError, match="write-only"):
+        await driver.read_many(key)

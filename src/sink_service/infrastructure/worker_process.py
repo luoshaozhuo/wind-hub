@@ -19,6 +19,7 @@ from contracts import configuration_pb2 as configuration
 from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.control_archive import start_timing
+from core.infrastructure.process_gc import freeze_startup_objects
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.history_buffer import Budget
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
@@ -556,6 +557,7 @@ async def _worker_loop(
                 runtime.target_binding = (marker.parent, worker.plan.service_id)
         await worker.start()
         metric_task = asyncio.create_task(worker.run_metrics(), name=f"sink-metrics:{role}")
+        metric_rows: list[tuple[str, dict[str, float | int | str]]] = []
         _send(connection, {"type": "READY", "role": role, **worker.status()})
         while True:
             try:
@@ -574,17 +576,19 @@ async def _worker_loop(
                 elif command == "DIAGNOSE":
                     result = {"stages": worker.diagnose(str(request.get("delivery_id", "")))}
                 elif command == "METRICS":
-                    ordered = sorted(worker.metrics().items())
                     offset = request.get("offset", 0)
-                    if not isinstance(offset, int) or not 0 <= offset <= len(ordered):
+                    if offset == 0:
+                        metric_rows = sorted(worker.metrics().items())
+                    if type(offset) is not int or not 0 <= offset <= len(metric_rows):
                         raise ValueError("invalid Sink metric IPC cursor")
-                    page = ordered[offset : offset + 32]
+                    page = metric_rows[offset : offset + 32]
+                    more = offset + len(page) < len(metric_rows)
                     result = {
                         "metrics": dict(page),
-                        "next_offset": offset + len(page)
-                        if offset + len(page) < len(ordered)
-                        else 0,
+                        "next_offset": offset + len(page) if more else 0,
                     }
+                    if not more:
+                        metric_rows.clear()
                 elif command in ("START", "STOP"):
                     delivery_id = str(request.get("delivery_id", ""))
                     state = await worker.set_delivery(delivery_id, start=command == "START")
@@ -593,6 +597,7 @@ async def _worker_loop(
                     if "budget" in request:
                         worker.set_budget(request["budget"])
                     worker.repin_hash(str(request.get("new_hash", "")))
+                    metric_rows.clear()
                     result = worker.status()
                 elif command == "SHUTDOWN":
                     if marker:
@@ -791,6 +796,7 @@ def sink_worker_entry(
     marker_paths: tuple[str, ...],
 ) -> None:
     """Wait for a durable PID-owned reservation before opening native I/O."""
+    freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
         asyncio.run(_preflight_dependencies(role, config_bytes, config_hash, initially_stopped))

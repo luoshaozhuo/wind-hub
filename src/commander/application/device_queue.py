@@ -9,11 +9,13 @@ from datetime import UTC, datetime
 from itertools import islice
 
 from commander.domain.command import AcceptedCommand, CommandSpec
+from core.application.protocol_contract import ProtocolWrite
 
 
 @dataclass(slots=True)
 class QueueEntry:
     command: AcceptedCommand
+    write: ProtocolWrite
     deadline: float
     finished: asyncio.Future[None]
     replaceable: bool = False

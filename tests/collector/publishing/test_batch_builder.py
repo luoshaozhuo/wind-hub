@@ -9,6 +9,7 @@ import pytest
 
 from collector.application.batch_builder import BatchBuilder
 from core.application import ProtocolSample
+from tests.support.frame import unpack
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -67,6 +68,7 @@ def test_full_frame_order_unique_identities_and_update_site() -> None:
         point_table_id=POINT_TABLE,
         task_id="task-wtg-01",
     )
+    batches = [unpack(item) for item in batches]
     assert [len(batch.samples) for batch in batches] == [5]
     assert [item.point_id for batch in batches for item in batch.samples] == [
         f"p{i}" for i in range(5)
@@ -149,6 +151,7 @@ def test_realtime_staleness_and_reliable_identity_fields() -> None:
         point_table_id=POINT_TABLE,
         task_id="task-wtg-01",
     )[0]
+    realtime, reliable = unpack(realtime), unpack(reliable)
     assert realtime.task_id == reliable.task_id == "task-wtg-01"
     assert realtime.samples[0].max_staleness_ms == 500
     assert reliable.samples[0].max_staleness_ms is None
@@ -190,3 +193,25 @@ def test_invalid_task_identity_fails_closed() -> None:
             point_table_id=POINT_TABLE,
             task_id="task with space",
         )
+
+
+def test_task_switch_rebuilds_layout_without_mutating_pending_frames() -> None:
+    builder = _builder()
+
+    def pack(task: str):
+        return _pack(
+            builder,
+            "wtg-01",
+            (_sample("p1"),),
+            device_type=DEVICE_TYPE,
+            point_table_id=POINT_TABLE,
+            task_id=task,
+        )[0]
+
+    old = pack("task-a")
+    assert old.layout is pack("task-a").layout
+    builder.update_site("farm-a")
+    new = pack("task-b")
+    assert old.layout == new.layout
+    assert old.layout is not new.layout
+    assert old.task_id == "task-a" and new.task_id == "task-b"

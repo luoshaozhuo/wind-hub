@@ -221,10 +221,10 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         configured_window = int(settings["metrics_window_ms"])
         if request.window_ms not in (0, configured_window):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported Sink metrics window")
-        allowed = {"", "service"} | {
-            f"delivery:{task.delivery_id}" for task in self._runtime.plan.deliveries
-        }
-        if request.scope not in allowed:
+        if request.scope not in ("", "service") and not any(
+            request.scope == f"delivery:{task.delivery_id}"
+            for task in self._runtime.plan.deliveries
+        ):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown metrics scope")
         items = self._runtime.metrics()
         if request.scope.startswith("delivery:"):

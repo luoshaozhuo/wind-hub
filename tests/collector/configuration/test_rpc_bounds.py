@@ -53,13 +53,13 @@ class _SlowInterrogationWorker:
     def __init__(self) -> None:
         self.pending: list[asyncio.Task[None]] = []
 
-    def submit_interrogation(self, request: Any) -> asyncio.Task[None]:
+    async def interrogate(self, request: Any, *, deadline: float) -> None:
         async def hang() -> None:
             await asyncio.sleep(30)
 
         task = asyncio.create_task(hang())
         self.pending.append(task)
-        return task
+        await task
 
     async def cleanup(self) -> None:
         for task in self.pending:
@@ -73,11 +73,8 @@ class _FailingReadWorker:
     actual_state = "RUNNING"
     applied_revision = "a" * 64
 
-    def submit_read(self, point_ids: tuple[str, ...]) -> asyncio.Task[Any]:
-        async def fail() -> Any:
-            raise ProtocolError("protocol returned an unrequested point")
-
-        return asyncio.create_task(fail())
+    async def read(self, point_ids: tuple[str, ...], *, deadline: float) -> Any:
+        raise ProtocolError("protocol returned an unrequested point")
 
 
 class _Acquisition:
@@ -212,3 +209,28 @@ async def test_invalid_pagination_token_is_invalid_argument() -> None:
             pb.ListTasksRequest(page_token="not-a-cursor"), cast(Any, _FakeContext())
         )
     assert tasks.value.code == grpc.StatusCode.INVALID_ARGUMENT
+
+
+async def test_list_points_encodes_only_requested_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contracts import common_pb2 as common
+
+    worker = SimpleNamespace(
+        plan=SimpleNamespace(
+            point_table=SimpleNamespace(points={"p3": None, "p1": None, "p2": None})
+        )
+    )
+    rpc = _rpc(worker)
+    encoded: list[str] = []
+
+    def encode(owner: Any, name: str) -> common.PointMetadata:
+        assert owner is worker
+        encoded.append(name)
+        return common.PointMetadata(point_id=name)
+
+    monkeypatch.setattr(rpc, "_point", encode)
+    page = await rpc.ListPoints(
+        pb.ListPointsRequest(device_id="iec104-1", page_size=1, page_token="1"),
+        cast(Any, _FakeContext()),
+    )
+    assert encoded == ["p2"]
+    assert page.next_page_token == "2"

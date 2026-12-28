@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from tests.support.frame import unpack
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
 _POINT_TABLE_ID = "pt_" + "a" * 64
@@ -55,7 +56,7 @@ async def test_reliable_empty_cycle_is_packed_as_not_collected() -> None:
         expected_point_ids=("wind_speed", "active_power"),
     )
     # The empty reliable cycle is admitted and packed, not silently dropped.
-    batch = publisher._queue.get_nowait()
+    batch = unpack(publisher._queue.get_nowait())
     assert [point.point_id for point in batch.samples] == ["active_power", "wind_speed"]
     assert all(point.quality == "not_collected" for point in batch.samples)
 
