@@ -6,6 +6,7 @@ operations. The external runner only schedules cycles and serializes observation
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -86,14 +87,24 @@ class ControlCycleUseCase(Generic[ResultT]):
         commands: tuple[CommandBinding, ...],
         internal_modes: tuple[InternalModeOptions, ...],
         targets: ControlTargetsUseCase,
+        wake: asyncio.Event | None = None,
     ) -> None:
         self._engine = engine
         self._inputs = inputs
         self._targets = targets
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
-        self._dispatcher = CommandDispatchUseCase(engine, commander, commands)
+        self._dispatcher = CommandDispatchUseCase(engine, commander, commands, wake)
+        self._trace: SubmissionTrace | None = None
+        self._dispatch_ns = 0
         self._measurements: dict[str, Sample] = {}
+
+    @property
+    def busy(self) -> bool:
+        return self._dispatcher.busy
+
+    async def drain(self) -> DispatchReceipt | None:
+        return await self._dispatcher.drain()
 
     def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
         for (device_id, role), sample in readings.items():
@@ -118,7 +129,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         routes: tuple[TargetRoute, ...],
         device_ids: frozenset[str],
     ) -> None:
-        if self._dispatcher.unresolved:
+        if self.busy or self._dispatcher.unresolved:
             raise RuntimeError("unresolved Commander requests block configuration replacement")
         self._engine.apply_runtime(
             settings,
@@ -265,15 +276,31 @@ class ControlCycleUseCase(Generic[ResultT]):
             decision = "SAFETY_BLOCKED"
         if errors:
             self._engine.invalidate_candidates()
-        elif not inhibit_dispatch:
-            trace = SubmissionTrace()
+        if self._trace is not None or (not errors and not inhibit_dispatch):
+            trace = self._trace or SubmissionTrace()
             token = submission_trace.set(trace)
             try:
-                dispatched = await self._dispatcher.submit_due(
-                    now_utc=now_utc, now_monotonic=now_monotonic
-                )
-                decision = self._dispatcher.reason
+                if self._trace is not None:
+                    decision_ns = self._dispatch_ns
+                    if not errors and not inhibit_dispatch and self._engine.send_due(now_monotonic):
+                        self._engine.tick_send(
+                            now_monotonic=now_monotonic, now_utc=now_utc, busy=True
+                        )
+                    dispatched = self._dispatcher.collect_submission()
+                    if dispatched is not None:
+                        self._trace = None
+                        decision = self._dispatcher.reason
+                else:
+                    dispatched = await self._dispatcher.submit_due(
+                        now_utc=now_utc, now_monotonic=now_monotonic
+                    )
+                    decision = self._dispatcher.reason
+                    if decision == "SUBMISSION_UNCONFIRMED":
+                        self._trace = trace
+                        self._dispatch_ns = decision_ns
+                        decision = "SUBMITTING"
             except Exception as exc:
+                self._trace = None
                 decision = (
                     "CANDIDATE_SUPERSEDED"
                     if isinstance(exc, CandidateSupersededError) and not trace.rpc_started

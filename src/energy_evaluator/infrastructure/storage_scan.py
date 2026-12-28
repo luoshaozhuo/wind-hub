@@ -70,12 +70,14 @@ def inspect_rows(rows: list[Reading], left: int, right: int, gap: int) -> Segmen
         return Segment("NO_DATA", "EMPTY_RANGE")
     if count != len(selected):
         return Segment("BAD_QUALITY", "INVALID_SIGNAL", count)
-    if (
-        selected[0][0] - left > gap
-        or right - selected[-1][0] > gap
-        or any(b[0] - a[0] > gap for a, b in zip(selected, selected[1:], strict=False))
-    ):
+    if selected[0][0] - left > gap:
+        return Segment("PARTIAL", "LEADING_GAP", count)
+    if any(b[0] - a[0] > gap for a, b in zip(selected, selected[1:], strict=False)):
         return Segment("PARTIAL", "SAMPLE_GAP", count)
+    if right - selected[-1][0] > gap:
+        if any(row[0] >= right for row in rows):
+            return Segment("PARTIAL", "TRAILING_GAP", count)
+        return Segment("PENDING", "WATERMARK", count)
     return Segment("COMPLETE", samples=count)
 
 
@@ -182,6 +184,18 @@ class Scan:
             start = self.left
             rows = read(history, self.binding, self.device, start, self.right - 1)
             report = continuous(self.binding, plan, rows, self.left, self.right, self.prior)
+            if report.reason == "WATERMARK" and now >= self.right:
+                # 仅用后续观测区分延迟和缺口，不把下一段样本积分到本段。
+                following = read(
+                    history,
+                    self.binding,
+                    self.device,
+                    self.right,
+                    min(now, self.right + plan.gap * 1000),
+                )
+                if any(at >= self.right for at, _, _ in following):
+                    report.status = "PARTIAL"
+                    report.reason = "TRAILING_GAP"
         for fact in report.facts:
             history.attach_control(fact, self.revision, start)
         evidence = hashlib.sha256(json.dumps(rows, sort_keys=True).encode())

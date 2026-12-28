@@ -404,3 +404,136 @@ async def test_out_of_range_value_degrades_without_killing_reporter() -> None:
     finally:
         await conn.async_close()
         await server.stop()
+
+
+@pytest.mark.parametrize("applied", [False, True])
+async def test_termination_requires_execution_proof(applied: bool) -> None:
+    async def capture(point: str, value: Any):
+        async def check() -> bool:
+            return applied
+
+        return check
+
+    port = free_port()
+    server = DeviceIEC104Server(
+        host="127.0.0.1",
+        port=port,
+        variables={
+            "cmd": StubVariable(
+                "bool", {"ca": _CA, "ioa": 200, "type": "C_SC_NA_1", "confirmation": "act_term"}
+            )
+        },
+        store=VariableStore({"cmd": "bool"}),
+        on_write=capture,
+        allowed_writes=frozenset({"cmd"}),
+    )
+    await server.start()
+    try:
+        conn = await iec104.connect(net.TcpAddress("127.0.0.1", port), response_timeout=10)
+        try:
+            await conn.send([_single(200, True, select=False)])
+            messages = list(await asyncio.wait_for(conn.receive(), 2))
+            assert messages[0].cause is iec101.CommandResCause.ACTIVATION_CONFIRMATION
+            if applied:
+                if len(messages) == 1:
+                    messages.extend(await asyncio.wait_for(conn.receive(), 2))
+                assert messages[1].cause is iec101.CommandResCause.ACTIVATION_TERMINATION
+            else:
+                assert len(messages) == 1
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(conn.receive(), 0.15)
+        finally:
+            await conn.async_close()
+    finally:
+        await server.stop()
+
+
+@pytest.mark.parametrize("confirmation", ["act_con", "act_term"])
+@pytest.mark.parametrize("mode", ["direct", "select_execute"])
+async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmation: str) -> None:
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from core.application.protocol_contract import ProtocolWrite, WriteOutcome
+    from core.domain import ConnectionEndpoint, PointAccess
+    from core.infrastructure.protocol.iec104 import IEC104Driver
+    from industrial_gateway.application.runtime import GatewayApplicationRuntime
+    from industrial_gateway.application.simulation import SimulationCommand, SimulationOutcome
+    from industrial_gateway.infrastructure.runtime import _make_listener
+    from tests.core.protocol.conftest import make_point, make_table
+
+    port = free_port()
+    mapping = SimpleNamespace(variable_id="p", target_point_id="p")
+    control = SimpleNamespace(enabled=True, simulation=True, mappings=[mapping])
+    settings = SimpleNamespace(
+        device_id="wt",
+        desired_state="START",
+        listen_host="127.0.0.1",
+        listen_port=port,
+        control=control,
+    )
+    variable = StubVariable(
+        "float32",
+        {
+            "ca": 1,
+            "ioa": 2001,
+            "type": "C_SE_NC_1",
+            "command_mode": mode,
+            "confirmation": confirmation,
+        },
+    )
+    resolved = SimpleNamespace(protocol="iec104", variables={"p": variable}, settings=settings)
+    config = SimpleNamespace(servers={"g": resolved}, revision="rev", service=Mock())
+    runtime = GatewayApplicationRuntime(
+        config, build_listener=_make_listener, build_forwarder=Mock(), observability=Mock()
+    )
+    instance = runtime.instances["g"]
+    listener = instance.protocol_server
+    assert listener is not None
+    point = make_point(
+        "p",
+        access=PointAccess.WRITE,
+        ca=1,
+        ioa=2001,
+        type_id="C_SE_NC_1",
+        command_mode=mode,
+        confirmation=confirmation,
+    )
+    driver = IEC104Driver(ConnectionEndpoint("127.0.0.1", port), make_table("iec104", point), {})
+    instance.lifecycle.request_start()
+    await listener.start()
+    instance.lifecycle.mark_running()
+    try:
+        await driver.connect()
+        for index, value in enumerate((500.0, 500.0, 510.0)):
+            key = str(index)
+            command = SimulationCommand(
+                "c", "g", "wt", "p", value, key, "rev", datetime.now(UTC) + timedelta(seconds=3)
+            )
+            instance.permits["p"] = (command, value)
+            accept = AsyncMock(
+                return_value=SimulationOutcome(key, True, key, "ACCEPTED", generation_id="gen")
+            )
+            applied = AsyncMock(
+                return_value=SimulationOutcome(key, True, key, "APPLIED", generation_id="gen")
+            )
+            runtime.protocol_input = accept
+            runtime.protocol_result = applied
+            result = await driver.write_one(ProtocolWrite("p", value))
+            assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
+            assert result.termination_confirmed == (confirmation == "act_term")
+            accept.assert_awaited_once_with(command)
+            assert applied.await_count == int(confirmation == "act_term")
+        if mode == "select_execute":
+
+            async def revoke() -> None:
+                raise PermissionError("authorization revoked after SELECT")
+
+            with pytest.raises(PermissionError):
+                await driver.write_one(ProtocolWrite("p", 600.0, before_execute=revoke))
+            assert len(runtime.write_events) == 3
+            assert not driver.is_open()
+    finally:
+        await driver.close()
+        await listener.stop()

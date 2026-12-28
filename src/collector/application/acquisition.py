@@ -506,6 +506,20 @@ class DeviceWorker:
                         )
                     # Never fill a closed cycle with data received after its deadline.
                     if read_finished >= next_slot:
+                        logger.warning(
+                            "Late acquisition device=%s protocol=%s points=%d slot=%s "
+                            "wake_delay_ms=%.3f setup_ms=%.3f "
+                            "io_ms=%.3f decode_ms=%.3f late_ms=%.3f",
+                            self.plan.device.device_id,
+                            self.plan.point_table.protocol.name,
+                            len(point_ids),
+                            cycle_time.isoformat(),
+                            (started - next_slot + self.plan.interval) * 1000,
+                            (read_mono / 1e9 - started) * 1000,
+                            duration_ns / 1e6,
+                            (read_finished - (read_mono + duration_ns) / 1e9) * 1000,
+                            (read_finished - next_slot) * 1000,
+                        )
                         if self.telemetry is not None:
                             self.telemetry.increment("collector.poll.late_discarded")
                             self.telemetry.increment(prefix + "late_discarded")

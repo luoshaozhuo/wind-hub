@@ -200,26 +200,69 @@ class QueuedExecutor:
                     )
                 )
                 return accepted
+            # 只替换形状完全相同的连续设定组。先锁定整组，避免完成日志让出时
+            # 设备协程抢走其中一个点。单个操作、脉冲和不同调用者构成顺序边界。
+            groups: dict[str, list[CommandSpec]] = defaultdict(list)
+            for command in accepted:
+                groups[command.spec.device_id].append(command.spec)
+            replaceable_devices = set()
+            for device, specs in groups.items():
+                points = tuple(s.point_id for s in specs)
+                if (
+                    len(set(points)) != len(points)
+                    or len({s.config_reference for s in specs}) != 1
+                    or any(
+                        s.operation_id or (device, s.point_id) not in self._continuous_outputs
+                        for s in specs
+                    )
+                ):
+                    continue
+                replaceable_devices.add(device)
+                queue = self._queues[device]
+                if not queue:
+                    continue
+                last = queue[-1].command
+                old_group = tuple(
+                    e
+                    for e in queue
+                    if e.command.request_id == last.request_id
+                    and e.command.caller_id == last.caller_id
+                )
+                if (
+                    last.caller_id != caller_id
+                    or tuple(e.command.spec.point_id for e in old_group) != points
+                    or any(
+                        not e.replaceable
+                        or e.gate_acquired
+                        or e.terminal_in_queue
+                        or e.finished.done()
+                        or e.command.spec.config_reference != specs[0].config_reference
+                        for e in old_group
+                    )
+                ):
+                    continue
+                for old in old_group:
+                    old.terminal_in_queue = True
+                try:
+                    await self._control.complete_many(
+                        tuple(
+                            (
+                                e.command.command_id,
+                                CommandState.INTERRUPTED,
+                                CommandOutcome.NOT_SENT,
+                                "SUPERSEDED",
+                            )
+                            for e in old_group
+                        )
+                    )
+                except Exception as exc:
+                    self._fail_waiters(exc)
+                    raise
+                for old in old_group:
+                    self._retire_queued(old)
             for command in accepted:
                 spec = command.spec
-                replaceable = (
-                    len(accepted) == 1
-                    and not spec.operation_id
-                    and (spec.device_id, spec.point_id) in self._continuous_outputs
-                )
-                if replaceable:
-                    for old in tuple(self._queues[spec.device_id]):
-                        previous_spec = old.command.spec
-                        if (
-                            old.replaceable
-                            and not old.gate_acquired
-                            and previous_spec.point_id == spec.point_id
-                            and previous_spec.config_reference == spec.config_reference
-                            and old.command.caller_id == caller_id
-                        ):
-                            await self._terminate_queued(
-                                old, CommandState.INTERRUPTED, "SUPERSEDED"
-                            )
+                replaceable = spec.device_id in replaceable_devices
                 entry = QueueEntry(
                     replaceable=replaceable,
                     command=command,
@@ -244,6 +287,9 @@ class QueuedExecutor:
         except Exception as exc:
             self._fail_waiters(exc)
             raise
+        self._retire_queued(entry)
+
+    def _retire_queued(self, entry: QueueEntry) -> None:
         if entry.wakeup is not None:
             entry.wakeup.set()
         queue = self._queues[entry.command.spec.device_id]
@@ -252,7 +298,8 @@ class QueuedExecutor:
             if entry.deadline_handle is not None:
                 entry.deadline_handle.cancel()
             self._entries.pop(entry.command.command_id, None)
-            entry.finished.set_result(None)
+            if not entry.finished.done():
+                entry.finished.set_result(None)
 
     def _schedule_expiry(self, entry: QueueEntry) -> None:
         task = asyncio.create_task(self._expire_queued(entry))
@@ -538,27 +585,35 @@ class QueuedExecutor:
                     batch_completed = True
                     return
                 progress: list[ProtocolWriteResult] = []
-                # Enforce the deadline inside serial execution as well: a fast
-                # adapter may return after the deadline before the waiter's
-                # timeout callback gets scheduled on the event loop.
+                # 一个原生批次共用一次预算。串行事务只在前一项按时返回后续期。
+                loop = asyncio.get_running_loop()
+                timer = asyncio.timeout(self._write_timeout)
                 write_deadline = time.monotonic() + self._write_timeout
                 stop_unstarted = asyncio.Event()
                 started_count = [0]
-                native = asyncio.create_task(
-                    self._writer.write_group(
-                        session,
-                        writes,
-                        progress,
-                        tuple(member.command for member in group),
-                        stop_unstarted,
-                        started_count,
-                        write_deadline,
-                    )
-                )
+
+                def next_transaction() -> float:
+                    nonlocal write_deadline
+                    if not stop_unstarted.is_set() and not timer.expired():
+                        write_deadline = time.monotonic() + self._write_timeout
+                        timer.reschedule(loop.time() + self._write_timeout)
+                    return write_deadline
+
                 try:
-                    result = await asyncio.wait_for(
-                        asyncio.shield(native), timeout=self._write_timeout
-                    )
+                    async with timer:
+                        native = asyncio.create_task(
+                            self._writer.write_group(
+                                session,
+                                writes,
+                                progress,
+                                tuple(member.command for member in group),
+                                stop_unstarted,
+                                started_count,
+                                write_deadline,
+                                next_transaction,
+                            )
+                        )
+                        result = await asyncio.shield(native)
                 except (TimeoutError, asyncio.CancelledError):
                     # Prevent any not-yet-started serial writes after the caller
                     # has observed a terminal result. The active write remains
@@ -666,7 +721,6 @@ class QueuedExecutor:
                         )
                         if uncertain:
                             self._blocked.add(device_id)
-                        if uncertain:
                             self._evidence.track(device_id, changes)
                         await self._control.complete_many(changes)
                         if uncertain:

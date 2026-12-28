@@ -81,6 +81,7 @@ class CommandWriter:
         stop_unstarted: asyncio.Event,
         started_count: list[int],
         write_deadline: float,
+        next_transaction: Callable[[], float],
     ) -> tuple[ProtocolWriteResult, ...]:
         """Native batch for real devices; command-aware calls retain idempotent identity."""
         if any(not self._authorize(command.spec) for command in commands):
@@ -110,6 +111,8 @@ class CommandWriter:
                     TimeoutError("serial write deadline exceeded"),
                     current_unconfirmed=False,
                 )
+            if progress:
+                write_deadline = next_transaction()
             if not self._authorize(command.spec):
                 raise SerialWriteError(
                     tuple(progress),
@@ -117,13 +120,15 @@ class CommandWriter:
                     current_unconfirmed=False,
                 )
 
-            async def check(item: AcceptedCommand = command) -> None:
+            async def check(
+                item: AcceptedCommand = command, deadline: float = write_deadline
+            ) -> None:
                 try:
-                    await self._before_send(item, stop_unstarted, write_deadline)
+                    await self._before_send(item, stop_unstarted, deadline)
                     if (
                         not self._authorize(item.spec)
                         or stop_unstarted.is_set()
-                        or self._clock() >= write_deadline
+                        or self._clock() >= deadline
                         or (
                             item.spec.expires_at is not None
                             and item.spec.expires_at <= datetime.now(UTC)

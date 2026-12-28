@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, TypeVar
 
@@ -15,6 +17,7 @@ from core.infrastructure.protocol.dispatch import mark_handoff
 from .config import ModbusConfig
 
 _T = TypeVar("_T")
+_LOG = logging.getLogger(__name__)
 
 
 class _ModbusCommandNotSentError(ProtocolConnectionError):
@@ -37,6 +40,7 @@ class _ModbusSession:
     """独占一个客户端；不对正常读写增加外部串行锁。"""
 
     def __init__(self, config: ModbusConfig) -> None:
+        self._endpoint = (config.host, config.port)
         self._bit_frames: dict[int, bytes] = {}
         self._client = AsyncModbusTcpClient(
             config.host,
@@ -53,6 +57,16 @@ class _ModbusSession:
 
     def _trace_packet(self, sending: bool, packet: bytes) -> bytes:
         """只旁路复制完整响应的数据区，事务完成仍由 PyModbus 判定。"""
+        if len(packet) >= 8 and _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Modbus endpoint=%s tid=%d unit=%d fc=%d direction=%s monotonic_ns=%d",
+                self._endpoint,
+                int.from_bytes(packet[:2], "big"),
+                packet[6],
+                packet[7],
+                "send" if sending else "receive",
+                time.monotonic_ns(),
+            )
         if sending:
             mark_handoff()
             self._bit_frames.pop(int.from_bytes(packet[:2], "big"), None)

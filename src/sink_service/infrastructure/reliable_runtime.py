@@ -465,8 +465,12 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 self._snapshot_read = True
                 buf.next_replay = time.monotonic() + 0.1
                 return None
-            snapshot.advance()
         return record
+
+    def _advance_snapshot(self) -> None:
+        if self.snapshot is None:
+            raise RuntimeError("snapshot binding lost during prefetch")
+        self.snapshot.advance()
 
     async def save_remaining(self, deadline: float, *, normal_stop: bool = True) -> bool:
         """冻结未发记录，只有正常停机允许按策略另存未确认的原始写入。"""

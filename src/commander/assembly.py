@@ -79,11 +79,18 @@ def build_commander(
     settings = ServiceSettings(
         permitted_points=permitted,
         continuous_outputs=frozenset(
-            (device, point)
-            for device, points in permitted.items()
-            for point in points
-            if point
-            in {"sim_active_power_setpoint__wtg_sim", "sim_reactive_power_setpoint__wtg_sim"}
+            (route.device_id, point.point_name)
+            for route in plan.routes
+            if route.enabled
+            for point in route.points
+            if point.business_point_name
+            in {
+                "active_power_setpoint",
+                "reactive_power_setpoint",
+                "sim_active_power_setpoint",
+                "sim_reactive_power_setpoint",
+            }
+            and (route.device_id not in permitted or point.point_name in permitted[route.device_id])
         ),
         queue_timeout=_required(params, "queue_default_ms", int) / 1000,
         connect_timeout=_required(params, "connect_ms", int) / 1000,

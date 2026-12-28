@@ -272,3 +272,17 @@ def test_stopped_task_rejects_stale_scan(tmp_path):
         scanner.save(job, report, 181000000)
         assert page(ledger).total == 0
         assert ledger.db.execute("SELECT count(*) FROM ee_event").fetchone()[0] == 0
+
+
+def test_watermark_is_distinct_from_proven_gaps():
+    from energy_evaluator.infrastructure.storage_scan import inspect_rows
+
+    def inspect(*times):
+        return inspect_rows([(at, {"actual": 1}, "sample") for at in times], 0, 40, 10)
+
+    assert inspect(0, 10).status == "PENDING"
+    assert inspect(0, 10).reason == "WATERMARK"
+    assert inspect(0, 10, 40).reason == "TRAILING_GAP"
+    assert inspect(0, 10, 30).reason == "SAMPLE_GAP"
+    assert inspect(11, 20, 30).reason == "LEADING_GAP"
+    assert inspect(0, 10, 20, 30).status == "COMPLETE"

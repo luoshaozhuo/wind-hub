@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import struct
+import time
 from collections import OrderedDict
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -382,12 +384,24 @@ class ModbusDriver:
             safe_groups: list[tuple[ModbusPoint, ...]] = []
             try:
                 for group in groups:
-                    for subgroup, raw, received_at in await self._read_group(session, group):
+                    started = time.monotonic_ns()
+                    responses = await self._read_group(session, group)
+                    received = time.monotonic_ns()
+                    for subgroup, raw, received_at in responses:
                         safe_groups.append(tuple(subgroup))
                         start = subgroup[0].address
                         for point in subgroup:
                             offset = point.address - start
                             samples[point] = _sample(point, raw, received_at, offset=offset)
+                    logging.getLogger(__name__).debug(
+                        "Modbus read slave=%d first=%d points=%d groups=%d io_ns=%d decode_ns=%d",
+                        group[0].slave_id,
+                        group[0].address,
+                        len(group),
+                        len(responses),
+                        received - started,
+                        time.monotonic_ns() - received,
+                    )
             except _ModbusIllegalDataAddressError:
                 # Never retain a merged span already rejected by the server.
                 # A contiguous fallback may fail on an individually invalid

@@ -116,7 +116,9 @@ class EnergyCycleRunner:
             trials.engine = engine
         self._engine = engine
         self._manual = manual
+        self._wake = asyncio.Event()
         self._cycle = ControlCycleUseCase(
+            wake=self._wake,
             engine=engine,
             inputs=inputs,
             mode_signals=mode_signals,
@@ -132,7 +134,6 @@ class EnergyCycleRunner:
         self._device_units = dict(device_units or {})
         self._archived_samples: dict[tuple[str, str], Sample] = {}
         self._iteration_lock = asyncio.Lock()
-        self._wake = asyncio.Event()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
@@ -148,6 +149,7 @@ class EnergyCycleRunner:
                 prepared,
                 ready
                 and self.running
+                and not self._cycle.busy
                 and not self._manual.holds(time.time(), prepared.source.config_hash),
             )
 
@@ -175,6 +177,7 @@ class EnergyCycleRunner:
         async with self._iteration_lock:
             if (
                 not self.running
+                or self._cycle.busy
                 or client.unresolved
                 or self._engine.config_hash() != revision
                 or (self._trials and self._trials.blocked)
@@ -301,6 +304,9 @@ class EnergyCycleRunner:
                 self._record_error("cycle_task_failed", exc)
             finally:
                 self._task = None
+        receipt = await self._cycle.drain()
+        if receipt is not None:
+            await self._publish_dispatch(receipt)
 
     async def _loop(self) -> None:
         while not self._stop.is_set():

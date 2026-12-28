@@ -96,8 +96,10 @@ class GatewayObservabilityPort(Protocol):
     async def stop(self) -> None: ...
 
 
+ExecutionCheck = Callable[[], Awaitable[bool]]
+WriteCallback = Callable[[str, Scalar], Awaitable[ExecutionCheck | None]]
 ListenerFactory = Callable[
-    [str, ResolvedServerPort, VariableStore, Callable[[str, Scalar], Awaitable[None]]],
+    [str, ResolvedServerPort, VariableStore, WriteCallback],
     ProtocolListenerPort | None,
 ]
 ForwarderFactory = Callable[

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
+import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import grpc
@@ -39,7 +42,7 @@ class ProtocolSession:
         protocol: str,
     ) -> None:
         # IEC104 的 ACT_CON 仅表示受理，不能用来替代 ACT_TERM。
-        self._terminal_reply = protocol in {"modbus", "ads"}
+        self._protocol = protocol
         self._acknowledged: str | None = None
         self._driver = driver
         self._prepare = prepare
@@ -83,6 +86,7 @@ class ProtocolSession:
     async def write_authorized(
         self, command: AcceptedCommand, *, before_send: BeforeSend
     ) -> ProtocolWriteResult:
+        begin = time.monotonic()
         self._acknowledged = None
         spec = command.spec
         if spec.device_id != self._device_id or not self.is_open():
@@ -129,11 +133,24 @@ class ProtocolSession:
                     spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "PERMIT_REJECTED"
                 )
         await before_send()
+        if self._protocol == "iec104":
+            write = replace(write, before_execute=before_send)
         started = datetime.now(UTC)
-        result = await self._driver.write_one(write)
+        handed = time.monotonic()
+        try:
+            result = await self._driver.write_one(write)
+        finally:
+            logging.getLogger(__name__).info(
+                "Protocol write device=%s command=%s point=%s prepare_ms=%.3f driver_ms=%.3f",
+                self._device_id,
+                command.command_id,
+                spec.point_id,
+                (handed - begin) * 1000,
+                (time.monotonic() - handed) * 1000,
+            )
         # 原连接同设备串行。迟到的有效协议应答只证明此次 I/O 已终结。
         if (
-            self._terminal_reply
+            (self._protocol in {"modbus", "ads"} or result.termination_confirmed)
             and result.point_id == write.point == spec.point_id
             and result.outcome is WriteOutcome.CONFIRMED_SUCCESS
             and result.dispatched_at is not None

@@ -910,7 +910,11 @@ async def test_snapshot_during_native_settlement(engine, tmp_path, result):
     ]
     snapshot = engine._snapshot_file()
     snapshot.save((old, unread), time.monotonic() + 3)
-    assert await engine._read_snapshot() == old
+    await engine._prefetch()
+    assert list(engine.buffer.history.values()) == [old]
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    assert await send_one(engine)
+    assert engine.snapshot_admitted == engine.snapshot_confirmed == 1
     entered = asyncio.Event()
     release = asyncio.Event()
 
@@ -1081,3 +1085,53 @@ async def test_shutdown_isolates_quota_waiters_from_pending_batch(
         await asyncio.gather(*(r._task for r in runtimes if r._task is not None))
         if not recover:
             await worker.stop()
+
+
+async def test_snapshot_retry_shares_memory_replay_and_preserves_file(
+    engine, tmp_path, monkeypatch
+):
+    from sink_service.application.history_buffer import Record
+
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    await engine._verify_target()
+    file = engine._snapshot_file()
+    now = time.time()
+    stored = Record(b"k", 0, b"stored", now, "device", "disk", 1)
+    live = Record(b"m", 0, b"live", now, "device", "memory", 1)
+    file.save([stored], time.monotonic() + 3)
+    with monkeypatch.context() as patch:
+        patch.setattr(file, "peek", Mock(side_effect=OSError("transient")))
+        await engine._prefetch()
+        assert not file.offset and engine._snapshot_read and not engine._snapshot_error
+    assert engine.buffer.admit(live, now, late=True)
+    await engine._prefetch()
+    assert file.path.exists()
+    assert engine.snapshot_admitted == 1 and engine.snapshot_confirmed == 0
+    assert list(engine.buffer.history.values()) == [stored, live]
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    assert await send_one(engine)
+    assert engine.snapshot_confirmed == 1
+    assert list(engine.buffer.history.values()) == [live]
+
+
+@pytest.mark.parametrize("handoff", [False, True])
+async def test_producer_close_respects_settlement_ownership(handoff):
+    from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
+
+    output = KafkaOutput(servers=["127.0.0.1:9092"], topic="test", timeout_ms=1000)
+    producer = Mock(stop=AsyncMock())
+    output._producer = producer
+    released = asyncio.Event()
+    settlement = asyncio.create_task(released.wait())
+    output._settlements.add(settlement)
+    closing = asyncio.create_task(output.close_after_handoff() if handoff else output.close())
+    try:
+        await asyncio.sleep(0)
+        assert producer.stop.await_count == int(handoff)
+        assert not settlement.done() and not closing.done()
+    finally:
+        released.set()
+        await asyncio.wait_for(closing, 1)
+    producer.stop.assert_awaited_once()
+    assert output._producer is None

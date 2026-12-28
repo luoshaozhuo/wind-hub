@@ -571,3 +571,37 @@ async def test_pending_continuous_setpoint_supersedes_only_unsent_single(control
         assert session.one_calls == ["pulse", "setpoint"]
     finally:
         await executor.close()
+
+
+async def test_two_serial_transactions_have_separate_write_budgets(control) -> None:
+    session = FakeSession(write_delay=0.085)
+    executor = build_executor(control, {"WT01": session}, write_timeout=0.14)
+    try:
+        accepted = await executor.accept(
+            [make_spec("p"), make_spec("q")], request_id="pair", caller_id="em"
+        )
+        results = await _drain(executor, accepted)
+        assert session.one_calls == ["p", "q"]
+        assert all(result.state is CommandState.SUCCEEDED for result in results)
+    finally:
+        await executor.close()
+
+
+async def test_replace_whole_queued_pair_without_touching_active_write(control) -> None:
+    session = FakeSession(write_delay=0.1)
+    executor = build_executor(
+        control, {"WT01": session}, continuous_outputs=frozenset({("WT01", "p"), ("WT01", "q")})
+    )
+    try:
+        active = await executor.accept([make_spec("enable")], request_id="first", caller_id="em")
+        old = await executor.accept(
+            [make_spec("p"), make_spec("q")], request_id="old", caller_id="em"
+        )
+        new = await executor.accept(
+            [make_spec("p", value=1), make_spec("q", value=2)], request_id="new", caller_id="em"
+        )
+        assert all(r.outcome is CommandOutcome.NOT_SENT for r in await _drain(executor, old))
+        assert all(r.state is CommandState.SUCCEEDED for r in await _drain(executor, active + new))
+        assert session.one_calls == ["enable", "p", "q"]
+    finally:
+        await executor.close()

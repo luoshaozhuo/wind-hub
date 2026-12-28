@@ -6,7 +6,7 @@ Collector 采集结果模型或 Commander 命令用例模型。
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -41,6 +41,10 @@ class ProtocolWrite(Generic[TPoint]):
 
     point: str
     value: WritableScalar
+    # 分阶段控制在 SELECT 正确认后，再核对业务截止、授权和原事务预算。
+    before_execute: Callable[[], Awaitable[None]] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if not isinstance(self.point, str) or not self.point.strip():
@@ -72,6 +76,7 @@ class ProtocolWriteResult:
     outcome: WriteOutcome
     message: str | None = None
     dispatched_at: datetime | None = None
+    termination_confirmed: bool = False
 
     def __post_init__(self) -> None:
         point_id = self.point_id.strip()

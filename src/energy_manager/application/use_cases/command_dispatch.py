@@ -31,14 +31,24 @@ class CommandDispatchUseCase(Generic[ResultT]):
         engine: ControlEngine,
         commander: CommanderPort[ResultT],
         bindings: tuple[CommandBinding, ...],
+        wake: asyncio.Event | None = None,
     ) -> None:
+        self._wake = wake
         self._engine = engine
         self._commander = commander
         self._bindings = bindings
         self._send_lock = asyncio.Lock()
-        self._query_lock = asyncio.Lock()
+        self._poll: asyncio.Task[tuple[tuple[TrackedRequest, ResultT], ...]] | None = None
+        self._submission: asyncio.Task[TrackedRequest] | None = None
+        self._submission_hash = ""
+        self._deferred_query = False
+
         self.reason = ""
         self._submitted: dict[tuple[str, str | None, str | None], float] = {}
+
+    def _notify(self, _task: object) -> None:
+        if self._wake is not None:
+            self._wake.set()
 
     @property
     def unresolved(self) -> frozenset[str]:
@@ -51,15 +61,41 @@ class CommandDispatchUseCase(Generic[ResultT]):
     def submitted_count(self) -> int:
         return len(self._submitted)
 
+    @property
+    def busy(self) -> bool:
+        return self._submission is not None or self._poll is not None
+
+    async def drain(self) -> DispatchReceipt | None:
+        if self._poll is not None:
+            await asyncio.shield(self._poll)
+            self._collect_query()
+        if self._submission is not None:
+            await asyncio.shield(self._submission)
+            return self.collect_submission()
+        return None
+
+    def collect_submission(self) -> DispatchReceipt | None:
+        task = self._submission
+        if task is None or not task.done():
+            return None
+        self._submission = None
+        if self._deferred_query and self._wake is not None:
+            self._wake.set()
+        request = task.result()
+        self.reason = "SUBMITTED" if request.accepted else "REJECTED"
+        return DispatchReceipt(request=request, config_hash=self._submission_hash)
+
     def replace_bindings(self, bindings: tuple[CommandBinding, ...]) -> None:
         """Call only from the runner's serialized configuration boundary."""
-        if self._commander.unresolved:
+        if self.busy or self._commander.unresolved:
             raise RuntimeError("unresolved Commander requests block configuration replacement")
         self._bindings = bindings
         self._submitted.clear()
 
     def _blocked(self) -> bool:
-        return bool(self._commander.unresolved and not self._commander.isolated_devices)
+        return self.busy or bool(
+            self._commander.unresolved and not self._commander.isolated_devices
+        )
 
     async def submit_due(self, *, now_utc: float, now_monotonic: float) -> DispatchReceipt | None:
         self.reason = ""
@@ -89,24 +125,53 @@ class CommandDispatchUseCase(Generic[ResultT]):
             # Reserve before network I/O; UNKNOWN is never eligible for blind retry.
             self._submitted[key] = joint.expires_at
             self.reason = "SUBMISSION_UNCONFIRMED"
-            request = await self._commander.submit(joint, self._bindings, now_utc=now_utc)
-            self.reason = "SUBMITTED" if request.accepted else "REJECTED"
-            return DispatchReceipt(request=request, config_hash=joint.config_hash)
+            self._submission_hash = joint.config_hash
+            self._submission = asyncio.create_task(
+                self._commander.submit(joint, self._bindings, now_utc=now_utc)
+            )
+            self._submission.add_done_callback(self._notify)
+            await asyncio.sleep(0)
+            return self.collect_submission()
+
+    def _collect_query(self) -> tuple[tuple[TrackedRequest, ResultT], ...]:
+        task = self._poll
+        if task is None or not task.done():
+            return ()
+        self._poll = None
+        records = task.result()
+        isolated = self._commander.isolated_devices if self._commander.unresolved else frozenset()
+        if isolated is not None:
+            self._engine.isolate_devices(isolated)
+        if any(item.io_settled and item.progress == "UNKNOWN" for item, _ in records):
+            self._engine.require_new_cycle()
+        return records
 
     async def query_due(
         self, *, now_monotonic: float
     ) -> tuple[tuple[TrackedRequest, ResultT], ...]:
-        if self._query_lock.locked():
+        # 结果只在周期边界应用。回执未归档前不查询，不允许新查询覆盖迟到结果。
+        due = self._engine.tick_query(now_monotonic=now_monotonic, busy=self.busy)
+        if self._poll is not None:
+            return self._collect_query()
+        if self._submission is not None:
             return ()
-        async with self._query_lock:
-            if self._engine.tick_query(now_monotonic=now_monotonic) is None:
+        if not self._commander.unresolved:
+            self._deferred_query = False
+            return ()
+        if due is not None or self._deferred_query:
+            # 仅在已核实局部隔离时让本槽先服务健康设备。唤醒一次补查原请求，
+            # 不把同相位的周期查询变成永久占用发送槽的任务。
+            if (
+                not self._deferred_query
+                and self._wake is not None
+                and self._commander.isolated_devices
+                and self._engine.send_due(now_monotonic)
+            ):
+                self._deferred_query = True
+                self._wake.set()
                 return ()
-            records = await self._commander.poll_unresolved()
-            isolated = (
-                self._commander.isolated_devices if self._commander.unresolved else frozenset()
-            )
-            if isolated is not None:
-                self._engine.isolate_devices(isolated)
-            if any(item.io_settled and item.progress == "UNKNOWN" for item, _ in records):
-                self._engine.require_new_cycle()
-            return records
+            self._deferred_query = False
+            self._poll = asyncio.create_task(self._commander.poll_unresolved())
+            self._poll.add_done_callback(self._notify)
+            await asyncio.sleep(0)
+        return self._collect_query()

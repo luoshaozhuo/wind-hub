@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 
 from industrial_gateway.application.forwarding import ForwardRecord
-from industrial_gateway.application.ports.runtime import ResolvedGatewayPort, ResolvedServerPort
+from industrial_gateway.application.ports.runtime import (
+    ResolvedGatewayPort,
+    ResolvedServerPort,
+    WriteCallback,
+)
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.application.variable_store import Scalar, VariableStore
 from industrial_gateway.infrastructure.adapters.inbound.ads.server import DeviceAdsServer
@@ -20,8 +24,11 @@ def _make_listener(
     server_id: str,
     resolved: ResolvedServerPort,
     store: VariableStore,
-    on_write: Callable[[str, Scalar], Awaitable[None]],
+    on_write: WriteCallback,
 ) -> DeviceModbusServer | DeviceIEC104Server | DeviceAdsServer | None:
+    async def write(variable: str, value: Scalar) -> None:
+        await on_write(variable, value)
+
     if resolved.protocol == "modbus":
         if resolved.unit_id is None:
             raise ValueError("Modbus Server has no effective Unit ID")
@@ -37,7 +44,7 @@ def _make_listener(
             mappings=resolved.registers,
             read_stale_after_ms=resolved.settings.read_stale_after_ms,
             store=store,
-            on_write=on_write,
+            on_write=write,
             allowed_writes=(
                 frozenset(item.variable_id for item in resolved.settings.control.mappings)
                 if resolved.settings.control.enabled
@@ -54,7 +61,7 @@ def _make_listener(
             ams_port=resolved.ams_port,
             variables=resolved.variables,
             store=store,
-            on_write=on_write,
+            on_write=write,
             allowed_writes=frozenset(
                 mapping.variable_id for mapping in resolved.settings.control.mappings
             )

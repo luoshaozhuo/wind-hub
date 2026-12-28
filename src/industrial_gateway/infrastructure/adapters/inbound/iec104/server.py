@@ -2,7 +2,7 @@
 
 A Gateway Task owns exactly one listener. Each point is identified by (CA, IOA).
 Measurement quality is INVALID until a genuine Gateway value is available.
-Protocol command confirmation indicates capture, not downstream physical APPLIED.
+ACT_CON acknowledges acceptance. Configured ACT_TERM requires matching execution proof.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
@@ -19,6 +19,7 @@ from typing import Any
 from hat.drivers import iec104, net
 from hat.drivers.iec101 import common as iec101
 
+from industrial_gateway.application.ports.runtime import WriteCallback
 from industrial_gateway.application.variable_store import Scalar, VariableStore, validate_value
 
 _LOG = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class IEC104Binding:
     type_id: str
     data_type: str
     select_execute: bool
+    terminate: bool = False
 
 
 def _measurement(
@@ -126,7 +128,7 @@ class DeviceIEC104Server:
         port: int,
         variables: Mapping[str, Any],
         store: VariableStore,
-        on_write: Callable[[str, Scalar], Awaitable[None]],
+        on_write: WriteCallback,
         allowed_writes: frozenset[str],
     ) -> None:
         self._host = host
@@ -175,6 +177,9 @@ class DeviceIEC104Server:
             mode = address.get("command_mode")
             if mode not in (None, "", "direct", "select_execute"):
                 raise ValueError(f"IEC104 {name} has unsupported command mode")
+            confirmation = address.get("confirmation")
+            if confirmation not in (None, "", "act_con", "act_term"):
+                raise ValueError(f"IEC104 {name} invalid confirmation")
             binding = IEC104Binding(
                 point_id=name,
                 ca=ca,
@@ -182,6 +187,7 @@ class DeviceIEC104Server:
                 type_id=kind,
                 data_type=variable.data_type,
                 select_execute=mode == "select_execute",
+                terminate=confirmation == "act_term",
             )
             self._bindings[key] = binding
             if kind in _MONITOR_TYPES:
@@ -296,6 +302,7 @@ class DeviceIEC104Server:
     ) -> None:
         key = message.asdu_address, message.io_address
         binding = self._bindings.get(key)
+        check = None
         accepted = False
         if (
             binding is not None
@@ -316,10 +323,10 @@ class DeviceIEC104Server:
                     and selection[0] == value
                     and monotonic() <= selection[1]
                 ):
-                    await self._on_write(binding.point_id, value)
+                    check = await self._on_write(binding.point_id, value)
                     await self._store.update(binding.point_id, value)
                     accepted = True
-            except (TypeError, ValueError, RuntimeError):
+            except (TypeError, ValueError, RuntimeError, PermissionError):
                 _LOG.warning("IEC104 rejected control at %s", key, exc_info=True)
         await conn.send(
             [
@@ -329,8 +336,16 @@ class DeviceIEC104Server:
                 )
             ]
         )
-        # Commander queue acceptance is NOT proof of physical completion.
-        # Do not emit ACT_TERM before the physical APPLIED result is available.
+        # 选择、仅转发、拒绝或没有同代安装凭证时都不能产生终止报文。
+        if accepted and binding and binding.terminate and check is not None and await check():
+            await conn.send(
+                [
+                    message._replace(
+                        is_negative_confirm=False,
+                        cause=iec101.CommandResCause.ACTIVATION_TERMINATION,
+                    )
+                ]
+            )
 
     async def _report_changes(self) -> None:
         observed: dict[tuple[int, int], int] = {}

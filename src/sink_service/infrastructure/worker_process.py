@@ -71,6 +71,7 @@ class SinkDataWorker:
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
         self._producers: dict[str, KafkaOutput] = {}
+        self._handoff_closes: set[asyncio.Task[None]] = set()
         self._reliable_quota: OutputQuota | None = None
         self._started = False
         self.handoff_count = 0
@@ -222,6 +223,22 @@ class SinkDataWorker:
             )
         ):
             self.handoff_count = transferred
+            # 仅在所有未决责任均已持久化后关闭原生入口，禁止降格为干净退出。
+            closing = {
+                asyncio.create_task(p.close_after_handoff()) for p in self._producers.values()
+            }
+            if closing:
+                remaining = max(0.0, deadline - time.monotonic())
+                done, pending_close = await asyncio.wait(closing, timeout=remaining * 0.8)
+                self._handoff_closes = pending_close
+                for task in done:
+                    if task.exception() is not None:
+                        _LOG.error("Producer handoff close failed: %s", task.exception())
+                if pending_close:
+                    _LOG.warning(
+                        "Handoff retains %d producer close operations until exit",
+                        len(pending_close),
+                    )
             _LOG.warning("Reliable snapshot contains %d unconfirmed records", transferred)
             return
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
@@ -392,6 +409,14 @@ class SinkDataWorker:
         report("used_bytes", sum(b.used for b in buffers), "bytes")
         report("pending", sum(len(b) for b in buffers), "count")
         report("replayed", sum(b.replayed for b in buffers), "count")
+        report(
+            "snapshot_admitted", sum(r.snapshot_admitted for r in self._reliable.values()), "count"
+        )
+        report(
+            "snapshot_confirmed",
+            sum(r.snapshot_confirmed for r in self._reliable.values()),
+            "count",
+        )
         for reason in ("inflight", "expired", "overflow", "oversize", "unknown"):
             report(reason, sum(b.loss[reason] for b in buffers), "count")
         active = [r for key, r in self._reliable.items() if key not in self._stopped]

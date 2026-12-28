@@ -106,7 +106,6 @@ class IEC104Driver:
         self._session: _IEC104Session | None = None
         self._read: dict[Address, _Read] = {}
         self._control: dict[Address, _Control] = {}
-        self._unsettled_controls: dict[Address, object] = {}
         self._interrogation: dict[int, _Interrogation] = {}
         self._listeners: set[_Listener] = set()
         self._listener_fault = False
@@ -237,9 +236,7 @@ class IEC104Driver:
                         }
                         # 等待受影响地址的在途操作完成；不得让旧响应错误交付新点。
                         while any(
-                            address in self._read
-                            or address in self._control
-                            or address in self._unsettled_controls
+                            address in self._read or address in self._control
                             for address in affected_addresses
                         ):
                             await asyncio.sleep(0.01)
@@ -429,7 +426,6 @@ class IEC104Driver:
                 future.set_exception(exc)
         self._read.clear()
         self._control.clear()
-        self._unsettled_controls.clear()
         self._interrogation.clear()
 
     async def _isolate(self, session: _IEC104Session) -> None:
@@ -517,12 +513,6 @@ class IEC104Driver:
             async with lock:
                 if not session.is_open:
                     raise ProtocolConnectionError("IEC104 session is closing")
-                if key in self._unsettled_controls:
-                    return ProtocolWriteResult(
-                        write.point,
-                        WriteOutcome.CONFIRMED_FAILURE,
-                        "previous ACT_CON confirmed, ACT_TERM still pending; command not sent",
-                    )
                 try:
                     selected: object | None = None
                     if point.command_mode == "select_execute":
@@ -534,6 +524,12 @@ class IEC104Driver:
                             return ProtocolWriteResult(
                                 write.point, WriteOutcome.CONFIRMED_FAILURE, "SELECT rejected"
                             )
+                        if write.before_execute is not None:
+                            try:
+                                await write.before_execute()
+                            except Exception:
+                                await self._isolate(session)
+                                raise
                     accepted = await self._control_phase(
                         session, point, command, "execute", point.confirmation, sent
                     )
@@ -543,6 +539,7 @@ class IEC104Driver:
                         if accepted
                         else WriteOutcome.CONFIRMED_FAILURE,
                         dispatched_at=sent[0] if sent else None,
+                        termination_confirmed=accepted and point.confirmation == "act_term",
                     )
                 except (TimeoutError, ProtocolError, asyncio.CancelledError) as exc:
                     await asyncio.shield(self._isolate(session))
@@ -569,8 +566,6 @@ class IEC104Driver:
         future: asyncio.Future[iec104.CommandMsg] = asyncio.get_running_loop().create_future()
         pending = _Control(future, confirmation, bool(getattr(command, "select", False)), command)
         self._control[key] = pending
-        if phase == "execute" and confirmation == "act_con":
-            self._unsettled_controls[key] = command
         try:
             await session.send(
                 [
@@ -601,8 +596,6 @@ class IEC104Driver:
                 iec104.CommandResCause.UNKNOWN_ASDU_ADDRESS,
                 iec104.CommandResCause.UNKNOWN_IO_ADDRESS,
             )
-            if rejected:
-                self._unsettled_controls.pop(key, None)
             return not rejected
         finally:
             if self._control.get(key) is pending:
@@ -819,12 +812,8 @@ class IEC104Driver:
 
     def _handle_write(self, msg: iec104.CommandMsg) -> None:
         key = (msg.asdu_address, msg.io_address)
-        if not msg.is_test and msg.cause == iec104.CommandResCause.ACTIVATION_TERMINATION:
-            previous = self._unsettled_controls.get(key)
-            if previous is not None and self._same_command(previous, msg.command):
-                self._unsettled_controls.pop(key, None)
         pending = self._control.get(key)
-        if pending is None or pending.result.done() or msg.is_test:
+        if pending is None or pending.result.done() or msg.is_test or msg.originator_address != 0:
             return
         if bool(getattr(msg.command, "select", False)) != pending.select:
             return

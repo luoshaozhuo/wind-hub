@@ -17,6 +17,7 @@ from weakref import WeakValueDictionary
 
 from industrial_gateway.application.forwarding import ForwardRecord, ForwardState
 from industrial_gateway.application.ports.runtime import (
+    ExecutionCheck,
     ForwarderFactory,
     ForwarderPort,
     GatewayObservabilityPort,
@@ -110,6 +111,9 @@ class GatewayApplicationRuntime:
         self.protocol_input: Callable[[SimulationCommand], Awaitable[SimulationOutcome]] | None = (
             None
         )
+        self.protocol_result: Callable[[SimulationCommand], Awaitable[SimulationOutcome]] | None = (
+            None
+        )
         self._closing = False
 
     @asynccontextmanager
@@ -126,7 +130,7 @@ class GatewayApplicationRuntime:
 
     async def _write_input(
         self, server_id: str, store: VariableStore, variable: str, raw: Scalar, revision: str
-    ) -> None:
+    ) -> ExecutionCheck | None:
         """以工业帧消费许可。旧监听器、错误地址和过期许可均不得提交。"""
         instance = self.instances[server_id]
         async with self.simulation_slot(instance) as accepting:
@@ -169,6 +173,35 @@ class GatewayApplicationRuntime:
                 or outcome.request_id != command.request_id
             ):
                 raise RuntimeError("input acceptance not proved")
+            query = self.protocol_result
+            if instance.config.protocol != "iec104" or query is None:
+                return None
+
+        async def completed() -> bool:
+            """仅在原设备、原代次和原执行身份下向本连接证明终止。"""
+            remaining = (command.expires_at - datetime.now(UTC)).total_seconds()
+            try:
+                async with asyncio.timeout(max(0.0, remaining)):
+                    while datetime.now(UTC) < command.expires_at:
+                        result = await query(command)
+                        if (
+                            self.instances.get(server_id) is not instance
+                            or self.config.revision != revision
+                            or not outcome.execution_id
+                            or not outcome.generation_id
+                            or result.request_id != command.request_id
+                            or result.execution_id != outcome.execution_id
+                            or result.generation_id != outcome.generation_id
+                        ):
+                            return False
+                        if result.state != "PENDING":
+                            return result.accepted and result.state == "APPLIED"
+                        await asyncio.sleep(0.01)
+            except TimeoutError:
+                logger.warning("IEC104 execution proof expired for %s", server_id)
+            return False
+
+        return completed
 
     def _record_forward(self, record: ForwardRecord) -> None:
         """Count each terminal forward transition and retain a bounded event."""
@@ -223,7 +256,7 @@ class GatewayApplicationRuntime:
         ):
             store.seed_from(previous.store)
 
-        async def record_write(variable_id: str, value: Scalar) -> None:
+        async def record_write(variable_id: str, value: Scalar) -> ExecutionCheck | None:
             event_id = uuid4().hex
             self.observability.record(server_id, "client_writes_total")
             # 同一任务可有多个写入点。保留请求标识，不在事件中暴露控制值。
@@ -243,10 +276,11 @@ class GatewayApplicationRuntime:
                 self.observability.event(
                     server_id, f"forward DISABLED: {event_id}", error_code="CONTROL_DISABLED"
                 )
-                return
+                return None
             if resolved.settings.control.simulation is not None:
-                await self._write_input(server_id, store, variable_id, value, self.config.revision)
-                return
+                return await self._write_input(
+                    server_id, store, variable_id, value, self.config.revision
+                )
             forwarder = self.forwarders.get(server_id)
             if forwarder is None:
                 self.observability.event(
@@ -296,6 +330,8 @@ class GatewayApplicationRuntime:
                 self.observability.event(
                     server_id, f"forward UNMAPPED: {event_id}", error_code="NO_CONTROL_MAPPING"
                 )
+
+            return None
 
         protocol_server = self._build_listener(server_id, resolved, store, record_write)
         return GatewayInstance(

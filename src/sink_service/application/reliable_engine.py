@@ -85,6 +85,10 @@ class ReliableDeliveryEngine:
         self._consuming = False
         self._writer_error = ""
         self._snapshot_error = ""
+        self._file_seq: int | None = None
+        self._file_retry = 0.0
+        self.snapshot_admitted = 0
+        self.snapshot_confirmed = 0
         self._snapshot_read = True
         self._last_replay = time.monotonic()
 
@@ -291,6 +295,8 @@ class ReliableDeliveryEngine:
             self._submitted = False
             self._active_io = False
         delivered = set(outcome.delivered)
+        if self._file_seq in buf.flight and list(buf.flight).index(self._file_seq) in delivered:
+            self.snapshot_confirmed += 1
         for index in sorted(delivered):
             r = records[index]
             self._confirmed_samples.append(
@@ -311,13 +317,28 @@ class ReliableDeliveryEngine:
             self._last_replay = time.monotonic()
         return ok
 
+    def _advance_snapshot(self) -> None:
+        raise NotImplementedError
+
     async def _prefetch(self) -> None:
         """文件校验与当前写入并行，每次至多预取一条。"""
         try:
             record = await self._read_snapshot()
             if record is not None:
-                self.buffer.admit(record, time.time(), late=True)
+                buf = self.buffer
+                # 接纳和推进之间没有挂起点。过期记录由 admit 显式记账。
+                if buf.admit(record, time.time(), late=True):
+                    self._file_seq = buf.sequence
+                    self.snapshot_admitted += 1
+                    # 调度者已在异步预取时给内存历史一次机会。下次优先取此条，
+                    # 避免单条文件记录排在全部内存历史之后，当前数据仍优先。
+                    buf.history.move_to_end(buf.sequence, last=False)
+                self._advance_snapshot()
                 self._snapshot_read = True
+        except OSError as exc:
+            self._file_retry = time.monotonic() + self._reliable["retry_base_ms"] / 1000
+            self._snapshot_read = True
+            logger.warning("Snapshot read deferred: %s", exc)
         except Exception as exc:
             self._snapshot_error = str(exc)
         finally:
@@ -339,7 +360,14 @@ class ReliableDeliveryEngine:
             now = time.monotonic()
             if stop and (not buf or self._writer_error or now >= self._drain_until):
                 return
-            if not stop and self._snapshot_read and not buf.history and buf.replay_ready(now):
+            if (
+                not stop
+                and self._snapshot_read
+                and not self._prefetching
+                and now >= self._file_retry
+                and self._file_seq not in buf.history
+                and buf.replay_ready(now)
+            ):
                 try:
                     await self._verify_target()
                     if self._stop.is_set():

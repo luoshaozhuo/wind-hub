@@ -928,3 +928,68 @@ def test_io_isolation_and_missing_permission_reasons() -> None:
         assert next(d.reason for d in result.devices if d.device_id == "A") == reason
     with pytest.raises(PlanningError, match="untrusted"):
         plan(_state(_definition("A"), with_measurement=False), True)
+
+
+@pytest.mark.asyncio
+async def test_slow_commander_does_not_block_control_ticks() -> None:
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    from energy_manager.application.use_cases.command_dispatch import CommandDispatchUseCase
+
+    release = asyncio.Event()
+    engine = Mock()
+    remote = Mock(unresolved=frozenset())
+    receipt = Mock(accepted=True)
+
+    async def submit(*args, **kwargs):
+        await release.wait()
+        return receipt
+
+    async def query():
+        await release.wait()
+        return ()
+
+    remote.submit = AsyncMock(side_effect=submit)
+    remote.poll_unresolved = AsyncMock(side_effect=query)
+    engine.tick_send.return_value.joint.expires_at = 50
+    dispatch = CommandDispatchUseCase(engine, remote, ())
+    async with asyncio.timeout(1):
+        assert await dispatch.submit_due(now_utc=1, now_monotonic=1) is None
+        assert dispatch.busy
+        assert await dispatch.submit_due(now_utc=2, now_monotonic=2) is None
+        remote.submit.assert_awaited_once()
+        release.set()
+        await asyncio.sleep(0)
+        assert dispatch.collect_submission().request is receipt
+        release.clear()
+        remote.unresolved = frozenset({"old"})
+        assert await dispatch.query_due(now_monotonic=3) == ()
+        assert await dispatch.query_due(now_monotonic=4) == ()
+        remote.poll_unresolved.assert_awaited_once()
+        release.set()
+        await dispatch.drain()
+        assert not dispatch.busy
+
+
+@pytest.mark.asyncio
+async def test_verified_isolation_keeps_coincident_send_slot_for_healthy_devices() -> None:
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    from energy_manager.application.use_cases.command_dispatch import CommandDispatchUseCase
+
+    engine = Mock()
+    remote = Mock(unresolved=frozenset({"old"}), isolated_devices=frozenset({"WT01"}))
+    remote.poll_unresolved = AsyncMock(return_value=())
+    remote.submit = AsyncMock(return_value=Mock(accepted=True))
+    wake = asyncio.Event()
+    dispatch = CommandDispatchUseCase(engine, remote, (), wake)
+    assert not await dispatch.query_due(now_monotonic=5)
+    assert wake.is_set()
+    remote.poll_unresolved.assert_not_awaited()
+    assert await dispatch.submit_due(now_monotonic=5, now_utc=5) is not None
+    remote.submit.assert_awaited_once()
+    engine.tick_query.return_value = None
+    assert not await dispatch.query_due(now_monotonic=5.01)
+    remote.poll_unresolved.assert_awaited_once()

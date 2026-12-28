@@ -127,6 +127,9 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         )
 
         runtime.protocol_input = self._simulation.execute
+        runtime.protocol_result = lambda command: self._simulation.result(
+            caller=command.caller, gateway_id=command.gateway_id, request_id=command.request_id
+        )
 
     def _simulation_client(self, gateway_id: str) -> SimulationInputPort:
         instance = self._runtime.instances[gateway_id]
