@@ -203,30 +203,24 @@ class RedisOutput:
                 writer.close()
                 await writer.wait_closed()
 
-    async def _integer(self) -> int:
-        if self._reader is None:
-            raise ConnectionError("Redis is disconnected")
-        response = await asyncio.wait_for(self._reader.readline(), timeout=self._timeout)
-        if not response.endswith(b"\r\n"):
-            raise ConnectionError("invalid Redis response")
-        if response.startswith(b"-"):
-            raise ConnectionError(response.decode("utf-8", errors="replace"))
-        if not response.startswith(b":"):
-            raise ConnectionError("unexpected Redis response type")
-        return int(response[1:-2])
-
     async def _integer_array(self, count: int) -> list[int]:
+        """一次 EVAL 共用应答期限，保留逐项结算和异常断连语义。"""
         reader = self._reader
         if reader is None:
             raise ConnectionError("Redis output is disconnected")
-        header = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
-        if header.startswith(b"-"):
-            raise ConnectionError("Redis batch script failed")
-        if not header.startswith(b"*") or not header.endswith(b"\r\n"):
-            raise ConnectionError("unexpected Redis batch response")
-        if int(header[1:-2]) != count:
-            raise ConnectionError("Redis batch response length mismatch")
-        return [await self._integer() for _ in range(count)]
+        async with asyncio.timeout(self._timeout):
+            header = await reader.readline()
+            if header.startswith(b"-"):
+                raise ConnectionError("Redis batch script failed")
+            if header != f"*{count}\r\n".encode("ascii"):
+                raise ConnectionError("unexpected Redis batch response")
+            results = []
+            for _ in range(count):
+                response = await reader.readline()
+                if not response.startswith(b":") or not response.endswith(b"\r\n"):
+                    raise ConnectionError("invalid Redis batch item")
+                results.append(int(response[1:-2]))
+            return results
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         if not samples:
@@ -258,6 +252,10 @@ class RedisOutput:
             try:
                 keys: list[str] = []
                 arguments: list[str] = []
+                encoder = json.JSONEncoder(
+                    ensure_ascii=False, separators=(",", ":"), allow_nan=False
+                )
+                previous: DeliveryPoint | None = None
                 for sample in samples:
                     keys.append(
                         ":".join(
@@ -270,9 +268,15 @@ class RedisOutput:
                             )
                         )
                     )
-                    timestamp = sample.sample_time.astimezone(UTC).isoformat(
-                        timespec="microseconds"
-                    )
+                    # 同一采集帧的点共用时标。仅复用同一对象的编码，逐点保留有效期。
+                    if previous is None or sample.sample_time is not previous.sample_time:
+                        timestamp = sample.sample_time.astimezone(UTC).isoformat(
+                            timespec="microseconds"
+                        )
+                        sample_ms = int(sample.sample_time.timestamp() * 1000)
+                    if previous is None or sample.publish_time is not previous.publish_time:
+                        published = sample.publish_time.isoformat().replace("+00:00", "Z")
+                    previous = sample
                     payload = {
                         "wind_farm_id": sample.wind_farm_id,
                         "collector_id": sample.collector_id,
@@ -292,16 +296,11 @@ class RedisOutput:
                         if sample.value is None and sample.quality == "good"
                         else sample.quality,
                         "sample_time": timestamp,
-                        "publish_time": sample.publish_time.isoformat().replace("+00:00", "Z"),
+                        "publish_time": published,
                     }
-                    encoded = json.dumps(
-                        payload,
-                        ensure_ascii=False,
-                        separators=(",", ":"),
-                        allow_nan=False,
-                    )
+                    encoded = encoder.encode(payload)
                     expiry = (
-                        str(int(sample.sample_time.timestamp() * 1000) + sample.max_staleness_ms)
+                        str(sample_ms + sample.max_staleness_ms)
                         if sample.max_staleness_ms is not None
                         else ""
                     )

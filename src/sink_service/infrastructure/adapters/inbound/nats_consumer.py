@@ -17,9 +17,10 @@ from nats.aio.subscription import Subscription
 from contracts import acquisition_frame as frame
 from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
-from sink_service.application.realtime import RealtimeEngine
+from sink_service.application.realtime import RealtimeEngine, SharedProjection
 
 logger = logging.getLogger(__name__)
+_INGRESS_SLICE_S = 0.005
 
 
 class NatsRealtimeIngress:
@@ -37,6 +38,7 @@ class NatsRealtimeIngress:
         tasks: dict[str, str] | None = None,
     ) -> None:
         self._servers = servers
+        self._yield_at = 0.0
         self._subject_prefix = subject_prefix.rstrip(".")
         self._max_samples = max_samples
         self._max_bytes = max_bytes
@@ -197,6 +199,13 @@ class NatsRealtimeIngress:
                 self._target_cache.move_to_end(identity)
             if targets:
                 sample = DeliveryPoint.from_batch(batch, item)
+                shared = SharedProjection(sample) if len(targets) > 1 else None
                 for engine in targets:
-                    if engine.offer(sample, now=now, routed=True):
+                    if engine.offer(sample, now=now, routed=True, shared=shared):
                         self.routed_values_total += 1
+        # 同一订阅有积压时，nats-py 可连续同步出队。按处理时间让出事件循环，
+        # 让共用循环的输出任务和 Redis 确认有机会运行。
+        loop = asyncio.get_running_loop()
+        if loop.time() >= self._yield_at:
+            await asyncio.sleep(0)
+            self._yield_at = loop.time() + _INGRESS_SLICE_S

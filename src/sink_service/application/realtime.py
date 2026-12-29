@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from time import monotonic
 
@@ -17,6 +17,15 @@ from sink_service.application.ports.output import BatchWriter
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
 _BATCH_SIZE = 500
+
+
+@dataclass(slots=True)
+class SharedProjection:
+    """仅在同一测点分发期间复用无目标映射的不可变业务值。"""
+
+    source: DeliveryPoint
+    table: HistoricalPointTable | None = field(default=None, init=False)
+    projected: DeliveryPoint | None = field(default=None, init=False)
 
 
 class RealtimeEngine:
@@ -169,18 +178,29 @@ class RealtimeEngine:
             not self._points or point_id in self._points
         )
 
-    def _project(self, sample: DeliveryPoint) -> DeliveryPoint:
-        """每个 Delivery 单独投影，阈值和缓存始终使用出口语义。"""
+    def _project(
+        self, sample: DeliveryPoint, shared: SharedProjection | None = None
+    ) -> DeliveryPoint:
+        """只有同源同表且没有目标映射时才共享业务值，各出口独立判断变化和时效。"""
         if sample.data_level != "protocol":
             raise ValueError("expected unprojected protocol sample")
         business = None
+        table = None
+        targets = self._mappings.get((sample.device_id, sample.point_id), ())
         if self._level == "business":
             table = self._tables.get(sample.point_table_id)
             if table is None:
                 raise ValueError("unbound business PointTable")
+            if (
+                not targets
+                and shared is not None
+                and shared.source is sample
+                and shared.table is table
+                and shared.projected is not None
+            ):
+                return shared.projected
             business = table.project(sample.point_id, sample.value)
         result = project_value(sample, self._level, business)
-        targets = self._mappings.get((sample.device_id, sample.point_id), ())
         if self._level == "protocol" and not targets:
             return sample
         mapped: tuple[tuple[str, float | int | bool | str], ...] = ()
@@ -194,7 +214,7 @@ class RealtimeEngine:
                 (variable, target_value(result.value, conversion, unit))
                 for variable, conversion in targets
             )
-        return replace(
+        projected = replace(
             sample,
             target_values=mapped,
             value=result.value,
@@ -202,6 +222,10 @@ class RealtimeEngine:
             unit=result.unit,
             business_point_id=result.business_point_id,
         )
+        if table is not None and not targets and shared is not None and shared.source is sample:
+            shared.table = table
+            shared.projected = projected
+        return projected
 
     def offer(
         self,
@@ -209,6 +233,7 @@ class RealtimeEngine:
         *,
         now: datetime | None = None,
         routed: bool = False,
+        shared: SharedProjection | None = None,
     ) -> bool:
         """Route first, then count received, expired, overwritten and rejected samples."""
         if self._stop.is_set():
@@ -238,7 +263,7 @@ class RealtimeEngine:
             self.dropped_total += 1
             return False
         try:
-            sample = self._project(sample)
+            sample = self._project(sample, shared)
         except ValueError as exc:
             self.dropped_total += 1
             self.last_error = str(exc)
@@ -347,6 +372,22 @@ class RealtimeEngine:
         self._confirmed_at.pop(key, None)
         self._skipped.pop(key, None)
 
+    def _due(self, key: tuple[str, str], periodic_due: bool, now_mono: float) -> bool:
+        """按本轮触发条件复核最新样本，避免覆盖后误发已回落的变化量。"""
+        sample = self._latest[key][0]
+        if self._skipped.get(key) == sample.sample_id:
+            return False
+        sent = self._sent.get(key)
+        if self._slot_periodic and sent is not None and sent.sample_id == sample.sample_id:
+            return False
+        if self._policy == "periodic":
+            return periodic_due or self._slot_periodic
+        return self._changed(sample, sent) or (
+            self._policy == "change_with_heartbeat"
+            and periodic_due
+            and now_mono - self._sent_at.get(key, float("-inf")) >= self._interval
+        )
+
     def _writable(self, sample: DeliveryPoint, now: datetime, tick: float) -> bool:
         """逐批复核，前一批等待 I/O 期间可能发生覆盖、回拨或到期。"""
         key = self._key(sample)
@@ -408,33 +449,12 @@ class RealtimeEngine:
                 and not (periodic_due and self._retry_pending)
             ):
                 continue
-            items = [
-                sample
-                for key, (sample, _) in sorted(self._latest.items())
-                if (
-                    self._skipped.get(key) != sample.sample_id
-                    and (
-                        not self._slot_periodic
-                        or key not in self._sent
-                        or self._sent[key].sample_id != sample.sample_id
-                    )
-                    and (
-                        (self._policy == "periodic" and (periodic_due or self._slot_periodic))
-                        or self._changed(sample, self._sent.get(key))
-                        or (
-                            self._policy == "change_with_heartbeat"
-                            and periodic_due
-                            and now_mono - self._sent_at.get(key, float("-inf")) >= self._interval
-                        )
-                    )
-                )
-            ]
+            keys = [key for key in sorted(self._latest) if self._due(key, periodic_due, now_mono)]
             self._retry_pending = False
-            # 前批 I/O 期间尾批旧值可能持续被覆盖。仅多批时让最久未确认的点优先，
-            # 同龄点保留键序，仍在实际发送前逐点检查身份和时效。
-            if len(items) > _BATCH_SIZE:
-                items.sort(key=lambda s: self._sent_at.get(self._key(s), float("-inf")))
-            for index in range(0, len(items), _BATCH_SIZE):
+            # 固定本轮键序，前批等待期间被覆盖的尾批仍保留发送机会。
+            if len(keys) > _BATCH_SIZE:
+                keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
+            for index in range(0, len(keys), _BATCH_SIZE):
                 if self._stop.is_set():
                     return
                 now = datetime.now(UTC)
@@ -442,19 +462,18 @@ class RealtimeEngine:
                 batch = tuple(
                     replace(
                         sample,
-                        max_staleness_ms=min(
-                            sample.max_staleness_ms,
-                            self._max_age_ms,
-                        ),
+                        max_staleness_ms=self._max_age_ms,
                     )
                     if (
                         not self._preserve_upstream_sample
                         and self._max_age_ms is not None
                         and sample.max_staleness_ms is not None
+                        and sample.max_staleness_ms > self._max_age_ms
                     )
                     else sample
-                    for sample in items[index : index + _BATCH_SIZE]
-                    if self._writable(sample, now, tick)
+                    for key in keys[index : index + _BATCH_SIZE]
+                    if (not index or self._due(key, periodic_due, now_mono))
+                    and self._writable(sample := self._latest[key][0], now, tick)
                 )
                 if not batch:
                     continue

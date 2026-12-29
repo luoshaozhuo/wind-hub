@@ -1,0 +1,224 @@
+"""实时输出跨批等待期间的最新值、质量和发送资格回归。"""
+
+import asyncio
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+
+from contracts.sample_batch import validate_subject_token
+from core.domain import (
+    DIMENSIONLESS,
+    BusinessPoint,
+    BusinessPointId,
+    DataType,
+    Point,
+    PointAccess,
+    PointTable,
+    PointTableId,
+    Protocol,
+    Unit,
+)
+from sink_service.application.business_projection import HistoricalPointTable
+from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.realtime import RealtimeEngine, SharedProjection
+from sink_service.domain.value_objects.outcome import BatchOutcome
+from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
+
+pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
+
+
+class _Writer:
+    """在满批确认处等待，用事件控制更新顺序。"""
+
+    def __init__(self) -> None:
+        self.batches: list[tuple[DeliveryPoint, ...]] = []
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+        self.batches.append(samples)
+        if len(samples) == 500:
+            self.entered.set()
+            await self.release.wait()
+        offsets = tuple(range(len(samples)))
+        return BatchOutcome(delivered=offsets, settled=offsets)
+
+
+def _engine(writer: _Writer, policy: str) -> RealtimeEngine:
+    return RealtimeEngine(
+        writer=writer,
+        wind_farm_id="farm",
+        collector_id="collector",
+        devices=frozenset(),
+        points=frozenset(),
+        policy=policy,
+        source_interval_ms=100,
+        period_ms=100,
+        max_points=1000,
+        max_age_ms=500,
+        absolute_threshold=0.0,
+        relative_threshold=0.0,
+        forward_invalidations=True,
+    )
+
+
+def _point(point: str, version: str, value: float = 1.0) -> DeliveryPoint:
+    now = datetime.now(UTC)
+    return DeliveryPoint(
+        wind_farm_id="farm",
+        collector_id="collector",
+        task_id="source",
+        device_type="wtg",
+        device_id="device",
+        point_table_id="table",
+        batch_id=version,
+        point_id=point,
+        sample_id=version + point,
+        value=value,
+        quality="good",
+        sample_time=now,
+        publish_time=now,
+        receive_time=now,
+        max_staleness_ms=1000,
+    )
+
+
+@pytest.mark.parametrize("policy", ["periodic", "on_change", "change_with_heartbeat"])
+async def test_overwritten_tail_keeps_its_turn(policy: str) -> None:
+    """前批等待确认时，尾批取同键最新值，不与下一轮新键混发。"""
+    writer = _Writer()
+    engine = _engine(writer, policy)
+    for i in range(503):
+        assert engine.offer(_point(f"p{i:03}", "old"))
+    await engine.start()
+    try:
+        await asyncio.wait_for(writer.entered.wait(), timeout=2)
+        assert engine.offer(_point("p500", "intermediate", 2.0))
+        latest = _point("p500", "latest", 3.0)
+        assert engine.offer(latest)
+        invalid = replace(_point("p501", "invalid"), value=None, quality="bad")
+        assert engine.offer(invalid)
+        assert engine.offer(_point("a", "new"))
+        writer.release.set()
+        async with asyncio.timeout(2):
+            while len(writer.batches) < 2:
+                await asyncio.sleep(0.001)
+        tail = writer.batches[1]
+        assert [s.sample_id for s in tail] == ["latestp500", "invalidp501", "oldp502"]
+        assert tail[:2] == tuple(replace(s, max_staleness_ms=500) for s in (latest, invalid))
+    finally:
+        writer.release.set()
+        await engine.stop()
+
+
+async def test_tail_rechecks_change_and_expiry() -> None:
+    """前批确认前恢复原值或已过期的样本均不得写出。"""
+    writer = _Writer()
+    engine = _engine(writer, "on_change")
+    assert engine.offer(_point("z", "initial"))
+    await engine.start()
+    try:
+        async with asyncio.timeout(2):
+            while not engine.confirmed_samples:
+                await asyncio.sleep(0.001)
+        for i in range(500):
+            assert engine.offer(_point(f"p{i:03}", "old"))
+        assert engine.offer(_point("z", "change", 2.0))
+        assert engine.offer(_point("y", "old"))
+        assert engine.offer(_point("x", "old"))
+        await asyncio.wait_for(writer.entered.wait(), timeout=2)
+        assert engine.offer(_point("z", "reverted"))
+        assert engine.offer(replace(_point("y", "short"), max_staleness_ms=1))
+        await asyncio.sleep(0.01)
+        writer.release.set()
+        async with asyncio.timeout(2):
+            while len(writer.batches) < 3:
+                await asyncio.sleep(0.001)
+        assert [s.point_id for s in writer.batches[2]] == ["x"]
+    finally:
+        writer.release.set()
+        await engine.stop()
+
+
+def _business_engine(table: HistoricalPointTable, *, mapped: bool = False) -> RealtimeEngine:
+    return RealtimeEngine(
+        writer=_Writer(),
+        wind_farm_id="farm",
+        collector_id="collector",
+        devices=frozenset(),
+        points=frozenset(),
+        policy="on_change",
+        period_ms=100,
+        max_points=100,
+        max_age_ms=500,
+        absolute_threshold=0,
+        relative_threshold=0,
+        data_level="business",
+        tables={"table": table},
+        mappings={("device", "p"): (("dest", "w_to_kw"),)} if mapped else {},
+    )
+
+
+def test_projection_bound_to_source_table_and_mapping() -> None:
+    """相同表的普通出口可复用结果，其他测点、目标映射和表实例不可混用。"""
+    unit = Unit("W", "W", DIMENSIONLESS)
+    identity = BusinessPointId("active")
+    point = Point("p", identity, unit, PointAccess.READ)
+    base = PointTable(PointTableId("table"), Protocol("modbus"), {"p": point})
+    table = HistoricalPointTable(
+        "table", "wtg", "a" * 64, base, {identity: BusinessPoint(identity, DataType.FLOAT64, unit)}
+    )
+    source = _point("p", "a", 2000)
+    shared = SharedProjection(source)
+    first = _business_engine(table)
+    second = _business_engine(table)
+    assert first.offer(source, shared=shared)
+    assert second.offer(source, shared=shared)
+    key = ("device", "p")
+    value = first._latest[key][0]
+    assert value is second._latest[key][0]
+    assert value.value == 2000 and not value.target_values
+    assert not first.offer(source, shared=shared)
+    mapped = _business_engine(table, mapped=True)
+    assert mapped.offer(source, shared=shared)
+    assert mapped._latest[key][0].target_values == (("dest", 2.0),)
+    assert not value.target_values
+    other = _business_engine(
+        replace(table, table=replace(base, points={"p": replace(point, scale=2.0)}))
+    )
+    assert other.offer(source, shared=shared)
+    assert other._latest[key][0].value == 4000
+    fresh = _point("p", "b", 3000)
+    assert other.offer(fresh, shared=shared)
+    assert other._latest[key][0].value == 6000
+
+
+async def test_redis_multiple_replies_and_truncation() -> None:
+    output = RedisOutput(host="127.0.0.1", port=6379, namespace="test", timeout_ms=500)
+    reader = asyncio.StreamReader()
+    output._reader = reader
+    reader.feed_data(b"*4\r\n:1\r\n:0\r\n:-1\r\n:2\r\n*1\r\n:1\r\n")
+    assert await output._integer_array(4) == [1, 0, -1, 2]
+    assert await output._integer_array(1) == [1]
+    reader.feed_data(b"*2\r\n:1\r\n:0")
+    reader.feed_eof()
+    with pytest.raises(ConnectionError):
+        await output._integer_array(2)
+
+
+def test_subject_token_rejects_control_characters() -> None:
+    assert validate_subject_token("机组-01") == "机组-01"
+    for code in (*range(32), 127):
+        with pytest.raises(ValueError):
+            validate_subject_token("p" + chr(code) + "x")
+
+
+async def test_incomplete_redis_array_never_returns_partial_success() -> None:
+    """Redis 仅返回首项就停住时，不能将部分确认当成整批成功。"""
+    output = RedisOutput(host="127.0.0.1", port=6379, namespace="test", timeout_ms=20)
+    reader = asyncio.StreamReader()
+    output._reader = reader
+    reader.feed_data(b"*2\r\n:1\r\n")
+    with pytest.raises(TimeoutError):
+        await output._integer_array(2)

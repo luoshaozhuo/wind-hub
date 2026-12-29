@@ -22,13 +22,16 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
+from nats.aio.msg import Msg
+from nats.aio.subscription import Subscription
 
+from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.delivery_point import DeliveryPoint
-from sink_service.application.realtime import RealtimeEngine
+from sink_service.application.realtime import RealtimeEngine, SharedProjection
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
-from tests.support.frame import frame, layout, route, wire
+from tests.support.frame import layout, route, wire
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
 
@@ -69,7 +72,7 @@ def _sample(
         point_id=point,
         sample_id=sample_id,
         value=value,
-        quality="good",  # type: ignore[arg-type]
+        quality="good",
         sample_time=now,
         publish_time=now,
         receive_time=None,
@@ -80,7 +83,7 @@ def _sample(
 _layouts: dict[str, frame.Layout] = {}
 
 
-class _Msg:
+class _Msg(Msg):
     def __init__(self, batch: SampleBatch) -> None:
         self.data = wire(batch)
         self.subject = route(batch)
@@ -125,7 +128,7 @@ def _batch_msg(
     return _Msg(batch)
 
 
-class FakeEngine:
+class FakeEngine(RealtimeEngine):
     """Minimal engine surface exercised by NatsRealtimeIngress."""
 
     def __init__(
@@ -138,7 +141,8 @@ class FakeEngine:
         points: frozenset[str] = frozenset(),
     ) -> None:
         self.delivery_id = delivery_id
-        self.source_identity = (farm, collector)
+        self._wind_farm_id = farm
+        self._collector_id = collector
         self._devices = devices
         self._points = points
         self.offers: list[tuple[DeliveryPoint, datetime | None, bool]] = []
@@ -154,6 +158,7 @@ class FakeEngine:
         *,
         now: datetime | None = None,
         routed: bool = False,
+        shared: SharedProjection | None = None,
     ) -> bool:
         self.offers.append((sample, now, routed))
         return True
@@ -172,13 +177,13 @@ def _ingress() -> NatsRealtimeIngress:
     )
 
 
-class _FakeSubscription:
+class _FakeSubscription(Subscription):
     """Stands in for the NATS subscription torn down by remove()."""
 
     def __init__(self) -> None:
         self.unsubscribed = 0
 
-    async def unsubscribe(self) -> None:
+    async def unsubscribe(self, limit: int = 0) -> None:
         self.unsubscribed += 1
 
 
@@ -519,3 +524,19 @@ def test_missing_measurement_bypasses_decimation_without_shifting_good_slots() -
     assert engine.offer(replace(first, quality="bad", value=None), now=stamp)
     second = stamp.replace(microsecond=200000)
     assert engine.offer(replace(first, sample_id="b", sample_time=second), now=second)
+
+
+async def test_ingress_returns_control_to_ready_writer_after_dispatch() -> None:
+    """即使下一条消息已经排队，当前帧也应完整分发并让就绪的写入任务运行。"""
+    ingress = _ingress()
+    left, right = FakeEngine("a"), FakeEngine("b")
+    _register(ingress, left)
+    _register(ingress, right)
+    seen: list[tuple[int, int]] = []
+
+    def writer_ready() -> None:
+        seen.append((len(left.offers), len(right.offers)))
+
+    asyncio.get_running_loop().call_soon(writer_ready)
+    await ingress._on_message(_batch_msg("burst"))
+    assert seen == [(1, 1)]

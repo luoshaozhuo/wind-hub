@@ -16,11 +16,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 DeliveryMode = Literal["realtime", "reliable"]
 DEFAULT_MAX_SAMPLES_PER_BATCH = 500
 DEFAULT_MAX_BATCH_BYTES = 1_048_576
+_CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _is_unsafe_identifier(value: str) -> bool:
     """Control characters cannot occur in wire IDs or NATS headers."""
-    return not value.strip() or any(ord(char) < 32 or ord(char) == 127 for char in value)
+    return not value.strip() or _CONTROL_CHAR.search(value) is not None
 
 
 def validate_subject_token(value: str) -> str:
