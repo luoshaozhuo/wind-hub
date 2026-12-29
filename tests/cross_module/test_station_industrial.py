@@ -957,3 +957,73 @@ async def test_station_direct_protocol_frame(
     finally:
         await session.close()
         await runtime.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["AGC01", "FAST01"])
+async def test_g2_source_loss_and_equal_value_recovery(tmp_path: Path, source: str) -> None:
+    """F-01、F-12。连接持续在线，源停更后不得把恒值当作新样本。"""
+    from dataclasses import replace
+
+    from core.application.errors import ProtocolError
+    from industrial_gateway.infrastructure.runtime import _make_listener
+
+    build(tmp_path / "bundle", count=3)
+    config = ConfigurationReader(tmp_path / "bundle/candidate/em/configuration.sqlite3")
+    dg = config.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    cfg = ConfigSource(dg.config_hash, dg)
+    gp = generator_plan(cfg)
+    settings = generator_settings(gp, generator_shared_domain(cfg, gp))
+    values = PhysicalEngine(next(iter(settings.scenarios.values()))).advance(0.05, 1)
+    data = config.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g2")
+    g2 = build_gateway_runtime(ConfigSource(data.config_hash, data))
+    server = next(s for s in g2.servers.values() if s.settings.device_id == source)
+    devices = collector_plan(config.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")).devices
+    dev = next(d for d in devices if d.device.device_id == source)
+    store = VariableStore({k: v.data_type for k, v in server.variables.items()})
+    points = [(key, v) for (device, key), v in values.items() if device == source]
+
+    async def reject(key: str, value: Scalar) -> None:
+        raise AssertionError(key)
+
+    port = _port()
+
+    server = replace(
+        server,
+        settings=server.settings.model_copy(
+            update={"listen_host": "127.0.0.1", "listen_port": port}
+        ),
+    )
+    listener = _make_listener(server.settings.server_id, server, store, reject)
+    assert listener
+    driver = (IEC104Driver if server.protocol == "iec104" else ModbusDriver)(
+        ConnectionEndpoint("127.0.0.1", port), dev.point_table, dev.device.protocol_options
+    )
+
+    async def fresh() -> None:
+        assert all(r.success for r in await store.update_many(points))
+        samples = (
+            await driver.interrogate(InterrogationRequest())
+            if isinstance(driver, IEC104Driver)
+            else await driver.read_many(tuple(dev.point_table.points))
+        )
+        assert samples and all(s.quality.value.lower() == "good" for s in samples)
+
+    async with AsyncExitStack() as stack:
+        await listener.start()
+        stack.push_async_callback(listener.stop)
+        await driver.connect()
+        stack.push_async_callback(driver.close)
+        await fresh()
+        # 同值实际更新持续超过一个失效周期，之后只保留协议连接。
+        for _ in range(3):
+            await asyncio.sleep(0.4)
+            await fresh()
+        await asyncio.sleep(1.1)
+        if isinstance(driver, IEC104Driver):
+            stale = await driver.interrogate(InterrogationRequest())
+            assert stale and all(s.quality.value.lower() != "good" for s in stale)
+        else:
+            with pytest.raises(ProtocolError, match="read exception"):
+                await driver.read_many(tuple(dev.point_table.points))
+        await fresh()

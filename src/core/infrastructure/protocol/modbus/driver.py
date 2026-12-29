@@ -268,7 +268,7 @@ class ModbusDriver:
                 self._session = None
             session = _ModbusSession(self._config)
             self._session = session
-            await session.open()
+            await session.open(for_control=bool(self._writable))
 
     async def close(self) -> None:
         async with self._mapping_barrier.write(), self._lifecycle:

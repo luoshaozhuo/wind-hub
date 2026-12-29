@@ -210,6 +210,14 @@ class GatewayOutput:
                 settled=tuple(sorted(excluded)),
                 error="GATEWAY_UPDATE_UNKNOWN",
             )
+        # 缺项与重复、陌生变量一样，无法证明本批完整归属。
+        if len(response.results) != len(expected):
+            self._mark_uncertain()
+            return BatchOutcome(
+                delivered=(),
+                settled=tuple(sorted(excluded)),
+                error="GATEWAY_RESULT_MISMATCH",
+            )
         succeeded: set[str] = set()
         failed: set[str] = set()
         for result in response.results:

@@ -29,6 +29,13 @@ class VariableSnapshot:
     version: int
     updated_at: datetime | None
 
+    def stale(self, now: datetime, limit_ms: int | None) -> bool:
+        """仅按最后一次实际更新判定，未收到、时钟倒退或到期均失效。"""
+        return limit_ms is not None and (
+            self.updated_at is None
+            or not 0 <= (now - self.updated_at).total_seconds() * 1000 < limit_ms
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class UpdateResult:
@@ -94,10 +101,10 @@ class VariableStore:
     def read(self, variable_id: str) -> VariableSnapshot:
         if variable_id not in self._types:
             raise KeyError(f"unknown variable: {variable_id}")
-        return self._values.get(
-            variable_id,
-            VariableSnapshot(variable_id, None, 0, None),
-        )
+        snapshot = self._values.get(variable_id)
+        if snapshot is None:
+            return VariableSnapshot(variable_id, None, 0, None)
+        return snapshot
 
     async def update(self, variable_id: str, value: Scalar) -> VariableSnapshot:
         if variable_id not in self._types:

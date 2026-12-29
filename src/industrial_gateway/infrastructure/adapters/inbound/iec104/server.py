@@ -130,10 +130,12 @@ class DeviceIEC104Server:
         store: VariableStore,
         on_write: WriteCallback,
         allowed_writes: frozenset[str],
+        read_stale_after_ms: int | None = None,
     ) -> None:
         self._host = host
         self._port = port
         self._store = store
+        self._read_stale_after_ms = read_stale_after_ms
         self._on_write = on_write
         self._allowed_writes = allowed_writes
         self._server: net.Server | None = None
@@ -241,7 +243,7 @@ class DeviceIEC104Server:
                                 [
                                     _safe_measurement(
                                         binding,
-                                        self._store.read(binding.point_id).value,
+                                        self._measurement_value(binding.point_id),
                                         iec101.DataResCause.REQUEST,
                                     )
                                 ]
@@ -280,7 +282,7 @@ class DeviceIEC104Server:
                 [
                     _safe_measurement(
                         binding,
-                        self._store.read(binding.point_id).value,
+                        self._measurement_value(binding.point_id),
                         iec101.DataResCause.INTERROGATED_STATION,
                     )
                 ]
@@ -347,21 +349,29 @@ class DeviceIEC104Server:
                 ]
             )
 
+    def _measurement_value(self, point_id: str) -> Scalar | None:
+        sample = self._store.read(point_id)
+        return None if sample.stale(datetime.now(UTC), self._read_stale_after_ms) else sample.value
+
     async def _report_changes(self) -> None:
-        observed: dict[tuple[int, int], int] = {}
+        observed: dict[tuple[int, int], tuple[int, bool]] = {}
         while True:
             await asyncio.sleep(0.1)
             if not self._connections:
                 continue
             for key, binding in self._monitor.items():
                 sample = self._store.read(binding.point_id)
-                if observed.get(key) == sample.version:
+                stale = sample.stale(datetime.now(UTC), self._read_stale_after_ms)
+                state = sample.version, stale
+                if observed.get(key) == state:
                     continue
-                message = _safe_measurement(binding, sample.value, iec101.DataResCause.SPONTANEOUS)
+                message = _safe_measurement(
+                    binding, None if stale else sample.value, iec101.DataResCause.SPONTANEOUS
+                )
                 for conn in tuple(self._connections):
                     if conn.is_enabled:
                         try:
                             await conn.send([message])
                         except Exception:
                             _LOG.exception("IEC104 spontaneous send failed")
-                observed[key] = sample.version
+                observed[key] = state

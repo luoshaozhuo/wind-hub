@@ -13,8 +13,14 @@ from uuid import uuid4
 import grpc
 
 from contracts import energy_evaluator_pb2 as pb
-from energy_evaluator.application.use_cases.replay import bounds, calculate, predecessor
+from energy_evaluator.application.use_cases.replay import (
+    MissingPredecessorError,
+    bounds,
+    calculate,
+    predecessor,
+)
 from energy_evaluator.domain.services.continuous import Continuous
+from energy_evaluator.domain.services.tracking import Tracking
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access
 from energy_evaluator.infrastructure.adapters.outbound.history import History
@@ -30,26 +36,36 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
 from energy_evaluator.infrastructure.adapters.outbound.queries import authorized_window
 from energy_evaluator.infrastructure.bindings import Binding
 from energy_evaluator.infrastructure.service import Service
-from energy_evaluator.infrastructure.storage_scan import read
+from energy_evaluator.infrastructure.storage_scan import read, tracking
 
 type Job = tuple[Binding, DeviceSource, int, int]
 ACTIVE = ("QUEUED", "RUNNING", "PAUSED")
 
 
-def compute(history: History, job: Job, revision: str) -> list[Fact]:
+def compute(history: History, job: Job, revision: str, *, preview: bool) -> tuple[list[Fact], str]:
     binding, device, left, right = job
     plan = binding.plan
     start, end = bounds(plan, left, right)
     rows = read(history, binding, device, start, end)
-    facts = [Fact.from_event(binding.snapshot, e) for e in calculate(plan, left, right, rows)]
+    gap = ""
+    try:
+        events = calculate(plan, left, right, rows)
+    except MissingPredecessorError as exc:
+        if not preview or not isinstance(plan, Tracking):
+            raise
+        # 沿用在线逐事件校验，前驱不足的片段永远不能整体替换。
+        facts = tracking(binding, plan, rows, left, right).facts
+        gap = f"MISSING_PREDECESSOR {exc}"
+    else:
+        facts = [Fact.from_event(binding.snapshot, e) for e in events]
     for fact in facts:
         history.attach_control(
             fact, revision, start, predecessor(rows, micros(fact.detail.summary.window.start))
         )
-    return facts
+    return facts, gap
 
 
-def _child(history: History, pipe: Connection, revision: str) -> None:
+def _child(history: History, pipe: Connection, revision: str, preview: bool) -> None:
     """spawn 不继承活动 SQLite 连接。每次只接收一个独立分段。"""
     with pipe:
         os.nice(10)
@@ -58,7 +74,7 @@ def _child(history: History, pipe: Connection, revision: str) -> None:
                 job = pipe.recv()
                 if job is None:
                     return
-                pipe.send(compute(history, job, revision))
+                pipe.send(compute(history, job, revision, preview=preview))
             except (grpc.RpcError, ValueError, RuntimeError, ArithmeticError, KeyError) as exc:
                 pipe.send(str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
             except EOFError:
@@ -252,9 +268,9 @@ class Replays:
                 op.queue_position = self.ledger.db.execute(
                     "SELECT count(*) FROM ee_operation WHERE state='QUEUED' AND rowid<=?", (row[1],)
                 ).fetchone()[0]
-            if not op.request.persist and op.state == "COMPLETED":
+            if not op.request.persist and op.state in {"COMPLETED", "PARTIAL"}:
                 if op.key.operation_id not in self.preview:
-                    op.reason = "试算缓存已过期"
+                    op.reason = f"{op.reason} 试算缓存已过期".strip()
                 op.preview.extend(self.preview.get(op.key.operation_id, []))
             return op
 
@@ -360,25 +376,35 @@ class Replays:
         preview: list[pb.EventSummary] = []
         try:
             if op.method == "StartReplay":
-                proc = ctx.Process(target=_child, args=(self.history, child, version), daemon=True)
+                proc = ctx.Process(
+                    target=_child, args=(self.history, child, version, not req.persist), daemon=True
+                )
                 proc.start()
                 child.close()
-            for job in jobs[op.completed_segments :]:
+            first_gap = ""
+            for index, job in enumerate(jobs[op.completed_segments :], op.completed_segments + 1):
                 if not self._ready(op):
                     return
                 facts = []
+                gap = ""
                 if proc:
                     parent.send(job)
                     while not parent.poll(0.1):
                         if not self._active(op):
                             return
-                    facts = parent.recv()
-                    if isinstance(facts, str):
-                        failed, _, begin, end = job
-                        raise ValueError(
-                            f"segment={op.completed_segments+1}/{len(jobs)} "
-                            f"target={failed.plan.device} range_us=[{begin},{end}) {facts}"
-                        )
+                    result = parent.recv()
+                    failed, _, begin, end = job
+                    context = (
+                        f"segment={index}/{len(jobs)} target={failed.plan.device} "
+                        f"range_us=[{begin},{end})"
+                    )
+                    if isinstance(result, str):
+                        raise ValueError(f"{context} {result}")
+                    facts, gap = result
+                    if gap:
+                        if req.persist:
+                            raise ValueError(f"{context} {gap}")
+                        first_gap = first_gap or f"{context} {gap}"
                 binding, _, left, right = job
                 obj = binding.plan.device
                 prepared = []
@@ -432,14 +458,18 @@ class Replays:
                         for _, values in prepared:
                             Ledger.insert_result(db, values)
                         op.written += len(facts)
-                    op.completed_segments += 1
-                    if op.completed_segments == len(jobs):
+                    if not gap:
+                        op.completed_segments += 1
+                    if index == len(jobs):
                         op.state = "COMPLETED"
-                        if not req.persist:
+                        if first_gap:
+                            op.state = "PARTIAL" if preview or op.completed_segments else "FAILED"
+                            op.reason = first_gap
+                        if not req.persist and op.state != "FAILED":
                             self.preview = {op.key.operation_id: preview}
                     self._save(db, op)
                 self.stop.wait(0.01)
-            self.service.record("OPERATION_COMPLETED")
+            self.service.record("OPERATION_" + op.state)
         finally:
             parent.close()
             child.close()

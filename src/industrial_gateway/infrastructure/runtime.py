@@ -61,6 +61,7 @@ def _make_listener(
             target_net_id=resolved.ams_net_id,
             ams_port=resolved.ams_port,
             variables=resolved.variables,
+            read_stale_after_ms=resolved.settings.read_stale_after_ms,
             store=store,
             on_write=write,
             allowed_writes=frozenset(
@@ -74,6 +75,7 @@ def _make_listener(
             host=resolved.settings.listen_host,
             port=resolved.settings.listen_port,
             variables=resolved.variables,
+            read_stale_after_ms=resolved.settings.read_stale_after_ms,
             store=store,
             on_write=on_write,
             allowed_writes=frozenset(

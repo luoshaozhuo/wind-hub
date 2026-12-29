@@ -19,6 +19,7 @@ from core.application.runtime_reload import (
     RuntimeReloadManager,
 )
 from core.infrastructure.control_archive import start_timing
+from core.infrastructure.process_gc import freeze_startup_objects
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -141,6 +142,7 @@ async def serve() -> None:
 
 
 def main() -> int:
+    freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
         asyncio.run(serve())

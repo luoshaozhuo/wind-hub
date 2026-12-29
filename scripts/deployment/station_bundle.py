@@ -749,6 +749,12 @@ def configure(
         (json.dumps(scene), json.dumps(params), _DG),
     )
     _tasks(db)
+    # 调试站的两级网关均按源更新计时，不能靠协议轮询续鲜。
+    db.execute(
+        "UPDATE task_gateway SET control=json_set(control,'$.read_stale_after_ms',1000) "
+        "WHERE gateway_id='gateway-g2' AND enabled=1 "
+        "AND json_extract(control,'$.read_stale_after_ms') IS NULL"
+    )
     capacity = _control_capacity(db, devices)
     if managed:
         manager(db, devices, "station-" + _MODEL + "-redis", internal)

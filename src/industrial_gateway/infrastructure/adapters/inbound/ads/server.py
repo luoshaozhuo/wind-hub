@@ -14,6 +14,7 @@ import struct
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from industrial_gateway.application.variable_store import Scalar, VariableStore, validate_value
@@ -122,6 +123,7 @@ class DeviceAdsServer:
         store: VariableStore,
         on_write: Callable[[str, Scalar], Awaitable[None]],
         allowed_writes: frozenset[str],
+        read_stale_after_ms: int | None = None,
     ) -> None:
         parts = target_net_id.split(".")
         if len(parts) != 6:
@@ -139,6 +141,7 @@ class DeviceAdsServer:
         self._host = host
         self._port = port
         self._store = store
+        self._read_stale_after_ms = read_stale_after_ms
         self._on_write = on_write
         self._allowed_writes = allowed_writes
         self._server: asyncio.AbstractServer | None = None
@@ -217,12 +220,14 @@ class DeviceAdsServer:
     def _read(self, group: int, offset: int, size: int, handles: dict[int, AdsBinding]) -> bytes:
         if not 0 < size <= _MAX_FRAME:
             raise AdsError(_INVALID_SIZE)
+        now = datetime.now(UTC)
         if group == _VALUE_BY_HANDLE:
             binding = self._binding(group, offset, handles)
             if size != binding.size:
                 raise AdsError(_INVALID_SIZE)
-            value = self._store.read(binding.point_id).value
-            if value is None:
+            sample = self._store.read(binding.point_id)
+            value = sample.value
+            if value is None or sample.stale(now, self._read_stale_after_ms):
                 raise AdsError(_DEVICE_NOT_READY)
             return binding.encode(value)
         # A notification subscription may cover several contiguous point spans.
@@ -241,8 +246,9 @@ class DeviceAdsServer:
             raise AdsError(_INVALID_ADDRESS)
         raw = bytearray(size)
         for binding in matching:
-            value = self._store.read(binding.point_id).value
-            if value is None:
+            sample = self._store.read(binding.point_id)
+            value = sample.value
+            if value is None or sample.stale(now, self._read_stale_after_ms):
                 raise AdsError(_DEVICE_NOT_READY)
             begin = binding.offset - offset
             raw[begin : begin + binding.size] = binding.encode(value)
@@ -447,6 +453,7 @@ class DeviceAdsServer:
                 try:
                     payload = self._read(item.group, item.offset, item.size, handles)
                 except AdsError:
+                    item.last_payload = None
                     continue
                 if item.mode == 4 and item.last_payload == payload:
                     continue

@@ -768,6 +768,9 @@ class Runtime:
                 }
             return value
 
+        # 同一模型步共享时标，回放批次仍保留各点的原始时标。
+        first = batch.points[0].source_time
+        encoded_time = first.isoformat()
         payload: dict[str, object] = {
             "generation_id": batch.source_id,
             "sequence": batch.sequence,
@@ -776,7 +779,9 @@ class Runtime:
                 {
                     "device_id": point.device_id,
                     "point_id": point.point_id,
-                    "source_time": point.source_time.isoformat(),
+                    "source_time": encoded_time
+                    if point.source_time is first
+                    else point.source_time.isoformat(),
                     "value": encode(point.value),
                 }
                 for point in batch.points

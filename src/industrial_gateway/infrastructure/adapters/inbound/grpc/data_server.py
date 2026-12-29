@@ -353,14 +353,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
                     )
                 )
                 continue
-            stale = (
-                snapshot.value is not None
-                and stale_after_ms is not None
-                and (
-                    snapshot.updated_at is None
-                    or (now - snapshot.updated_at).total_seconds() * 1000 >= stale_after_ms
-                )
-            )
+            stale = snapshot.value is not None and snapshot.stale(now, stale_after_ms)
             sample = common.Sample(
                 point_id=variable_id,
                 quality=("BAD" if stale else "GOOD" if snapshot.value is not None else "UNKNOWN"),
@@ -434,15 +427,8 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         await _authorize(context, self._runtime, "inject")
         await self._instance(request.gateway_id, context)
         start = perf_counter()
-        values = [
-            (
-                item.variable_id,
-                decode_scalar(item.value)
-                if item.HasField("value") and item.value.WhichOneof("kind") is not None
-                else None,
-            )
-            for item in request.values
-        ]
+        # 缺失字段和空 oneof 均由共享解码器返回 None，逐项拒绝。
+        values = [(item.variable_id, decode_scalar(item.value)) for item in request.values]
         try:
             outcomes = await self._runtime.update_variables(
                 request.gateway_id,
@@ -459,18 +445,19 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         except KeyError:
             await context.abort(grpc.StatusCode.NOT_FOUND, "Gateway no longer exists")
             raise RuntimeError("abort unexpectedly returned") from None
-        results = [
-            pb.VariableUpdateResult(
+        response = pb.UpdateVariablesResponse()
+        failed = 0
+        for item in outcomes:
+            response.results.add(
                 variable_id=item.variable_id,
                 success=item.success,
                 error_code=item.error_code,
                 message=item.message,
             )
-            for item in outcomes
-        ]
+            if not item.success:
+                failed += 1
         observations = self._runtime.observability
         observations.record(request.gateway_id, "update_batches_total")
-        failed = sum(not item.success for item in results)
         if failed:
             observations.event(
                 request.gateway_id,
@@ -478,8 +465,8 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
                 severity="WARNING",
                 error_code="PARTIAL_UPDATE_FAILED",
             )
-        successes = sum(item.success for item in results)
+        successes = len(outcomes) - failed
         if successes:
             observations.record(request.gateway_id, "updated_variables_total", successes)
         observations.latency(request.gateway_id, (perf_counter() - start) * 1000)
-        return pb.UpdateVariablesResponse(results=results)
+        return response

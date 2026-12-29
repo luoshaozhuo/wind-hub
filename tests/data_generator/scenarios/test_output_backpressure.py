@@ -14,10 +14,12 @@ import pytest
 
 from contracts import industrial_gateway_pb2 as gw
 from contracts import industrial_gateway_pb2_grpc as gw_rpc
+from contracts.scalar_codec import decode_scalar
 from data_generator.domain.model import DataBatch, DataPoint, OutputTarget
 from data_generator.domain.scenario import Scenario
 from data_generator.infrastructure.adapters.outbound.gateway import GatewayWriter
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError, VariableLeases
+from industrial_gateway.application.variable_store import VariableStore
 
 pytestmark = [
     pytest.mark.module,
@@ -31,13 +33,6 @@ pytestmark = [
 def _gateway_token(monkeypatch: pytest.MonkeyPatch) -> None:
     """GatewayWriter 运行期要求可打印令牌；本文件测背压语义，不测鉴权拒绝。"""
     monkeypatch.setenv("WIND_HUB_TEST_DG_GATEWAY_TOKEN", "test-only-gateway-token-0123456789")
-
-
-class _DiscardStore:
-    """丢弃式存储：VariableLeases.update 围栏通过后不落任何值。"""
-
-    async def update(self, variable_id: str, value: object) -> None:  # noqa: ANN001
-        del variable_id, value
 
 
 class FaultGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
@@ -59,6 +54,7 @@ class FaultGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         # 复用生产 VariableLeases 权威；Fake 通道无 mTLS 对端身份，
         # 全部调用方共享同一测试主体。
         self.leases = VariableLeases()
+        self.store = VariableStore({"GW01.a": "float32", "GW01.b": "float32"})
         self._principal = "fault-gateway-test"
         self._writable = frozenset({"GW01.a", "GW01.b"})
 
@@ -113,8 +109,8 @@ class FaultGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         try:
             await self.leases.update(
                 request.gateway_id,
-                _DiscardStore(),
-                [(item.variable_id, None) for item in request.values],
+                self.store,
+                [(item.variable_id, decode_scalar(item.value)) for item in request.values],
                 request.lease_token,
                 self._principal,
             )
@@ -365,5 +361,36 @@ async def test_disjoint_generation_claims_share_gateway_without_token_overwrite(
     finally:
         await writer.release(first, "generation-a")
         await writer.release(second, "generation-b")
+        await server.stop(grace=0)
+        await writer.close()
+
+
+async def test_repeated_delivery_checks_every_reply_before_reusing_success() -> None:
+    """同一映射连续发送，失败、恢复及缺项均以本次真实回执为准。"""
+    service = FaultGatewayService()
+    server, bind = await _start_service(service)
+    writer = GatewayWriter(gateway_token_env="WIND_HUB_TEST_DG_GATEWAY_TOKEN")
+    scenario = _scenario(bind)
+    try:
+        await writer.claim(scenario, "gen-1")
+        first = await writer.send(scenario, _batch())
+        second = await writer.send(scenario, _batch())
+        assert len(first) == len(second) == 2
+        assert all(a is b for a, b in zip(first, second, strict=True))
+        service.per_item_fail = frozenset({"GW01.b"})
+        failed = await writer.send(scenario, _batch())
+        assert [item.state for item in failed] == ["SUCCESS", "FAILED"]
+        assert failed[1].error_code == "INJECTED"
+        service.per_item_fail = frozenset()
+        assert await writer.send(scenario, _batch()) == first
+        service.omit = frozenset({"GW01.a"})
+        invalid = await writer.send(scenario, _batch())
+        assert len(service.calls) == 5
+        assert service.store.read("GW01.a").version == 5
+        assert [item.state for item in invalid] == ["UNKNOWN", "UNKNOWN"]
+        assert all(item.error_code == "INVALID_ACK" for item in invalid)
+        assert "g1" in writer.unsafe_gateways
+    finally:
+        await writer.release(scenario, "gen-1")
         await server.stop(grace=0)
         await writer.close()

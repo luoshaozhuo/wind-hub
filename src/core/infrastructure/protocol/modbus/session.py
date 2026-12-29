@@ -43,18 +43,24 @@ class _ModbusSession:
     def __init__(self, config: ModbusConfig) -> None:
         self._endpoint = (config.host, config.port)
         self._bit_frames: dict[int, bytes] = {}
+        self._ready = asyncio.Event()
         self._client = AsyncModbusTcpClient(
             config.host,
             port=config.port,
             timeout=config.timeout,
             retries=0,
             trace_packet=self._trace_packet,
+            trace_connect=self._trace_connect,
             reconnect_delay=0.0,
         )
         self._closing = False
         self._closed = False
         self._active: set[asyncio.Task[Any]] = set()
         self._close_task: asyncio.Task[None] | None = None
+
+    def _trace_connect(self, connected: bool) -> None:
+        if connected:
+            self._ready.set()
 
     def _trace_packet(self, sending: bool, packet: bytes) -> bytes:
         """只旁路复制完整响应的数据区，事务完成仍由 PyModbus 判定。"""
@@ -87,7 +93,7 @@ class _ModbusSession:
     def closed(self) -> bool:
         return self._closed
 
-    async def open(self) -> None:
+    async def open(self, *, for_control: bool) -> None:
         async def connect_client() -> None:
             if not await self._client.connect():
                 raise ProtocolConnectionError("Modbus TCP connection refused")
@@ -97,12 +103,22 @@ class _ModbusSession:
 
         def settle(done: asyncio.Task[None]) -> None:
             self._active.discard(done)
-            if not done.cancelled():
-                done.exception()
+            if done.cancelled() or done.exception() is not None:
+                self.invalidate()
+            self._ready.set()
 
         task.add_done_callback(settle)
         try:
-            await asyncio.shield(task)
+            # PyModbus 已在连接回调前初始化传输与事务号，connect 返回前仍有固定等待。
+            # 只在连接可用时开放读写，原生建链任务仍由会话持有直至收束。
+            if for_control:
+                await self._ready.wait()
+            else:
+                await asyncio.shield(task)
+            if task.done():
+                task.result()
+            if not self.is_open():
+                raise ProtocolConnectionError("Modbus TCP connection closed during setup")
         except BaseException:
             # 建链被取消后仍由 Session 追踪真实结果，随后再关闭资源。
             self.invalidate()

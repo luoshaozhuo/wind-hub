@@ -10,6 +10,10 @@ from energy_evaluator.domain.services.tracking import Tracking, Window
 type Reading = tuple[int, dict[str, float | None], str]
 
 
+class MissingPredecessorError(ValueError):
+    """分段起点缺少完整的前置观测。"""
+
+
 def predecessor(rows: list[Reading], at: int) -> int | None:
     """只对存在实测阶跃点的有序序列返回其前一时标。"""
     i = bisect_left(rows, at, key=lambda row: row[0])
@@ -71,7 +75,9 @@ def calculate(
             )
         else:
             if previous is None and at > first + gap:
-                raise ValueError(f"缺少前置数据 first_us={at} latest_allowed_us={first+gap}")
+                raise MissingPredecessorError(
+                    f"缺少前置数据 first_us={at} latest_allowed_us={first+gap}"
+                )
             window.points[str(at)] = values
             window.refs[str(at)] = [ref]
             window.latest = dict.fromkeys(values, at)

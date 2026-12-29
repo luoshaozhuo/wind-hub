@@ -227,16 +227,7 @@ class DeviceModbusServer:
         for mapping in relevant:
             snapshot = self._store.read(mapping.point_id)
             # 未接收、时间倒退或过期不能用数值零冒充实测。
-            if (
-                read_at is not None
-                and self._read_stale_after_ms is not None
-                and (
-                    snapshot.updated_at is None
-                    or not 0
-                    <= (read_at - snapshot.updated_at).total_seconds() * 1000
-                    < self._read_stale_after_ms
-                )
-            ):
+            if read_at is not None and snapshot.stale(read_at, self._read_stale_after_ms):
                 return ExcCodes.DEVICE_FAILURE
             stored: bool | int | float | str | bytes | None = snapshot.value
             if stored is None:

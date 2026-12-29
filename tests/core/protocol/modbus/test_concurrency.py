@@ -5,8 +5,12 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from pymodbus.client import AsyncModbusTcpClient
 
-from tests.core.protocol.conftest import modbus_driver
+from core.domain import ConnectionEndpoint, PointAccess
+from core.infrastructure.protocol.modbus import ModbusDriver
+from tests.core.protocol.conftest import make_point, make_table, modbus_driver
+from tests.fixtures.servers.modbus_server import ModbusMockServer
 
 
 @pytest.mark.asyncio
@@ -75,3 +79,112 @@ async def test_cancelled_modbus_caller_does_not_orphan_native_transaction() -> N
     assert client.closed
     assert session.closed
     assert not session._active
+
+
+@pytest.mark.asyncio
+async def test_ready_transport_can_read_while_connect_returns_late(
+    modbus_server: ModbusMockServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TCP 已就绪即可读，关闭仍须等待原生建链任务退出。"""
+    release = asyncio.Event()
+    entered = asyncio.Event()
+    original = AsyncModbusTcpClient.connect
+
+    async def delayed_return(client: AsyncModbusTcpClient) -> bool:
+        ok = await original(client)
+        entered.set()
+        await release.wait()
+        return ok
+
+    monkeypatch.setattr(AsyncModbusTcpClient, "connect", delayed_return)
+    driver = modbus_driver(modbus_server.port)
+    opening = asyncio.create_task(driver.connect())
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert opening.done()
+        await opening
+        assert (await driver.read_one("speed")).value == pytest.approx(1200.5)
+        closing = asyncio.create_task(driver.close())
+        await asyncio.sleep(0)
+        assert not closing.done()
+    finally:
+        release.set()
+        await opening
+        await driver.close()
+    await closing
+    assert not driver.is_open()
+
+
+@pytest.mark.asyncio
+async def test_late_connect_failure_invalidates_ready_session(
+    modbus_server: ModbusMockServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """就绪通知之后的建链失败仍必须封闭原会话。"""
+    original = AsyncModbusTcpClient.connect
+    release = asyncio.Event()
+    closed = asyncio.Event()
+    close = AsyncModbusTcpClient.close
+
+    async def late_failure(client: AsyncModbusTcpClient) -> bool:
+        assert await original(client)
+        await release.wait()
+        return False
+
+    def observe_close(client: AsyncModbusTcpClient) -> None:
+        close(client)
+        closed.set()
+
+    monkeypatch.setattr(AsyncModbusTcpClient, "connect", late_failure)
+    monkeypatch.setattr(AsyncModbusTcpClient, "close", observe_close)
+    driver = modbus_driver(modbus_server.port)
+    try:
+        await asyncio.wait_for(driver.connect(), 2)
+        assert driver.is_open()
+        release.set()
+        await asyncio.wait_for(closed.wait(), 2)
+        assert not driver.is_open()
+    finally:
+        release.set()
+        await driver.close()
+
+
+@pytest.mark.asyncio
+async def test_read_only_connection_waits_for_complete_handshake(
+    modbus_server: ModbusMockServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """只读采集连接保持原启动顺序，不因控制连接优化提前采样。"""
+    original = AsyncModbusTcpClient.connect
+    ready = asyncio.Event()
+    release = asyncio.Event()
+
+    async def delayed_return(client: AsyncModbusTcpClient) -> bool:
+        ok = await original(client)
+        ready.set()
+        await release.wait()
+        return ok
+
+    monkeypatch.setattr(AsyncModbusTcpClient, "connect", delayed_return)
+    table = make_table(
+        "modbus",
+        make_point(
+            "speed",
+            access=PointAccess.READ,
+            register_type="holding",
+            address=100,
+            data_type="float32",
+        ),
+    )
+    driver = ModbusDriver(
+        ConnectionEndpoint("127.0.0.1", modbus_server.port), table, {"word_order": "big_endian"}
+    )
+    opening = asyncio.create_task(driver.connect())
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        assert not opening.done()
+        release.set()
+        await opening
+        assert (await driver.read_one("speed")).value == pytest.approx(1200.5)
+    finally:
+        release.set()
+        await opening
+        await driver.close()

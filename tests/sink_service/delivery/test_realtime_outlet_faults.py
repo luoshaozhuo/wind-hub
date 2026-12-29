@@ -17,6 +17,7 @@ import asyncio
 import contextlib
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any, Never
 
 import grpc
 import pytest
@@ -62,7 +63,7 @@ def _sample(
         point_id=point,
         sample_id=sample_id,
         value=value,
-        quality="good",  # type: ignore[arg-type]
+        quality="good",
         sample_time=now,
         publish_time=now,
         receive_time=now,
@@ -235,14 +236,23 @@ class FakeGateway(gateway_rpc.IndustrialGatewayServiceServicer):
         self.lease_calls: list[gateway.ClaimTargetsRequest] = []
         self.update_calls: list[gateway.UpdateVariablesRequest] = []
         self.renew_accept = True
-        self.update_mode = "ok"  # ok | abort | hang | mismatch
+        self.update_mode = "ok"  # ok | abort | hang | mismatch | missing
         self.hang_seconds = 0.8
         self.fail_variables: set[str] = set()
+
+    async def _unsupported(
+        self, request: object, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> Never:
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, "unexpected Gateway RPC")
+        raise AssertionError("abort returned")
+
+    ListGateways = GetGateway = StartGateway = StopGateway = _unsupported
+    ListVariables = ReadVariables = _unsupported
 
     async def ClaimTargets(  # noqa: N802
         self,
         request: gateway.ClaimTargetsRequest,
-        context: grpc.aio.ServicerContext,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> gateway.ClaimTargetsResponse:
         self.lease_calls.append(request)
         if request.action == "RENEW" and not self.renew_accept:
@@ -252,13 +262,17 @@ class FakeGateway(gateway_rpc.IndustrialGatewayServiceServicer):
     async def UpdateVariables(  # noqa: N802
         self,
         request: gateway.UpdateVariablesRequest,
-        context: grpc.aio.ServicerContext,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> gateway.UpdateVariablesResponse:
         self.update_calls.append(request)
         if self.update_mode == "abort":
             await context.abort(grpc.StatusCode.UNAVAILABLE, "gateway link down")
         if self.update_mode == "hang":
             await asyncio.sleep(self.hang_seconds)
+        if self.update_mode == "missing":
+            return gateway.UpdateVariablesResponse(
+                results=[gateway.VariableUpdateResult(variable_id="v1", success=True)]
+            )
         if self.update_mode == "mismatch":
             return gateway.UpdateVariablesResponse(
                 results=[gateway.VariableUpdateResult(variable_id="ghost", success=True)]
@@ -352,6 +366,22 @@ async def test_gateway_result_mismatch_fences_the_lease() -> None:
         assert outcome.delivered == ()
         assert outcome.error == "GATEWAY_RESULT_MISMATCH"
         assert output._unhealthy is True
+    finally:
+        await output.close()
+        await server.stop(1)
+
+
+async def test_incomplete_gateway_receipt_fences_unknown_batch() -> None:
+    targets = ("v1", "v2")
+    output, peer, server, _port = await _gateway_chain(targets=targets)
+    await output.open()
+    try:
+        peer.update_mode = "missing"
+        outcome = await output.write_batch((_mapped("g1", 42.0, targets),))
+        assert not outcome.delivered and not outcome.settled
+        assert outcome.error == "GATEWAY_RESULT_MISMATCH"
+        assert output._unhealthy
+        assert len(peer.update_calls) == 1
     finally:
         await output.close()
         await server.stop(1)

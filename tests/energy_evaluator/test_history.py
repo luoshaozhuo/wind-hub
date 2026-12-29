@@ -60,12 +60,17 @@ async def test_history_replay(tmp_path: Path) -> None:
             )
             for name, (business, unit) in POINTS.items():
                 group.columns.add(point_id=name, business_point_id=business, unit=unit)
-            for i in range(4, 19) if request.page_token else range(4):
+            prefix = failure in {"prefix", "no-baseline"} and selector.start_time.ToSeconds() < 60
+            stop = 22 if failure == "prefix" and not prefix else 19
+            for i in range(4, stop) if request.page_token else range(4):
                 item = group.rows.add(quality=b"\x15")
                 if failure == "quality" and i == 6:
                     item.quality = b"\x11"
-                item.sample_time.FromMilliseconds(selector.start_time.ToMilliseconds() + i * 100)
-                for value in (10 if i < 3 else 20, 10 if i < 5 else 20, 10):
+                item.sample_time.FromMilliseconds(
+                    selector.start_time.ToMilliseconds() + i * 100 + (300 if prefix else 0)
+                )
+                step = 1 if failure == "no-baseline" else 3
+                for value in (10 if i < step else 20, 10 if i < 5 else 20, 10):
                     item.values.add(value_i64=value)
             return result
 
@@ -196,6 +201,41 @@ async def test_history_replay(tmp_path: Path) -> None:
                     assert op.preview[0].algorithm_hash == detail.summary.algorithm_hash
                     assert not op.preview[0].key.result_id
                     assert ledger.detail("farm", old) == detail
+                    # 同一批原始样本，扩大左界后窗首缺前驱，事件自身证据不变。
+                    failure = "prefix"
+                    req.scope.window.start.FromMicroseconds(start - 300000)
+                    partial = await run("wide")
+                    assert partial.state == "PARTIAL", partial
+                    assert "MISSING_PREDECESSOR" in partial.reason
+                    assert partial.completed_segments == partial.written == partial.removed == 0
+                    assert len(partial.preview) == 1
+                    assert partial.preview[0].window == op.preview[0].window
+                    assert partial.preview[0].metrics == op.preview[0].metrics
+                    assert partial.preview[0].sample_count == op.preview[0].sample_count
+                    assert partial.preview[0].original_verdict == op.preview[0].original_verdict
+                    assert not partial.preview[0].key.result_id
+                    assert partial.preview[0].source == "PREVIEW"
+                    req.scope.window.end.FromMicroseconds(start + 60800000)
+                    multi = await run("wide-two-segments")
+                    assert multi.state == "PARTIAL" and "segment=1/2" in multi.reason, multi.reason
+                    assert multi.completed_segments == 1 and multi.total_segments == 2
+                    assert len(multi.preview) == 2
+                    assert [item.window.start.ToMicroseconds() for item in multi.preview] == [
+                        start,
+                        start + 59700000,
+                    ]
+                    req.scope.window.end.FromMicroseconds(start + 800000)
+                    failure = "no-baseline"
+                    insufficient = await run("missing-event-baseline")
+                    assert insufficient.state == "FAILED" and not insufficient.preview
+                    assert "MISSING_PREDECESSOR" in insufficient.reason
+                    failure = "prefix"
+                    req.persist = True
+                    blocked = await run("wide-persist")
+                    assert blocked.state == "FAILED" and "缺少前置数据" in blocked.reason
+                    assert ledger.detail("farm", old) == detail
+                    failure = ""
+                    req.scope.window.start.FromMicroseconds(start)
                     req.ClearField("persist")
                     op = await run("delete", "DeleteResults")
                     assert op.removed == 1 and op.state == "COMPLETED", op

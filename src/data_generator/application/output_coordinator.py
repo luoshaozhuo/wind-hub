@@ -387,6 +387,8 @@ class GatewayOutputCoordinator:
             self._pending.add(task)
             expected = {target.variable_id for target, _ in entries}
 
+            settled: list[DeliveryResult] = []
+
             def on_complete(completed: asyncio.Future[Any]) -> None:
                 self._pending.discard(completed)
                 self._available.release()
@@ -430,25 +432,38 @@ class GatewayOutputCoordinator:
                         self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         item = received.get(target.variable_id) if valid else None
-                        self.last_native_results[target] = (
-                            DeliveryResult(
-                                target,
-                                "SUCCESS" if item.success else "FAILED",
-                                item.error_code,
-                                item.message,
+                        if item is None:
+                            result = DeliveryResult(target, "UNKNOWN", "INVALID_ACK")
+                        elif not item.success:
+                            result = DeliveryResult(target, "FAILED", item.error_code, item.message)
+                        else:
+                            # 本次逐项确认成功后才复用不可变的空诊断结果。
+                            previous = self.last_native_results.get(target)
+                            result = (
+                                previous
+                                if previous is not None
+                                and previous.state == "SUCCESS"
+                                and not previous.error_code
+                                and not previous.message
+                                else DeliveryResult(target, "SUCCESS")
                             )
-                            if item is not None
-                            else DeliveryResult(
-                                target,
-                                "UNKNOWN",
-                                "INVALID_ACK",
-                            )
-                        )
+                            if item.error_code or item.message:
+                                self.last_native_results[target] = DeliveryResult(
+                                    target, "SUCCESS", item.error_code, item.message
+                                )
+                                settled.append(result)
+                                continue
+                        self.last_native_results[target] = result
+                        settled.append(result)
                 self._settled_callbacks.add(gateway_id)
 
-            task.add_done_callback(on_complete)
+            if task.done():
+                # 立即完成的任务不会在 shield 中挂起，必须先结算再读取应答。
+                on_complete(task)
+            else:
+                task.add_done_callback(on_complete)
             try:
-                response = await asyncio.wait_for(asyncio.shield(task), self._timeout)
+                await asyncio.wait_for(asyncio.shield(task), self._timeout)
             except GatewayCallError as error:
                 code = error.status
                 if code in _CLEAR_REJECTION_CODES:
@@ -476,30 +491,12 @@ class GatewayOutputCoordinator:
                 self._unsafe.add(gateway_id)
                 raise
 
-            received = {item.variable_id: item for item in response}
-            if len(received) != len(response) or set(received) != expected:
+            # 原生完成回调先于 shield 唤醒，正常返回和迟到确认共用一次 ACK 校验。
+            if len(settled) != len(entries):
                 self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", "INVALID_ACK") for target, _ in entries]
-            results: list[DeliveryResult] = []
-            for target, _ in entries:
-                item = received.get(target.variable_id)
-                if item is None:
-                    self._uncertain_claims.add(claim_key)
-                    self._unsafe.add(gateway_id)
-                    results.append(DeliveryResult(target, "UNKNOWN", "MISSING_ACK"))
-                elif item.success:
-                    results.append(DeliveryResult(target, "SUCCESS"))
-                else:
-                    results.append(
-                        DeliveryResult(
-                            target,
-                            "FAILED",
-                            item.error_code,
-                            item.message,
-                        )
-                    )
-            return results
+            return settled
 
     async def drain(self) -> None:
         """Await the native call objects; unsafe results remain isolated."""

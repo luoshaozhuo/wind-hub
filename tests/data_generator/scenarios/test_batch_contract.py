@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
+from data_generator.application.ports.output import OutputPort
+from data_generator.application.runtime import GenerationState, Runtime
+from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.domain.model import (
     DataBatch,
     DataPoint,
@@ -14,6 +20,9 @@ from data_generator.domain.model import (
     OutputTarget,
     validate_scalar,
 )
+from data_generator.domain.scenario import Scenario
+from data_generator.infrastructure.adapters.outbound.csv_history import CsvHistoryReader
+from data_generator.infrastructure.adapters.outbound.recording import JsonlRecordWriter
 
 pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.invalid_data]
 
@@ -101,3 +110,30 @@ def test_minimum_maximum_contract() -> None:
 def test_unknown_type_rejected() -> None:
     with pytest.raises(GeneratorError, match="unsupported scalar type"):
         validate_scalar(1, "int128")
+
+
+async def test_recording_keeps_each_source_time_in_mixed_batch(tmp_path: Path) -> None:
+    """同一步复用时标，但不能覆盖回放批次中其他点的时标。"""
+    scenario = Scenario("s", "1", "", {}, ("GW01",), {}, (), {})
+    settings = CurrentGeneratorSettings(
+        {"recording": {"enabled": True, "directory": "records"}},
+        {"s": scenario},
+        "1",
+        None,
+        tmp_path / "service",
+    )
+    runtime = Runtime(
+        settings, Mock(spec=OutputPort), JsonlRecordWriter(), history_reader=CsvHistoryReader()
+    )
+    other = NOW + timedelta(microseconds=1)
+    points = tuple(
+        DataPoint("GW01", name, 1.0, stamp)
+        for name, stamp in (("a", NOW), ("b", other), ("c", NOW))
+    )
+    await runtime._record(
+        GenerationState("gen", scenario, settings), DataBatch("gen", 1, other, points)
+    )
+    saved = json.loads((tmp_path / "records/gen.jsonl").read_text(encoding="utf-8"))
+    assert [p["source_time"] for p in saved["points"]] == [
+        p.source_time.isoformat() for p in points
+    ]
