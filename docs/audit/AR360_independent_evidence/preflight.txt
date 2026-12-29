@@ -1,0 +1,1 @@
+failed to parse cold1/extra.yaml: yaml: construct errors: line 1: line 23: mapping key "data-generator" already defined at line 2
