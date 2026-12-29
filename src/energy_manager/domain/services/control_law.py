@@ -84,9 +84,13 @@ class StatefulController:
         ):
             raise ControllerError("invalid controller sample or law")
         last = self._last_sample_at
-        if last is not None and sample.sampled_at_s <= last:
+        # 同一测量允许重算新目标，但不推进积分、微分或抗饱和状态。
+        repeated = last is not None and sample.sampled_at_s == last
+        if last is not None and (
+            sample.sampled_at_s < last or (repeated and sample.feedback != self._last_feedback)
+        ):
             raise ControllerError("controller sampling timestamp is not increasing")
-        delta = sample.sampled_at_s - last if last is not None else None
+        delta = sample.sampled_at_s - last if last is not None and not repeated else None
         error = sample.target - sample.feedback
         if not math.isfinite(error):
             raise ControllerError("nonfinite controller tracking error")
@@ -115,7 +119,7 @@ class StatefulController:
                 raise ControllerError("controller numerical overflow")
             bounded = _clamp(raw, p.output_lower, p.output_upper)
             was_saturated = bounded != raw
-            if p.ki > 0 and bounded != raw:
+            if not repeated and p.ki > 0 and bounded != raw:
                 if p.anti_windup_policy == "clamp":
                     # 输出反算，积分修正到本轮真正可达到的控制边界。
                     proposed_integral = (bounded - sample.feedback - p.kp * error - d_term) / p.ki

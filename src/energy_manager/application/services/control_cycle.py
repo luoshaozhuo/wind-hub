@@ -193,6 +193,7 @@ class ControlCalculator:
         *,
         measured: Mapping[str, float],
         sampled_at_s: float,
+        feedback_at: float | None = None,
         agc: ControlInput | None = None,
     ) -> ControllerResult:
         mode = selected.mode
@@ -335,7 +336,7 @@ class ControlCalculator:
                 ControllerSample(
                     target=target_value,
                     feedback=feedback,
-                    sampled_at_s=sampled_at_s,
+                    sampled_at_s=sampled_at_s if feedback_at is None else feedback_at,
                 )
             )
             return ControllerResult(reference, target_value, output.value)
@@ -437,6 +438,7 @@ class CycleCoordinator:
         *,
         measured: Mapping[str, float],
         sampled_at_s: float,
+        feedback_at: float | None = None,
     ) -> Calculation:
         with self._lock:
             self._assert_current(snapshot)
@@ -444,6 +446,7 @@ class CycleCoordinator:
                 snapshot.selected,
                 measured=measured,
                 sampled_at_s=sampled_at_s,
+                feedback_at=feedback_at,
                 agc=self._inputs.available(Mode.AGC, now=snapshot.captured_at)
                 if snapshot.selected.mode is Mode.PFR
                 else None,

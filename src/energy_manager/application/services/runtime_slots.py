@@ -45,6 +45,10 @@ class RuntimeSlots:
                 return None
             return self._generation, claimed
 
+    def control_deadline(self, now: float) -> float | None:
+        with self._lock:
+            return self._clocks["control"].pending_deadline(now)
+
     def next_due(self, *, now: float) -> float:
         with self._lock:
             return min(clock.due_after(now=now) for clock in self._clocks.values())

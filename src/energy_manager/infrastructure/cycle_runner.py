@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 
 from google.protobuf.message import Message
@@ -106,10 +106,13 @@ class EnergyCycleRunner:
         manual: ManualJournal | None = None,
         trials: TrialController | None = None,
         archive: ControlArchive | None = None,
+        read_snapshot: Callable[[float], Awaitable[Mapping[tuple[str, str], Sample] | None]]
+        | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
         self._archive = archive
+        self._read_snapshot = read_snapshot
         self._state_ns = 0
         self._trials = trials
         if trials:
@@ -221,32 +224,30 @@ class EnergyCycleRunner:
                 raise RuntimeError("Commander rejected device operation")
             await self._publish_dispatch(DispatchReceipt(request=tracked, config_hash=revision))
 
-    async def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
-        """Do not change the cycle snapshot while command I/O is suspended."""
-        async with self._iteration_lock:
-            self._cycle.ingest(readings)
-            if self._archive:
-                revision = self._cycle.config_hash()
-                for key, sample in readings.items():
-                    device, role = key
-                    unit = self._device_units.get(key) if device else self._farm_units.get(role)
-                    if unit is None or self._archived_samples.get(key) == sample:
-                        continue
-                    if not math.isfinite(sample.source_timestamp) or not (
-                        0 < sample.source_timestamp < 9_223_372_036
-                    ):
-                        continue
-                    self._archive.offer(
-                        device=device or self._farm,
-                        stage="sample",
-                        signal=role,
-                        unit=unit,
-                        source_ns=round(sample.source_timestamp * 1_000_000_000),
-                        value=sample.value,
-                        revision=revision,
-                        quality=sample.quality,
-                    )
-                    self._archived_samples[key] = sample
+    def _ingest_snapshot(self, readings: Mapping[tuple[str, str], Sample]) -> None:
+        self._cycle.replace_snapshot(readings)
+        if self._archive:
+            revision = self._cycle.config_hash()
+            for key, sample in readings.items():
+                device, role = key
+                unit = self._device_units.get(key) if device else self._farm_units.get(role)
+                if unit is None or self._archived_samples.get(key) == sample:
+                    continue
+                if not math.isfinite(sample.source_timestamp) or not (
+                    0 < sample.source_timestamp < 9_223_372_036
+                ):
+                    continue
+                self._archive.offer(
+                    device=device or self._farm,
+                    stage="sample",
+                    signal=role,
+                    unit=unit,
+                    source_ns=round(sample.source_timestamp * 1_000_000_000),
+                    value=sample.value,
+                    revision=revision,
+                    quality=sample.quality,
+                )
+                self._archived_samples[key] = sample
 
     async def replace_generation(self, prepared: PreparedRuntime) -> None:
         """Atomically replace a validated generation at the control-loop boundary."""
@@ -327,12 +328,21 @@ class EnergyCycleRunner:
                 trials = self._trials
                 if trials:
                     await trials.tick()
-                # 试验调度可能挂起，计算与观测必须共用调度后的周期时标。
+                deadline = self._engine.control_deadline(time.monotonic())
+                unavailable = False
+                if deadline is not None and self._read_snapshot is not None:
+                    readings = await self._read_snapshot(deadline)
+                    unavailable = readings is None
+                    self._ingest_snapshot(readings if readings is not None else {})
+                if self._stop.is_set():
+                    break
                 now_utc = time.time()
                 result = await self._cycle.execute(
                     now_utc=now_utc,
                     now_monotonic=time.monotonic(),
-                    inhibit_dispatch=bool(trials and trials.blocked),
+                    control_due=deadline is not None,
+                    read_deadline=deadline,
+                    inhibit_dispatch=unavailable or bool(trials and trials.blocked),
                 )
                 now_utc = result.captured_at
                 if result.state_ns:

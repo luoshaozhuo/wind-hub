@@ -34,6 +34,7 @@ from energy_manager.application.ports.device_state_input import DeviceStateInput
 from energy_manager.application.ports.runtime_configuration import RuntimeConfigurationPort
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
+from energy_manager.domain.value_objects.device import Sample
 from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.adapters.outbound.manual import ManualRequest
@@ -57,7 +58,7 @@ class RuntimeEvent:
 
 
 def _redis_points(prepared: PreparedRuntime) -> tuple[RedisPoint, ...]:
-    """每个配置代只绑定一次；旧读操作仍由 DTO 身份检查隔离。"""
+    """每个配置代只绑定一次，运行时由控制迭代锁隔离。"""
     dto = prepared.dto
     return tuple(
         RedisPoint(
@@ -102,7 +103,6 @@ class EnergyService:
         self._started = False
         self._stopping = False
         self._redis_ok = False
-        self._commander_ok = False
         self._cycle_failed = False
         self._last_error = ""
         self._commander: CommanderClient | None = None
@@ -177,7 +177,7 @@ class EnergyService:
                     self._cycle_failed = False
                 self._redis_points = points
                 self._prepared = candidate
-                self._readings.clear()
+                self._readings = {}
             self.record("CONFIG_APPLIED", candidate.source.config_hash)
 
         async def discard(_: PreparedRuntime) -> None:
@@ -209,6 +209,10 @@ class EnergyService:
     @property
     def config_hash(self) -> str:
         return self.manager.current.source.config_hash
+
+    @property
+    def _commander_ok(self) -> bool:
+        return self._commander is not None and self._commander.connected
 
     @property
     def state(self) -> int:
@@ -341,6 +345,7 @@ class EnergyService:
         )
         self._commander.validate_submission = engine.validate_submission
         runner = EnergyCycleRunner(
+            read_snapshot=self._read_snapshot,
             engine=engine,
             inputs=self.inputs,
             mode_signals=prepared.new_signals(),
@@ -357,32 +362,22 @@ class EnergyService:
             targets=self._targets,
         )
         await self.activate_runner(runner)
-        async with self._read_lock:
-            await runner.ingest(self._readings)
 
     async def _poll_loop(self) -> None:
+        """只管理生命周期，运行中的数据读取由控制任务独占。"""
         due = time.monotonic()
         while not self._stopping:
-            try:
-                if self._commander is None:
-                    raise RuntimeError("Commander client unavailable")
-                self._commander_ok = await self._commander.health()
-                # With an active runner, only its query cycle owns result
-                # polling and Watch publication. Bootstrap recovery is separate.
-                if self._commander_ok and self._runner is None:
+            if self._runner is None and self._commander is not None and self._commander.unresolved:
+                try:
                     await self._commander.poll_unresolved()
-            except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
-                self._commander_ok = False
-                self._last_error = str(exc)
-                self.record("COMMANDER_UNAVAILABLE", str(exc))
-            try:
-                await self.read_redis_once()
-            except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
-                self._redis_ok = False
-                self._last_error = str(exc)
-                self.record("REDIS_UNAVAILABLE", str(exc))
-            healthy = self._redis_ok and self._commander_ok
-            if self.trials.active and self._runner and (not self._runner.running or not healthy):
+                except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
+                    self._last_error = str(exc)
+                    self.record("COMMANDER_UNAVAILABLE", str(exc))
+            if (
+                self.trials.active
+                and self._runner
+                and (not self._runner.running or not self._redis_ok or not self._commander_ok)
+            ):
                 await self.end_trials("DEPENDENCY_FAILED")
             if self._runner is not None and not self._runner.running:
                 await self._runner.stop()
@@ -390,17 +385,12 @@ class EnergyService:
                 self._cycle_failed = True
                 self.inputs.clear_targets()
                 self.record("CONTROL_RUNNER_FAILED", "control task terminated unexpectedly")
-            if (not healthy or not self._prepared.dto.enabled) and self._runner is not None:
+            if not self._prepared.dto.enabled and self._runner is not None:
                 await self._runner.stop()
                 self._runner = None
                 self.inputs.clear_targets()
                 self.record("CONTROL_RUNNER_PAUSED", "control dependency unavailable")
-            elif (
-                healthy
-                and self._runner is None
-                and self._prepared.dto.enabled
-                and not self._cycle_failed
-            ):
+            elif self._runner is None and self._prepared.dto.enabled and not self._cycle_failed:
                 try:
                     await self._start_runner()
                 except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
@@ -411,31 +401,33 @@ class EnergyService:
             due += max(1, int((now - due) / period) + 1) * period
             await asyncio.sleep(max(0, due - now))
 
-    async def read_redis_once(self) -> int:
-        dto = self._prepared.dto
+    async def _read_snapshot(self, deadline: float) -> dict[tuple[str, str], Sample] | None:
+        """调用方持有控制迭代锁，配置切换在同一边界串行生效。"""
         binding = self._prepared.redis_binding
-        if binding:
-            binding.check_active()
-        points = self._redis_points
-        if self._redis is None:
-            raise RuntimeError("Redis dependency not initialized")
-        if not points:
-            await self._redis.ping()
-        samples = await self._redis.read(points)
-        if binding:
-            binding.check_active()
-        if dto is not self._prepared.dto:
-            return 0
-        now = time.time()
-        async with self._read_lock:
-            if dto is not self._prepared.dto:
-                return 0
-            self._targets.accept_redis(samples, now=now)
-            self._readings.update(samples)
-            if self._runner is not None:
-                await self._runner.ingest(samples)
+        try:
+            if self._redis is None:
+                raise RuntimeError("Redis dependency not initialized")
+            if binding:
+                binding.check_active()
+            async with asyncio.timeout(max(0.0, deadline - time.monotonic())):
+                if not self._redis_points:
+                    await self._redis.ping()
+                samples = await self._redis.read(self._redis_points)
+            if binding:
+                binding.check_active()
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Redis missed control deadline")
+            self._targets.accept_redis(samples, now=time.time())
+        except (OSError, ValueError, RuntimeError, EOFError) as exc:
+            self._redis_ok = False
+            self._last_error = str(exc)
+            self.record("REDIS_UNAVAILABLE", str(exc))
+            self._readings = {}
+            self._targets.accept_redis({}, now=time.time())
+            return None
+        self._readings = samples
         self._redis_ok = True
-        return len(samples)
+        return samples
 
     def _operation_sample(
         self, operation: str, device: str, revision: str

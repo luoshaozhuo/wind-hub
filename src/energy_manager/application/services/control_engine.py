@@ -130,7 +130,7 @@ class ControlEngine:
             active_config=settings.active_config,
         )
         self._capabilities: dict[tuple[str, str], Sample] = {}
-        self._last_sample: dict[str, float] = {}
+        self._last_sample: dict[str, tuple[float, float | None]] = {}
         self._slot: SlotClaim | None = None
         self._snapshots: dict[str, CycleSnapshot] = {}
         self._stages: set[str] = set()
@@ -170,6 +170,16 @@ class ControlEngine:
                 ):
                     self._cycle.invalidate_candidates()
             return changed
+
+    def discard_input(self, device_id: str, role: str) -> None:
+        """本次完整快照缺少的点不能沿用上一槽的状态。"""
+        with self._lock:
+            self._updater.discard(device_id, role)
+            self._capabilities.pop((device_id, role), None)
+            self._cycle.invalidate_candidates()
+
+    def control_deadline(self, now: float) -> float | None:
+        return self._slots.control_deadline(now)
 
     def manual_candidate(
         self,
@@ -349,6 +359,7 @@ class ControlEngine:
         now_utc: float,
         sampled_at_s: float,
         measured: Mapping[str, float],
+        feedback_at: float | None = None,
         busy: bool = False,
     ) -> Calculation | None:
         """本槽控制目标；当前有效模式由 InputManager 唯一决定。"""
@@ -376,19 +387,22 @@ class ControlEngine:
                 return None
             # 反馈周期可长于计算周期。相同输入保留控制器输出，
             # 不能对同一采样重复推进控制器，也不能用旧计算替代新目标。
+            clocks = (sampled_at_s, feedback_at)
             last = self._cycle.last_calculation(channel)
             if (
                 last is not None
                 and last.mode == selected.mode
                 and last.input_timestamp == target.timestamp
                 and now_utc < last.expires_at
-                and self._last_sample.get(channel) == sampled_at_s
+                and self._last_sample.get(channel) == clocks
             ):
                 self._snapshots[channel] = snapshot
                 return None
-            result = self._cycle.calculate(snapshot, measured=measured, sampled_at_s=sampled_at_s)
+            result = self._cycle.calculate(
+                snapshot, measured=measured, sampled_at_s=sampled_at_s, feedback_at=feedback_at
+            )
             self._snapshots[channel] = snapshot
-            self._last_sample[channel] = sampled_at_s
+            self._last_sample[channel] = clocks
             return result
 
     def tick_allocation(

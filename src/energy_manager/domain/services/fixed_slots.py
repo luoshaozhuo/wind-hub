@@ -35,15 +35,26 @@ class FixedSlotClock:
     def missed_slots(self) -> int:
         return self._missed_slots
 
-    def claim(self, *, now: float, busy: bool) -> SlotClaim | None:
-        """消耗所有当前到期时槽；仅空闲时认领最新槽。"""
+    def _index(self, now: float) -> int:
         if not math.isfinite(now):
-            raise ValueError("monotonic time must be finite")
+            raise ValueError("invalid monotonic time")
         if now < self._anchor:
-            return None
+            return -1
         index = math.floor((now - self._anchor) / self._period)
         if self._anchor + (index + 1) * self._period <= now:
             index += 1
+        return index
+
+    def pending_deadline(self, now: float) -> float | None:
+        """查询或回执唤醒不应触发额外的采集读取。"""
+        index = self._index(now)
+        if index <= self._last_seen:
+            return None
+        return self._anchor + (index + 1) * self._period
+
+    def claim(self, *, now: float, busy: bool) -> SlotClaim | None:
+        """消耗所有当前到期时槽；仅空闲时认领最新槽。"""
+        index = self._index(now)
         if index <= self._last_seen:
             return None
         skipped = index - self._last_seen - 1

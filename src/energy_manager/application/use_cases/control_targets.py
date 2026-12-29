@@ -68,6 +68,7 @@ class ControlTargetsUseCase:
         self._inputs = inputs
         self._lock = RLock()
         self._accepted: dict[Mode, ControlInput] = {}
+        self._missing: set[Mode] = set()
         self._closed: dict[Mode, int] = {}
         self._armed: set[Mode] = set()
         self.replace(routes, devices)
@@ -85,6 +86,7 @@ class ControlTargetsUseCase:
         indexed = self._validated_routes(routes, devices)
         with self._lock:
             self._accepted.clear()
+            self._missing.clear()
             self._closed.clear()
             self._armed.clear()
             self._routes = indexed
@@ -104,6 +106,7 @@ class ControlTargetsUseCase:
             self._inputs.clear_targets()
             self._inputs.replace_authorizations(authorizations, service_allowed=service_allowed)
             self._accepted.clear()
+            self._missing.clear()
             self._closed.clear()
             self._armed.clear()
             self._routes = indexed
@@ -186,6 +189,8 @@ class ControlTargetsUseCase:
         for role in roles:
             item = samples.get(("", role))
             if item is None or not item.valid_at(now):
+                if not fast and item is None and self._inputs.available(mode, now=now) is not None:
+                    self._missing.add(mode)
                 self._withdraw(mode)
                 return
             group.append(item)
@@ -244,8 +249,13 @@ class ControlTargetsUseCase:
         if previous and previous.timestamp == stamp:
             if previous != target:
                 raise InputError("conflicting industrial samples")
+            # 同一有效普通设定在缺键恢复后可重新采用，快速事件仍须重新布防。
+            if mode in self._missing:
+                self._inputs.accept(target, now=now)
+                self._missing.discard(mode)
             return
         self._inputs.accept(target, now=now)
+        self._missing.discard(mode)
         self._accepted[mode] = target
         if fast and not active:
             self._closed[mode] = int(event)
@@ -255,12 +265,14 @@ class ControlTargetsUseCase:
         with self._lock:
             if enabled and not ready:
                 raise RuntimeError("EnergyManager is not ready for control")
+            self._missing.clear()
             return self._inputs.set_service_enabled(enabled)
 
     def set_mode_enabled(self, mode: Mode, enabled: bool, *, ready: bool) -> bool:
         with self._lock:
             if enabled and not ready:
                 raise RuntimeError("EnergyManager is not ready for control")
+            self._missing.discard(mode)
             return self._inputs.set_mode_enabled(mode, enabled)
 
     def assert_device_binding(self, device_id: str, channel: str) -> None:

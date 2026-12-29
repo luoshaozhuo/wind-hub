@@ -298,19 +298,13 @@ class CommanderClient:
             self._journal.close()
             self._journal = None
 
-    async def health(self) -> bool:
-        """Prove that the real Commander query endpoint is responding."""
-        stub = self._stub
-        if stub is None:
-            return False
-        reply = await _rpc_reply(
-            stub.ListDevices(
-                cmd.ListDevicesRequest(page_size=1),
-                timeout=self._timeout,
-                metadata=self._metadata,
-            )
+    @property
+    def connected(self) -> bool:
+        """仅报告 gRPC 连接状态，不额外发送设备查询。"""
+        return (
+            self._channel is not None
+            and self._channel.get_state(try_to_connect=True) == grpc.ChannelConnectivity.READY
         )
-        return reply is not None
 
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None:
         """Use Commander authoritative point metadata and current revision."""

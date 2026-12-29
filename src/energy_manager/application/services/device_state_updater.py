@@ -43,6 +43,10 @@ class DeviceStateUpdater:
         incoming[role] = sample
         return True
 
+    def discard(self, device_id: str, role: str) -> None:
+        self._latest[device_id].pop(role, None)
+        self._filters.pop((device_id, role), None)
+
     def build(
         self,
         definition: DeviceDefinition,

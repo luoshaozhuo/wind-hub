@@ -100,6 +100,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         self._engine = engine
         self._inputs = inputs
         self._targets = targets
+        self._snapshot: Mapping[tuple[str, str], Sample] = {}
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
         self._commander = commander
@@ -134,6 +135,18 @@ class ControlCycleUseCase(Generic[ResultT]):
     ) -> tuple[DispatchReceipt | None, tuple[tuple[TrackedRequest, ResultT], ...]]:
         """返回停机收束的接纳与查询结果，供运行器按原身份发布。"""
         return await self._dispatcher.drain()
+
+    def replace_snapshot(self, readings: Mapping[tuple[str, str], Sample]) -> None:
+        """只保留本槽存在的点。采样不变时保留滤波状态。"""
+        for device, role in self._snapshot:
+            if (device, role) in readings:
+                continue
+            if device:
+                self._engine.discard_input(device, role)
+            else:
+                self._measurements.pop(role, None)
+        self._snapshot = readings
+        self.ingest(readings)
 
     def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
         for (device_id, role), sample in readings.items():
@@ -181,6 +194,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, self._inputs, mode_signals)
         self._measurements.clear()
+        self._snapshot = {}
 
     def apply_global_hash(self, new_hash: str, *, applied_at: float) -> None:
         self._engine.apply_global_hash(new_hash, applied_at=applied_at)
@@ -229,6 +243,11 @@ class ControlCycleUseCase(Generic[ResultT]):
         stages[channel] = "FEEDBACK"
         t13 = time.time_ns()
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
+        power = channel + "_filt"
+        if power not in feedback:
+            self._engine.deactivate(channel)
+            stages[channel] = "NO_FEEDBACK"
+            return None
         t14 = time.time_ns()
         mono = time.monotonic_ns()
         stages[channel] = "CALCULATE"
@@ -237,13 +256,11 @@ class ControlCycleUseCase(Generic[ResultT]):
             now_monotonic=now_mono,
             now_utc=now_utc,
             sampled_at_s=max(
-                (
-                    sample.source_timestamp
-                    for sample in self._measurements.values()
-                    if sample.valid_at(now_utc)
-                ),
-                default=now_utc,
+                sample.source_timestamp
+                for sample in self._measurements.values()
+                if sample.valid_at(now_utc)
             ),
+            feedback_at=filtered[power].source_timestamp,
             measured=feedback,
         )
         t15 = time.time_ns()
@@ -279,7 +296,13 @@ class ControlCycleUseCase(Generic[ResultT]):
         )
 
     async def execute(
-        self, *, now_utc: float, now_monotonic: float, inhibit_dispatch: bool = False
+        self,
+        *,
+        now_utc: float,
+        now_monotonic: float,
+        inhibit_dispatch: bool = False,
+        control_due: bool = True,
+        read_deadline: float | None = None,
     ) -> ControlCycleResult[ResultT]:
         errors: list[tuple[str, Exception]] = []
         channels: list[ChannelCycle] = []
@@ -296,12 +319,16 @@ class ControlCycleUseCase(Generic[ResultT]):
         now_utc += waited
         try:
             publish_farm = (
-                self._engine.tick_state(
-                    now_monotonic=now_monotonic,
-                    now_utc=now_utc,
-                    pending=self._commander.pending_setpoints,
+                control_due
+                and (read_deadline is None or now_monotonic < read_deadline)
+                and (
+                    self._engine.tick_state(
+                        now_monotonic=now_monotonic,
+                        now_utc=now_utc,
+                        pending=self._commander.pending_setpoints,
+                    )
+                    is not None
                 )
-                is not None
             )
         except Exception as exc:
             errors.append(("state", exc))

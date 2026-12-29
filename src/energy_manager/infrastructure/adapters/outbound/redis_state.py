@@ -139,13 +139,16 @@ class RedisStateReader(RedisReader):
                     or payload.get("point_id") != binding.point_id
                 ):
                     raise RedisStateError("Redis sample identity mismatch")
+                # 缺测点不参与本槽，不让一个 NULL 连带废弃其他设备。
+                quality = str(payload["quality"]).upper()
+                if quality != "GOOD" or payload["value"] is None:
+                    continue
                 raw = binding.business_value(payload)
                 original = datetime.fromisoformat(
                     str(payload["sample_time"]).replace("Z", "+00:00")
                 )
                 if original.tzinfo is None:
                     raise RedisStateError("source timestamp must be timezone-aware")
-                quality = str(payload["quality"]).upper()
                 result[(binding.device_id, binding.role)] = Sample(
                     value=raw,
                     source_timestamp=original.timestamp(),
