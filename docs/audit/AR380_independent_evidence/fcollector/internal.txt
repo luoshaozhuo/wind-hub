@@ -1,0 +1,1 @@
+fcollector {'slots': 300, 'want': 6000, 'accepted': 4820, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 241, 'gap': 1180, 'expired': 0, 'decision-NO_VALID_CANDIDATE': 59, 'wall_only': 0}

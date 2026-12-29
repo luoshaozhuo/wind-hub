@@ -1,0 +1,20 @@
+docker exec -i $p-gateway-g2-1 python - <$R/pub/pager.py >$D/pages 2>$D/page.log &
+docker exec -i $p-energy-manager-1 python - <$R/pub/timing.py >$D/timing 2>$D/timing.err &
+python -c 'import time;print(time.time_ns(),time.monotonic_ns(),time.time_ns())' >$D/clock
+for role in energy-manager commander;do
+ pid=$(docker inspect -f '{{.State.Pid}}' "$p-$role-1")
+ python "$R/pub/heartbeat.py" "$pid" >$D/$role.schedule &
+done
+docker exec -i $p-sink-1 python - <$R/realmetrics.py >$D/realtime 2>$D/realtime.err &
+python "$R/pub/heartbeat.py" "$(docker inspect -f "{{.State.Pid}}" "$p-sink-1")" >$D/sink.schedule &
+python $R/pub/cpu.py "$(docker inspect -f '{{.State.Pid}}' "$p-sink-1")" >$D/cpu &
+(
+ until test -f $D/BEGIN;do sleep .1;done
+ for bound in BEGIN END;do
+ until test -f $D/$bound;do sleep .1;done
+ python -c 'import time,sys;time.sleep(max(0,(int(sys.argv[1])-time.time_ns())/1e9))' "$(cat $D/$bound)"
+ date +%s%N
+ docker exec $p-redis-1 redis-cli info commandstats |grep -E '^cmdstat_(eval|mget):'
+ date +%s%N
+ done
+) >$D/redis.window &

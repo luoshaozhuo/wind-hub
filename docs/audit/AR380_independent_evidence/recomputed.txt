@@ -1,0 +1,21 @@
+eevalid facts unchanged
+eewide facts unchanged
+eevalid {'source': 29790, 'extra': 0}
+fcollector {'source': 25666, 'extra': 0}
+fcommander {'source': 27852, 'extra': 0}
+fdata-generator {'source': 20258, 'extra': 0}
+fgateway-g2 {'source': 24472, 'extra': 0}
+fkafka {'source': 30042, 'extra': 2}
+fnats {'source': 29314, 'extra': 0}
+fredis {'source': 29314, 'extra': 0}
+fsink {'source': 29294, 'extra': 0}
+ftdengine {'source': 29926, 'extra': 0}
+longb {'source': 214750, 'extra': 0}
+reentry1.tar.gz 30 fd768df0e3fb4436a6b61aab775ac839 135154911
+reentry1.tar.gz 60 e7a30d3d5f6f44518286560970cbf8b2 134778295
+reentry2.tar.gz 30 5029c7240afb41c295e9fceb212823fa 151854831
+reentry2.tar.gz 60 532ca4a7dcf34b649969881b9a24ca5d 150402304
+reentry3.tar.gz 30 f18e8879b8494932ba0929062ed6f5e3 63113330
+reentry3.tar.gz 60 169953ad4dc14c57b3e9967a723bfa55 62167839
+DG Counter({'APPLIED': 10000, 'UNKNOWN': 10})
+Commander Counter({'SUCCEEDED': 10000, 'UNKNOWN': 10, 'INTERRUPTED': 10})

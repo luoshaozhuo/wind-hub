@@ -1,0 +1,11 @@
+cat tests/support/em_reentry.py $W/switch >$D/driver.py
+python - "$D/record" <<'PY'
+import sys,pathlib
+p=pathlib.Path(sys.argv[1])
+s=p.read_text()
+p.write_text(s[:s.index('until_slot $((base+120')]+'''echo $((base+24000000000)) >$D/END
+read a b c <$D/clock
+offset=$(((a+c)/2-b))
+docker exec -i $p-energy-manager-1 python - $(($(cat $D/BEGIN)-offset)) "$offset" <$D/driver.py >$D/boundary.log 2>&1 || echo failed >$D/boundary.failed
+'''+s[s.index('until_slot "$(cat $D/END)"'):])
+PY

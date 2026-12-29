@@ -1,0 +1,3 @@
+sed -i '/^echo .*66000000000.*END/a until_slot $((base+16000000000))\nbash $R/inject >$D/fault' "$D/record"
+sed -i '/^c stop collector/a date +%s%N >$D/stopped\ndocker exec $p-kafka-1 /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic windhub-history >$D/offsets' "$D/record"
+sed -i '/^c stop sink storage/i bash $R/readback >$D/readback.log 2>\&1' "$D/seal"

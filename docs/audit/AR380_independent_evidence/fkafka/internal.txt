@@ -1,0 +1,1 @@
+fkafka {'slots': 300, 'want': 6000, 'accepted': 6000, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 300, 'gap': 0, 'expired': 0, 'wall_only': 0}

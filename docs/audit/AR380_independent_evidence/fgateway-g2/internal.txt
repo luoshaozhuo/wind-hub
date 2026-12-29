@@ -1,0 +1,1 @@
+fgateway-g2 {'slots': 300, 'want': 6000, 'accepted': 1060, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 53, 'gap': 4940, 'expired': 0, 'decision-NO_VALID_CANDIDATE': 247, 'wall_only': 0}

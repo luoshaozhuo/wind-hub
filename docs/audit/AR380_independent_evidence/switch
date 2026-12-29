@@ -1,0 +1,37 @@
+
+import sys,json,os,hmac,grpc,nats
+from dataclasses import asdict
+from contracts.storage_service_pb2 import ControlRecord
+async def main():
+ begin,offset=map(int,sys.argv[1:])
+ assert abs(time.time_ns()-time.monotonic_ns()-offset)<1000000
+ print('clock',time.time_ns(),time.monotonic_ns(),os.readlink('/proc/self/ns/time'),os.readlink('/proc/1/ns/time'),flush=True)
+ assert os.readlink('/proc/self/ns/time')==os.readlink('/proc/1/ns/time')
+ nc=await nats.connect('nats://nats:4222')
+ sub=await nc.subscribe('wh.trace.*.em.>')
+ await nc.flush()
+ async def rows():
+  async for msg in sub.messages:
+   sig,b=msg.data[:32],msg.data[32:]
+   assert hmac.compare_digest(sig,hmac.digest(os.environ['WIND_HUB_TIMING_EM_KEY'].encode(),b,'sha256'))
+   v=ControlRecord.FromString(b)
+   if v.signal_id=='decision':
+    x=json.loads(v.value.value_text)
+    print('decision',time.monotonic_ns(),v.seq,x,flush=True)
+    yield x
+ async with grpc.aio.insecure_channel('localhost:50061') as channel:
+  await channel.channel_ready()
+  api=rpc.EnergyManagerServiceStub(channel)
+  it=rows()
+  row=await anext(it)
+  due=round(row['due_monotonic']*1e9)
+  n=(begin-due+199999999)//200000000
+  assert n>0
+  plan=dict(begin_ns=begin,first_due_ns=due+n*200000000,generation=row['generation'],first_slot=row['slot_index']+n)
+  print('plan',time.monotonic_ns(),plan,begin+18000000000,begin+6000000000,begin+12000000000,flush=True)
+  assert time.monotonic_ns()<begin
+  for slot in (30,60):
+   receipt=await switch_at_boundary(api,it,metadata=(('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN']),),slot=slot,not_before_ns=begin+slot*200000000,**plan)
+   print('receipt',json.dumps(asdict(receipt)),flush=True)
+ await nc.close()
+asyncio.run(main())

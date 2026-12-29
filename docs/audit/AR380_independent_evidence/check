@@ -1,0 +1,6 @@
+files=$(git diff --name-only d610746a^ d610746a -- scripts src tests)
+ruff check $files
+ruff format --check $files
+mypy --strict $files
+git diff --check d610746a^ d610746a
+pytest -q -rs $(git diff --name-only d610746a^ d610746a -- tests|grep '/test_') --junitxml=$W/tests.xml

@@ -1,0 +1,9 @@
+{
+  "frames": 10129,
+  "records": 20258,
+  "acks": 20258,
+  "confirmed": 20258,
+  "ok": 20258,
+  "pending": 0,
+  "flight": 0
+}

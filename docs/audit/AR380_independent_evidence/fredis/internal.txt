@@ -1,0 +1,1 @@
+fredis {'slots': 265, 'want': 5300, 'accepted': 5280, 'skip': 35, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 264, 'gap': 20, 'expired': 0, 'decision-NO_VALID_CANDIDATE': 1, 'wall_only': 0}

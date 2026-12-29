@@ -1,0 +1,1 @@
+longb {'slots': 3000, 'want': 60000, 'accepted': 9420, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 471, 'gap': 50580, 'expired': 0, 'decision-SUBMITTING,REJECTED': 1, 'decision-NO_VALID_CANDIDATE': 2528, 'wall_only': 0}

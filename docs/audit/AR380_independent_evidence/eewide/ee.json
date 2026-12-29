@@ -1,0 +1,2156 @@
+{
+ "1": [
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "afde7fb985664fd7b07854174c12491a"
+     },
+     "event_id": "b3ae44f71f0cc2123af189fe9411e04fa509c78f4a5e848ec29ae10f265a366e",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:32:57.112556Z",
+      "end": "2026-12-29T17:33:18.112556Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "97cccd55d1995174cb24c07186f875ba3dc56440732846aee12a9f14fd9802f7",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 754315.1363636365,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.936,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.752,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.726,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.407523Z",
+     "observed_end": "2026-12-29T17:32:57.312897Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "25d1e369e9074e1781bcf3269ea8e128"
+     },
+     "event_id": "67fa467945c076957affa82f85af54ca3502d696a72624d9f76b737171cbadab",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:33:16.113035Z",
+      "end": "2026-12-29T17:33:37.113035Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "ca6412863db0441011d7197d9b983cc5206f4dfe68c184ef764f01226a5cc10b",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.011,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 133.091,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.707,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.265358Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "f2f0b12b571b440c9465ac8e15676336"
+     },
+     "event_id": "497c6920db59dce8ecc129bd80b93a7c0f9e28253e8d9c51c71b01ee5e751669",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:33:51.314154Z",
+      "end": "2026-12-29T17:34:12.314154Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "ca6412863db0441011d7197d9b983cc5206f4dfe68c184ef764f01226a5cc10b",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.103,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.103,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.514,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.440663Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112556Z",
+    "end": "2026-12-29T17:34:12.314154Z"
+   }
+  },
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "c6052453f7744d83a2b1d8ed75619597"
+     },
+     "event_id": "1b1e84e702584a06da3f067d190871fc9a5b0b155f18b2bc0541974fe6f669ab",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:32:57.112535Z",
+      "end": "2026-12-29T17:33:18.112535Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "03527da5f693b754537528a5f29509ad81cf0092928325f45388c9328a877995",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 754315.1363636365,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.912,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.833,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.724,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.562900Z",
+     "observed_end": "2026-12-29T17:32:57.312856Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "f550e71d420a4b34af06fdfeeba6c7d7"
+     },
+     "event_id": "85e2d2469317019a2dbb78eb8c6369f98de5020bec8a4f027e6044e6350209f8",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:33:16.113004Z",
+      "end": "2026-12-29T17:33:37.113004Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "158dd459478efe7deccb52562aa9f27fceb9dadaf959db8690386bd9e22325dc",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.981,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 133.077,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.859,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.260884Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "e4b6f64d7254435d8cd6070c8c2009fc"
+     },
+     "event_id": "c62f592f7038a8b0d981da2044a83e7e39e15fd28036e0dc12c4875dc8eb055d",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:33:51.314078Z",
+      "end": "2026-12-29T17:34:12.314078Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "158dd459478efe7deccb52562aa9f27fceb9dadaf959db8690386bd9e22325dc",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.101,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.129,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.492,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.379218Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112535Z",
+    "end": "2026-12-29T17:34:12.314078Z"
+   }
+  },
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "29192a7987d149c9ab421c63c424d8cb"
+     },
+     "event_id": "c3ee2865e10bfceb87fe450b5ece14f15a0b15b932085fb94ece038af1a0e0d1",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:32:57.112661Z",
+      "end": "2026-12-29T17:33:18.112661Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "8b20a09ab1e748d88c6efb97aa88562d50b24ad9ae80bbb7026501d1a5c7456c",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 756152.9602272727,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.935,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.71,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.796,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.558242Z",
+     "observed_end": "2026-12-29T17:32:57.313306Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "35ab956bef424f5685ecec84a14fd800"
+     },
+     "event_id": "ee1d9241c154a6a2a6db49a4770903faabc0104846a8bb571bd3c2bbfb2063ac",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:33:16.113296Z",
+      "end": "2026-12-29T17:33:37.113296Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "3be222a3ab0dc131a7b8db0ebaff674c40fe634a621be223277b9643802c53ab",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.0195,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 132.797,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.793,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.264684Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "c93158ceef654d04b8216647c6a47e19"
+     },
+     "event_id": "13da10be3af5987b84cd472458d845f582f056b3fde238eafa341a9eb170188e",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:33:51.314323Z",
+      "end": "2026-12-29T17:34:12.314323Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "3be222a3ab0dc131a7b8db0ebaff674c40fe634a621be223277b9643802c53ab",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.034,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.128,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.658,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.430330Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112661Z",
+    "end": "2026-12-29T17:34:12.314323Z"
+   }
+  }
+ ],
+ "2": [
+  {
+   "state": "FAILED",
+   "reason": "segment=2/2 target=WTG_SIM01 range_us=[1798565607000000,1798565643000000) 缺少尾部数据 watermark_us=1798565654612729 required_us=1798565663999999",
+   "total_segments": 2
+  },
+  {
+   "state": "FAILED",
+   "reason": "segment=2/2 target=WTG_SIM02 range_us=[1798565607000000,1798565643000000) 缺少尾部数据 watermark_us=1798565654612714 required_us=1798565663999999",
+   "total_segments": 2
+  },
+  {
+   "state": "FAILED",
+   "reason": "segment=2/2 target=WTG_SIM03 range_us=[1798565607000000,1798565643000000) 缺少尾部数据 watermark_us=1798565654612755 required_us=1798565663999999",
+   "total_segments": 2
+  }
+ ],
+ "3": [
+  {
+   "state": "FAILED",
+   "reason": "segment=1/2 target=WTG_SIM01 range_us=[1798565581000000,1798565641000000) 缺少尾部数据 watermark_us=1798565654612729 required_us=1798565661999999",
+   "total_segments": 2
+  },
+  {
+   "state": "FAILED",
+   "reason": "segment=1/2 target=WTG_SIM02 range_us=[1798565581000000,1798565641000000) 缺少尾部数据 watermark_us=1798565654612714 required_us=1798565661999999",
+   "total_segments": 2
+  },
+  {
+   "state": "FAILED",
+   "reason": "segment=1/2 target=WTG_SIM03 range_us=[1798565581000000,1798565641000000) 缺少尾部数据 watermark_us=1798565654612755 required_us=1798565661999999",
+   "total_segments": 2
+  }
+ ],
+ "4": [
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "afde7fb985664fd7b07854174c12491a"
+     },
+     "event_id": "b3ae44f71f0cc2123af189fe9411e04fa509c78f4a5e848ec29ae10f265a366e",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:32:57.112556Z",
+      "end": "2026-12-29T17:33:18.112556Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "97cccd55d1995174cb24c07186f875ba3dc56440732846aee12a9f14fd9802f7",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 754315.1363636365,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.936,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.752,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.726,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.407523Z",
+     "observed_end": "2026-12-29T17:32:57.312897Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "25d1e369e9074e1781bcf3269ea8e128"
+     },
+     "event_id": "67fa467945c076957affa82f85af54ca3502d696a72624d9f76b737171cbadab",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:33:16.113035Z",
+      "end": "2026-12-29T17:33:37.113035Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "ca6412863db0441011d7197d9b983cc5206f4dfe68c184ef764f01226a5cc10b",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.011,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 133.091,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.707,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.265358Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "f2f0b12b571b440c9465ac8e15676336"
+     },
+     "event_id": "497c6920db59dce8ecc129bd80b93a7c0f9e28253e8d9c51c71b01ee5e751669",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:33:51.314154Z",
+      "end": "2026-12-29T17:34:12.314154Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "ca6412863db0441011d7197d9b983cc5206f4dfe68c184ef764f01226a5cc10b",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.103,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.103,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.514,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.440663Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112556Z",
+    "end": "2026-12-29T17:34:12.314154Z"
+   }
+  },
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "c6052453f7744d83a2b1d8ed75619597"
+     },
+     "event_id": "1b1e84e702584a06da3f067d190871fc9a5b0b155f18b2bc0541974fe6f669ab",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:32:57.112535Z",
+      "end": "2026-12-29T17:33:18.112535Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "03527da5f693b754537528a5f29509ad81cf0092928325f45388c9328a877995",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 754315.1363636365,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.912,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.833,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.724,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.562900Z",
+     "observed_end": "2026-12-29T17:32:57.312856Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "f550e71d420a4b34af06fdfeeba6c7d7"
+     },
+     "event_id": "85e2d2469317019a2dbb78eb8c6369f98de5020bec8a4f027e6044e6350209f8",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:33:16.113004Z",
+      "end": "2026-12-29T17:33:37.113004Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "158dd459478efe7deccb52562aa9f27fceb9dadaf959db8690386bd9e22325dc",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.981,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 133.077,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.859,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.260884Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "e4b6f64d7254435d8cd6070c8c2009fc"
+     },
+     "event_id": "c62f592f7038a8b0d981da2044a83e7e39e15fd28036e0dc12c4875dc8eb055d",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:33:51.314078Z",
+      "end": "2026-12-29T17:34:12.314078Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "158dd459478efe7deccb52562aa9f27fceb9dadaf959db8690386bd9e22325dc",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.101,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.129,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.492,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.379218Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112535Z",
+    "end": "2026-12-29T17:34:12.314078Z"
+   }
+  },
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "29192a7987d149c9ab421c63c424d8cb"
+     },
+     "event_id": "c3ee2865e10bfceb87fe450b5ece14f15a0b15b932085fb94ece038af1a0e0d1",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:32:57.112661Z",
+      "end": "2026-12-29T17:33:18.112661Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "8b20a09ab1e748d88c6efb97aa88562d50b24ad9ae80bbb7026501d1a5c7456c",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 756152.9602272727,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.935,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.71,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.796,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.558242Z",
+     "observed_end": "2026-12-29T17:32:57.313306Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "35ab956bef424f5685ecec84a14fd800"
+     },
+     "event_id": "ee1d9241c154a6a2a6db49a4770903faabc0104846a8bb571bd3c2bbfb2063ac",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:33:16.113296Z",
+      "end": "2026-12-29T17:33:37.113296Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "3be222a3ab0dc131a7b8db0ebaff674c40fe634a621be223277b9643802c53ab",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.0195,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 132.797,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.793,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.264684Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "c93158ceef654d04b8216647c6a47e19"
+     },
+     "event_id": "13da10be3af5987b84cd472458d845f582f056b3fde238eafa341a9eb170188e",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:33:51.314323Z",
+      "end": "2026-12-29T17:34:12.314323Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "3be222a3ab0dc131a7b8db0ebaff674c40fe634a621be223277b9643802c53ab",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.034,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.128,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.658,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.430330Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112661Z",
+    "end": "2026-12-29T17:34:12.314323Z"
+   }
+  }
+ ],
+ "5": [
+  {
+   "state": "FAILED",
+   "reason": "segment=1/2 target=WTG_SIM01 range_us=[1798565547000000,1798565607000000) 缺少前置数据 first_us=1798565567212664 latest_allowed_us=1798565546000000",
+   "total_segments": 2
+  },
+  {
+   "state": "FAILED",
+   "reason": "segment=1/2 target=WTG_SIM02 range_us=[1798565547000000,1798565607000000) 缺少前置数据 first_us=1798565567212639 latest_allowed_us=1798565546000000",
+   "total_segments": 2
+  },
+  {
+   "state": "FAILED",
+   "reason": "segment=1/2 target=WTG_SIM03 range_us=[1798565547000000,1798565607000000) 缺少前置数据 first_us=1798565567212742 latest_allowed_us=1798565546000000",
+   "total_segments": 2
+  }
+ ],
+ "6": [
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "afde7fb985664fd7b07854174c12491a"
+     },
+     "event_id": "b3ae44f71f0cc2123af189fe9411e04fa509c78f4a5e848ec29ae10f265a366e",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:32:57.112556Z",
+      "end": "2026-12-29T17:33:18.112556Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "97cccd55d1995174cb24c07186f875ba3dc56440732846aee12a9f14fd9802f7",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 754315.1363636365,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.936,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.752,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.726,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112556Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.407523Z",
+     "observed_end": "2026-12-29T17:32:57.312897Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "25d1e369e9074e1781bcf3269ea8e128"
+     },
+     "event_id": "67fa467945c076957affa82f85af54ca3502d696a72624d9f76b737171cbadab",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:33:16.113035Z",
+      "end": "2026-12-29T17:33:37.113035Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "ca6412863db0441011d7197d9b983cc5206f4dfe68c184ef764f01226a5cc10b",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.011,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 133.091,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.707,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113035Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.265358Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "f2f0b12b571b440c9465ac8e15676336"
+     },
+     "event_id": "497c6920db59dce8ecc129bd80b93a7c0f9e28253e8d9c51c71b01ee5e751669",
+     "target_id": "WTG_SIM01",
+     "window": {
+      "start": "2026-12-29T17:33:51.314154Z",
+      "end": "2026-12-29T17:34:12.314154Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "ca6412863db0441011d7197d9b983cc5206f4dfe68c184ef764f01226a5cc10b",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.103,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.103,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.514,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314154Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM01",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "dfdf64e5ce7e0ea088e94960685f8ed47fc60b38c9f249d2f4690d68f098d957",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.440663Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112556Z",
+    "end": "2026-12-29T17:34:12.314154Z"
+   }
+  },
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "c6052453f7744d83a2b1d8ed75619597"
+     },
+     "event_id": "1b1e84e702584a06da3f067d190871fc9a5b0b155f18b2bc0541974fe6f669ab",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:32:57.112535Z",
+      "end": "2026-12-29T17:33:18.112535Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "03527da5f693b754537528a5f29509ad81cf0092928325f45388c9328a877995",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 754315.1363636365,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.912,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.833,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.724,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112535Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.562900Z",
+     "observed_end": "2026-12-29T17:32:57.312856Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "f550e71d420a4b34af06fdfeeba6c7d7"
+     },
+     "event_id": "85e2d2469317019a2dbb78eb8c6369f98de5020bec8a4f027e6044e6350209f8",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:33:16.113004Z",
+      "end": "2026-12-29T17:33:37.113004Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "158dd459478efe7deccb52562aa9f27fceb9dadaf959db8690386bd9e22325dc",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.981,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 133.077,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.859,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113004Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.260884Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "e4b6f64d7254435d8cd6070c8c2009fc"
+     },
+     "event_id": "c62f592f7038a8b0d981da2044a83e7e39e15fd28036e0dc12c4875dc8eb055d",
+     "target_id": "WTG_SIM02",
+     "window": {
+      "start": "2026-12-29T17:33:51.314078Z",
+      "end": "2026-12-29T17:34:12.314078Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "158dd459478efe7deccb52562aa9f27fceb9dadaf959db8690386bd9e22325dc",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.101,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.129,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.492,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314078Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM02",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "68573075f2dd0ee477d4b929b6d2e2ddd7a0292d832cc728a7b17aaf473b4a01",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.379218Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112535Z",
+    "end": "2026-12-29T17:34:12.314078Z"
+   }
+  },
+  {
+   "items": [
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "29192a7987d149c9ab421c63c424d8cb"
+     },
+     "event_id": "c3ee2865e10bfceb87fe450b5ece14f15a0b15b932085fb94ece038af1a0e0d1",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:32:57.112661Z",
+      "end": "2026-12-29T17:33:18.112661Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "INCOMPLETE",
+     "effective_verdict": "INCOMPLETE",
+     "batch_id": "8b20a09ab1e748d88c6efb97aa88562d50b24ad9ae80bbb7026501d1a5c7456c",
+     "metrics": [
+      {
+       "name": "direction",
+       "value": -1.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "amplitude",
+       "value": 756152.9602272727,
+       "unit": "watt",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "delay_s",
+       "value": 0.0,
+       "unit": "s",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "rise_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "settling_time_s",
+       "unit": "s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "rate",
+       "unit": "watt/s",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "overshoot",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "steady_error",
+       "unit": "watt",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "oscillations",
+       "unit": "1",
+       "quality": "unavailable",
+       "reason": "UNAVAILABLE",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "resolution_limited",
+       "value": 0.0,
+       "unit": "1",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_median_ms",
+       "value": 99.935,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 113.71,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 102.796,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:18.112661Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "TRUNCATED",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "221",
+     "source": "ONLINE",
+     "quality": "INCOMPLETE",
+     "computed_at": "2026-12-29T17:33:22.558242Z",
+     "observed_end": "2026-12-29T17:32:57.313306Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "35ab956bef424f5685ecec84a14fd800"
+     },
+     "event_id": "ee1d9241c154a6a2a6db49a4770903faabc0104846a8bb571bd3c2bbfb2063ac",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:33:16.113296Z",
+      "end": "2026-12-29T17:33:37.113296Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "3be222a3ab0dc131a7b8db0ebaff674c40fe634a621be223277b9643802c53ab",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.0195,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 132.797,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 122.793,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:33:37.113296Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "219",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:33:39.264684Z"
+    },
+    {
+     "key": {
+      "farm_id": "simulation",
+      "result_id": "c93158ceef654d04b8216647c6a47e19"
+     },
+     "event_id": "13da10be3af5987b84cd472458d845f582f056b3fde238eafa341a9eb170188e",
+     "target_id": "WTG_SIM03",
+     "window": {
+      "start": "2026-12-29T17:33:51.314323Z",
+      "end": "2026-12-29T17:34:12.314323Z"
+     },
+     "rule_id": "tracking",
+     "basis_version": "1",
+     "original_verdict": "NOT_APPLICABLE",
+     "effective_verdict": "NOT_APPLICABLE",
+     "batch_id": "3be222a3ab0dc131a7b8db0ebaff674c40fe634a621be223277b9643802c53ab",
+     "metrics": [
+      {
+       "name": "sample_interval_median_ms",
+       "value": 100.034,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      },
+      {
+       "name": "sample_interval_max_ms",
+       "value": 154.128,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      },
+      {
+       "name": "sample_interval_p99_ms",
+       "value": 147.658,
+       "unit": "ms",
+       "quality": "good",
+       "observed_at": "2026-12-29T17:34:12.314323Z"
+      }
+     ],
+     "event_type": "tracking",
+     "target_scope": "DEVICE",
+     "reason": "UNSTABLE_BASELINE",
+     "task_id": "tracking-WTG_SIM03",
+     "algorithm_id": "tracking",
+     "algorithm_hash": "85f16ec02704a59545b1274aedb63f1bd50c79fdeb76b0ded81d38f00972c891",
+     "config_hash": "8c0eee852a3822e0ac8eaac688b0628f622bf9b4914dac4e5cb27dc0b7980cc4",
+     "sample_count": "220",
+     "source": "ONLINE",
+     "quality": "GOOD",
+     "computed_at": "2026-12-29T17:34:17.430330Z"
+    }
+   ],
+   "total": "3",
+   "coverage": {
+    "start": "2026-12-29T17:32:57.112661Z",
+    "end": "2026-12-29T17:34:12.314323Z"
+   }
+  }
+ ]
+}

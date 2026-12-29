@@ -1,0 +1,4 @@
+tests/energy_evaluator/test_history.py:193: error: Incompatible types in assignment (expression has type "Operation", variable has type "Scan")  [assignment]
+tests/energy_evaluator/test_history.py:194: error: "Scan" has no attribute "key"  [attr-defined]
+tests/energy_evaluator/test_history.py:372: error: Module "energy_evaluator.infrastructure.adapters.outbound.history" does not explicitly export attribute "wire"  [attr-defined]
+Found 3 errors in 1 file (checked 24 source files)

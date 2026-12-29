@@ -1,0 +1,1 @@
+fcommander {'slots': 300, 'want': 6000, 'accepted': 1020, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 51, 'gap': 4980, 'expired': 0, 'decision-SUBMITTING,SEND_ERROR': 10, 'decision-SUBMITTING,REJECTED': 16, 'decision-IN_FLIGHT': 223, 'wall_only': 0}
