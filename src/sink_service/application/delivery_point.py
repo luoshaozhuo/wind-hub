@@ -46,7 +46,9 @@ class DeliveryPoint:
     target_values: tuple[tuple[str, Scalar], ...] = ()
 
     @classmethod
-    def from_batch(cls, batch: SampleBatch, item: SampleItem) -> DeliveryPoint:
+    def from_batch(
+        cls, batch: SampleBatch, item: SampleItem, *, projected: DeliveryValue | None = None
+    ) -> DeliveryPoint:
         """Project an already validated point without another Pydantic validation."""
         return cls(
             wind_farm_id=batch.wind_farm_id,
@@ -59,7 +61,10 @@ class DeliveryPoint:
             point_id=item.point_id,
             sample_id=item.sample_id,
             source_time=item.source_time,
-            value=item.value,
+            value=item.value if projected is None else projected.value,
+            data_level="protocol" if projected is None else "business",
+            unit=None if projected is None else projected.unit,
+            business_point_id=None if projected is None else projected.business_point_id,
             raw_payload_hex=item.raw_payload_hex,
             quality=item.quality,
             sample_time=item.sample_time,

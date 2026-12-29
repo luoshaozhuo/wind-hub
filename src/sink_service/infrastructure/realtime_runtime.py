@@ -11,16 +11,16 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import OutputQuota
-from sink_service.application.realtime import RealtimeEngine
+from sink_service.application.realtime import RealtimeEngine, WriteBatch
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
@@ -39,10 +39,25 @@ class _ScopedRealtimeEngine(RealtimeEngine):
         self._allowed = dict(allowed)
         super().__init__(**kwargs)
 
+    def _write_slot(self) -> contextlib.AbstractAsyncContextManager[WriteBatch]:
+        if (
+            self._slot_periodic
+            and self._forward_invalidations
+            and isinstance(self._writer, _SerializedTarget)
+        ):
+            return self._writer.write_slot()
+        return super()._write_slot()
+
     def accepts(self, device_id: str, point_id: str) -> bool:
         return point_id in self._allowed.get(device_id, frozenset()) and super().accepts(
             device_id, point_id
         )
+
+
+class _RealtimeOutput(Protocol):
+    async def open(self) -> None: ...
+    async def close(self) -> None: ...
+    async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome: ...
 
 
 class _SerializedTarget:
@@ -50,7 +65,7 @@ class _SerializedTarget:
 
     def __init__(
         self,
-        writer: RedisOutput | GatewayOutput | ModbusOutput,
+        writer: _RealtimeOutput,
         *,
         timeout_ms: int,
         quota: OutputQuota | None = None,
@@ -86,39 +101,47 @@ class _SerializedTarget:
                 self._unsettled = None
             await asyncio.wait_for(self._writer.close(), timeout=self._budget)
 
+    @contextlib.asynccontextmanager
+    async def write_slot(self) -> AsyncIterator[WriteBatch]:
+        async with self._lock:
+            yield self._write_locked
+
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         async with self._lock:
-            pending = self._unsettled
-            if pending is not None:
-                if not pending.done():
-                    return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
-                self._unsettled = None
-                # The previous UNKNOWN is not counted as a confirmed output.
-                with contextlib.suppress(Exception, asyncio.CancelledError):
-                    pending.result()
+            return await self._write_locked(samples)
 
-            async def write() -> BatchOutcome:
-                if self._quota is None:
-                    return await self._writer.write_batch(samples)
-                return await self._quota.run(
-                    self._sink_id,
-                    lambda: self._writer.write_batch(samples),
-                    fence_unknown=self._writer.fence_unknown
-                    if isinstance(self._writer, RedisOutput)
-                    else None,
-                )
-
-            operation = asyncio.create_task(write())
-            try:
-                return await asyncio.wait_for(asyncio.shield(operation), timeout=self._budget)
-            except TimeoutError:
-                # Keep the real native operation and its ownership until it settles.
-                self._unsettled = operation
+    async def _write_locked(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+        pending = self._unsettled
+        if pending is not None:
+            if not pending.done():
                 return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
-            except asyncio.CancelledError:
-                # The adapter may still be settling native I/O during shutdown.
-                self._unsettled = operation
-                raise
+            self._unsettled = None
+            # The previous UNKNOWN is not counted as a confirmed output.
+            with contextlib.suppress(Exception, asyncio.CancelledError):
+                pending.result()
+
+        async def write() -> BatchOutcome:
+            if self._quota is None:
+                return await self._writer.write_batch(samples)
+            return await self._quota.run(
+                self._sink_id,
+                lambda: self._writer.write_batch(samples),
+                fence_unknown=self._writer.fence_unknown
+                if isinstance(self._writer, RedisOutput)
+                else None,
+            )
+
+        operation = asyncio.create_task(write())
+        try:
+            return await asyncio.wait_for(asyncio.shield(operation), timeout=self._budget)
+        except TimeoutError:
+            # Keep the real native operation and its ownership until it settles.
+            self._unsettled = operation
+            return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
+        except asyncio.CancelledError:
+            # The adapter may still be settling native I/O during shutdown.
+            self._unsettled = operation
+            raise
 
 
 @dataclass(frozen=True, slots=True)

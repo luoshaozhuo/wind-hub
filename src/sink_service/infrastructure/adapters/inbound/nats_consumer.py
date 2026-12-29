@@ -20,7 +20,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine, SharedProjection
 
 logger = logging.getLogger(__name__)
-_INGRESS_SLICE_S = 0.005
+_INGRESS_SLICE_S = 0.001
 
 
 class NatsRealtimeIngress:
@@ -197,9 +197,12 @@ class NatsRealtimeIngress:
                 self._target_cache[identity] = targets
             else:
                 self._target_cache.move_to_end(identity)
-            if targets:
+            if len(targets) == 1:
+                if targets[0].offer_routed_item(batch, item, now):
+                    self.routed_values_total += 1
+            elif targets:
                 sample = DeliveryPoint.from_batch(batch, item)
-                shared = SharedProjection(sample) if len(targets) > 1 else None
+                shared = SharedProjection(sample)
                 for engine in targets:
                     if engine.offer(sample, now=now, routed=True, shared=shared):
                         self.routed_values_total += 1

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from time import monotonic
 
+from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.sampling import selected_slot
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_value, target_value
@@ -17,6 +18,7 @@ from sink_service.application.ports.output import BatchWriter
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
 _BATCH_SIZE = 500
+WriteBatch = Callable[[tuple[DeliveryPoint, ...]], Awaitable[BatchOutcome]]
 
 
 @dataclass(slots=True)
@@ -147,7 +149,7 @@ class RealtimeEngine:
     def _key(sample: DeliveryPoint) -> tuple[str, str]:
         return sample.device_id, sample.point_id
 
-    def _remaining_seconds(self, sample: DeliveryPoint, now: datetime) -> float:
+    def _remaining_seconds(self, sample: DeliveryPoint | SampleItem, now: datetime) -> float:
         max_age = sample.max_staleness_ms
         if max_age is None:
             return 0.0
@@ -245,6 +247,39 @@ class RealtimeEngine:
         ):
             # A sample outside the declared source is not a dropped sample.
             return False
+        deadline = self._admit(sample, now if now is not None else datetime.now(UTC))
+        if deadline is None:
+            return False
+        try:
+            sample = self._project(sample, shared)
+        except ValueError as exc:
+            self.dropped_total += 1
+            self.last_error = str(exc)
+            return False
+        return self._store(sample, deadline)
+
+    def offer_routed_item(self, batch: SampleBatch, item: SampleItem, now: datetime) -> bool:
+        """单一无映射业务出口直接投影，避免先构造中间协议点。"""
+        if self._level != "business" or self._mappings:
+            return self.offer(DeliveryPoint.from_batch(batch, item), now=now, routed=True)
+        if self._stop.is_set():
+            return False
+        deadline = self._admit(item, now)
+        if deadline is None:
+            return False
+        try:
+            table = self._tables.get(batch.point_table_id)
+            if table is None:
+                raise ValueError("unbound business PointTable")
+            business = table.project(item.point_id, item.value)
+            projected = project_value(item, self._level, business)
+        except ValueError as exc:
+            self.dropped_total += 1
+            self.last_error = str(exc)
+            return False
+        return self._store(DeliveryPoint.from_batch(batch, item, projected=projected), deadline)
+
+    def _admit(self, sample: DeliveryPoint | SampleItem, now: datetime) -> float | None:
         # 失效通知不等待下一个抽样槽。恢复的正常值仍遵循配置周期。
         invalidation = self._forward_invalidations and (
             sample.quality != "good" or sample.value is None
@@ -254,20 +289,16 @@ class RealtimeEngine:
             and self._source_interval
             and not selected_slot(sample.sample_time, self._source_interval, self._multiple)
         ):
-            return False
+            return None
         self.received_total += 1
         admitted_at = monotonic()
-        now = now if now is not None else datetime.now(UTC)
         remaining = self._remaining_seconds(sample, now)
         if sample.sample_time > now or remaining <= 0:
             self.dropped_total += 1
-            return False
-        try:
-            sample = self._project(sample, shared)
-        except ValueError as exc:
-            self.dropped_total += 1
-            self.last_error = str(exc)
-            return False
+            return None
+        return admitted_at + remaining
+
+    def _store(self, sample: DeliveryPoint, deadline: float) -> bool:
         key = self._key(sample)
         authority = self._authorities.get(key)
         if key in self._conflicted:
@@ -296,7 +327,7 @@ class RealtimeEngine:
             confirmed = self._sent.get(key)
             if confirmed is None or confirmed.sample_id != prior.sample_id:
                 self.dropped_total += 1
-        self._latest[key] = (sample, admitted_at + remaining)
+        self._latest[key] = (sample, deadline)
         self._authorities[key] = sample.task_id
         if not self._wakeup.is_set() and (
             self._slot_periodic
@@ -403,6 +434,10 @@ class RealtimeEngine:
             return False
         return True
 
+    def _write_slot(self) -> contextlib.AbstractAsyncContextManager[WriteBatch]:
+        """独占出口无需排队，共享出口在选取最新样本前取得写入权。"""
+        return contextlib.nullcontext(self._writer.write_batch)
+
     async def _schedule(self) -> None:
         """At most one serial output cycle per configured interval."""
         loop = asyncio.get_running_loop()
@@ -427,7 +462,7 @@ class RealtimeEngine:
                 self._wakeup.clear()
             if self._stop.is_set():
                 return
-            if event_fired:
+            if event_fired and not (self._slot_periodic and self._saturated):
                 # A bounded microbatch lets a high-rate change burst coalesce
                 # into 500-point writes without waiting for the heartbeat tick.
                 await asyncio.sleep(min(0.005, self._interval / 20))
@@ -449,36 +484,49 @@ class RealtimeEngine:
                 and not (periodic_due and self._retry_pending)
             ):
                 continue
-            keys = [key for key in sorted(self._latest) if self._due(key, periodic_due, now_mono)]
             self._retry_pending = False
-            # 固定本轮键序，前批等待期间被覆盖的尾批仍保留发送机会。
-            if len(keys) > _BATCH_SIZE:
-                keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
-            for index in range(0, len(keys), _BATCH_SIZE):
+            index = 0
+            keys: list[tuple[str, str]] = []
+            while not index or index < len(keys):
                 if self._stop.is_set():
                     return
-                now = datetime.now(UTC)
-                tick = monotonic()
-                batch = tuple(
-                    replace(
-                        sample,
-                        max_staleness_ms=self._max_age_ms,
-                    )
-                    if (
-                        not self._preserve_upstream_sample
-                        and self._max_age_ms is not None
-                        and sample.max_staleness_ms is not None
-                        and sample.max_staleness_ms > self._max_age_ms
-                    )
-                    else sample
-                    for key in keys[index : index + _BATCH_SIZE]
-                    if (not index or self._due(key, periodic_due, now_mono))
-                    and self._writable(sample := self._latest[key][0], now, tick)
-                )
-                if not batch:
-                    continue
                 try:
-                    outcome = await self._writer.write_batch(batch)
+                    async with self._write_slot() as write_batch:
+                        if self._stop.is_set():
+                            return
+                        # 首批取得目标写入权后固定本轮键序，尾批仍按原顺序复核最新样本。
+                        if not index:
+                            keys = sorted(
+                                key
+                                for key in self._latest
+                                if self._due(key, periodic_due, now_mono)
+                            )
+                            if not keys:
+                                break
+                            if len(keys) > _BATCH_SIZE:
+                                keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
+                        now = datetime.now(UTC)
+                        tick = monotonic()
+                        batch = tuple(
+                            replace(
+                                sample,
+                                max_staleness_ms=self._max_age_ms,
+                            )
+                            if (
+                                not self._preserve_upstream_sample
+                                and self._max_age_ms is not None
+                                and sample.max_staleness_ms is not None
+                                and sample.max_staleness_ms > self._max_age_ms
+                            )
+                            else sample
+                            for key in keys[index : index + _BATCH_SIZE]
+                            if (not index or self._due(key, periodic_due, now_mono))
+                            and self._writable(sample := self._latest[key][0], now, tick)
+                        )
+                        index += _BATCH_SIZE
+                        if not batch:
+                            continue
+                        outcome = await write_batch(batch)
                     if not isinstance(outcome, BatchOutcome):
                         raise RuntimeError("Adapter returned an invalid batch result")
                     delivered = set(outcome.delivered)
@@ -493,13 +541,15 @@ class RealtimeEngine:
                     self.last_error = str(exc)
                     self._retry_pending = True
                     break
+                confirmed_at = datetime.now(UTC)
+                sent_at = loop.time()
                 for offset in settled:
                     sample = batch[offset]
                     key = self._key(sample)
                     if offset in delivered:
                         self._sent[key] = sample
-                        self._sent_at[key] = loop.time()
-                        self._confirmed_at[key] = datetime.now(UTC)
+                        self._sent_at[key] = sent_at
+                        self._confirmed_at[key] = confirmed_at
                         self._skipped.pop(key, None)
                     else:
                         # A stale/duplicate target-side CAS skip is not a new success.
@@ -521,6 +571,9 @@ class RealtimeEngine:
                 if outcome.error:
                     self._retry_pending = True
                     break
+            if self._slot_periodic and self._forward_invalidations:
+                # 上一批等待期间新帧已完成聚合，无需再等一个微批窗口。
+                self._saturated = self._wakeup.is_set()
             if self._policy == "change_with_heartbeat":
                 # Persistent changes while a write was in flight signal that
                 # event-by-event EVAL would be wasteful; coalesce until next

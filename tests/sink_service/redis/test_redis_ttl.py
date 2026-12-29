@@ -10,6 +10,7 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import uuid4
 
 import pytest
@@ -187,7 +188,9 @@ async def test_duplicate_confirms_while_identity_conflict_is_settled(
 
 
 @pytest.mark.parametrize("quality", ["bad", "uncertain"])
-async def test_redis_preserves_non_good_quality(redis_service: str, quality: str) -> None:
+async def test_redis_preserves_non_good_quality(
+    redis_service: str, quality: Literal["bad", "uncertain"]
+) -> None:
     async with _Chain(redis_service) as chain:
         sample = replace(_sample(sample_time=datetime.now(UTC)), quality=quality)
         receipt = await chain.writer.write_batch((sample,))
@@ -249,7 +252,8 @@ async def test_missing_retains_measurement_and_fences_delayed_recovery(redis_ser
         stamp = datetime.now(UTC) - timedelta(seconds=1)
         good = replace(_sample(sample_time=stamp), source_time=stamp, value=2**60 + 1)
         assert (await chain.writer.write_batch((good,))).delivered == (0,)
-        for i, quality in enumerate(("bad", "not_collected"), 1):
+        failures: tuple[Literal["bad", "not_collected"], ...] = ("bad", "not_collected")
+        for i, quality in enumerate(failures, 1):
             failure = replace(
                 good,
                 sample_id=f"fail{i}",
@@ -404,3 +408,29 @@ async def test_mixed_batch_fences_only_affected_point(redis_service: str) -> Non
         assert raw is not None
         assert json.loads(raw)["quality_sample_id"] == "short"
         assert json.loads(raw)["value"] == 2.0
+
+
+@pytest.mark.parametrize("value", [True, "风机\n测点", 2**64 - 1, -(2**63), 1.2e-25])
+async def test_redis_payload_preserves_scalar(
+    redis_service: str, value: bool | str | int | float
+) -> None:
+    """逐项核对 Redis JSON 类型和数值，包含不能经双精度中转的大整数。"""
+    async with _Chain(redis_service) as chain:
+        item = replace(_sample(sample_time=datetime.now(UTC)), value=value)
+        outcome = await chain.writer.write_batch((item,))
+        assert outcome.delivered == (0,)
+        raw = await chain.reader.get(chain.key())
+        assert raw is not None
+        stored = json.loads(raw)["value"]
+        assert type(stored) is type(value) and stored == value
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_nonfinite_value_rejects_entire_redis_batch(redis_service: str, value: float) -> None:
+    async with _Chain(redis_service) as chain:
+        item = _sample(sample_time=datetime.now(UTC))
+        invalid = replace(item, point_id="p2", value=value)
+        outcome = await chain.writer.write_batch((item, invalid))
+        assert outcome.error and not outcome.settled and not outcome.native_unknown
+        assert await chain.reader.get(chain.key()) is None
+        assert await chain.reader.get(chain.key().removesuffix("p1") + invalid.point_id) is None

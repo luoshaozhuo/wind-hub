@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import pytest
 
@@ -459,6 +460,7 @@ async def test_cancelled_scheduler_reports_itself_and_keeps_counters_consistent(
     try:
         assert engine.offer(_sample("cancel-1", point="p1"))
         await hung.entered.wait()
+        assert engine._task is not None
         engine._task.cancel()  # external cancellation of the scheduler task
         await asyncio.gather(engine._task, return_exceptions=True)
         await asyncio.sleep(0)
@@ -1032,3 +1034,61 @@ async def test_ten_devices_refresh_during_each_real_batch() -> None:
             assert {(s.device_id, s.point_id) for s in (*writer.batches[i - 1], *batch)} == set(
                 keys
             )
+
+
+async def test_redis_queue_selects_latest_after_target_becomes_available() -> None:
+    """共享 Redis 出口等待期间，同点新值必须取代尚未提交的旧值。"""
+    from sink_service.infrastructure.realtime_runtime import _ScopedRealtimeEngine
+
+    class Recorder(RecordingWriter):
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            if samples[0].sample_id == "blocker":
+                self.entered.set()
+                await self.release.wait()
+            return await super().write_batch(samples)
+
+    waiting = asyncio.Event()
+
+    class ObservedLock(asyncio.Lock):
+        async def acquire(self) -> Literal[True]:
+            if self.locked():
+                waiting.set()
+            return await super().acquire()
+
+    writer = Recorder()
+    target = _SerializedTarget(writer, timeout_ms=500)
+    target._lock = ObservedLock()
+    engine = _ScopedRealtimeEngine(
+        allowed={"WT001": frozenset({"active_power", "reactive_power"})},
+        writer=target,
+        wind_farm_id=FARM,
+        collector_id=COLLECTOR,
+        devices=frozenset(),
+        points=frozenset(),
+        policy="periodic",
+        period_ms=100,
+        source_interval_ms=100,
+        forward_invalidations=True,
+        max_points=100,
+        max_age_ms=500,
+        absolute_threshold=0,
+        relative_threshold=0,
+    )
+    first = asyncio.create_task(target.write_batch((_sample("blocker", point="other"),)))
+    await engine.start()
+    try:
+        await asyncio.wait_for(writer.entered.wait(), 1)
+        assert engine.offer(_sample("old"))
+        await asyncio.wait_for(waiting.wait(), 1)
+        assert engine.offer(_sample("new"))
+        assert engine.offer(_sample("other-axis", point="reactive_power"))
+        writer.release.set()
+        await _wait_for_batches(writer, 2)
+        assert [s.sample_id for s in writer.batches[1]] == ["new", "other-axis"]
+    finally:
+        writer.release.set()
+        await first
+        await engine.stop()

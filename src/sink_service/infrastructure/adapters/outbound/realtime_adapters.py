@@ -16,10 +16,12 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import lru_cache
 from importlib import import_module
 from typing import Any, Protocol, cast
 from uuid import uuid4
 
+from pydantic import TypeAdapter
 from pymodbus.datastore import ModbusServerContext
 
 from core.infrastructure.control_archive import timing_sink
@@ -28,15 +30,18 @@ from sink_service.application.output_quota import SubmissionWindow
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.secrets import resolve_secret
 
+_REDIS_PAYLOAD = TypeAdapter(dict[str, Any])
 
-def _redis_command(*parts: str) -> bytes:
+
+def _redis_command(*parts: str | bytes) -> bytes:
     chunks = [f"*{len(parts)}\r\n".encode("ascii")]
     for part in parts:
-        raw = part.encode("utf-8")
+        raw = part if isinstance(part, bytes) else part.encode("utf-8")
         chunks.extend((f"${len(raw)}\r\n".encode("ascii"), raw, b"\r\n"))
     return b"".join(chunks)
 
 
+@lru_cache(maxsize=4096)
 def _quality_key(namespace: str, key: str) -> str:
     """为排序凭据保留独立键空间，避免与包含分隔符的点名冲突。"""
     return f"{namespace}:__wh_quality__:{hashlib.sha256(key.encode()).hexdigest()}"
@@ -237,13 +242,25 @@ class RedisOutput:
                 raise ConnectionError("Redis batch script failed")
             if header != f"*{count}\r\n".encode("ascii"):
                 raise ConnectionError("unexpected Redis batch response")
-            results = []
-            for _ in range(count):
-                response = await reader.readline()
-                if not response.startswith(b":") or not response.endswith(b"\r\n"):
-                    raise ConnectionError("invalid Redis batch item")
-                results.append(int(response[1:-2]))
-            return results
+            # CAS 的最短应答为四字节。按最短长度整块读，不能读入下一条应答。
+            try:
+                block = await reader.readexactly(4 * count)
+            except asyncio.IncompleteReadError as exc:
+                raise ConnectionError("truncated Redis batch response") from exc
+            if block == b":1\r\n" * count:
+                return [1] * count
+            # 冲突项 :-1 比其余项多一字节，补齐剩余行后逐项验证。
+            parts = [block]
+            for _ in range(count - block.count(b"\r\n")):
+                parts.append(await reader.readline())
+            lines = b"".join(parts).split(b"\r\n")
+            if len(lines) != count + 1 or lines[-1]:
+                raise ConnectionError("truncated Redis batch response")
+            codes = {b":0": 0, b":1": 1, b":2": 2, b":-1": -1}
+            try:
+                return [codes[line] for line in lines[:-1]]
+            except KeyError as exc:
+                raise ConnectionError("invalid Redis batch item") from exc
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         if not samples:
@@ -274,10 +291,7 @@ class RedisOutput:
                 return BatchOutcome((), (), error="Redis output is disconnected", failed_attempts=1)
             try:
                 keys: list[str] = []
-                arguments: list[str] = []
-                encoder = json.JSONEncoder(
-                    ensure_ascii=False, separators=(",", ":"), allow_nan=False
-                )
+                arguments: list[str | bytes] = []
                 previous: DeliveryPoint | None = None
                 for sample in samples:
                     keys.append(
@@ -321,7 +335,9 @@ class RedisOutput:
                         "sample_time": timestamp,
                         "publish_time": published,
                     }
-                    encoded = encoder.encode(payload)
+                    if isinstance(sample.value, float) and not math.isfinite(sample.value):
+                        raise ValueError("nonfinite Redis value")
+                    encoded = _REDIS_PAYLOAD.dump_json(payload)
                     expiry = (
                         str(sample_ms + sample.max_staleness_ms)
                         if sample.max_staleness_ms is not None
@@ -347,7 +363,8 @@ class RedisOutput:
                     return BatchOutcome((), (), error="Redis grant expired", failed_attempts=1)
                 write_ns = time.time_ns()
                 writer.write(command)
-                await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+                async with asyncio.timeout(self._timeout):
+                    await writer.drain()
                 results = await self._integer_array(len(samples))
                 latency_ms = (time.perf_counter() - started) * 1000
                 if sink := timing_sink("SINK"):

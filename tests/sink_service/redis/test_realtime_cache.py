@@ -141,6 +141,7 @@ class FakeEngine(RealtimeEngine):
         points: frozenset[str] = frozenset(),
     ) -> None:
         self.delivery_id = delivery_id
+        self._level = "protocol"
         self._wind_farm_id = farm
         self._collector_id = collector
         self._devices = devices
