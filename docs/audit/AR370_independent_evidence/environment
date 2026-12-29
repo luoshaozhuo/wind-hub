@@ -1,0 +1,12 @@
+2026-12-29T23:49:04+08:00
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+Model name:                              13th Gen Intel(R) Core(TM) i5-13600KF
+MemTotal:       129372964 kB
+Python 3.12.16
+29.10.2
+Docker Compose version v5.8.1
+2
+INT_SOURCE_SHA=6188af5c04244870125bb7cdec1fa9a59f7bb53a
+INT_IMAGE_ID=sha256:67e19b6ea8e61265fa6c597f3e5f22d95f1d3c056cc21f5ba35c179f792d75d3
+64bc5c00afe53268d9f9a1ac1b7df1f9c06be9c6f4a8da2079e598e4604f893b
