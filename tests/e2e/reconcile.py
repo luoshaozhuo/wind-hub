@@ -163,6 +163,9 @@ def poll_acceptance(
     }
 
 
+SLOT_PERIOD = timedelta(milliseconds=100)
+
+
 def reconcile_fault_slots(
     source: Sequence[dict[str, Any]],
     persisted: Sequence[dict[str, Any]],
@@ -174,7 +177,7 @@ def reconcile_fault_slots(
     relative_value_error: float,
 ) -> dict[str, Any]:
     """D12 十赫兹，按故障前的实时相位展开应采槽，逐槽检查历史值与独立源。"""
-    period = timedelta(milliseconds=100)
+    period = SLOT_PERIOD
     if not anchor < start < end or not source:
         raise ValueError("invalid fault window or empty recording")
     first = anchor + ((start - anchor) // period) * period
@@ -186,19 +189,22 @@ def reconcile_fault_slots(
         first += period
     if not expected:
         raise ValueError("empty acquisition window")
-    rows = [r for r in persisted if start <= r["time"] < end]
     if not 0 <= max_time_error_seconds <= 1:
         raise ValueError("invalid storage tolerance")
     tolerance = min(max_time_error_seconds, 0.020)
-    # 仅归属计划槽，不改写实际时标。20 ms 小于半周期，最多匹配一个槽。
+    # 先按固定相位归槽。相邻周期即使漂入墙钟窗口也不能冒充正式槽。
     aligned = []
-    for row in rows:
+    off_grid = []
+    for row in persisted:
         stamp = row["time"]
-        slot = first + ((stamp - first + period / 2) // period) * period
-        if slot in expected and abs((stamp - slot).total_seconds()) <= tolerance:
+        slot = anchor + ((stamp - anchor + period / 2) // period) * period
+        if abs((stamp - slot).total_seconds()) > tolerance:
+            if slot in expected or start <= stamp < end:
+                off_grid.append(stamp.isoformat())
+        elif slot in expected:
             aligned.append((slot, row))
     counts = Counter(slot for slot, _ in aligned)
-    unique = [row for slot, row in aligned if counts[slot] == 1]
+    unique = [row for slot, row in aligned if counts[slot] == 1 and row["quality"] == "GOOD"]
     # 每条源记录最多使用一次，仍按实际时标及原始值比较。
     comparison = (
         reconcile_persisted(
@@ -214,12 +220,17 @@ def reconcile_fault_slots(
     return {
         "phase_anchor": anchor.isoformat(),
         "expected_slots": len(expected),
-        "persisted_count": len(rows),
+        "persisted_count": len(aligned) + len(off_grid),
+        "slot_samples": [
+            (slot.isoformat(), row["time"].isoformat(), row["value"], row["quality"])
+            for slot, row in sorted(aligned, key=lambda pair: pair[0])
+        ],
         "matched": matched,
         "missing": len(expected) - matched,
         "missing_slots": [s.isoformat() for s in sorted(expected - counts.keys())],
         "duplicate_persisted": sum(v - 1 for v in counts.values()),
-        "off_grid": len(rows) - len(aligned),
+        "off_grid": len(off_grid),
+        "off_grid_times": off_grid,
         "coverage_fraction": matched / len(expected),
         "value_check": comparison,
     }

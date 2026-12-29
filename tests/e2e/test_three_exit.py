@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 
 import grpc
 import pytest
+from google.protobuf.json_format import MessageToDict
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import data_generator_pb2 as dg
@@ -95,7 +96,9 @@ def _modbus_float(value: Any) -> float:
     return float(number)
 
 
-def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
+def _tdengine(
+    config: dict[str, Any], *, capture: Path | None = None, include_invalid: bool = False
+) -> list[dict[str, Any]]:
     endpoint = os.environ[config["url_env"]]
     secret = os.environ[config["auth_env"]]
     assert endpoint.startswith(("http://127.0.0.1:", "http://localhost:"))
@@ -110,6 +113,10 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     )
     with urlopen(request, timeout=20) as response:
         payload = json.loads(response.read())
+    if capture is not None:
+        capture.write_text(
+            json.dumps({"sql": config["sql"], "response": payload}), encoding="utf-8"
+        )
     assert payload.get("status") == "succ" or payload.get("code") == 0, payload
     rows = payload["data"]
     assert isinstance(rows, list)
@@ -121,6 +128,16 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     for row in rows:
         bitmap = _binary(row[4])
         quality = (bitmap[index // 4] >> (2 * (index % 4))) & 0b11
+        if include_invalid and quality != PointQuality.GOOD:
+            out.append(
+                {
+                    "time": _timestamp(row[2]),
+                    "device_id": row[0],
+                    "point_id": row[1],
+                    "quality": PointQuality(quality).name,
+                    "value": None,
+                }
+            )
         if quality == PointQuality.NOT_COLLECTED:
             assert row[3] is None, "TDengine NOT_COLLECTED must not contain a value"
             continue
@@ -289,7 +306,14 @@ def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None
     return number
 
 
-def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[dict[str, Any]]:
+def _storage(
+    config: dict[str, Any],
+    since: datetime,
+    until: datetime,
+    *,
+    capture: Path | None = None,
+    include_invalid: bool = False,
+) -> list[dict[str, Any]]:
     def stamp(instant: datetime) -> Timestamp:
         result = Timestamp()
         result.FromDatetime(instant)
@@ -320,8 +344,15 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                 metadata=_metadata(config["token_env"]),
                 timeout=30,
             )
+            if capture is not None:
+                # 原始质量位图和载荷在解码、过滤和断言之前保存，不包含认证元数据。
+                with capture.open("a" if page_token else "w", encoding="utf-8") as stream:
+                    stream.write(json.dumps(MessageToDict(reply)) + "\n")
             for group in reply.groups:
                 assert group.device_id == config["device_id"]
+                if include_invalid:
+                    assert group.wind_farm_id == config["wind_farm_id"]
+                    assert group.data_level == config["data_level"]
                 indexes = [
                     i
                     for i, column in enumerate(group.columns)
@@ -338,6 +369,16 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                     else:
                         value = _storage_good_value(row.values[index], qualities[index])
                     if value is None:
+                        if include_invalid:
+                            evidence.append(
+                                {
+                                    "time": row.sample_time.ToDatetime(tzinfo=UTC),
+                                    "device_id": group.device_id,
+                                    "point_id": config["point_id"],
+                                    "quality": PointQuality(qualities[index]).name,
+                                    "value": None,
+                                }
+                            )
                         continue
                     evidence.append(
                         _sample(
