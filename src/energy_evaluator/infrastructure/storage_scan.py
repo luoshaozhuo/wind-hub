@@ -17,8 +17,10 @@ from energy_evaluator.application.use_cases.replay import (
     bounds,
     calculate,
     predecessor,
+    required_watermark,
     stable_intervals,
 )
+from energy_evaluator.application.use_cases.tasks import State
 from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.domain.services.tracking import Tracking, Window
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
@@ -73,10 +75,19 @@ class Segment:
 
 
 def inspect_rows(
-    rows: list[Reading], left: int, right: int, gap: int, previous: int | None = None
+    rows: list[Reading],
+    left: int,
+    right: int,
+    gap: int,
+    previous: int | None = None,
+    *,
+    required: set[str] | None = None,
 ) -> Segment:
     selected = [row for row in rows if left <= row[0] < right]
-    count = sum(None not in values.values() for _, values, _ in selected)
+    count = sum(
+        (required is None or values.keys() == required) and None not in values.values()
+        for _, values, _ in selected
+    )
     if not selected:
         return Segment("NO_DATA", "EMPTY_RANGE")
     if count != len(selected):
@@ -103,17 +114,26 @@ def tracking(
     binding: Binding, plan: Tracking, rows: list[Reading], left: int, right: int
 ) -> Segment:
     gap = plan.limits.max_gap_ms * 1000
-    previous = max((t for t, _, _ in rows if t < left), default=None)
+    required = set(plan.signals.values())
+    prior = next((row for row in reversed(rows) if row[0] < left), None)
+    previous = prior[0] if prior else None
     report = inspect_rows(
         rows,
         left,
         right,
         gap,
         previous if previous is not None and left - previous <= gap else None,
+        required=required,
     )
     # 分钟头尾的未知不能吞掉段内证据完整的阶跃，也不能外推该段完整。
     if report.status == "COMPLETE" and (previous is None or left - previous > gap):
         report.status, report.reason = "PARTIAL", "MISSING_PREDECESSOR"
+    if (
+        report.status == "COMPLETE"
+        and prior
+        and (prior[1].keys() != required or None in prior[1].values())
+    ):
+        report.status, report.reason = "BAD_QUALITY", "INVALID_PREDECESSOR"
     candidates = []
     for (before, old, _), (at, new, _) in zip(rows, rows[1:], strict=False):
         if left <= at < right:
@@ -124,12 +144,10 @@ def tracking(
                 continue
             if abs(a - b) > plan.limits.step_min:
                 candidates.append(at)
-    if report.status == "COMPLETE":
-        report.events = len(candidates)
     for at in candidates:
         start, end = bounds(plan, at, at + 1)
         data = [r for r in rows if start <= r[0] <= end]
-        if not data or data[-1][0] < at + 1 + (plan.limits.observe_ms + plan.timing.late_ms) * 1000:
+        if not data or data[-1][0] - plan.timing.late_ms * 1000 < required_watermark(plan, at + 1):
             report.pending += 1
             report.waiting_observation = True
             if report.status == "COMPLETE":
@@ -149,6 +167,8 @@ def tracking(
             report.status = "PARTIAL"
             report.reason = "WINDOW_GAP"
         report.facts.extend(Fact.from_event(binding.snapshot, e) for e in events)
+    if report.status == "COMPLETE":
+        report.events = len(candidates)
     return report
 
 
@@ -162,7 +182,14 @@ def continuous(
 ) -> Segment:
     gap = plan.gap * 1000
     w = Window.restore(prior) if prior else Window()
-    report = inspect_rows(rows, left, right, gap, max(map(int, w.points), default=None))
+    report = inspect_rows(
+        rows,
+        left,
+        right,
+        gap,
+        max(map(int, w.points), default=None),
+        required=set(plan.signals.values()),
+    )
     if report.status != "COMPLETE":
         return report
 
@@ -200,7 +227,7 @@ class Scan:
     right: int
     prior: bytes | None
     revision: str
-    changed: int
+    task_state: State
     blocked: bool = False
 
     def query(self, history: History, now: int) -> Segment:
@@ -305,7 +332,7 @@ class Scanner:
                             repair["last"],
                             row["state"] if row else None,
                             self.revision,
-                            state.changed_ms,
+                            state,
                         )
                     )
                 if until >= (start // MINUTE + 1) * MINUTE and not (
@@ -321,11 +348,14 @@ class Scanner:
                             (start // MINUTE + 1) * MINUTE,
                             latest["state"] if latest else None,
                             self.revision,
-                            state.changed_ms,
+                            state,
                             oldest is not None,
                         )
                     )
                 return jobs
+            # 规则在分钟中途截止后，末段也按库内重试时间复查，不能每秒重复读取。
+            if latest and latest["last"] == until:
+                start = until
             if start < until:
                 jobs.append(
                     Scan(
@@ -337,7 +367,7 @@ class Scanner:
                         min(until, (start // MINUTE + 1) * MINUTE),
                         prior,
                         self.revision,
-                        state.changed_ms,
+                        state,
                     )
                 )
             if isinstance(plan, Tracking):
@@ -356,7 +386,7 @@ class Scanner:
                             old["last"],
                             None,
                             self.revision,
-                            state.changed_ms,
+                            state,
                         )
                     )
             return jobs
@@ -377,12 +407,9 @@ class Scanner:
         key = farm, task, job.target, job.binding_hash, job.left
         ledger = self.tasks.ledger
         with ledger.write() as db:
-            state = self.tasks.states[task]
-            if (
-                not state.requested
-                or state.changed_ms != job.changed
-                or self.revision != job.revision
-            ):
+            # 进度更新会改写时间戳。启停和配置替换才会换掉任务状态对象。
+            state = self.tasks.states.get(task)
+            if state is not job.task_state or not state.requested or self.revision != job.revision:
                 return
             if isinstance(job.binding.plan, Continuous) and not job.blocked:
                 prior = db.execute(
@@ -415,6 +442,8 @@ class Scanner:
                     prev["status"] == "COMPLETE"
                     and report.status != "COMPLETE"
                     and prev["last"] == job.right
+                    # 读失败不推翻已有核查。已读到的新缺口则必须登记，保留旧事件。
+                    and (isinstance(plan, Continuous) or report.status == "UNAVAILABLE")
                 ):
                     db.execute(
                         "UPDATE ee_coverage SET retry=? WHERE farm=? AND task=? "

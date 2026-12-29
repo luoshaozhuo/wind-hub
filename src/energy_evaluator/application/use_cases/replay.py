@@ -29,6 +29,11 @@ def stable_intervals(intervals: Sequence[int]) -> bool:
     return all(2 * abs(delta - centre) < centre for delta in intervals)
 
 
+def required_watermark(plan: Tracking, right: int) -> int:
+    """半开区间最晚触发点是右端前一微秒，观察截止点本身可用。"""
+    return right - 1 + plan.limits.observe_ms * 1000
+
+
 def bounds(plan: Tracking | Continuous, left: int, right: int) -> tuple[int, int]:
     """辅助证据只用于封窗，事件归属由开始时刻决定。"""
     if isinstance(plan, Continuous):
@@ -96,10 +101,10 @@ def calculate(
     if isinstance(plan, Continuous):
         if previous[0] != right or not output or output[-1].detail.end_us != right:
             raise ValueError("跨期状态未闭合")
-    elif window.watermark < right + plan.limits.observe_ms * 1000:
+    elif window.watermark < required_watermark(plan, right):
         raise ValueError(
             f"缺少尾部数据 watermark_us={window.watermark} "
-            f"required_us={right + plan.limits.observe_ms * 1000}"
+            f"required_us={required_watermark(plan, right)}"
         )
     if not stable_intervals(intervals):
         raise UnstableCadenceError("历史采样间隔失稳或证据不足")

@@ -16,7 +16,7 @@ from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
 from energy_evaluator.infrastructure.adapters.outbound.queries import Queries
 from energy_evaluator.infrastructure.bindings import prepare
-from energy_evaluator.infrastructure.replay import compute
+from energy_evaluator.infrastructure.replay import Replays
 from energy_evaluator.infrastructure.storage_scan import Scanner, continuous
 from tests.energy_evaluator.plans import POINTS, setup_config
 
@@ -61,8 +61,53 @@ def data(steps=(), missing=()):
         yield i * 100000, {"target": v, "actual": v, "wind": 10}, f"sample-{i}-{v}"
 
 
+async def verify_replays(scanner, binding, history, events, *, gap):
+    service = Mock(tasks=scanner.tasks)
+    active = service.manager.current.resource
+    active.config_hash = "rev"
+    feed = Mock(plans={("a", dev): binding}, devices={binding.plan.source_device: source})
+    active.feeds = {"collector": feed}
+    access = Mock(grant=Grant("operator", "farm", frozenset({("DEVICE", dev)})))
+    ledger = scanner.tasks.ledger
+    worker = Replays(service, history)
+    try:
+        for i, persist in enumerate((True,) if gap else (False, False, True)):
+            req = rpc.RangeRequest(task_id="a", request_id=f"run-{i}", persist=persist)
+            req.scope.farm_id = "farm"
+            req.scope.target_scope = "DEVICE"
+            req.scope.target_ids.append(dev)
+            req.scope.window.start.FromSeconds(60)
+            req.scope.window.end.FromSeconds(120)
+            op = worker.submit("StartReplay", req, access, lambda: None)
+            async with asyncio.timeout(15):
+                while op.state in {"QUEUED", "RUNNING", "PAUSED"}:
+                    await asyncio.sleep(0.02)
+                    op = worker.get(op.key, access)
+            stored = [
+                ledger.detail("farm", row[0]).summary
+                for row in ledger.db.execute("SELECT id FROM ee_event ORDER BY start_us")
+            ]
+            if gap:
+                assert op.state == "FAILED" and "历史时标不连续" in op.reason, op
+                assert op.removed == 0 and stored == events
+                continue
+            assert op.state == "COMPLETED", op
+            if not persist:
+                assert stored == events
+            else:
+                assert op.removed == len(events)
+            actual = stored if persist else op.preview
+            assert [(s.window, s.metrics, s.reason, s.observed_end) for s in actual] == [
+                (s.window, s.metrics, s.reason, s.observed_end) for s in events
+            ]
+    finally:
+        await asyncio.to_thread(worker.close)
+
+
 @pytest.mark.asyncio
-async def test_storage_outage_then_recovery_replay_and_steps(tmp_path):
+@pytest.mark.parametrize("gap", [False, True])
+async def test_storage_outage_then_recovery_replay_and_steps(tmp_path, gap):
+    drop_page_start = False
     token = "q" * 32
     offline = True
     steps = (602, 604, 611, 1199)
@@ -83,12 +128,23 @@ async def test_storage_outage_then_recovery_replay_and_steps(tmp_path):
         )
         for name, (point, unit) in POINTS.items():
             group.columns.add(point_id=name, business_point_id=point, unit=unit)
-        for at, values, _ in data(steps):
-            if f.start_time.ToMicroseconds() <= at < f.end_time.ToMicroseconds():
-                row = group.rows.add(quality=b"\x15")
-                row.sample_time.FromMicroseconds(at)
-                for v in values.values():
-                    row.values.add(value_i64=v)
+        offset = int(request.page_token or "0")
+        rows = [
+            r
+            for r in data(steps)
+            if f.start_time.ToMicroseconds() <= r[0] < f.end_time.ToMicroseconds()
+        ]
+        end = offset + request.page_size
+        if end < len(rows):
+            result.complete = False
+            result.next_page_token = str(end)
+        if drop_page_start and offset == request.page_size:
+            offset += 1
+        for at, values, _ in rows[offset:end]:
+            row = group.rows.add(quality=b"\x15")
+            row.sample_time.FromMicroseconds(at)
+            for v in values.values():
+                row.values.add(value_i64=v)
         return result
 
     server = grpc.aio.server()
@@ -138,11 +194,16 @@ async def test_storage_outage_then_recovery_replay_and_steps(tmp_path):
                 and events[0].observed_end.ToMicroseconds() == 60400000
             )
             assert events[-1].window.end.ToMicroseconds() > 120000000
-            replay = await asyncio.to_thread(
-                compute, history, (binding, source, 60_000_000, 120_000_000), "rev"
-            )
-            assert [x.metrics for x in events] == [f.detail.summary.metrics for f in replay]
-            assert [x.reason for x in events] == [f.detail.summary.reason for f in replay]
+            # 从原始目标序列独立枚举，无须依赖在线事件清单。
+            raw = list(data(steps))
+            expected = [
+                at
+                for (_, prior, _), (at, current, _) in zip(raw, raw[1:], strict=False)
+                if prior["target"] != current["target"]
+            ]
+            assert [s.window.start.ToMicroseconds() for s in events] == expected
+            drop_page_start = gap
+            await verify_replays(scanner, binding, history, events, gap=gap)
             assert ledger.db.execute("SELECT count(*) FROM ee_coverage").fetchone()[0] == len(
                 segments
             )
@@ -256,7 +317,8 @@ def test_same_storage_read_is_stable_and_correction_archives_previous_result(tmp
         assert original in ledger.db.execute("SELECT evidence FROM ee_revision").fetchone()[0]
 
 
-def test_stopped_task_rejects_stale_scan(tmp_path):
+@pytest.mark.parametrize("restart", [False, True])
+def test_stopped_task_rejects_stale_scan(tmp_path, monkeypatch, restart):
     history = Mock()
     history.measurements.return_value = list(data((610,)))
     with closing(Ledger(tmp_path / "db")) as ledger:
@@ -268,7 +330,16 @@ def test_stopped_task_rejects_stale_scan(tmp_path):
             key=rpc.TaskKey(farm_id="farm", task_id="a"), request_id="stop", start=False
         )
         scanner.tasks.ready = True
-        scanner.tasks.apply(action, Grant("operator", "farm", frozenset({("DEVICE", dev)})))
+        stamp = scanner.tasks.states["a"].changed_ms
+        monkeypatch.setattr(
+            "energy_evaluator.infrastructure.persistence.tasks.now_ms", lambda: stamp
+        )
+        grant = Grant("operator", "farm", frozenset({("DEVICE", dev)}))
+        scanner.tasks.apply(action, grant)
+        if restart:
+            action.start = True
+            action.request_id = "resume"
+            scanner.tasks.apply(action, grant)
         scanner.save(job, report, 181000000)
         assert page(ledger).total == 0
         assert ledger.db.execute("SELECT count(*) FROM ee_event").fetchone()[0] == 0
@@ -473,3 +544,110 @@ def test_partial_minute_retries_observation_before_regular_repair(tmp_path):
             ledger.db.execute("SELECT count(*) FROM ee_event WHERE source='ONLINE'").fetchone()[0]
             == 1
         )
+
+
+def test_exact_observation_watermark_matches_half_open_replay(tmp_path):
+    from energy_evaluator.application.use_cases.replay import bounds, calculate
+    from energy_evaluator.infrastructure.storage_scan import tracking
+
+    with closing(Ledger(tmp_path / "edge")) as ledger:
+        _, binding = setup(ledger, Mock())
+        step = 61_000_000
+        plan = binding.plan
+        start, _ = bounds(plan, step, step + 1)
+        end = step + (plan.limits.observe_ms + plan.timing.late_ms) * 1000
+        rows = [r for r in data((610,)) if start <= r[0] <= end]
+        before = tracking(binding, plan, rows[:-1], step, step + 1)
+        assert before.waiting_observation and not before.facts
+        with pytest.raises(ValueError, match="缺少尾部数据"):
+            calculate(plan, step, step + 1, rows[:-1])
+        ready = tracking(binding, plan, rows, step, step + 1)
+        assert not ready.waiting_observation and len(ready.facts) == 1
+        (event,) = calculate(plan, step, step + 1, rows)
+        assert event.detail.start_us == step
+
+
+def test_expired_mid_minute_rechecks_only_when_due_after_restart(tmp_path):
+    from dataclasses import replace
+
+    path = tmp_path / "expired"
+    history = Mock()
+    now = 119_700_000
+    for restart in (False, True):
+        with closing(Ledger(path)) as ledger:
+            scanner, binding = setup(ledger, history)
+            plan = binding.plan
+            binding = replace(
+                binding, plan=replace(plan, timing=replace(plan.timing, effective_to_ms=119_600))
+            )
+            if not restart:
+                history.measurements.return_value = [r for r in data((1195,)) if r[0] <= now]
+                (job,) = scanner.schedule(binding, source, dev, now)
+                scanner.run(job, now)
+                assert page(ledger).segments[0].pending_count == 1
+            assert not scanner.schedule(binding, source, dev, now + 1_000_000)
+    with closing(Ledger(path)) as ledger:
+        scanner, _ = setup(ledger, history)
+        (retry,) = scanner.schedule(binding, source, dev, now + 2_000_000)
+        scanner.run(retry, now + 2_000_000)
+        assert not scanner.schedule(binding, source, dev, now + 31_999_999)
+        (retry,) = scanner.schedule(binding, source, dev, now + 32_000_000)
+        history.measurements.return_value = list(data((1195,)))
+        scanner.run(retry, now + 32_000_000)
+        assert page(ledger).segments[0].status == "COMPLETE"
+        assert ledger.db.execute("SELECT count(*) FROM ee_event").fetchone()[0] == 1
+
+
+def test_rechecked_minute_keeps_old_facts_but_reports_new_gap(tmp_path):
+    history = Mock()
+    with closing(Ledger(tmp_path / "repair")) as ledger:
+        scanner, binding = setup(ledger, history)
+        job = scanner.schedule(binding, source, dev, 121_000_000)[0]
+        history.measurements.return_value = list(data((610,)))
+        scanner.run(job, 121_000_000)
+        original = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
+        history.measurements.return_value = list(data((610, 1050), missing=(900,)))
+        job = scanner.schedule(binding, source, dev, 422_000_000)[-1]
+        assert job.left == 60_000_000
+        scanner.run(job, 422_000_000)
+        segment = page(ledger).segments[0]
+        assert segment.status == "PARTIAL" and segment.reason == "SAMPLE_GAP"
+        assert not segment.HasField("event_count")
+        ids = {row[0] for row in ledger.db.execute("SELECT id FROM ee_event")}
+        assert len(ids) == 2 and original in ids
+        history.measurements.return_value = list(data((610, 1050)))
+        job = scanner.schedule(binding, source, dev, 453_000_000)[-1]
+        assert job.left == 60_000_000
+        scanner.run(job, 453_000_000)
+        assert page(ledger).segments[0].status == "COMPLETE"
+        assert {row[0] for row in ledger.db.execute("SELECT id FROM ee_event")} == ids
+
+
+def test_missing_required_role_and_invalid_predecessor_do_not_prove_zero(tmp_path):
+    from energy_evaluator.infrastructure.storage_scan import tracking
+
+    with closing(Ledger(tmp_path / "roles")) as ledger:
+        _, binding = setup(ledger, Mock())
+        for stamp in (599, 620):
+            rows = list(data())
+            rows[stamp - 595][1].pop("wind")
+            result = tracking(binding, binding.plan, rows, 60_000_000, 120_000_000)
+            assert result.status != "COMPLETE"
+            assert result.events is None
+
+
+def test_frontier_progress_does_not_discard_same_round_repair(tmp_path):
+    history = Mock()
+    with closing(Ledger(tmp_path / "catchup")) as ledger:
+        scanner, binding = setup(ledger, history)
+        history.measurements.return_value = list(data(missing=(900,)))
+        scanner.run(scanner.schedule(binding, source, dev, 121_000_000)[0], 121_000_000)
+        assert page(ledger).segments[0].status == "PARTIAL"
+        scanner.tasks.states["a"].changed_ms = 1
+        history.measurements.return_value = list(data((610,)))
+        jobs = scanner.schedule(binding, source, dev, 181_000_000)
+        assert [j.left for j in jobs] == [120_000_000, 60_000_000]
+        for job in jobs:
+            scanner.run(job, 181_000_000)
+        assert [s.status for s in page(ledger).segments] == ["COMPLETE", "COMPLETE"]
+        assert ledger.db.execute("SELECT count(*) FROM ee_event").fetchone()[0] == 1
