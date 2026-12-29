@@ -190,8 +190,10 @@ async def test_history_replay(tmp_path: Path) -> None:
                         req.request_id = "overflow"
                         with pytest.raises(OverflowError):
                             replay.submit("DeleteResults", req, access, lambda: None)
-                        for job in [*waiting, paused]:
-                            assert replay.get(job.key, access, cancel=True).state == "CANCELLED"
+                        for operation in [*waiting, paused]:
+                            assert (
+                                replay.get(operation.key, access, cancel=True).state == "CANCELLED"
+                            )
                         assert ledger.detail("farm", old) == detail
 
                     req.persist = False
@@ -297,7 +299,7 @@ def test_archived_control_requires_unique_evidence(
     from unittest.mock import Mock
 
     from contracts import energy_evaluator_config_pb2 as cfg
-    from energy_evaluator.infrastructure.adapters.outbound import history
+    from contracts import storage_service_pb2_grpc as wire
     from energy_evaluator.infrastructure.adapters.outbound.ledger import Fact, Snapshot
 
     task = cfg.EvaluationTask(id="t", rule_id="r")
@@ -369,7 +371,7 @@ def test_archived_control_requires_unique_evidence(
             signal_id="p", config_hash="rev", good=3, first_ns=370000000, last_ns=510000000
         )
     stub.QueryCoverage.return_value = coverage
-    monkeypatch.setattr(history.wire, "StorageServiceStub", lambda _: stub)
+    monkeypatch.setattr(wire, "StorageServiceStub", lambda _: stub)
     reader = History("127.0.0.1:51110", "x" * 32, control=True)
     if missing == "foreign":
         with pytest.raises(ValueError, match="越界"):
