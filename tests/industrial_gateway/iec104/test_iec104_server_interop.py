@@ -8,6 +8,7 @@ ACK≠APPLIED contract, reconnect and resource release.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -69,7 +70,7 @@ class _Env:
 
 
 @pytest.fixture
-async def env() -> _Env:
+async def env() -> AsyncIterator[_Env]:
     instance = _Env()
     await instance.start()
     try:
@@ -471,6 +472,7 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
         target=SimpleNamespace(request_timeout_ms=3000),
     )
     settings = SimpleNamespace(
+        read_stale_after_ms=1000,
         device_id="wt",
         desired_state="START",
         listen_host="127.0.0.1",
@@ -523,7 +525,9 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
             assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
             assert result.termination_confirmed == (confirmation == "act_term")
             accept.assert_awaited_once()
-            command = accept.await_args.args[0]
+            call = accept.await_args
+            assert call is not None
+            command = call.args[0]
             assert command.value == value and command.point_id == "p"
             assert command.request_id == runtime.write_events[index].event_id
             assert applied.await_count == int(confirmation == "act_term")
