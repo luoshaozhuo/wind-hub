@@ -1024,7 +1024,9 @@ async def test_ten_devices_refresh_during_each_real_batch() -> None:
     finally:
         await engine.stop()
     for i, batch in enumerate(writer.batches):
-        assert len(batch) == 500
+        # 每次调度固定 700 个键，首批 500、尾批 200，不能重复填充。
+        assert len(batch) == (500 if i % 2 == 0 else 200)
+        assert len({(s.device_id, s.point_id) for s in batch}) == len(batch)
         assert all(s.sample_id == f"{s.device_id}-{s.point_id}-{i}" for s in batch)
         if i:
             assert {(s.device_id, s.point_id) for s in (*writer.batches[i - 1], *batch)} == set(

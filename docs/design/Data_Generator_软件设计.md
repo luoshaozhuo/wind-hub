@@ -892,6 +892,8 @@ flowchart TD
 
 模拟风机经授权接口切换远控与控制模式，分别核验目标遥测及实际物理响应。离线时长不能替代实时时长。
 
+模拟风机在同一模型步分别输出远方状态、通用有功使能和就地有功使能。通用使能（`active_control_enabled`）要求机组运行、采用定有功模式且不处于维护或测试状态。就地有功使能（`local_active_enabled`）还要求远方控制关闭。就地限功率状态单独报告。远方定有功运行时，通用使能为真，就地有功使能为假。切换控制权后按新状态重新计算。
+
 Level 0 DFD 只包含本服务 P0、外部实体 E1～E5 和跨边界数据流 F01～F10，箭头不表示时序。Data Generator 不负责工业协议 Server、Configuration SQLite 持久化和 Commander 决策。
 
 ```mermaid

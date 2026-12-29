@@ -1061,7 +1061,7 @@
     {
       "code": "wtg_local_active_enabled",
       "unit": "bool",
-      "origin": "需核实",
+      "origin": "WindTurbo.checkRunDetail，仿真取就地有功使能 wtg_local_active_enabled",
       "edge": {
         "id": null,
         "setId": 1,

@@ -14,7 +14,7 @@ import grpc
 import pytest
 
 from contracts import commander_pb2_grpc as crpc
-from industrial_gateway.application.forwarding import ForwardState
+from industrial_gateway.application.forwarding import ForwardState, control_deadline
 from industrial_gateway.infrastructure.adapters.outbound.forwarder import CommandForwarder
 from industrial_gateway.infrastructure.config.schema import ControlTarget
 from tests.support.gateway import FakeCommanderService
@@ -241,14 +241,9 @@ async def test_settlement_uncertain_rpc_failure_stays_unknown(
         record = await _terminal(forwarder, "evt-uncertain")
         assert record.state is ForwardState.UNKNOWN
         assert not record.command_id
-        # A lost SubmitCommand reply is retried exactly once with the SAME
-        # immutable request identity; Commander owns durable deduplication and
-        # no second command is minted.
-        assert commander.submit_attempts[("D01", "cmd_uint")] == 2
-        assert commander.submit_request_ids[("D01", "cmd_uint")] == [
-            "evt-uncertain",
-            "evt-uncertain",
-        ]
+        # 不确定回执不能触发第二次提交，即使沿用原请求标识。
+        assert commander.submit_attempts[("D01", "cmd_uint")] == 1
+        assert commander.submit_request_ids[("D01", "cmd_uint")] == ["evt-uncertain"]
         assert commander.calls == []  # abort 在记录前发生；是否已执行天然不确定
 
         # 缓存保留：恢复后 1s TTL 内的新事件不重新查询 GetDevice。
@@ -263,6 +258,7 @@ async def test_settlement_uncertain_rpc_failure_stays_unknown(
         )
         after = await _terminal(forwarder, "evt-after")
         assert after.state is ForwardState.ACCEPTED
+        assert commander.submit_request_ids[("D01", "cmd_uint")] == ["evt-uncertain", "evt-after"]
         assert commander.get_device_calls.count("D01") == 1
     finally:
         await forwarder.stop()
@@ -751,6 +747,37 @@ async def test_fc15_fc16_forward_each_point_independently(tmp_path: Path) -> Non
                 client.close()
         finally:
             await endpoint.stop()
+    finally:
+        await forwarder.stop()
+        await server.stop(grace=0)
+
+
+async def test_ingress_deadline_limits_revision_lookup(tmp_path: Path) -> None:
+    """转发器不得在捕获时把剩余 100 ms 重置为完整的 5 s。"""
+    from contracts import commander_pb2 as cpb
+
+    async def slow_get(device_id: str, context: object) -> cpb.GetDeviceResponse:
+        await asyncio.sleep(0.35)
+        return cpb.GetDeviceResponse(device=cpb.Device(device_id=device_id, revision="late"))
+
+    forwarder, commander, server = await _pair(tmp_path)
+    commander.get_device_hook = slow_get
+    try:
+        token = control_deadline.set(asyncio.get_running_loop().time() + 0.1)
+        try:
+            assert forwarder.capture(
+                event_id="evt-partial-budget",
+                gateway_id="gw1",
+                device_id="D01",
+                point_id="cmd_uint",
+                value=42,
+                revision="rev",
+            )
+        finally:
+            control_deadline.reset(token)
+        record = await _terminal(forwarder, "evt-partial-budget")
+        assert record.state is ForwardState.REJECTED
+        assert not commander.submit_attempts
     finally:
         await forwarder.stop()
         await server.stop(grace=0)

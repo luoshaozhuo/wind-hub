@@ -19,6 +19,7 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     _REDIS_BATCH_CAS,
     RedisOutput,
+    _quality_key,
 )
 from sink_service.infrastructure.realtime_runtime import _SerializedTarget
 from tests.support.redis_client import RedisTestClient, parse_address
@@ -226,8 +227,9 @@ async def test_unknown_requires_server_fence_before_next_sample(
             await chain.reader._request(
                 "EVAL",
                 _REDIS_BATCH_CAS,
-                "2",
+                "3",
                 chain.key(),
+                _quality_key(chain.namespace, chain.key()),
                 chain.writer._session_key,
                 "{}",
                 "9999",
@@ -311,3 +313,94 @@ async def test_null_with_good_flag_cannot_be_a_valid_measurement(redis_service: 
         assert json.loads(raw)["value"] == 0
         assert json.loads(raw)["quality"] == "bad"
         assert 0 < await chain.reader.pttl(chain.key()) <= 500
+
+
+async def test_invalidations_expire_value_but_keep_order_across_writers(redis_service: str) -> None:
+    """原测量到期后，排序仍拒绝迟到的 GOOD，另一写入器只可用新样本恢复。"""
+    async with _Chain(redis_service) as chain:
+        now = datetime.now(UTC)
+        good = _sample(
+            sample_time=now - timedelta(milliseconds=700),
+            max_staleness_ms=1100,
+            value=2**60 + 1,
+        )
+        bad = replace(
+            good,
+            sample_time=now - timedelta(milliseconds=350),
+            quality="bad",
+            value=None,
+            sample_id="bad",
+        )
+        missing = replace(bad, sample_time=now, quality="not_collected", sample_id="missing")
+        assert (await chain.writer.write_batch((good,))).delivered == (0,)
+        fence = _quality_key(chain.namespace, chain.key())
+        initial = await chain.reader.pttl(chain.key())
+        assert 0 < initial <= 400
+        for notice in (bad, missing, missing):
+            assert (await chain.writer.write_batch((notice,))).delivered == (0,)
+            assert 0 < await chain.reader.pttl(chain.key()) <= initial
+            assert await chain.value() == good.value
+        await asyncio.sleep(0.48)
+        assert await chain.reader.get(chain.key()) is None
+        metadata = await chain.reader.get(fence)
+        assert metadata is not None
+        assert json.loads(metadata) == {
+            "sample_time": now.isoformat(timespec="microseconds"),
+            "sample_id": "missing",
+            "data_level": missing.data_level,
+        }
+        host, port = parse_address(redis_service)
+        other = RedisOutput(host=host, port=port, namespace=chain.namespace, timeout_ms=2000)
+        await other.open()
+        try:
+            late = replace(good, sample_id="late", sample_time=now - timedelta(milliseconds=120))
+            conflict = replace(good, sample_id="conflict", sample_time=now)
+            result = await other.write_batch((late, missing, conflict))
+            assert result.delivered == (1,)
+            assert result.settled == (0, 1, 2)
+            assert result.error == "Redis CAS conflicts at samples [2]"
+            assert await chain.reader.get(chain.key()) is None
+            fresh = replace(good, sample_time=datetime.now(UTC), sample_id="fresh", value=43)
+            assert (await other.write_batch((fresh, late))).delivered == (0,)
+            assert await chain.value() == 43
+            assert await chain.reader.get(fence) is None
+        finally:
+            await other.close()
+
+
+async def test_quality_fence_expires_without_duplicate_renewal(redis_service: str) -> None:
+    """排序只延续到失效通知的绝对期限，逾期重发不得创建旧测量。"""
+    async with _Chain(redis_service) as chain:
+        now = datetime.now(UTC)
+        good = _sample(sample_time=now - timedelta(milliseconds=300), max_staleness_ms=500)
+        missing = replace(good, sample_time=now, sample_id="bad", quality="bad", value=None)
+        assert (await chain.writer.write_batch((good, missing))).delivered == (0, 1)
+        await asyncio.sleep(0.28)
+        assert await chain.reader.get(chain.key()) is None
+        assert (await chain.writer.write_batch((missing,))).delivered == (0,)
+        await asyncio.sleep(0.3)
+        assert not (await chain.writer.write_batch((missing,))).delivered
+        assert await chain.reader.get(chain.key()) is None
+        assert await chain.reader.pttl(_quality_key(chain.namespace, chain.key())) == -2
+
+
+async def test_mixed_batch_fences_only_affected_point(redis_service: str) -> None:
+    """同批不同点独立排序，短期限通知截短测量，恢复仅清理本点水位。"""
+    async with _Chain(redis_service) as chain:
+        now = datetime.now(UTC)
+        a = _sample(sample_time=now - timedelta(milliseconds=100), sample_id="a")
+        b = replace(a, point_id="p2", sample_id="b", value=2.0)
+        bad = replace(a, sample_id="bad", quality="bad", value=None, sample_time=now)
+        short = replace(bad, point_id="p2", sample_id="short", max_staleness_ms=500)
+        assert (await chain.writer.write_batch((a, b, short, bad))).delivered == (0, 1, 2, 3)
+        key_b = chain.key().removesuffix("p1") + "p2"
+        assert 0 < await chain.reader.pttl(key_b) <= 500
+        assert await chain.reader.pttl(chain.key()) > 500
+        fresh = replace(a, sample_id="fresh", sample_time=datetime.now(UTC), value=0.0)
+        assert (await chain.writer.write_batch((fresh, b))).delivered == (0,)
+        assert await chain.value() == 0.0
+        assert await chain.reader.get(_quality_key(chain.namespace, chain.key())) is None
+        raw = await chain.reader.get(key_b)
+        assert raw is not None
+        assert json.loads(raw)["quality_sample_id"] == "short"
+        assert json.loads(raw)["value"] == 2.0

@@ -377,3 +377,55 @@ def test_hundred_device_control_capacity(existing: int, expected: int) -> None:
         assert db.execute(
             "SELECT max_batch_size,max_concurrency FROM serv_commander"
         ).fetchone() == (200, expected)
+
+
+def test_local_active_control_binding(tmp_path: Path) -> None:
+    """以生成的逐机投递关系验证远方使能不会被厂商识别成就地有功控制。"""
+    from contextlib import closing
+
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as pb
+    from core.application.runtime_config_model import ConfigSource
+    from data_generator.application.physical_engine import PhysicalEngine
+    from data_generator.application.settings import generator_settings
+    from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
+    from scripts.deployment.station_bundle import _validate_g1, build
+
+    build(tmp_path / "bundle", count=3, simulate_remote=True)
+    folder = tmp_path / "bundle" / "candidate" / "dcems"
+    path = folder / "configuration.sqlite3"
+    cfg = ConfigurationReader(path).get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    source = ConfigSource(cfg.config_hash, cfg)
+    plan = generator_plan(source)
+    settings = generator_settings(plan, generator_shared_domain(source, plan))
+    engine = PhysicalEngine(next(iter(settings.scenarios.values())))
+    with closing(sqlite3.connect(path)) as db:
+        points = {
+            (entry["source_device_id"], entry["variable_id"]): entry["source_point_id"]
+            for (raw,) in db.execute(
+                "SELECT target_mappings FROM task_delivery WHERE enabled AND sink_id LIKE 'g1-WTG%'"
+            )
+            for entry in json.loads(raw)
+        }
+        devices = ("WTG_SIM01", "WTG_SIM02", "WTG_SIM03")
+        for step, (remote, mode) in enumerate(((True, 1), (False, 1), (False, 2), (True, 1)), 1):
+            for device in devices:
+                engine.set_inputs(
+                    device, {"remote_control_enabled": float(remote), "control_mode": float(mode)}
+                )
+            frame = engine.advance(0.05, step)
+            for device in devices:
+                assert frame[device, "wtg_p_enabled"] is (mode == 1)
+                assert frame[device, points[device, "emsLocalOnOff"]] is (not remote)
+                local = points[device, "emsLocalActPowerEnableState"]
+                assert frame[device, local] is (not remote and mode == 1)
+        db.execute("CREATE TEMP TABLE task_delivery AS SELECT * FROM main.task_delivery")
+        db.execute(
+            "UPDATE task_delivery SET target_mappings=replace(target_mappings,?,?) "
+            "WHERE sink_id='g1-WTG_SIM02'",
+            ("wtg_local_active_enabled", "wtg_p_enabled"),
+        )
+        with pytest.raises(ValueError, match="invalid G1 input"):
+            _validate_g1(db, json.loads((folder / "data.json").read_text()))

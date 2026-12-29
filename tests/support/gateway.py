@@ -67,7 +67,7 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         # 该计数用于证明 abort 场景恰好送达一次且无重试）。
         self.submit_attempts: dict[tuple[str, str], int] = {}
         # Every inbound SubmitCommand request_id, even when the RPC aborts before
-        # recording a command. Proves retries reuse the original identity.
+        # recording a command. Detect duplicate submissions even with identical request IDs.
         self.submit_request_ids: dict[tuple[str, str], list[str]] = {}
         # accepted=True 但故意不返回 command_id 的目标（权威空 ID → UNKNOWN）。
         self.accepted_without_id: set[tuple[str, str]] = set()

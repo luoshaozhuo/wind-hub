@@ -113,7 +113,9 @@ class RespPeer:
                 return  # never replied
             if self.mode == "drop":
                 return  # closing the socket is the failure signal
-            count = int(request[2]) - 1  # EVAL <script> <key count> ...
+            key_count = int(request[2]) - 1  # 排除会话键，每个样本含测量键和质量水位键。
+            assert key_count % 2 == 0
+            count = key_count // 2
             writer.write(b"*%d\r\n" % count + b":1\r\n" * count)
             await writer.drain()
         except (asyncio.IncompleteReadError, AssertionError, ValueError):

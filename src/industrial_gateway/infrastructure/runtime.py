@@ -36,6 +36,7 @@ def _make_listener(
             host=resolved.settings.listen_host,
             port=resolved.settings.listen_port,
             unit_id=resolved.unit_id,
+            forward_to_commander=resolved.settings.control.simulation is None,
             control_timeout_ms=(
                 resolved.settings.control.target.request_timeout_ms
                 if resolved.settings.control.enabled

@@ -510,7 +510,8 @@ async def test_full_wind_poll(tmp_path: Path) -> None:
                         else coils.bits[reg.address - 12808]
                     )
                 assert got == pytest.approx(view.read(reg.point_id).value, abs=0.0001)
-            assert not flags.bits[1]
+            assert raw["wtg_p_enabled"] is True
+            assert not flags.bits[1] and not flags.bits[6]
             assert view.read("emsActPowerChangeRate").value == 5
             assert view.read("ctrlReset").value is False
             assert view.read("emsActPowerRead").value == 300
@@ -923,7 +924,7 @@ async def test_station_direct_protocol_frame(
         build_forwarder=lambda *args: pytest.fail("unexpected G1 forwarding"),
         observability=GatewayObservability(window_seconds=60, interval_ms=1000),
     )
-    events = []
+    events: list[str | tuple[str, str, Scalar]] = []
 
     async def before() -> None:
         events.append("before")

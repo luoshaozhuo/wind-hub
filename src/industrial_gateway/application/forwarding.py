@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections import deque
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -15,6 +16,9 @@ from typing import Protocol
 from industrial_gateway.application.variable_store import Scalar
 
 logger = logging.getLogger(__name__)
+
+# 入站适配器绑定本次请求的单调时钟截止点，仅在同步捕获时读取。
+control_deadline: ContextVar[float | None] = ContextVar("control_deadline", default=None)
 
 
 class ForwardingLimits(Protocol):
@@ -174,6 +178,13 @@ class CommandForwarder:
         revision: str,
     ) -> bool:
         """Freeze target and revision at capture; never await on the protocol path."""
+        captured = datetime.now(UTC)
+        remaining = self._config.request_timeout_ms / 1000
+        deadline = control_deadline.get()
+        if deadline is not None:
+            remaining = min(remaining, deadline - asyncio.get_running_loop().time())
+            if remaining <= 0:
+                return False
         event = ForwardCommand(
             event_id=event_id,
             gateway_id=gateway_id,
@@ -181,8 +192,8 @@ class CommandForwarder:
             point_id=point_id,
             value=value,
             revision=revision,
-            captured_at=datetime.now(UTC),
-            expires_at=datetime.now(UTC) + timedelta(milliseconds=self._config.request_timeout_ms),
+            captured_at=captured,
+            expires_at=captured + timedelta(seconds=remaining),
         )
         state = ForwardState.QUEUED
         if self._closing or self._queue.full():
@@ -344,28 +355,9 @@ class CommandForwarder:
                 self._revision_cache.pop(event.device_id, None)
                 self._finish(original, ForwardState.REJECTED, str(exc))
                 return
-            # A lost SubmitCommand reply is ambiguous. Replay ONLY the original
-            # immutable request identity; Commander owns durable deduplication.
-            remaining = (event.expires_at - datetime.now(UTC)).total_seconds()
-            if remaining <= 0:
-                self._finish(original, ForwardState.UNKNOWN, str(exc))
-                return
-            try:
-                response = await self._client.submit(
-                    device_id=event.device_id,
-                    point_id=event.point_id,
-                    value=event.value,
-                    expires_at=event.expires_at,
-                    expected_revision=device_revision,
-                    request_id=event.event_id,
-                    timeout=remaining,
-                )
-            except asyncio.CancelledError:
-                self._finish(original, ForwardState.UNKNOWN, "recovery cancelled")
-                raise
-            except Exception as retry_error:
-                self._finish(original, ForwardState.UNKNOWN, str(retry_error))
-                return
+            # 回执丢失时对端可能已经执行，同一请求也不得自动重提。
+            self._finish(original, ForwardState.UNKNOWN, str(exc))
+            return
         if response.accepted and not response.command_id:
             self._finish(
                 original,

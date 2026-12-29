@@ -263,6 +263,7 @@ def _prepare_points(db: sqlite3.Connection, scene: Json, steps: list[Json]) -> N
             "start_pulse",
             "stop_pulse",
             "reset_pulse",
+            "local_active_enabled",
         )
     ):
         expose(
@@ -512,7 +513,7 @@ def _gateway(db: sqlite3.Connection, device: str, index: int, *, simulate_remote
             ("generator_speed", "emsGenRotateSpd", "rad_s_to_rpm"),
             ("wtg_is_fault", "emsFaultState", ""),
             ("wtg_q_enabled", "emsReactCanCtrl", ""),
-            ("wtg_p_enabled", "emsLocalActPowerEnableState", ""),
+            ("wtg_local_active_enabled", "emsLocalActPowerEnableState", ""),
             ("wtg_work_mode", "emsWorkMode", ""),
         ]
         # 厂商也轮询写寄存器。读回来自模拟设备实际状态，写入仍按授权白名单转发。
@@ -823,6 +824,10 @@ def _validate_g1(db: sqlite3.Connection, vendor: Json) -> list[str]:
         "WHERE g.gateway_id='gateway-g1' AND d.enabled AND g.enabled AND t.enabled "
         "GROUP BY d.id ORDER BY d.port"
     ).fetchall()
+    local_sources = {
+        "emsLocalOnOff": "wtg_local_control",
+        "emsLocalActPowerEnableState": "wtg_local_active_enabled",
+    }
     missing: set[str] = set()
     if not rows or len(rows) != len(vendor["devices"]):
         raise ValueError("G1 device count mismatch")
@@ -857,6 +862,10 @@ def _validate_g1(db: sqlite3.Connection, vendor: Json) -> list[str]:
             if (
                 entry["source_device_id"] != (owner(entry["source_point_id"]) if i == 0 else source)
                 or entry["variable_id"] not in expected
+                or (
+                    entry["variable_id"] in local_sources
+                    and entry["source_point_id"] != local_sources[entry["variable_id"]]
+                )
             ):
                 raise ValueError("invalid G1 input")
             expected.remove(entry["variable_id"])

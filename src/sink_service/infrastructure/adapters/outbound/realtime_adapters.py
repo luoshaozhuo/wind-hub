@@ -37,59 +37,82 @@ def _redis_command(*parts: str) -> bytes:
     return b"".join(chunks)
 
 
-_REDIS_BATCH_CAS = (
-    "if redis.replicate_commands then redis.replicate_commands();end;"
-    "if redis.call('GET',KEYS[#KEYS])~=ARGV[#ARGV] then "
-    "return redis.error_reply('STALE_SESSION');end;"
-    "redis.call('SET',KEYS[#KEYS],ARGV[#ARGV],'PX',86400000);"
-    "local result={};"
-    "local clock=redis.call('TIME');"
-    "local now=clock[1]*1000+math.floor(clock[2]/1000);"
-    "for i=1,#KEYS-1 do "
-    "local base=(i-1)*4;"
-    "local code=1;"
-    "local cur=redis.call('GET',KEYS[i]);"
-    "local old;"
-    "if cur then "
-    "old=cjson.decode(cur);"
-    "local at=old.quality_time or old.sample_time;"
-    "if at>ARGV[base+2] then code=0;"
-    "elseif at==ARGV[base+2] then "
-    "if (old.quality_sample_id or old.sample_id)==ARGV[base+3] and "
-    "old.data_level==cjson.decode(ARGV[base+1]).data_level "
-    "then code=2;else code=-1;end;"
-    "end;end;"
-    "if code==1 and ARGV[base+4]~='' then "
-    "if tonumber(ARGV[base+4])<=now then code=0;end;"
-    "end;"
-    "if code==1 then "
-    "local payload=ARGV[base+1];"
-    # 实时失效通知只替换质量。保留原始 JSON 数字，避免 Lua 将大整数转成双精度。
-    # quality_time 是失效通知的排序时标，不能用它刷新原测量的 sample_time。
-    """
-    if old and ARGV[base+4]~='' and not string.find(payload, '"quality":"good"',1,true) then
-        local incoming=cjson.decode(payload)
-        if old.value~=cjson.null and old.point_table_id==incoming.point_table_id
-            and old.data_level==incoming.data_level
-            and old.business_point_id==incoming.business_point_id and old.unit==incoming.unit then
-            local pos=string.find(cur, ',"quality_time":',1,true) or #cur
-            local body,n=string.gsub(string.sub(cur,1,pos-1),
-                '"quality":"[a-z_]+"','"quality":'..cjson.encode(incoming.quality),1)
-            if n==1 then
-                payload=body..',"quality_time":'..cjson.encode(incoming.sample_time)
-                    ..',"quality_sample_id":'..cjson.encode(incoming.sample_id)..'}'
+def _quality_key(namespace: str, key: str) -> str:
+    """为排序凭据保留独立键空间，避免与包含分隔符的点名冲突。"""
+    return f"{namespace}:__wh_quality__:{hashlib.sha256(key.encode()).hexdigest()}"
+
+
+# 前半区为测量键，后半区为同序质量水位，最后一个键是写入会话。
+_REDIS_BATCH_CAS = """
+if redis.replicate_commands then redis.replicate_commands() end
+if redis.call('GET',KEYS[#KEYS])~=ARGV[#ARGV] then
+    return redis.error_reply('STALE_SESSION')
+end
+redis.call('SET',KEYS[#KEYS],ARGV[#ARGV],'PX',86400000)
+local result={}
+local clock=redis.call('TIME')
+local now=clock[1]*1000+math.floor(clock[2]/1000)
+local count=(#KEYS-1)/2
+for i=1,count do
+    local base=(i-1)*4
+    local key,watermark=KEYS[i],KEYS[count+i]
+    local payload,stamp,id,expiry=ARGV[base+1],ARGV[base+2],ARGV[base+3],ARGV[base+4]
+    local cur=redis.call('GET',key)
+    local previous=cur or redis.call('GET',watermark)
+    local old=previous and cjson.decode(previous)
+    local code=1
+    if old then
+        local at=old.quality_time or old.sample_time
+        if at>stamp then
+            code=0
+        elseif at==stamp then
+            if (old.quality_sample_id or old.sample_id)==id
+                and old.data_level==cjson.decode(payload).data_level then
+                code=2
+            else
+                code=-1
             end
         end
     end
-    """
-    "if ARGV[base+4]=='' then "
-    "redis.call('SET',KEYS[i],payload);"
-    "else "
-    "redis.call('SET',KEYS[i],payload,'PXAT',ARGV[base+4]);"
-    "end;end;"
-    "result[i]=code;"
-    "end;return result"
-)
+    if code==1 and expiry~='' and tonumber(expiry)<=now then code=0 end
+    if code==1 then
+        local retained=false
+        if cur and expiry~='' and not string.find(payload, '"quality":"good"',1,true) then
+            local incoming=cjson.decode(payload)
+            if old.value~=cjson.null and old.point_table_id==incoming.point_table_id
+                and old.data_level==incoming.data_level
+                and old.business_point_id==incoming.business_point_id
+                and old.unit==incoming.unit then
+                -- 保留原始数字文本，防止 Lua 双精度转换损坏大整数。
+                local pos=string.find(cur, ',"quality_time":',1,true) or #cur
+                local body,n=string.gsub(string.sub(cur,1,pos-1),
+                    '"quality":"[a-z_]+"','"quality":'..cjson.encode(incoming.quality),1)
+                if n==1 then
+                    payload=body..',"quality_time":'..cjson.encode(stamp)
+                        ..',"quality_sample_id":'..cjson.encode(id)..'}'
+                    retained=true
+                    local fence=cjson.encode({sample_time=stamp,sample_id=id,
+                        data_level=incoming.data_level})
+                    redis.call('SET',watermark,fence,'PXAT',expiry)
+                end
+            end
+        end
+        local ttl=retained and redis.call('PTTL',key)
+        if ttl and ttl>=0 and now+ttl<=tonumber(expiry) then
+            redis.call('SET',key,payload,'KEEPTTL')
+        elseif expiry=='' then
+            redis.call('SET',key,payload)
+        else
+            redis.call('SET',key,payload,'PXAT',expiry)
+        end
+        if not retained and old and (not cur or old.quality_time) then
+            redis.call('DEL',watermark)
+        end
+    end
+    result[i]=code
+end
+return result
+"""
 
 
 class RedisOutput:
@@ -308,8 +331,9 @@ class RedisOutput:
                 command = _redis_command(
                     "EVAL",
                     _REDIS_BATCH_CAS,
-                    str(len(keys) + 1),
+                    str(2 * len(keys) + 1),
                     *keys,
+                    *(_quality_key(self._namespace, key) for key in keys),
                     self._session_key,
                     *arguments,
                     self._token,

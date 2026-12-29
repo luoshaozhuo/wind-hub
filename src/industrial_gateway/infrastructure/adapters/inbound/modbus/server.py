@@ -11,6 +11,7 @@ from pymodbus.constants import ExcCodes
 from pymodbus.simulator import DataType, SimData, SimDevice
 from pymodbus.simulator.simutils import SimUtils
 
+from industrial_gateway.application.forwarding import control_deadline
 from industrial_gateway.application.variable_store import (
     Scalar,
     VariableStore,
@@ -56,6 +57,7 @@ class DeviceModbusServer:
         on_write: WriteCallback | None = None,
         allowed_writes: frozenset[str] | None = None,
         control_timeout_ms: int | None = None,
+        forward_to_commander: bool = False,
         read_stale_after_ms: int | None = None,
     ) -> None:
         if not 1 <= unit_id <= 247:
@@ -68,6 +70,7 @@ class DeviceModbusServer:
             raise ValueError("invalid Modbus freshness interval")
         self._read_stale_after_ms = read_stale_after_ms
         self._control_timeout_ms = control_timeout_ms
+        self._forward_to_commander = forward_to_commander
         self._host = host
         self._port = port
         self._server: GatewayTcpServer | None = None
@@ -176,8 +179,19 @@ class DeviceModbusServer:
             ):
                 return ExcCodes.ILLEGAL_ADDRESS
             owner = self._server
-            async with self._access_lock:
+            deadline = control_deadline.get()
+            loop = asyncio.get_running_loop()
+            if deadline is not None and loop.time() >= deadline:
+                return ExcCodes.DEVICE_FAILURE
+            try:
+                async with asyncio.timeout_at(deadline):
+                    await self._access_lock.acquire()
+            except TimeoutError:
+                return ExcCodes.DEVICE_FAILURE
+            try:
                 for variable_id, value in decoded:
+                    if deadline is not None and loop.time() >= deadline:
+                        return ExcCodes.DEVICE_FAILURE
                     if owner is None or self._server is not owner or not owner.accepting():
                         return ExcCodes.DEVICE_FAILURE
                     if self._on_write is not None:
@@ -190,6 +204,8 @@ class DeviceModbusServer:
                         await self._store.update(variable_id, value)
                     except (KeyError, ValueError, TypeError):
                         return ExcCodes.ILLEGAL_VALUE
+            finally:
+                self._access_lock.release()
             return None
 
         if not is_bit:
@@ -268,6 +284,8 @@ class DeviceModbusServer:
         self._server = server
         try:
             if self._control_timeout_ms is not None:
+                if self._forward_to_commander:
+                    server.write_budget = self._control_timeout_ms / 1000
                 server.arm(self._control_timeout_ms)
             await server.serve_forever(background=True)
         except BaseException:

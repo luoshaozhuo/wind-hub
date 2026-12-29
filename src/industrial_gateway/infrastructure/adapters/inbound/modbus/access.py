@@ -15,6 +15,8 @@ from pymodbus.pdu import ExceptionResponse, ModbusPDU
 from pymodbus.server import ModbusTcpServer
 from pymodbus.server.requesthandler import ServerRequestHandler
 
+from industrial_gateway.application.forwarding import control_deadline
+
 _request_bit_span: ContextVar[tuple[int, int] | None] = ContextVar(
     "gateway_request_bit_span", default=None
 )
@@ -39,9 +41,10 @@ class _GatewayRequestHandler(ServerRequestHandler):
         super_init(owner, trace_packet, trace_pdu, trace_connect)
         self._owner = owner
         self._tcp_pending = bytearray()
-        self._request_queue: asyncio.Queue[tuple[ModbusPDU, tuple[Any, ...] | None]] = (
-            asyncio.Queue(maxsize=64)
-        )
+        self._frame_deadline: float | None = None
+        self._request_queue: asyncio.Queue[
+            tuple[ModbusPDU, tuple[Any, ...] | None, float | None]
+        ] = asyncio.Queue(maxsize=64)
         self._worker: asyncio.Task[None] | None = None
 
     def _admit(self) -> bool:
@@ -59,6 +62,11 @@ class _GatewayRequestHandler(ServerRequestHandler):
     def datagram_received(self, data: bytes, addr: tuple[Any, ...] | None) -> None:
         if not self._admit():
             return
+        # 同一批字节共享到达时刻，跨段帧保留首段期限。
+        budget = self._owner.write_budget
+        deadline = None if budget is None else asyncio.get_running_loop().time() + budget
+        if not self._tcp_pending:
+            self._frame_deadline = deadline
         self._tcp_pending.extend(data)
         if len(self._tcp_pending) > 65536:
             self._tcp_pending.clear()
@@ -78,12 +86,15 @@ class _GatewayRequestHandler(ServerRequestHandler):
             frame = bytes(self._tcp_pending[:frame_size])
             del self._tcp_pending[:frame_size]
             super().datagram_received(frame, addr)
+            self._frame_deadline = deadline
 
     def callback_data(self, data: bytes, addr: tuple[Any, ...] | None = None) -> int:
         cut = super().callback_data(data, addr)
         if self.last_pdu is not None:
             try:
-                self._request_queue.put_nowait((self.last_pdu, self.last_addr))
+                self._request_queue.put_nowait(
+                    (self.last_pdu, self.last_addr, self._frame_deadline)
+                )
             except asyncio.QueueFull:
                 # 已入队请求可能执行完成；仅拒绝继续接收新请求。
                 if self.transport:
@@ -99,8 +110,12 @@ class _GatewayRequestHandler(ServerRequestHandler):
 
     async def _run_queue(self) -> None:
         while not self._request_queue.empty() and self._admit():
-            pdu, addr = self._request_queue.get_nowait()
-            await self._handle_one(pdu, addr)
+            pdu, addr, deadline = self._request_queue.get_nowait()
+            token = control_deadline.set(deadline)
+            try:
+                await self._handle_one(pdu, addr)
+            finally:
+                control_deadline.reset(token)
 
     async def _handle_one(self, pdu: ModbusPDU, addr: tuple[Any, ...] | None) -> None:
         # 来源身份绑定本次请求，PDU 与事务 ID 都是局部变量。
@@ -149,6 +164,7 @@ class _GatewayRequestHandler(ServerRequestHandler):
 class GatewayTcpServer(ModbusTcpServer):
     """一次绑定对应一代监听，超时后只允许生命周期管理器创建新一代。"""
 
+    write_budget: float | None = None
     _deadline: float | None = None
     _timer: asyncio.TimerHandle | None = None
     _retired = False

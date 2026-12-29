@@ -295,6 +295,9 @@ class PhysicalEngine:
                     external_active_control=self.controller_modes[device] == "ppc",
                 )
                 if device in self.auxiliary:
+                    state["local_active_enabled"] = not state["remote_control_enabled"] and bool(
+                        state["active_control_enabled"]
+                    )
                     state.update(
                         self.auxiliary[device].sample(
                             dt,

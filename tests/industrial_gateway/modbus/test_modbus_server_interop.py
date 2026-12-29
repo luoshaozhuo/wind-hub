@@ -438,3 +438,50 @@ async def test_sparse_ranges_stage_only_requested_registers() -> None:
     bits = [0] * 802
     assert await server._handle_access(1, 0, 12809, 1, bits, None) is None
     assert bits[800] == 512 and sum(bits) == 512
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delay", ["fragment", "lock"])
+async def test_expired_write_with_healthy_heartbeat(delay: str) -> None:
+    """心跳正常时，慢分帧和锁前积压均不得刷新控制期限。"""
+    port = free_port()
+    runtime = _control_runtime(port)
+    await runtime.start()
+    instance = runtime.instances["g1"]
+    listener = instance.protocol_server
+    assert isinstance(listener, DeviceModbusServer)
+    request = bytes.fromhex("0040 0000 0009 07 10 0004 0001 02 002a")
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            if delay == "fragment":
+                writer.write(request[:-1])
+                await writer.drain()
+                await asyncio.sleep(0.4)
+                writer.write(request[-1:])
+            else:
+                async with listener._access_lock:
+                    writer.write(request * 2)
+                    await writer.drain()
+                    await asyncio.sleep(0.4)
+            async with asyncio.timeout(1):
+                for _ in range(1 if delay == "fragment" else 2):
+                    assert await reader.readexactly(9) == bytes.fromhex("0040 0000 0003 07 90 04")
+            assert not runtime.write_events
+            assert instance.store.read("status_word").value is None
+            capture = runtime.forwarders["g1"].capture
+            assert isinstance(capture, Mock)
+            capture.assert_not_called()
+            assert listener.is_serving
+            writer.write(request[:-1] + b"\x2b")
+            async with asyncio.timeout(1):
+                assert await reader.readexactly(12) == bytes.fromhex(
+                    "0040 0000 0006 07 10 0004 0001"
+                )
+            capture.assert_called_once()
+            assert instance.store.read("status_word").value == 43
+        finally:
+            writer.close()
+            await writer.wait_closed()
+    finally:
+        await runtime.stop()
