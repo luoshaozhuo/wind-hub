@@ -249,3 +249,41 @@ async def test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart(
             assert writer.batches.empty() and not runtime._tasks
     finally:
         await runtime.shutdown()
+
+
+@pytest.mark.parametrize(("elapsed", "expected"), [(1.01, 2), (2.01, 3), (4.9, 5)])
+async def test_delivery_overrun_keeps_open_step_without_replaying_closed_steps(
+    elapsed: float, expected: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """交付越过周期边界时只发送当前步，关闭的周期只计跳期。"""
+    from data_generator.application import runtime as runtime_module
+
+    scenario = _scenario("plant", "d", OutputTarget("g", "p"))
+    scenario.points["d", "p"]["model"] = {"kind": "random"}
+    runtime, writer = _runtime(scenario)
+    generation = GenerationState("run", scenario, runtime.settings)
+    clock = 0.0
+    sequences: list[int] = []
+
+    async def sleep(delay: float) -> None:
+        nonlocal clock
+        clock += delay
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        nonlocal clock
+        sequences.append(batch.sequence)
+        if len(sequences) == 1:
+            clock += elapsed
+        else:
+            generation.desired_state = "STOPPED"
+        return [DeliveryResult(source.mappings[0].target, "SUCCESS")]
+
+    monkeypatch.setattr(
+        runtime_module, "time", SimpleNamespace(monotonic=lambda: clock, time_ns=lambda: 0)
+    )
+    monkeypatch.setattr(runtime_module, "asyncio", SimpleNamespace(sleep=sleep))
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    await runtime._simulate(generation)
+    assert sequences == [1, expected]
+    assert runtime.counters["skipped_steps"] == expected - 2
+    assert clock == pytest.approx(1.0 + elapsed)

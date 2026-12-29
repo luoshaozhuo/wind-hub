@@ -100,8 +100,9 @@ async def serve() -> None:
             ("grpc.max_receive_message_length", grpc_settings.request_max_bytes),
         ],
     )
+    gateway_service = GatewayGrpcService(runtime)
     industrial_gateway_pb2_grpc.add_IndustrialGatewayServiceServicer_to_server(
-        GatewayGrpcService(runtime), server
+        gateway_service, server
     )
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         GatewayCommonService(runtime, manager, bootstrap.service_id), server
@@ -125,13 +126,18 @@ async def serve() -> None:
         _LOG.info("Gateway started: %s", bootstrap.service_id)
         await stopped.wait()
     finally:
-        if grpc_started:
-            await server.stop(grace=5)
         try:
-            await runtime.stop()
+            try:
+                if grpc_started:
+                    await server.stop(grace=5)
+            finally:
+                await runtime.stop()
         finally:
-            if trace:
-                await trace.close()
+            try:
+                await gateway_service.close()
+            finally:
+                if trace:
+                    await trace.close()
 
 
 def main() -> int:

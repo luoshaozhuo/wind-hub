@@ -23,6 +23,30 @@ from industrial_gateway.application.ports.simulation import (
 from industrial_gateway.application.variable_store import Scalar
 
 
+class GeneratorChannels:
+    """由网关服务持有每个配置端点的连接。凭据、代次和请求仍逐次校验。"""
+
+    def __init__(self) -> None:
+        self._connections: dict[
+            str, tuple[grpc.aio.Channel, dg_rpc.DataGeneratorServiceAsyncStub]
+        ] = {}
+        self._closed = False
+
+    def stub(self, endpoint: str) -> dg_rpc.DataGeneratorServiceAsyncStub:
+        if self._closed:
+            raise RuntimeError("Generator channels already closed")
+        if endpoint not in self._connections:
+            validate_service_endpoint(endpoint)
+            channel = grpc.aio.insecure_channel(endpoint)
+            self._connections[endpoint] = (channel, dg_rpc.DataGeneratorServiceStub(channel))
+        return self._connections[endpoint][1]
+
+    async def close(self) -> None:
+        self._closed = True
+        await asyncio.gather(*(channel.close() for channel, _ in self._connections.values()))
+        self._connections.clear()
+
+
 class GeneratorRpcClient:
     """Bind an authorized simulation request to the active Generation."""
 
@@ -32,6 +56,7 @@ class GeneratorRpcClient:
         endpoint: str,
         token_env: str,
         scenario_id: str,
+        channels: GeneratorChannels | None = None,
     ) -> None:
         if not endpoint.strip() or not scenario_id.strip():
             raise ValueError("Generator endpoint and scenario binding are required")
@@ -39,21 +64,22 @@ class GeneratorRpcClient:
         self._token_env = token_env
         self._scenario_id = scenario_id
         self._metadata: tuple[tuple[str, str], ...] = ()
-        self._channel: grpc.aio.Channel | None = None
+        self._channels = channels
+        self._owned: GeneratorChannels | None = None
         self._stub: dg_rpc.DataGeneratorServiceAsyncStub | None = None
 
     def start(self) -> None:
         """Create an authorized, Docker-DNS Generator channel."""
         if self._stub is not None:
             raise RuntimeError("Generator client already started")
-        validate_service_endpoint(self._endpoint)
         token = os.environ.get(self._token_env, "")
         if len(token) < 32 or not token.isascii() or any(not 33 <= ord(ch) <= 126 for ch in token):
             raise ValueError("Generator outbound token is missing or invalid")
-        channel = grpc.aio.insecure_channel(self._endpoint)
+        channels = self._channels
+        if channels is None:
+            channels = self._owned = GeneratorChannels()
+        self._stub = channels.stub(self._endpoint)
         self._metadata = (("authorization", f"Bearer {token}"),)
-        self._channel = channel
-        self._stub = dg_rpc.DataGeneratorServiceStub(channel)
 
     def _ready(self) -> dg_rpc.DataGeneratorServiceAsyncStub:
         if self._stub is None:
@@ -145,8 +171,8 @@ class GeneratorRpcClient:
         return response.state if response.state in {"PENDING", "APPLIED", "EXPIRED"} else "UNKNOWN"
 
     async def close(self) -> None:
-        if self._channel is not None:
-            await self._channel.close()
-            self._channel = None
+        if self._owned is not None:
+            await self._owned.close()
+            self._owned = None
         self._stub = None
         self._metadata = ()

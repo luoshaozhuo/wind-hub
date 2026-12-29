@@ -27,6 +27,7 @@ from industrial_gateway.application.simulation import (
 )
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
+    GeneratorChannels,
     GeneratorRpcClient,
 )
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
@@ -114,6 +115,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
 
     def __init__(self, runtime: GatewayRuntime) -> None:
         self._runtime = runtime
+        self._channels = GeneratorChannels()
         self._simulation = SimulationController(self._simulation_client)
         runtime.protocol_input = self._submit_input
         runtime.protocol_result = lambda command: self._simulation.result(
@@ -141,6 +143,10 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             )
         return outcome
 
+    async def close(self) -> None:
+        """所有协议监听器停止后，关闭共享的模拟输入通道。"""
+        await self._channels.close()
+
     def _simulation_client(self, gateway_id: str) -> SimulationInputPort:
         instance = self._runtime.instances[gateway_id]
         target = instance.config.settings.control.simulation
@@ -150,6 +156,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             endpoint=target.endpoint,
             token_env=target.token_env,
             scenario_id=target.scenario_id,
+            channels=self._channels,
         )
 
     async def _instance(

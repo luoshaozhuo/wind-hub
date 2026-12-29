@@ -643,11 +643,14 @@ class Runtime:
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
         while generation.desired_state == "RUNNING":
-            now = time.monotonic()
-            next_step = max(
-                sequence + 1,
-                math.floor((now - epoch) / interval) + 1,
-            )
+            planned = epoch + (sequence + 1) * interval
+            await asyncio.sleep(max(0.0, planned - time.monotonic()))
+            if generation.desired_state != "RUNNING":
+                return
+            began = time.monotonic()
+            # 按实际唤醒时刻选取仍开放的周期。仅已结束的周期计入跳期，
+            # 上一批交付跨过本周期起点时，不再额外等待一整步。
+            next_step = max(sequence + 1, math.floor((began - epoch) / interval))
             skipped = next_step - sequence - 1
             if skipped:
                 self.counters["skipped_steps"] += skipped
@@ -659,10 +662,6 @@ class Runtime:
                 )
             sequence = next_step
             planned = epoch + sequence * interval
-            await asyncio.sleep(max(0.0, planned - now))
-            if generation.desired_state != "RUNNING":
-                return
-            began = time.monotonic()
             lag = max(0.0, began - planned)
             try:
                 intermediate.clear()

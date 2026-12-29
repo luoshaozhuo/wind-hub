@@ -17,6 +17,7 @@ from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
+    GeneratorChannels,
     GeneratorRpcClient,
 )
 from tests.support.gateway import reserve_port
@@ -311,3 +312,51 @@ async def test_lost_rpc_receipt_keeps_original_generation(tmp_path: Path) -> Non
     finally:
         await client.close()
         await server.stop(1)
+
+
+async def test_shared_channel_keeps_credentials_and_generation_checks_per_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """复用连接仍逐笔核验凭据及场景，单笔关闭不影响其余调用。"""
+    service = ScriptedGeneratorService()
+    endpoint, server = await _start_server(tmp_path, service)
+    channels = GeneratorChannels()
+
+    def client(scenario: str) -> GeneratorRpcClient:
+        return GeneratorRpcClient(
+            endpoint=endpoint, token_env=TOKEN_ENV, scenario_id=scenario, channels=channels
+        )
+
+    first, second = client(SCENARIO_ID), client(SCENARIO_ID)
+    other = client("different")
+    try:
+        first.start()
+        second.start()
+        other.start()
+        assert first._ready() is second._ready() is other._ready()
+        await first.close()
+        with pytest.raises(ValueError, match="Generation binding"):
+            await other.submit(
+                device_id=DEVICE_ID,
+                point_id=POINT_ID,
+                value=1500.0,
+                request_id="wrong-scenario",
+                timeout=3.0,
+                expires_ns=service.expected_expires_ns,
+            )
+        monkeypatch.delenv(TOKEN_ENV)
+        with pytest.raises(ValueError, match="token"):
+            first.start()
+        assert (
+            await second.get_execution(generation_id=GENERATION_ID, request_id="probe", timeout=3.0)
+            == "APPLIED"
+        )
+        assert not service.update_calls
+    finally:
+        await first.close()
+        await second.close()
+        await other.close()
+        await channels.close()
+        await server.stop(1.0)
+    with pytest.raises(RuntimeError, match="closed"):
+        channels.stub(endpoint)

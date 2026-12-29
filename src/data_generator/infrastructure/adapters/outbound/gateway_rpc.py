@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import grpc
 
-from contracts import industrial_gateway_pb2, industrial_gateway_pb2_grpc
+from contracts import industrial_gateway_pb2
+from contracts import industrial_gateway_pb2_grpc as gateway_rpc
 from contracts.scalar_codec import encode_scalar
 from data_generator.application.ports.gateway_rpc import (
     GatewayCallError,
@@ -25,14 +26,16 @@ class GatewayRpcClient:
 
     def __init__(self, token_env: str) -> None:
         self._metadata = gateway_metadata(token_env)
-        self._channels: dict[str, grpc.aio.Channel] = {}
+        self._channels: dict[
+            str, tuple[grpc.aio.Channel, gateway_rpc.IndustrialGatewayServiceAsyncStub]
+        ] = {}
 
-    def _stub(self, endpoint: str) -> industrial_gateway_pb2_grpc.IndustrialGatewayServiceAsyncStub:
-        channel = self._channels.get(endpoint)
-        if channel is None:
+    def _stub(self, endpoint: str) -> gateway_rpc.IndustrialGatewayServiceAsyncStub:
+        if endpoint not in self._channels:
             channel = create_gateway_channel(endpoint)
-            self._channels[endpoint] = channel
-        return industrial_gateway_pb2_grpc.IndustrialGatewayServiceStub(channel)
+            stub = gateway_rpc.IndustrialGatewayServiceStub(channel)
+            self._channels[endpoint] = (channel, stub)
+        return self._channels[endpoint][1]
 
     @staticmethod
     def _error(exc: grpc.RpcError) -> GatewayCallError:
@@ -122,6 +125,6 @@ class GatewayRpcClient:
         )
 
     async def close(self) -> None:
-        for channel in self._channels.values():
+        for channel, _ in self._channels.values():
             await channel.close()
         self._channels.clear()
