@@ -2398,6 +2398,8 @@ sequenceDiagram
 
 # 8. 专题技术设计
 
+离线迁移应在副本上验证旧结构、清理废弃参数并检查全部生效配置，失败不切换运行库。运行中的任务仍须遵守不可变边界。
+
 ## 8.1 SQLite 数据模型与约束
 
 **普通自动控制反馈。** 复用 DomainPolicy 的只读 binding，consumer 为对应 Commander，purpose 为 command_feedback，resource_id 指向同场站的业务级实时 Redis，inputs 枚举获准的直接遥测信号。各 signal 的 role 为 `feedback:<命令点名>`，绑定同设备、同业务单位的独立回读点，max_skew_ms 同时限定读数新鲜度与发送后的反馈观察期。映射必须唯一且在有效期内，校核点表身份及审核摘要。只读绑定不授予控制权限。
@@ -3161,7 +3163,6 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "max_inflight_per_delivery" INTEGER NOT NULL CHECK(max_inflight_per_delivery=1),
 "buffer_seconds" INTEGER NOT NULL DEFAULT 60 CHECK(buffer_seconds>0),
 "buffer_max_bytes" INTEGER NOT NULL CHECK(buffer_max_bytes>0),
-"snapshot_max_bytes" INTEGER NOT NULL CHECK(snapshot_max_bytes>0),
 "max_age_seconds" INTEGER NOT NULL CHECK(max_age_seconds>=buffer_seconds),
 "drain_timeout_ms" INTEGER NOT NULL DEFAULT 5000 CHECK(drain_timeout_ms>0),
 "replay_max_rate_per_second" INTEGER NOT NULL CHECK(replay_max_rate_per_second>0),
@@ -4344,7 +4345,6 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `pull_max_wait_ms` | `INTEGER` | 是 | 100 | `pull_max_wait_ms BETWEEN 1 AND 1000` | 单次拉取最长等待时间（ms），必须短于 ACK 租期 |
 | `buffer_seconds` | `INTEGER` | 是 | 60 | 正整数 | 计算各任务内存条数上限的目标秒数 |
 | `buffer_max_bytes` | `INTEGER` | 是 | — | 正整数 | 实例内存字节硬限，包含待发与在途 |
-| `snapshot_max_bytes` | `INTEGER` | 是 | — | 正整数 | 实例快照目录字节硬限，包含临时文件和隔离文件 |
 | `max_age_seconds` | `INTEGER` | 是 | — | 正整数 | 从源时标计算的保留秒数，不小于 buffer_seconds |
 | `drain_timeout_ms` | `INTEGER` | 是 | 5000 | 正整数 | 停止排空预算，单位 ms，另预留保存和关闭时间 |
 | `replay_max_rate_per_second` | `INTEGER` | 是 | — | `—` | 单实例每秒回放记录数上限，与比例上限同时生效 |
@@ -4705,15 +4705,17 @@ Trigger 只实现实际定义过的物理约束。不能把应用层跨 Farm/协
 
 **实现取舍。** 删除失效的恢复审批参数及映射、旧模板和别名，保留业务历史任务、审计与必要的外部协议标识。
 
-**Web 设置与存储。** 每个 serv_sink 实例只有一份缓存配置。内存上限映射 buffer_max_bytes，目标时长映射 buffer_seconds，快照上限映射 snapshot_max_bytes，最长保留时间映射 max_age_seconds，排空时间映射 drain_timeout_ms。容量以整数 bytes 持久化，页面使用 MiB，1 MiB 对应 1 048 576 bytes。拒绝非正值、非整字节、数值溢出、保留时间小于目标时长及超过已配置实例可用预算的变更。既有字节值在无编辑时原样保留。无可用资源观测时标记未知，不用虚构的主机容量代替配置校验。
+**Web 设置与存储。** 每个 serv_sink 实例只有一份缓存配置。内存上限映射 buffer_max_bytes，目标时长映射 buffer_seconds，最长保留时间映射 max_age_seconds，排空时间映射 drain_timeout_ms。容量以整数 bytes 持久化，页面使用 MiB，1 MiB 对应 1 048 576 bytes。拒绝非正值、非整字节、数值溢出、保留时间小于目标时长及超过已配置实例可用预算的变更。既有字节值在无编辑时原样保留。无可用资源观测时标记未知，不用虚构的主机容量代替配置校验。
 
-**配置与资源预算。** 以 Configuration 的 serv_sink 为进程预算权威来源，按活动历史分发的设备数、采样周期和分发倍数计算每秒预计记录数。按任务分配条数与字节，所有任务连同在途、预读及编码开销之和不得超过实例限额。启动时给出分配结果和实际可覆盖时长，不预分配全部载荷。快照目录由部署独占挂载，目标身份由现行 Kafka 绑定提供。
+**配置与资源预算。** 以 Configuration 的 serv_sink 为进程预算权威来源，按活动历史分发的设备数、采样周期和分发倍数计算每秒预计记录数。按任务分配条数与字节，所有任务连同在途及编码开销之和不得超过实例限额。启动时给出分配结果和实际可覆盖时长，不预分配全部载荷。目标身份由现行 Kafka 绑定提供。
 
-以下为建议初始值，供带载验证，不能据此修改正式验收门槛。新增 buffer_seconds 默认 60 秒，用于推算条数上限。buffer_max_bytes 和 snapshot_max_bytes 为实例正整数字节上限，交付配置须按实例资源明确给出。max_age_seconds 为从原采样时刻计算的最大保留秒数，须显式配置且不小于缓存目标时长。超龄不能因重启或重试刷新。drain_timeout_ms 默认 5000，受总停机期限约束。
+以下为建议初始值，供带载验证，不能据此修改正式验收门槛。新增 buffer_seconds 默认 60 秒，用于推算条数上限。buffer_max_bytes 为实例正整数字节上限，交付配置须按实例资源明确给出。max_age_seconds 为从原采样时刻计算的最大保留秒数，须显式配置且不小于缓存目标时长。超龄不能因重启或重试刷新。drain_timeout_ms 默认 5000，受总停机期限约束。
 
 继续使用 replay_max_rate_per_second 表示每秒回放记录硬上限，取该值与预计正常速率的 20% 中较小者，允许小数令牌累积到一条。新数据待发与在途占用按条数和字节较高比例计算，达到 70% 暂停，降至 30% 及以下且有空闲资源才恢复。积压本身不计入该暂停条件，避免永久停摆。另以总内存硬限约束预读，满时先释放可发送的内存积压。沿用 replay_starvation_alarm_seconds、retry_base_ms、retry_max_ms 与源侧 ack_wait_seconds，不重复引入同义参数。 单实例同时只允许一个回放小批。删除固定枚举 transient_retry_policy、permanent_error_action、replay_max_inflight、dedup_key 及其各层透传。新字段仅由 serv_sink_view 投影，统一进入运行配置、摘要、发布校验和交付库。历史任务及现行外部协议字段不随之删除。
 
-**离线切换。** 仅识别完整当前结构、带 gateway_task_id 的旧 Commander 结构及已知 EM 分阶段周期结构。旧字段仅允许离线工具读取。控制周期由操作者明确指定，保留原查询周期，移除废弃阶段及 EE 采样字段，拒绝未知选项。原库只读，先在副本完成结构、映射唯一性、外键和完整性检查，复核后才发布新路径。未识别混合结构、重名输出或失败均不得覆盖原库。应用切换前复核实际控制权，失败回到原版本及原库。
+**离线切换。** 在副本中移除旧 Sink 退出快照容量列，不改其余实例参数。 仅识别完整当前结构、带 gateway_task_id 的旧 Commander 结构及已知 EM 分阶段周期结构。旧字段仅允许离线工具读取。控制周期由操作者明确指定，保留原查询周期，移除废弃阶段及 EE 采样字段，拒绝未知选项。原库只读，先在副本完成结构、映射唯一性、外键和完整性检查，复核后才发布新路径。未识别混合结构、重名输出或失败均不得覆盖原库。应用切换前复核实际控制权，失败回到原版本及原库。
+
+**控制并发。** 复用 serv_commander 的 max_concurrency 与 max_batch_size，前者限制独立设备并发，后者限制一次提交点数。连续设定资格由任务有效配置及控制点类型确定，配置切换时刷新索引，不能通过请求号自行提升权限。
 
 # 9. 配置设计
 
