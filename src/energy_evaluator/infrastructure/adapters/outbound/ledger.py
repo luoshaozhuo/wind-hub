@@ -75,6 +75,7 @@ def algorithm_hash(engine: str) -> str:
         )
     ]
     files += [
+        root / "domain/services/events.py",
         root / "domain/value_objects/condition.py",
         root / "infrastructure/adapters/inbound/plans.py",
         root / "infrastructure/storage_scan.py",

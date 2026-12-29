@@ -16,7 +16,14 @@ from energy_evaluator.domain.services.energy import (
     settle_period,
     tier_charges,
 )
-from energy_evaluator.domain.services.events import Event, Metric, Outcome, Settlement, Timing
+from energy_evaluator.domain.services.events import (
+    Event,
+    Metric,
+    Outcome,
+    Settlement,
+    Timing,
+    sampling_metrics,
+)
 from energy_evaluator.domain.services.identity import (
     CURRENCY_DIGITS,
     digest,
@@ -91,7 +98,7 @@ class Period:
     pending_start_kwh: float | None = None
     endpoints: list[list[float]] = field(default_factory=list)
     missing_price: bool = False
-    sample_count: int = 0
+    interval_counts: dict[str, int] = field(default_factory=dict)
     first_ref: str = ""
     last_ref: str = ""
 
@@ -105,7 +112,7 @@ class Period:
         """Only complete periods with a known basis are eligible for an estimate."""
         cfg = plan.settlement
         detail = Outcome(plan.device, "continuous", self.start, until)
-        detail.sample_count = self.sample_count
+        detail.sample_count = sum(self.interval_counts.values())
         if self.first > self.start:
             self.gaps.insert(0, [self.start, self.first])
         for a, b in self.gaps:
@@ -153,6 +160,7 @@ class Period:
         else:
             assessed.quality = "unavailable"
             assessed.reason = "NO_ENERGY_BASIS" if not partial else "PARTIAL_PERIOD"
+        detail.metrics.extend(sampling_metrics(self.interval_counts))
         fee = None
         if cfg.pricing_strategy and verdict in {"PASS", "FAIL"}:
             if self.gaps or not cfg.has_price_source:
@@ -276,7 +284,10 @@ class Meter:
         for period in self.periods:
             if period.start < end and period.end > start:
                 if valid and period.start <= start < period.end:
-                    period.sample_count += 1
+                    interval_key = str(end - start)
+                    period.interval_counts[interval_key] = (
+                        period.interval_counts.get(interval_key, 0) + 1
+                    )
                 period.meter_digest = digest(
                     period.meter_digest,
                     plan.source_device,

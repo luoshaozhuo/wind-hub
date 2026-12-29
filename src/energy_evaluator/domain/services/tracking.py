@@ -1,10 +1,12 @@
 """跟踪规则 的设备采样、事件时间水位和可恢复窗口。"""
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field, fields
+from itertools import pairwise
 
 from energy_evaluator.domain.services.continuous import Continuous, Meter, Period
-from energy_evaluator.domain.services.events import Event, Metric, Outcome, Timing
+from energy_evaluator.domain.services.events import Event, Metric, Outcome, Timing, sampling_metrics
 from energy_evaluator.domain.services.identity import digest
 from energy_evaluator.domain.services.response import Sample, StepRule, evaluate_step
 from energy_evaluator.domain.value_objects.condition import (
@@ -50,7 +52,6 @@ class Tracking:
             and r.actual is not None
             and r.wind is not None
         ]
-        detail.sample_count = sum(None not in (r.wind, r.target, r.actual) for r in rows)
         invalid = {
             r.at for r in rows if start <= r.at <= end and None in (r.actual, r.target, r.wind)
         }
@@ -235,7 +236,10 @@ class Window:
             if sum(t < start for t in segment) < 2:
                 raise ValueError("阶跃基线实测样本不足")
             # 仅对有双侧观测、间隔合规的边界采用前值保持，不外推、不制造有效样本数。
-            measured = sum(None not in (r.wind, r.target, r.actual) for r in rows)
+            measured = {r.at for r in rows if None not in (r.wind, r.target, r.actual)}
+            intervals = Counter(
+                str(b - a) for a, b in pairwise(segment) if a in measured and b in measured
+            )
             for boundary in (left, right):
                 if boundary in segment:
                     continue
@@ -254,7 +258,8 @@ class Window:
                 refs.extend(self.refs[str(a if boundary == left else b)])
             fact = plan.fact(rows, start, refs)
             if fact:
-                fact.detail.sample_count = measured
+                fact.detail.sample_count = len(measured)
+                fact.detail.metrics.extend(sampling_metrics(intervals))
                 facts.append(fact)
         floor = last - (plan.limits.pre_ms + plan.limits.max_gap_ms) * 1000
         for t in times:

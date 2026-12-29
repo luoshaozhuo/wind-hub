@@ -33,9 +33,11 @@ source = DeviceSource(
 )
 
 
-def setup(ledger, history):
+def setup(ledger, history, *, gap_ms=100):
     cfg = setup_config()
     del cfg.tasks[1]
+    for signal in cfg.tasks[0].options.signal_bindings:
+        signal.max_gap_ms = gap_ms
     binding = prepare(cfg, {"k": {dev: source}}, "domain")["farm", "k"].plans["a", dev]
     tasks = Tasks(ledger, cfg)
     scanner = Scanner(tasks, history, "rev")
@@ -59,6 +61,12 @@ def data(steps=(), missing=()):
             continue
         v = 10 + sum(10 for t in steps if i >= t)
         yield i * 100000, {"target": v, "actual": v, "wind": 10}, f"sample-{i}-{v}"
+
+
+def sampling(summary):
+    values = {m.name: m.value for m in summary.metrics if m.name.startswith("sample_interval_")}
+    assert len(values) == 3
+    return tuple(values[f"sample_interval_{name}_ms"] for name in ("median", "max", "p99"))
 
 
 async def verify_replays(scanner, binding, history, events, *, gap):
@@ -142,7 +150,7 @@ async def test_storage_outage_then_recovery_replay_and_steps(tmp_path, gap):
             offset += 1
         for at, values, _ in rows[offset:end]:
             row = group.rows.add(quality=b"\x15")
-            row.sample_time.FromMicroseconds(at)
+            row.sample_time.FromMicroseconds(at - 35_000 if at == 61_300_000 else at)
             for v in values.values():
                 row.values.add(value_i64=v)
         return result
@@ -168,14 +176,14 @@ async def test_storage_outage_then_recovery_replay_and_steps(tmp_path, gap):
         history = History(f"127.0.0.1:{port}", token)
         path = tmp_path / "db"
         with closing(Ledger(path)) as ledger:
-            scanner, binding = setup(ledger, history)
+            scanner, binding = setup(ledger, history, gap_ms=135)
             (job,) = scanner.schedule(binding, source, dev, 121000000)
             assert not await asyncio.to_thread(scanner.run, job, 121000000)
             failed = page(ledger).segments[0]
             assert failed.status == "UNAVAILABLE" and not failed.HasField("event_count")
         offline = False
         with closing(Ledger(path)) as ledger:
-            scanner, binding = setup(ledger, history)
+            scanner, binding = setup(ledger, history, gap_ms=135)
             for now in (181000000, 182000000, 183000000):
                 for job in scanner.schedule(binding, source, dev, now):
                     assert await asyncio.to_thread(scanner.run, job, now)
@@ -202,6 +210,7 @@ async def test_storage_outage_then_recovery_replay_and_steps(tmp_path, gap):
                 if prior["target"] != current["target"]
             ]
             assert [s.window.start.ToMicroseconds() for s in events] == expected
+            assert sampling(events[2]) == (100, 135, 135)
             drop_page_start = gap
             await verify_replays(scanner, binding, history, events, gap=gap)
             assert ledger.db.execute("SELECT count(*) FROM ee_coverage").fetchone()[0] == len(
@@ -274,6 +283,18 @@ def test_cross_minute_confirmation_keeps_prior_clock(tmp_path):
         first = continuous(binding, plan, rows[:60], 0, 60000000, None)
         second = continuous(binding, plan, rows[60:], 60000000, 120000000, first.state)
         assert first.violation == 0 and second.violation == 13
+        from energy_evaluator.application.use_cases.replay import calculate
+        from energy_evaluator.domain.services.tracking import Window
+
+        tail = [(i * 1_000_000, {"actual": 10.0, "target": 10.0}, str(i)) for i in range(120, 181)]
+        third = continuous(binding, plan, tail[:-1], 120000000, 180000000, second.state)
+        restored = Window.restore(third.state)
+        restored.points["180000000"] = tail[-1][1]
+        restored.refs["180000000"] = ["180"]
+        (online,) = restored.advance(plan, 180000001)
+        (historical,) = calculate(plan, 0, 180000000, rows + tail)
+        assert online.detail.sample_count == historical.detail.sample_count == 180
+        assert sampling(online.detail) == sampling(historical.detail) == (1000, 1000, 1000)
         from dataclasses import replace
 
         history = Mock()
@@ -365,13 +386,13 @@ def test_watermark_is_distinct_from_proven_gaps():
         ([0, 100, 200, 300, 400], ""),
         ([0, 99, 201, 302, 400], ""),
         ([0, 100, 200, 349, 449], ""),
-        ([0, 100, 200, 350, 450], "UNSTABLE_CADENCE"),
-        ([0, 100, 200, 250, 350], "UNSTABLE_CADENCE"),
-        ([0, 100, 300, 400, 500], "UNSTABLE_CADENCE"),
+        ([0, 100, 200, 350, 450], ""),
+        ([0, 100, 200, 250, 350], ""),
+        ([0, 100, 300, 400, 500], ""),
         ([0, 100, 100, 200], "SAMPLE_GAP"),
         ([0, 100, 90, 200], "SAMPLE_GAP"),
         ([0, 100], "INSUFFICIENT_SAMPLES"),
-        ([0, 100, 200, 400, 600], "UNSTABLE_CADENCE"),
+        ([0, 100, 200, 400, 600], ""),
     ],
 )
 def test_storage_cadence(times, reason):
@@ -418,7 +439,20 @@ def test_unchanged_binding_two_rates_and_replay():
             assert event.detail.reason == summary.reason
             assert event.detail.original_verdict == summary.original_verdict
             assert event.detail.sample_count == summary.sample_count
-        broken = [r for r in rows if r[0] != step + period]
+        # 只移动一个观测点，前后间隔之比超过 2，最长间隔仍在 300 ms 以内。
+        jitter = [
+            (t + (period * 35 // 100 if t == step + period else 0), values, ref)
+            for t, values, ref in rows
+        ]
+        result = tracking(binding, plan, jitter, left, right)
+        assert result.status == "COMPLETE"
+        (online_fact,) = result.facts
+        (replay_event,) = calculate(plan, left, right, jitter)
+        assert sampling(online_fact.detail.summary) == sampling(replay_event.detail)
+        assert sampling(replay_event.detail)[1] == period * 1.35 / 1000
+        assert replay_event.detail.sample_count == summary.sample_count
+        # 去除足够多的样本，使两种频率均超过 300 ms。
+        broken = [r for r in rows if not step < r[0] < step + 400_000]
         assert tracking(binding, plan, broken, left, right).status == "PARTIAL"
         with pytest.raises(ValueError):
             calculate(plan, left, right, broken)
@@ -429,7 +463,8 @@ def test_cadence_across_segment_boundary():
 
     rows = [(t, {"actual": 1.0}, str(t)) for t in range(100, 601, 100)]
     assert inspect_rows(rows, 100, 601, 300, 0).status == "COMPLETE"
-    assert inspect_rows(rows, 100, 601, 300, -100).reason == "UNSTABLE_CADENCE"
+    assert inspect_rows(rows, 100, 601, 300, -200).status == "COMPLETE"
+    assert inspect_rows(rows, 100, 601, 300, -201).reason == "SAMPLE_GAP"
     assert inspect_rows(rows, 100, 601, 99, 0).reason == "SAMPLE_GAP"
 
 
@@ -437,7 +472,6 @@ def test_cadence_across_segment_boundary():
 @pytest.mark.parametrize("count", [219, 220, 221])
 def test_step_window_uses_measured_edges(late, count):
     from energy_evaluator.application.use_cases.replay import (
-        UnstableCadenceError,
         bounds,
         calculate,
     )
@@ -482,9 +516,17 @@ def test_step_window_uses_measured_edges(late, count):
         assert event.detail.original_verdict == summary.original_verdict
         assert not event.detail.gaps
     broken = [row for row in rows if row[2] != "50"]
-    assert scan(broken).reason == "UNSTABLE_CADENCE"
-    with pytest.raises(UnstableCadenceError):
-        calculate(plan, step, step + 1, broken)
+    # 约 200 ms 的实测间隔在上限内。只反映实测数量与分布。
+    (sparse,) = scan(broken).facts
+    (replayed,) = calculate(plan, step, step + 1, broken)
+    assert sparse.detail.summary.sample_count == replayed.detail.sample_count == count - 1
+    median, maximum, p99 = sampling(sparse.detail.summary)
+    assert 100 <= median < 101 and 200 <= maximum < 202 and p99 < maximum
+    gap_rows = [row for row in rows if not 50 <= int(row[2]) <= 52]
+    gap_report = scan(gap_rows)
+    assert gap_report.reason == "WINDOW_GAP" and not gap_report.facts
+    with pytest.raises(ValueError, match="历史时标不连续"):
+        calculate(plan, step, step + 1, gap_rows)
     changed = [(t, v if int(ref) < 100 else {**v, "target": 10.0}, ref) for t, v, ref in rows]
     cut = scan(changed).facts[0].detail.summary
     assert (cut.original_verdict, cut.reason) == ("INCOMPLETE", "TRUNCATED")
@@ -651,3 +693,17 @@ def test_frontier_progress_does_not_discard_same_round_repair(tmp_path):
             scanner.run(job, 181_000_000)
         assert [s.status for s in page(ledger).segments] == ["COMPLETE", "COMPLETE"]
         assert ledger.db.execute("SELECT count(*) FROM ee_event").fetchone()[0] == 1
+
+
+def test_interval_statistics_exact_ranks_and_empty_input():
+    from energy_evaluator.domain.services.events import sampling_metrics
+
+    assert all(m.value is None and m.quality == "unavailable" for m in sampling_metrics({}))
+    for counts, expected in [
+        ({"100000": 2, "98000": 1, "65000": 1, "135000": 1, "102000": 1}, [100, 135, 135]),
+        ({"99999": 1, "100000": 1}, [99.9995, 100, 100]),
+        ({"100000": 98, "125000": 1, "180000": 1}, [100, 180, 125]),
+    ]:
+        stats = sampling_metrics(counts)
+        assert [m.value for m in stats] == expected
+        assert all(m.unit == "ms" and m.quality == "good" and not m.verdict for m in stats)

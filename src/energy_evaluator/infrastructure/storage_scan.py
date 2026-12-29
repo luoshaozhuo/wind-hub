@@ -13,12 +13,10 @@ import grpc
 
 from energy_evaluator.application.use_cases.replay import (
     Reading,
-    UnstableCadenceError,
     bounds,
     calculate,
     predecessor,
     required_watermark,
-    stable_intervals,
 )
 from energy_evaluator.application.use_cases.tasks import State
 from energy_evaluator.domain.services.continuous import Continuous
@@ -105,8 +103,6 @@ def inspect_rows(
         return Segment("PENDING", "WATERMARK", count)
     if len(intervals) < 2:
         return Segment("PARTIAL", "INSUFFICIENT_SAMPLES", count)
-    if not stable_intervals(intervals):
-        return Segment("PARTIAL", "UNSTABLE_CADENCE", count)
     return Segment("COMPLETE", samples=count)
 
 
@@ -155,11 +151,6 @@ def tracking(
             continue
         try:
             events = calculate(plan, at, at + 1, data)
-        except UnstableCadenceError:
-            report.pending += 1
-            report.status = "PARTIAL"
-            report.reason = "UNSTABLE_CADENCE"
-            continue
         except ValueError:
             events = []
         if not events:
