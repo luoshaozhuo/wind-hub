@@ -25,6 +25,7 @@ from energy_manager.application.services.control_cycle import (
     ControlCalculator,
 )
 from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.farm_power import PowerSource
 from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
 from energy_manager.application.services.runtime_slots import TaskSchedule
 from energy_manager.application.use_cases.control_input import ControlInputManager
@@ -195,6 +196,13 @@ class PreparedRuntime:
             if item.enabled
         )
 
+    @property
+    def power_source(self) -> PowerSource:
+        """冷启动与在线配置切换共用同一选源策略。"""
+        return PowerSource(
+            cfg.FarmPowerSource.Name(self.dto.service.startup_control_policy.farm_power_source)
+        )
+
     def new_signals(self) -> ModeSignalBank:
         return ModeSignalBank(self.signal_options)
 
@@ -211,6 +219,7 @@ class PreparedRuntime:
                 schedule=self.schedule,
                 devices=self.device_config.definitions,
                 allocation=self.allocation,
+                power_source=self.power_source,
                 special_commands=self.device_config.special_commands,
             ),
             inputs=inputs,
@@ -273,6 +282,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
     if not dto.service_id or not dto.farm_id or not dto.HasField("service"):
         raise RuntimeConfigError("missing EnergyManager service identity")
     service = dto.service
+    cfg.FarmPowerSource.Name(service.startup_control_policy.farm_power_source)
     if not service.redis_endpoint or not service.commander_endpoint:
         raise RuntimeConfigError("missing runtime dependencies")
     if not 1 <= service.port <= 65535:

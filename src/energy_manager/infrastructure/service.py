@@ -345,6 +345,7 @@ class EnergyService:
         )
         self._commander.validate_submission = engine.validate_submission
         runner = EnergyCycleRunner(
+            record=self.record,
             read_snapshot=self._read_snapshot,
             engine=engine,
             inputs=self.inputs,

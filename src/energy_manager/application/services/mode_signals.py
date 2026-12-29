@@ -95,6 +95,14 @@ class ModeSignalBank:
             if target in self._derivatives:
                 self._derivatives[target].reset()
 
+    def reset_power(self, axis: str) -> None:
+        """来源时钟独立，切换时清除该轴各模式的滤波历史。"""
+        for mode in self._config:
+            key = (mode, axis + "_meas")
+            self._filters[key].reset()
+            self._last.pop(key, None)
+            self._raw.pop(key, None)
+
     def prepare(
         self,
         mode: Mode,

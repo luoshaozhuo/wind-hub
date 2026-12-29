@@ -607,6 +607,7 @@ export function valueText(value: Value | undefined) {
   return value === null || value === undefined ? '' : String(value)
 }
 function encode(col: Column, value: string | null): Value {
+  if (col.name === 'startup_control_policy' && value === '') return new Uint8Array(0)
   if (value === null || value.trim() === '') return null
   if (col.type === 'INTEGER' || col.type === 'REAL') {
     const n = Number(value)

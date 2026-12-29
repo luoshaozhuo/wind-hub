@@ -21,6 +21,7 @@ import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
 import { cacheFields, displayCache, encodeCache } from './sinkCache'
 import serviceDefaults from './defaults.json'
+import { farmPolicy, farmPowerOptions } from './farmPower'
 import NativeEditorShell from './NativeEditorShell.vue'
 import { gatewayCatalog, decodeRoutes, validateRoutes, type Catalog } from './gatewayMapping'
 import NativeConfigFields from './NativeConfigFields.vue'
@@ -506,6 +507,7 @@ const getInput = (input: Row) =>
   Object.fromEntries(
     Object.entries(input).map(([key, v]) => [key, v === null ? null : valueText(v)]),
   )
+const powerSource = ref(0)
 function start(row?: Row, trigger?: EventTarget | null) {
   if (!nativeDraft.value || loading.value || needsFarm.value || (!row && props.blocked)) return
   inlineTrigger = trigger instanceof HTMLElement ? trigger : undefined
@@ -531,6 +533,14 @@ function start(row?: Row, trigger?: EventTarget | null) {
         ]),
       )
   if (table.value === 'serv_sink') cacheInput.value = displayCache(form.value)
+  if (table.value === 'serv_energy_manager') {
+    try {
+      powerSource.value = farmPolicy(form.value.startup_control_policy).source
+    } catch {
+      feedback.error('启动策略解析失败，请检查能量管理服务配置。')
+      return
+    }
+  }
   editFarm.value = nativeFarm.value
   loadingForm.value = true
   loadingMembers.value = props.guided === true && ['pt_table', 'pt_point'].includes(table.value)
@@ -686,6 +696,12 @@ async function save() {
     if (t === 'task_delivery') {
       const catalog = await gatewayCatalog(draft, editFarm.value, form.value)
       if (catalog.gateway) validateRoutes(decodeRoutes(form.value.target_mappings), catalog)
+    }
+    if (t === 'serv_energy_manager') {
+      form.value.startup_control_policy = farmPolicy(
+        form.value.startup_control_policy,
+        powerSource.value,
+      ).hex
     }
     const next = await editConfig(draft, {
       table: t,
@@ -1328,6 +1344,19 @@ async function remove(row: Row) {
         >
           缩容前请核对当前占用。积压超过新上限时须先排空，再应用配置。
         </p>
+      </section>
+      <section v-if="editingTable === 'serv_energy_manager'">
+        <el-form-item label="全场有功与无功来源">
+          <el-select v-model="powerSource" aria-label="全场有功与无功来源">
+            <el-option
+              v-for="option in farmPowerOptions"
+              :key="option.value"
+              :value="option.value"
+              :label="option.label"
+            />
+          </el-select>
+        </el-form-item>
+        <p>有功、无功分别选源。测量优先采用并网点，其次采用同口径升压站测量。求和要求全场机组数据完整。梯度先测量，测量不可用时再求和。</p>
       </section>
       <NativeConfigFields
         :gateway="gateway"

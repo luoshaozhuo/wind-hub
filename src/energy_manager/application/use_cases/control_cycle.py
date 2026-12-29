@@ -7,8 +7,9 @@ operations. The external runner only schedules cycles and serializes observation
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
@@ -30,6 +31,7 @@ from energy_manager.application.services.control_engine import (
     ControlEngine,
     EngineSettings,
 )
+from energy_manager.application.services.farm_power import PowerSource, select_power
 from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.use_cases.command_dispatch import (
     CommandDispatchUseCase,
@@ -96,6 +98,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         internal_modes: tuple[InternalModeOptions, ...],
         targets: ControlTargetsUseCase,
         wake: asyncio.Event | None = None,
+        record: Callable[[str, str], None] | None = None,
     ) -> None:
         self._engine = engine
         self._inputs = inputs
@@ -109,6 +112,10 @@ class ControlCycleUseCase(Generic[ResultT]):
             asyncio.Task[TrackedRequest], tuple[Mapping[str, int | float | str], str]
         ] = {}
         self._pending: tuple[SubmissionTrace, Mapping[str, int | float | str]] | None = None
+        self._record = record
+        self._model_missing: tuple[str, ...] = ()
+        self._raw_farm: dict[str, Sample] = {}
+        self._sources: dict[str, tuple[str, bool]] = {}
         self._measurements: dict[str, Sample] = {}
 
     @property
@@ -144,7 +151,7 @@ class ControlCycleUseCase(Generic[ResultT]):
             if device:
                 self._engine.discard_input(device, role)
             else:
-                self._measurements.pop(role, None)
+                self._raw_farm.pop(role, None)
         self._snapshot = readings
         self.ingest(readings)
 
@@ -153,9 +160,9 @@ class ControlCycleUseCase(Generic[ResultT]):
             if device_id:
                 self._engine.ingest(device_id, role, sample)
             else:
-                previous = self._measurements.get(role)
+                previous = self._raw_farm.get(role)
                 if previous is None or sample.source_timestamp > previous.source_timestamp:
-                    self._measurements[role] = sample
+                    self._raw_farm[role] = sample
 
     def apply_runtime(
         self,
@@ -193,6 +200,9 @@ class ControlCycleUseCase(Generic[ResultT]):
         )
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, self._inputs, mode_signals)
+        self._raw_farm.clear()
+        self._sources.clear()
+        self._model_missing = ()
         self._measurements.clear()
         self._snapshot = {}
 
@@ -213,6 +223,52 @@ class ControlCycleUseCase(Generic[ResultT]):
 
     def config_hash(self) -> str:
         return self._engine.config_hash()
+
+    def _select_power(self, now: float) -> None:
+        self._measurements = dict(self._raw_farm)
+        states = self._engine.current_states()
+        missing = tuple(
+            state.definition.device_id
+            for state in states
+            if state.definition.power_model is not None
+            and (not state.online(now) or state.numeric("p_th", now) is None)
+        )
+        if missing != self._model_missing:
+            self._model_missing = missing
+            if self._record:
+                self._record(
+                    "THEORETICAL_POWER_INCOMPLETE" if missing else "THEORETICAL_POWER_RESTORED",
+                    ",".join(missing),
+                )
+        policy = self._engine.power_source
+        for axis in ("p", "q"):
+            choice = select_power(policy, axis, self._raw_farm, states, now)
+            key = axis + "_meas"
+            if choice.sample is None:
+                self._measurements.pop(key, None)
+            else:
+                self._measurements[key] = choice.sample
+            previous = self._sources.get(axis)
+            status = (choice.source, choice.incomplete)
+            if previous == status:
+                continue
+            if previous and previous[0] != choice.source:
+                self._signals.reset_power(axis)
+                self._engine.deactivate(axis, switching=choice.sample is not None)
+            self._sources[axis] = status
+            degraded = (
+                choice.incomplete
+                or choice.source in ("unavailable", "substation")
+                or (choice.source == "sum" and policy != PowerSource.SUM)
+            )
+            detail = (
+                f"axis={axis} policy={policy} source={choice.source} incomplete={choice.incomplete}"
+            )
+            if self._record and (previous or degraded):
+                self._record("FARM_POWER_DEGRADED" if degraded else "FARM_POWER_RESTORED", detail)
+            logging.getLogger(__name__).log(
+                logging.WARNING if degraded else logging.INFO, "FARM_POWER %s", detail
+            )
 
     def _farm_feedback(
         self, mode: Mode, *, now: float
@@ -270,6 +326,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         stages[channel] = "ALLOCATE"
         allocation = self._engine.tick_allocation(
             channel,
+            farm_power=self._measurements[channel + "_meas"],
             now_monotonic=now_mono,
             now_utc=now_utc,
         )
@@ -335,11 +392,15 @@ class ControlCycleUseCase(Generic[ResultT]):
         try:
             state_ns = time.time_ns()
             if publish_farm:
+                self._select_power(now_utc)
                 self._internal.update(self._measurements, now=now_utc)
         except Exception as exc:
             errors.append(("internal_input", exc))
         slot: dict[str, int | float | str] = {}
         if publish_farm:
+            for axis, (source, incomplete) in self._sources.items():
+                slot[axis + "_source"] = source
+                slot[axis + "_incomplete"] = int(incomplete)
             slot.update(self._engine.control_evidence(now_monotonic))
         for channel in ("p", "q") if publish_farm else ():
             try:

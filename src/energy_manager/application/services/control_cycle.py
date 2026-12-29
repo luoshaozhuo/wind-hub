@@ -165,12 +165,12 @@ class ControlCalculator:
         self._events.clear("pfr")
         self._pfr_event_id = None
 
-    def deactivate(self, channel: str) -> None:
+    def deactivate(self, channel: str, *, switching: bool = False) -> None:
         """输入失效或动作结束时释放通道所属事件及控制器状态。"""
         previous = self._last_selected.pop(channel, None)
         if previous is not None:
             self._controllers[previous].reset()
-        if channel == "p":
+        if channel == "p" and not switching:
             self.release_pfr()
             self._events.clear("inr")
 
@@ -398,12 +398,12 @@ class CycleCoordinator:
             elif controls_changed:
                 self._calculator.reset()
 
-    def deactivate(self, channel: str) -> None:
+    def deactivate(self, channel: str, *, switching: bool = False) -> None:
         """仅释放退出通道的计算结果，保留另一个通道的有效状态。"""
         with self._lock:
             self._latest_candidates.pop(channel, None)
             self._last_calculation.pop(channel, None)
-            self._calculator.deactivate(channel)
+            self._calculator.deactivate(channel, switching=switching)
 
     def observe_preemption(self, *, now: float) -> None:
         """在目标槽调度前观察失效，避免抢占期间无空闲槽而保留过期基准。"""
@@ -470,6 +470,8 @@ class CycleCoordinator:
         snapshot: CycleSnapshot,
         calculation: Calculation,
         *,
+        farm_power: float | None = None,
+        feedback_expiry: float = math.inf,
         settings: AllocationSettings,
         specials: Mapping[tuple[str, str], SpecialCommand] | None = None,
     ) -> AllocationCandidate:
@@ -487,6 +489,7 @@ class CycleCoordinator:
             try:
                 plan = self._allocation_planner.plan(
                     channel=snapshot.channel,
+                    farm_power=farm_power,
                     requested=calculation.target,
                     states=snapshot.states,
                     now=snapshot.captured_at,
@@ -503,7 +506,9 @@ class CycleCoordinator:
                 channel=snapshot.channel,
                 slot_index=snapshot.slot_index,
                 generated_at=snapshot.captured_at,
-                expires_at=self._inputs.target_deadline(snapshot.selected.input),
+                expires_at=min(
+                    self._inputs.target_deadline(snapshot.selected.input), feedback_expiry
+                ),
                 plan=plan,
                 safety_revision=snapshot.safety_revision,
             )

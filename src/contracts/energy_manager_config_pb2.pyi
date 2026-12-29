@@ -60,6 +60,24 @@ ENERGY_CONTROL_LAW_PI: EnergyControlLaw.ValueType  # 3
 ENERGY_CONTROL_LAW_PID: EnergyControlLaw.ValueType  # 4
 Global___EnergyControlLaw: _TypeAlias = EnergyControlLaw  # noqa: Y015
 
+class _FarmPowerSource:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _FarmPowerSourceEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_FarmPowerSource.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    GRADIENT: _FarmPowerSource.ValueType  # 0
+    MEASUREMENT: _FarmPowerSource.ValueType  # 1
+    SUM: _FarmPowerSource.ValueType  # 2
+
+class FarmPowerSource(_FarmPowerSource, metaclass=_FarmPowerSourceEnumTypeWrapper):
+    """启动许可仅收紧持久化授权；默认 false，不恢复上次运行遥控状态。"""
+
+GRADIENT: FarmPowerSource.ValueType  # 0
+MEASUREMENT: FarmPowerSource.ValueType  # 1
+SUM: FarmPowerSource.ValueType  # 2
+Global___FarmPowerSource: _TypeAlias = FarmPowerSource  # noqa: Y015
+
 class _EnergyPfrBiasKind:
     ValueType = _typing.NewType("ValueType", _builtins.int)
     V: _TypeAlias = ValueType  # noqa: Y015
@@ -543,14 +561,15 @@ Global___EnergyControlLawParams: _TypeAlias = EnergyControlLawParams  # noqa: Y0
 
 @_typing.final
 class EnergyStartupControlPolicy(_message.Message):
-    """启动许可仅收紧持久化授权；默认 false，不恢复上次运行遥控状态。"""
-
     DESCRIPTOR: _descriptor.Descriptor
 
     SERVICE_ENABLED_FIELD_NUMBER: _builtins.int
     MODES_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
+    FARM_POWER_SOURCE_FIELD_NUMBER: _builtins.int
     service_enabled: _builtins.bool
+    farm_power_source: Global___FarmPowerSource.ValueType
+    """P、Q 分轴选源。梯度依次采用并网点、同口径升压站、完整机组和。"""
     @_builtins.property
     def modes(self) -> _containers.RepeatedCompositeFieldContainer[Global___EnergyStartupModeAuthorization]: ...
     @_builtins.property
@@ -561,10 +580,11 @@ class EnergyStartupControlPolicy(_message.Message):
         service_enabled: _builtins.bool = ...,
         modes: _abc.Iterable[Global___EnergyStartupModeAuthorization] | None = ...,
         devices: _abc.Iterable[Global___EnergyStartupDeviceAuthorization] | None = ...,
+        farm_power_source: Global___FarmPowerSource.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "modes", b"modes", "service_enabled", b"service_enabled"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farm_power_source", b"farm_power_source", "modes", b"modes", "service_enabled", b"service_enabled"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

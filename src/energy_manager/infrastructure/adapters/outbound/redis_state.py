@@ -31,6 +31,8 @@ _CONTROL_UNITS = {
         ),
         "kW",
     ),
+    "p_substation_meas": "kW",
+    "q_substation_meas": "kvar",
     **dict.fromkeys(("q_meas", "q_fb", "q_min_rep", "q_max_rep", "q_avc"), "kvar"),
     "p_pfr": "kW",
     "delta_p_pfr": "kW",
@@ -112,6 +114,7 @@ class RedisStateReader(RedisReader):
     trace_inputs = False
     _bindings: tuple[RedisPoint, ...] = ()
     _keys: tuple[str, ...] = ()
+    _reported: tuple[str, ...] = ()
 
     async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
         if not bindings:
@@ -119,6 +122,9 @@ class RedisStateReader(RedisReader):
         if bindings is not self._bindings:
             self._keys = tuple(item.redis_key for item in bindings)
             self._bindings = bindings
+            self._reported = tuple(
+                b.device_id for b in bindings if b.device_id and b.role == "comm_state_rep"
+            )
         keys = self._keys
         started = time.time_ns() if self.trace_inputs else 0
         mono = time.monotonic_ns() if self.trace_inputs else 0
@@ -166,4 +172,9 @@ class RedisStateReader(RedisReader):
                 raise RedisStateError(
                     f"invalid Redis sample for {binding.device_id}/{binding.role}"
                 ) from exc
+        # 显式绑定通信状态时，缺键或坏质量不得退回仅凭两轴功率推断在线。
+        for device in self._reported:
+            if (device, "comm_state_rep") not in result:
+                result.pop((device, "p_meas"), None)
+                result.pop((device, "q_meas"), None)
         return result

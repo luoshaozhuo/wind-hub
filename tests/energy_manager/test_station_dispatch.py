@@ -27,8 +27,11 @@ from energy_manager.application.services.control_engine import (
     ControlEngine,
     EngineSettings,
 )
+from energy_manager.application.services.farm_power import PowerSource
+from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
 from energy_manager.application.services.runtime_slots import TaskSchedule
 from energy_manager.application.use_cases.command_dispatch import CommandDispatchUseCase
+from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.services.allocation_planner import AllocationSettings
 from energy_manager.domain.services.control_law import ControllerParameters, Law
@@ -39,7 +42,7 @@ from tests.energy_manager.test_p0_regressions import _definition, _state
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 
-async def run_station(n: int, fault: str):
+def _station(n: int, source: PowerSource = PowerSource.GRADIENT):
     modes = (Mode.AGC, Mode.AVC)
     inputs = ControlInputManager(
         tuple(ModeAuthorization(m, True, Source.GRPC, 1, 1) for m in modes),
@@ -60,7 +63,7 @@ async def run_station(n: int, fault: str):
         for d in ("up", "down")
     }
     engine = ControlEngine(
-        settings=EngineSettings(ActiveConfig("a" * 64, 10), schedule, defs, policies, {}),
+        settings=EngineSettings(ActiveConfig("a" * 64, 10), schedule, defs, policies, {}, source),
         inputs=inputs,
         calculator=ControlCalculator(
             tuple(CalculationConfig(m, Law.DIRECT, ControllerParameters(kp=1.0)) for m in modes)
@@ -72,6 +75,11 @@ async def run_station(n: int, fault: str):
         for m, k, v in [(Mode.AGC, "absolute", 250.0), (Mode.AVC, "reactive", -4.0)]:
             inputs.accept(ControlInput(m, Source.GRPC, k, v, now, now + 1), now=now)
 
+    return engine, inputs, defs, refresh
+
+
+async def run_station(n: int, fault: str):
+    engine, inputs, defs, refresh = _station(n)
     remote = Mock(unresolved=frozenset(), isolated_devices=frozenset())
     accepted = []
     failures = []
@@ -211,8 +219,6 @@ async def test_completed_query_does_not_consume_next_poll():
 
 
 async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
-    from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase
-
     remote = Mock(unresolved=frozenset(), pending_setpoints=())
     gate = asyncio.Event()
     ids = iter(("old", "current"))
@@ -226,6 +232,7 @@ async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
 
     remote.submit = submit
     engine = Mock()
+    engine.current_states.return_value = ()
     engine.control_evidence.side_effect = [{"slot_index": 4}, {"slot_index": 5}]
     engine.tick_send.return_value.deadline = 2
     inputs = Mock()
@@ -254,8 +261,6 @@ async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
 
 
 async def test_late_cycle_receipt_does_not_consume_next_slot():
-    from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase
-
     remote = Mock(unresolved=frozenset(), pending_setpoints=())
     gate = asyncio.Event()
     calls = []
@@ -271,6 +276,7 @@ async def test_late_cycle_receipt_does_not_consume_next_slot():
 
     remote.submit = submit
     engine = Mock()
+    engine.current_states.return_value = ()
     engine.control_evidence.side_effect = [{"slot_index": i} for i in range(3)]
     engine.tick_send.return_value.deadline = 2
     inputs = Mock()
@@ -297,3 +303,83 @@ async def test_late_cycle_receipt_does_not_consume_next_slot():
     ]
     assert last.late_receipts[0].request.request_id == "cycle-0"
     assert not cycle.busy
+
+
+@pytest.mark.parametrize("policy", list(PowerSource))
+async def test_farm_feedback_failover_and_recovery(policy: PowerSource) -> None:
+    """切换到较早的备用测量，丢失一台机组后恢复，核对逐轴命令及功率差额。"""
+    engine, inputs, devices, refresh = _station(10, policy)
+    remote = Mock(unresolved=frozenset(), isolated_devices=frozenset(), pending_setpoints=())
+    issued = []
+    events = []
+
+    async def submit(joint, bindings, *, now_utc):
+        engine.validate_submission(joint, now_utc + 0.003)
+        trace = submission_trace.get()
+        trace.rpc_started = True
+        issued.extend(joint.setpoints)
+        return TrackedRequest(
+            str(now_utc), (), (), True, "ACCEPTED", False, (), (), joint.config_hash
+        )
+
+    async def poll():
+        return ()
+
+    remote.submit = submit
+    remote.poll_unresolved = poll
+    cycle = ControlCycleUseCase(
+        engine=engine,
+        inputs=inputs,
+        commander=remote,
+        record=lambda code, detail: events.append(code),
+        commands=(),
+        internal_modes=(),
+        targets=Mock(),
+        mode_signals=ModeSignalBank(
+            tuple(ModeSignalConfig(m, 0, 0, 0, 0, 0) for m in (Mode.AGC, Mode.AVC))
+        ),
+    )
+    for i in range(7):
+        issued.clear()
+        mono = 0.2 * i + 0.001
+        now = 1798462697 + mono
+        refresh(now)
+        lost = i in (1, 2, 4)
+        readings = {}
+        for device in devices:
+            if lost and device.device_id == "0":
+                continue
+            data = _state(device, p_avail=50).signals
+            for role, item in data.items():
+                readings[device.device_id, role] = Sample(item.value, now, "GOOD", 1)
+            for role, value in (("q_meas", 0.0), ("q_enabled", True), ("q_external", False)):
+                readings[device.device_id, role] = Sample(value, now, "GOOD", 1)
+        readings["", "q_meas"] = Sample(0.0, now, "GOOD", 1)
+        if i in (0, 1, 6):
+            readings["", "p_meas"] = Sample(200.0, now, "GOOD", 1)
+        if i in (1, 2):
+            readings["", "p_substation_meas"] = Sample(195.0, now - 0.5, "GOOD", 1)
+        cycle.replace_snapshot(readings)
+        result = await cycle.execute(now_utc=now, now_monotonic=mono)
+        await asyncio.sleep(0)
+        assert not result.errors
+        if lost:
+            assert all(x.device_id != "0" for x in issued)
+        count = 9 if lost else 10
+        total = None
+        if policy != PowerSource.SUM and i in (0, 1, 6):
+            total = 200.0
+        elif policy != PowerSource.SUM and i == 2:
+            total = 195.0
+        elif policy != PowerSource.MEASUREMENT and not lost:
+            total = 200.0
+        p = [x.p_set for x in issued if x.p_set is not None]
+        assert len(p) == (count if total is not None else 0)
+        if total is not None:
+            assert sum(p) == pytest.approx(count * 20 + 250 - total, abs=0.01)
+        assert sum(x.q_set is not None for x in issued) == (
+            0 if lost and policy == PowerSource.SUM else count
+        )
+    await cycle.drain()
+    assert "FARM_POWER_DEGRADED" in events
+    assert "FARM_POWER_RESTORED" in events

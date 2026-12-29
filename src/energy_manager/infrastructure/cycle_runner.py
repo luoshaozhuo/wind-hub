@@ -106,6 +106,7 @@ class EnergyCycleRunner:
         manual: ManualJournal | None = None,
         trials: TrialController | None = None,
         archive: ControlArchive | None = None,
+        record: Callable[[str, str], None] | None = None,
         read_snapshot: Callable[[float], Awaitable[Mapping[tuple[str, str], Sample] | None]]
         | None = None,
     ) -> None:
@@ -122,6 +123,7 @@ class EnergyCycleRunner:
         self._wake = asyncio.Event()
         self._cycle = ControlCycleUseCase(
             wake=self._wake,
+            record=record,
             engine=engine,
             inputs=inputs,
             mode_signals=mode_signals,
@@ -257,6 +259,7 @@ class EnergyCycleRunner:
                 schedule=prepared.schedule,
                 devices=prepared.device_config.definitions,
                 allocation=prepared.allocation,
+                power_source=prepared.power_source,
                 special_commands=prepared.device_config.special_commands,
             )
             self._cycle.apply_runtime(

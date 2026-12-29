@@ -104,9 +104,10 @@ def _plan_channel(
     now: float,
     settings: AllocationSettings,
     specials: Mapping[tuple[str, str], SpecialCommand] | None,
+    farm_power: float | None,
     registry: AllocationRegistry,
 ) -> ChannelPlan:
-    """所有设备均返回处置；只读贡献不可测时整轮拒绝而非填零。"""
+    """场站总量扣除可观测设备的实测和，剩余贡献整体保留。"""
     if (
         channel not in {"p", "q"}
         or not all(math.isfinite(x) for x in (requested, now, settings.tolerance))
@@ -119,11 +120,24 @@ def _plan_channel(
     overrides = specials or {}
     participants: list[AllocationUnit] = []
     result_items: dict[str, PlannedDevice] = {}
-    fixed_total = 0.0
+    if farm_power is not None and not math.isfinite(farm_power):
+        raise PlanningError("invalid farm measurement")
+    fixed_total = 0.0 if farm_power is None else farm_power
+    excluded: list[str] = []
     for state in states:
         ident = state.definition.device_id
         policy = _mode(state, channel)
         actual = state.numeric("p_meas" if channel == "p" else "q_meas", now)
+        if farm_power is not None:
+            if (
+                not state.online(now)
+                or actual is None
+                or state.numeric("p_meas" if channel == "q" else "q_meas", now) is None
+            ):
+                excluded.append(ident)
+                continue
+            # 后续固定设备按预计值加回。差额包含失联机组及场内损耗，不拆成虚构的逐机功率。
+            fixed_total -= actual
         if actual is None:
             raise PlanningError(f"{ident}: untrusted nonparticipant contribution")
         limits = _bounds(state, channel)
@@ -291,8 +305,12 @@ def _plan_channel(
         requested=requested,
         feasible=feasible,
         unmet=unmet,
-        devices=tuple(result_items[item.definition.device_id] for item in states),
-        diagnostics=diagnostics,
+        devices=tuple(
+            result_items[item.definition.device_id]
+            for item in states
+            if item.definition.device_id in result_items
+        ),
+        diagnostics=diagnostics + tuple(f"UNOBSERVED:{ident}" for ident in excluded),
     )
 
 
@@ -310,6 +328,7 @@ class AllocationPlanner:
         states: tuple[DeviceState, ...],
         now: float,
         settings: AllocationSettings,
+        farm_power: float | None = None,
         specials: Mapping[tuple[str, str], SpecialCommand] | None = None,
     ) -> ChannelPlan:
         """统一筛选设备、建约束、求解与校核；不执行网络 I/O。"""
@@ -320,5 +339,6 @@ class AllocationPlanner:
             now=now,
             settings=settings,
             specials=specials,
+            farm_power=farm_power,
             registry=self._registry,
         )

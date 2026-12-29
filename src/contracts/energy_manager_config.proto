@@ -84,10 +84,17 @@ message EnergyControlLawParams {
   string anti_windup_policy = 7;
 }
 // 启动许可仅收紧持久化授权；默认 false，不恢复上次运行遥控状态。
+enum FarmPowerSource {
+  GRADIENT = 0;
+  MEASUREMENT = 1;
+  SUM = 2;
+}
 message EnergyStartupControlPolicy {
   bool service_enabled = 1;
   repeated EnergyStartupModeAuthorization modes = 2;
   repeated EnergyStartupDeviceAuthorization devices = 3;
+  // P、Q 分轴选源。梯度依次采用并网点、同口径升压站、完整机组和。
+  FarmPowerSource farm_power_source = 4;
 }
 message EnergyStartupModeAuthorization {
   ControlMode mode = 1;

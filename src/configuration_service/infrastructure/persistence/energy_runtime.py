@@ -244,6 +244,7 @@ def assemble_energy_manager(
         "startup policy",
     )
 
+    config_pb.FarmPowerSource.Name(service_options.startup_control_policy.farm_power_source)
     mode_names: set[str] = set()
     for row in _rows(
         db,

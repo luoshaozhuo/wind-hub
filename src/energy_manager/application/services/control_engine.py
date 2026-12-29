@@ -24,6 +24,7 @@ from energy_manager.application.services.control_cycle import (
     CycleSnapshot,
 )
 from energy_manager.application.services.device_state_updater import DeviceStateUpdater
+from energy_manager.application.services.farm_power import PowerSource
 from energy_manager.application.services.joint_candidate import (
     JointCandidate,
     JointSetpoint,
@@ -90,6 +91,7 @@ class EngineSettings:
     devices: tuple[DeviceDefinition, ...]
     allocation: Mapping[tuple[Mode, str, str], AllocationSettings]
     special_commands: Mapping[tuple[str, str], SpecialCommand]
+    power_source: PowerSource = PowerSource.GRADIENT
 
 
 @dataclass(frozen=True, slots=True)
@@ -344,12 +346,12 @@ class ControlEngine:
         self._stages.add(name)
         return None if busy else self._slot
 
-    def deactivate(self, channel: str) -> None:
+    def deactivate(self, channel: str, *, switching: bool = False) -> None:
         """撤销本通道的候选，在途请求仍由 Commander 追踪。"""
         with self._lock:
             self._last_sample.pop(channel, None)
             self._snapshots.pop(channel, None)
-            self._cycle.deactivate(channel)
+            self._cycle.deactivate(channel, switching=switching)
 
     def tick_target(
         self,
@@ -412,6 +414,7 @@ class ControlEngine:
         now_monotonic: float,
         now_utc: float,
         busy: bool = False,
+        farm_power: Sample | None = None,
     ) -> AllocationCandidate | None:
         """仅对本槽已核对的有效目标进行分配。"""
         if channel not in {"p", "q"}:
@@ -437,12 +440,17 @@ class ControlEngine:
             if calculation is None:
                 return None
             # 方向以本轮可信实测总量判定，不能用旧受理命令代替。
-            measurement = 0.0
-            for state in snapshot.states:
-                actual = state.numeric("p_meas" if channel == "p" else "q_meas", now_utc)
-                if actual is None:
-                    raise EngineError("missing measured farm power")
-                measurement += actual
+            if farm_power is not None:
+                if not farm_power.valid_at(now_utc) or isinstance(farm_power.value, bool | str):
+                    raise EngineError("invalid farm feedback")
+                measurement = float(farm_power.value)
+            else:
+                measurement = 0.0
+                for state in snapshot.states:
+                    actual = state.numeric(channel + "_meas", now_utc)
+                    if actual is None:
+                        raise EngineError("missing measured farm power")
+                    measurement += actual
             direction = "up" if calculation.target >= measurement else "down"
             config = self._settings.allocation.get((snapshot.selected.mode, channel, direction))
             if config is None:
@@ -456,6 +464,10 @@ class ControlEngine:
             candidate = self._cycle.allocate(
                 snapshot,
                 calculation,
+                farm_power=measurement if farm_power is not None else None,
+                feedback_expiry=(
+                    farm_power.source_timestamp + farm_power.valid_for_s if farm_power else math.inf
+                ),
                 settings=config,
                 specials={
                     **self._settings.special_commands,
@@ -601,6 +613,10 @@ class ControlEngine:
                 timing_changed=False,
                 device_inputs_changed=False,
             )
+
+    @property
+    def power_source(self) -> PowerSource:
+        return self._settings.power_source
 
     def current_states(self) -> tuple[DeviceState, ...]:
         """Return the latest immutable device state snapshot for Watch."""

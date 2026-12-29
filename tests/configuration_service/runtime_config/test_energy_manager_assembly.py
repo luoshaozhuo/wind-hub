@@ -708,3 +708,19 @@ def test_trial_binding_and_budget(seeded_db: sqlite3.Connection) -> None:
     seeded_db.execute("UPDATE serv_energy_trial SET enabled=0")
     with pytest.raises(ValueError, match="permission"):
         assemble_energy_manager(seeded_db, SERVICE_ID)
+
+
+@pytest.mark.parametrize("source", [0, 1, 2, 99])
+def test_farm_power_policy(seeded_db: sqlite3.Connection, source: int) -> None:
+    policy = config_pb.EnergyStartupControlPolicy(service_enabled=True)
+    policy.ParseFromString(bytes([8, 1, 32, source]))
+    seeded_db.execute(
+        "UPDATE serv_energy_manager SET startup_control_policy=? WHERE id=?",
+        (policy.SerializeToString(deterministic=True), SERVICE_ID),
+    )
+    if source == 99:
+        with pytest.raises(ValueError):
+            assemble_energy_manager(seeded_db, SERVICE_ID)
+        return
+    actual = assemble_energy_manager(seeded_db, SERVICE_ID).service.startup_control_policy
+    assert actual == policy
