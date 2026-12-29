@@ -116,7 +116,13 @@ class DeviceWorker:
         while not self._closed:
             try:
                 if self.desired_state == "START":
-                    if self._needs_reconnect:
+                    if self._needs_reconnect or (
+                        not self.driver.is_open()
+                        and any(
+                            handle is not None
+                            for handle in (self._poll, self._subscription, self._listener)
+                        )
+                    ):
                         await self._recover()
                     # Queue health checks behind a bounded read. Sampling _inflight
                     # before acquiring the lock can starve a watchdog at the poll rate.
@@ -181,24 +187,8 @@ class DeviceWorker:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                # A failed read is BAD, distinct from a point never acquired.
-                # Emit one complete failed logical device cycle before recovery.
-                cycle_time = datetime.now(UTC)
-                point_ids = tuple(
-                    point.point_id
-                    for point in self.plan.point_table.points.values()
-                    if point.access in (PointAccess.READ, PointAccess.READ_WRITE)
-                )
-                failed = tuple(
-                    ProtocolSample(
-                        point_id=point_id, value=None, timestamp=cycle_time, quality=Quality.BAD
-                    )
-                    for point_id in point_ids
-                )
-                try:
-                    await self._on_samples(failed, sample_time=cycle_time)
-                except Exception:
-                    logger.warning("cannot publish failed device cycle", exc_info=True)
+                if self._subscription is None and self._listener is None:
+                    await self._report_failure()
                 self.actual_state = "FAULTED"
                 self.last_error = str(exc)
                 if self.telemetry is not None:
@@ -217,6 +207,23 @@ class DeviceWorker:
                 await asyncio.wait_for(self._wake.wait(), timeout=self.watchdog_interval)
             self._wake.clear()
 
+    async def _report_failure(self) -> None:
+        """故障由会话所有者发布，不能走会屏蔽失联回调的普通入口。"""
+        if self.desired_state != "START" or self._closed:
+            return
+        stamp = datetime.now(UTC)
+        failed = tuple(
+            ProtocolSample(
+                point_id=point.point_id, value=None, timestamp=stamp, quality=Quality.BAD
+            )
+            for point in self.plan.point_table.points.values()
+            if point.access in (PointAccess.READ, PointAccess.READ_WRITE)
+        )
+        try:
+            await self._publish_samples(failed, stamp)
+        except Exception:
+            logger.warning("cannot publish failed device cycle", exc_info=True)
+
     async def _recover(self) -> None:
         """重连前释放旧采集句柄。"""
         self._good_until = 0.0
@@ -227,7 +234,9 @@ class DeviceWorker:
             self.telemetry.increment(
                 f"collector.device.{self.plan.device.device_id}.disconnections"
             )
-        self._needs_reconnect = True
+        if not self._needs_reconnect:
+            self._needs_reconnect = True
+            await self._report_failure()
         if self._operation is not None or (
             self._inflight is not None and not self._inflight.done()
         ):
@@ -369,24 +378,27 @@ class DeviceWorker:
         if any(sample.quality is Quality.GOOD for sample in samples):
             self._mark_running()
         if samples or self.plan.mode == "poll":
-            if self.telemetry is not None:
-                self.telemetry.increment("collector.points.collected", len(samples))
-                bad = sum(item.quality is Quality.BAD for item in samples)
-                self.telemetry.increment("collector.points.bad", bad)
-                prefix = f"collector.device.{self.plan.device.device_id}."
-                self.telemetry.increment(prefix + "points.collected", len(samples))
-                self.telemetry.increment(prefix + "points.bad", bad)
-            self.last_samples = samples
-            await self.sink.publish(
-                str(self.plan.device.device_id),
-                samples,
-                device_type=self.plan.device_type,
-                point_table_id=self.plan.point_table_id,
-                task_id=self.plan.task_id,
-                device_config_id=self.plan.device_config_id,
-                sample_time=sample_time or datetime.now(UTC),
-                expected_point_ids=self.plan.point_ids,
-            )
+            await self._publish_samples(samples, sample_time or datetime.now(UTC))
+
+    async def _publish_samples(self, samples: tuple[ProtocolSample, ...], stamp: datetime) -> None:
+        if self.telemetry is not None:
+            self.telemetry.increment("collector.points.collected", len(samples))
+            bad = sum(item.quality is Quality.BAD for item in samples)
+            self.telemetry.increment("collector.points.bad", bad)
+            prefix = f"collector.device.{self.plan.device.device_id}."
+            self.telemetry.increment(prefix + "points.collected", len(samples))
+            self.telemetry.increment(prefix + "points.bad", bad)
+        self.last_samples = samples
+        await self.sink.publish(
+            str(self.plan.device.device_id),
+            samples,
+            device_type=self.plan.device_type,
+            point_table_id=self.plan.point_table_id,
+            task_id=self.plan.task_id,
+            device_config_id=self.plan.device_config_id,
+            sample_time=stamp,
+            expected_point_ids=self.plan.point_ids,
+        )
 
     @staticmethod
     def _open_slot(scheduled: float, now: float, interval: float) -> tuple[float, int]:
@@ -582,6 +594,7 @@ class DeviceWorker:
             raise
         except Exception as exc:
             self.actual_state = "FAULTED"
+            self._wake.set()
             self.last_error = str(exc)
             if self.telemetry is not None:
                 self.telemetry.increment("collector.poll.failed")

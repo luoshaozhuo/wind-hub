@@ -92,17 +92,15 @@ def test_full_frame_order_unique_identities_and_update_site() -> None:
 
 def test_empty_duplicate_and_oversized_single_sample_are_bounded() -> None:
     builder = _builder(max_samples_per_batch=100, max_batch_bytes=256)
-    assert (
-        _pack(
-            builder,
-            "wtg-01",
-            (),
-            device_type=DEVICE_TYPE,
-            point_table_id=POINT_TABLE,
-            task_id="task-wtg-01",
-        )
-        == []
+    (frame,) = _pack(
+        builder,
+        "wtg-01",
+        (),
+        device_type=DEVICE_TYPE,
+        point_table_id=POINT_TABLE,
+        task_id="task-wtg-01",
     )
+    assert unpack(frame).samples[0].quality == "not_collected"
     with pytest.raises(ValueError, match="duplicate point_id"):
         _pack(
             builder,

@@ -1,4 +1,4 @@
-"""Publisher entry: Reliable empty cycles must not be dropped before packing."""
+"""Publisher entry: Empty cycles must not be dropped before packing."""
 
 from __future__ import annotations
 
@@ -42,8 +42,9 @@ def _publisher(delivery: str) -> CollectorPublisher:
     )
 
 
-async def test_reliable_empty_cycle_is_packed_as_not_collected() -> None:
-    publisher = _publisher("reliable")
+@pytest.mark.parametrize("delivery", ["reliable", "realtime"])
+async def test_empty_cycle_is_packed_as_not_collected(delivery: str) -> None:
+    publisher = _publisher(delivery)
     publisher._connection = _Connection()
     await publisher.publish(
         device_id="wtg_001",
@@ -55,23 +56,7 @@ async def test_reliable_empty_cycle_is_packed_as_not_collected() -> None:
         sample_time=datetime(2026, 11, 25, 12, tzinfo=UTC),
         expected_point_ids=("wind_speed", "active_power"),
     )
-    # The empty reliable cycle is admitted and packed, not silently dropped.
     batch = unpack(publisher._queue.get_nowait())
     assert [point.point_id for point in batch.samples] == ["active_power", "wind_speed"]
     assert all(point.quality == "not_collected" for point in batch.samples)
-
-
-async def test_realtime_empty_cycle_produces_no_batch() -> None:
-    publisher = _publisher("realtime")
-    publisher._connection = _Connection()
-    await publisher.publish(
-        device_id="wtg_001",
-        samples=(),
-        device_type="wind",
-        point_table_id=_POINT_TABLE_ID,
-        task_id="task01",
-        device_config_id=_DEVICE_CONFIG_ID,
-        sample_time=datetime(2026, 11, 25, 12, tzinfo=UTC),
-        expected_point_ids=("wind_speed", "active_power"),
-    )
-    assert publisher._queue.empty()
+    assert all(point.value is None for point in batch.samples)

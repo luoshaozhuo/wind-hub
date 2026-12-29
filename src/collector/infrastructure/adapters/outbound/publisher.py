@@ -237,10 +237,6 @@ class CollectorPublisher:
         expected_point_ids: tuple[str, ...],
     ) -> None:
         """Queue each complete source batch; reject invalid or duplicate points."""
-        # Reliable empty cycles must be packed as full NOT_COLLECTED rows.
-        # Realtime empty cycles carry no latest-value update.
-        if not samples and self._delivery == "realtime":
-            return
         packed_at = time.monotonic()
         try:
             batches = self._builder.pack(

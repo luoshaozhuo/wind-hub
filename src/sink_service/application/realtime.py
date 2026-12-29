@@ -49,6 +49,7 @@ class RealtimeEngine:
         preserve_upstream_sample: bool = False,
         source_interval_ms: int = 0,
         sampling_multiplier: int = 1,
+        forward_invalidations: bool = False,
         metrics_window_ms: int = 60000,
     ) -> None:
         if policy not in {"periodic", "on_change", "change_with_heartbeat"}:
@@ -72,6 +73,7 @@ class RealtimeEngine:
         self._points = points
         self._source_interval = source_interval_ms
         self._multiple = sampling_multiplier
+        self._forward_invalidations = forward_invalidations
         self._slot_periodic = source_interval_ms > 0 and policy == "periodic"
         self._policy = policy
         self._interval = period_ms / 1000
@@ -218,8 +220,14 @@ class RealtimeEngine:
         ):
             # A sample outside the declared source is not a dropped sample.
             return False
-        if self._source_interval and not selected_slot(
-            sample.sample_time, self._source_interval, self._multiple
+        # 失效通知不等待下一个抽样槽。恢复的正常值仍遵循配置周期。
+        invalidation = self._forward_invalidations and (
+            sample.quality != "good" or sample.value is None
+        )
+        if (
+            not invalidation
+            and self._source_interval
+            and not selected_slot(sample.sample_time, self._source_interval, self._multiple)
         ):
             return False
         self.received_total += 1

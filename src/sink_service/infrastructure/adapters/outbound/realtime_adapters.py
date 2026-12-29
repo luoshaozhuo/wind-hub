@@ -49,11 +49,13 @@ _REDIS_BATCH_CAS = (
     "local base=(i-1)*4;"
     "local code=1;"
     "local cur=redis.call('GET',KEYS[i]);"
+    "local old;"
     "if cur then "
-    "local old=cjson.decode(cur);"
-    "if old.sample_time>ARGV[base+2] then code=0;"
-    "elseif old.sample_time==ARGV[base+2] then "
-    "if old.sample_id==ARGV[base+3] and "
+    "old=cjson.decode(cur);"
+    "local at=old.quality_time or old.sample_time;"
+    "if at>ARGV[base+2] then code=0;"
+    "elseif at==ARGV[base+2] then "
+    "if (old.quality_sample_id or old.sample_id)==ARGV[base+3] and "
     "old.data_level==cjson.decode(ARGV[base+1]).data_level "
     "then code=2;else code=-1;end;"
     "end;end;"
@@ -61,10 +63,29 @@ _REDIS_BATCH_CAS = (
     "if tonumber(ARGV[base+4])<=now then code=0;end;"
     "end;"
     "if code==1 then "
+    "local payload=ARGV[base+1];"
+    # 实时失效通知只替换质量。保留原始 JSON 数字，避免 Lua 将大整数转成双精度。
+    # quality_time 是失效通知的排序时标，不能用它刷新原测量的 sample_time。
+    """
+    if old and ARGV[base+4]~='' and not string.find(payload, '"quality":"good"',1,true) then
+        local incoming=cjson.decode(payload)
+        if old.value~=cjson.null and old.point_table_id==incoming.point_table_id
+            and old.data_level==incoming.data_level
+            and old.business_point_id==incoming.business_point_id and old.unit==incoming.unit then
+            local pos=string.find(cur, ',"quality_time":',1,true) or #cur
+            local body,n=string.gsub(string.sub(cur,1,pos-1),
+                '"quality":"[a-z_]+"','"quality":'..cjson.encode(incoming.quality),1)
+            if n==1 then
+                payload=body..',"quality_time":'..cjson.encode(incoming.sample_time)
+                    ..',"quality_sample_id":'..cjson.encode(incoming.sample_id)..'}'
+            end
+        end
+    end
+    """
     "if ARGV[base+4]=='' then "
-    "redis.call('SET',KEYS[i],ARGV[base+1]);"
+    "redis.call('SET',KEYS[i],payload);"
     "else "
-    "redis.call('SET',KEYS[i],ARGV[base+1],'PXAT',ARGV[base+4]);"
+    "redis.call('SET',KEYS[i],payload,'PXAT',ARGV[base+4]);"
     "end;end;"
     "result[i]=code;"
     "end;return result"
@@ -267,7 +288,9 @@ class RedisOutput:
                         "business_point_id": sample.business_point_id,
                         "unit": sample.unit,
                         "value": sample.value,
-                        "quality": sample.quality,
+                        "quality": "bad"
+                        if sample.value is None and sample.quality == "good"
+                        else sample.quality,
                         "sample_time": timestamp,
                         "publish_time": sample.publish_time.isoformat().replace("+00:00", "Z"),
                     }

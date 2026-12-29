@@ -99,7 +99,7 @@ class BatchBuilder:
         sample_time: datetime,
         expected_point_ids: tuple[str, ...],
     ) -> list[PackedFrame]:
-        if not samples and self._delivery == "realtime":
+        if not expected_point_ids and not samples:
             return []
         n = len(expected_point_ids)
         if n > self._max_samples:

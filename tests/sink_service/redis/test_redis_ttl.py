@@ -240,3 +240,74 @@ async def test_unknown_requires_server_fence_before_next_sample(
         assert (await target.write_batch((fresh,))).delivered == (0,)
         assert await chain.value() == 2.0
         await quota.require_safe_shutdown()
+
+
+async def test_missing_retains_measurement_and_fences_delayed_recovery(redis_service: str) -> None:
+    async with _Chain(redis_service) as chain:
+        stamp = datetime.now(UTC) - timedelta(seconds=1)
+        good = replace(_sample(sample_time=stamp), source_time=stamp, value=2**60 + 1)
+        assert (await chain.writer.write_batch((good,))).delivered == (0,)
+        for i, quality in enumerate(("bad", "not_collected"), 1):
+            failure = replace(
+                good,
+                sample_id=f"fail{i}",
+                quality=quality,
+                value=None,
+                sample_time=stamp + timedelta(milliseconds=i * 200),
+                source_time=None,
+            )
+            assert (await chain.writer.write_batch((failure,))).delivered == (0,)
+            assert (await chain.writer.write_batch((failure,))).delivered == (0,)
+            raw = await chain.reader.get(chain.key())
+            assert raw
+            data = json.loads(raw)
+            assert data["value"] == good.value
+            assert data["quality"] == quality
+            assert data["sample_time"] == stamp.isoformat(timespec="microseconds")
+            assert data["source_time"] == stamp.isoformat()
+            assert data["quality_sample_id"] == failure.sample_id
+            assert data["quality_time"] == failure.sample_time.isoformat(timespec="microseconds")
+        delayed = replace(good, sample_time=stamp + timedelta(milliseconds=300), sample_id="late")
+        assert not (await chain.writer.write_batch((delayed,))).delivered
+        assert await chain.reader.get(chain.key()) == raw
+        fresh = replace(good, sample_time=datetime.now(UTC), sample_id="new", value=12)
+        assert (await chain.writer.write_batch((fresh,))).delivered == (0,)
+        recovered = await chain.reader.get(chain.key())
+        assert recovered
+        assert json.loads(recovered)["value"] == 12
+        assert "quality_time" not in json.loads(recovered)
+
+
+async def test_missing_cannot_inherit_a_different_point_table(redis_service: str) -> None:
+    async with _Chain(redis_service) as chain:
+        good = _sample(sample_time=datetime.now(UTC) - timedelta(seconds=1))
+        await chain.writer.write_batch((good,))
+        bad = replace(
+            good,
+            point_table_id="pt-other",
+            sample_time=datetime.now(UTC),
+            sample_id="invalid",
+            quality="bad",
+            value=None,
+        )
+        assert (await chain.writer.write_batch((bad,))).delivered == (0,)
+        assert await chain.value() is None
+
+
+async def test_null_with_good_flag_cannot_be_a_valid_measurement(redis_service: str) -> None:
+    async with _Chain(redis_service) as chain:
+        first = _sample(sample_time=datetime.now(UTC) - timedelta(seconds=1), value=0.0)
+        await chain.writer.write_batch((first,))
+        missing = replace(
+            first,
+            sample_id="empty",
+            sample_time=datetime.now(UTC),
+            value=None,
+            max_staleness_ms=500,
+        )
+        assert (await chain.writer.write_batch((missing,))).delivered == (0,)
+        raw = await chain.reader.get(chain.key())
+        assert raw
+        assert json.loads(raw)["value"] == 0
+        assert json.loads(raw)["quality"] == "bad"
+        assert 0 < await chain.reader.pttl(chain.key()) <= 500

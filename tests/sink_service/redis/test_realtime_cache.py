@@ -18,6 +18,7 @@ The Redis shared-clock and 500-point batch contracts live in
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -372,13 +373,16 @@ class BlockingWriter:
         )
 
 
-def _heartbeat_engine(writer: object) -> RealtimeEngine:
+def _heartbeat_engine(writer: object, *, invalidate: bool = False) -> RealtimeEngine:
     return RealtimeEngine(
         writer=writer,  # type: ignore[arg-type]
         wind_farm_id=FARM,
         collector_id=COLLECTOR,
         devices=frozenset(),
         points=frozenset(),
+        forward_invalidations=invalidate,
+        sampling_multiplier=2 if invalidate else 1,
+        source_interval_ms=100 if invalidate else 0,
         policy="change_with_heartbeat",
         period_ms=100,
         max_points=1000,
@@ -505,3 +509,13 @@ async def test_stop_during_pending_change_writes_nothing_extra() -> None:
     finally:
         if engine._task is not None:
             await engine.stop()
+
+
+def test_missing_measurement_bypasses_decimation_without_shifting_good_slots() -> None:
+    engine = _heartbeat_engine(RecordingWriter(), invalidate=True)
+    stamp = datetime.now(UTC).replace(microsecond=100000)
+    first = replace(_sample("a"), sample_time=stamp)
+    assert not engine.offer(first, now=stamp)
+    assert engine.offer(replace(first, quality="bad", value=None), now=stamp)
+    second = stamp.replace(microsecond=200000)
+    assert engine.offer(replace(first, sample_id="b", sample_time=second), now=second)

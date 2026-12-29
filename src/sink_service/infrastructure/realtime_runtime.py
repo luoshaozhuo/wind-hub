@@ -434,6 +434,7 @@ class CurrentSinkRealtime:
                 points=frozenset().union(*allowed.values()),
                 source_interval_ms=delivery.options.get("source_interval_ms", 0),
                 sampling_multiplier=delivery.options["sampling_multiplier"],
+                forward_invalidations=delivery.target_type == "redis",
                 policy=str(delivery.options["policy"]),
                 period_ms=int(delivery.options["period_ms"]),
                 max_points=int(settings["max_pending_points"]),

@@ -1287,3 +1287,59 @@ async def test_poll_skips_slots_closed_while_waiting_for_device(
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         await worker._settle()
+
+
+async def test_lost_session_marks_device_bad_once_before_reconnect() -> None:
+    device, table, kind, identity = _device()
+    driver = FakeDriver()
+    sink = FakePublisher()
+    worker = DeviceWorker(
+        DevicePlan(device, table, 0.02, "START", "poll", kind, identity, "task", "dev"),
+        cast(ProtocolPort, driver),
+        sink,
+        0.2,
+        0.2,
+        0.02,
+    )
+    await driver.connect()
+    good = await driver.read_many(("p1",))
+    await worker._on_samples(good)
+    await worker._recover()
+    await worker._on_event(good)
+    assert len(sink.received) == 2
+    assert all(x.quality == Quality.BAD and x.value is None for x in sink.received[-1][1])
+    await worker.stop()
+
+
+async def test_poll_exception_invalidates_then_recovers_under_supervisor() -> None:
+    class FailOnce(FakeDriver):
+        async def read_many(self, point_ids: tuple[str, ...]) -> tuple[ProtocolSample, ...]:
+            if self.reads == 1:
+                self.reads += 1
+                raise ConnectionError("lost during poll")
+            return await super().read_many(point_ids)
+
+    device, table, kind, identity = _device()
+    driver = FailOnce()
+    sink = FakePublisher()
+    worker = DeviceWorker(
+        DevicePlan(device, table, 0.02, "START", "poll", kind, identity, "task", "dev"),
+        cast(ProtocolPort, driver),
+        sink,
+        0.2,
+        0.2,
+        0.02,
+    )
+    await worker.start()
+    try:
+        async with asyncio.timeout(2):
+            while len(sink.received) < 3:
+                await asyncio.sleep(0.005)
+        assert [samples[0].quality for _, samples in sink.received[:3]] == [
+            Quality.GOOD,
+            Quality.BAD,
+            Quality.GOOD,
+        ]
+        assert driver.connects >= 2
+    finally:
+        await worker.stop()
