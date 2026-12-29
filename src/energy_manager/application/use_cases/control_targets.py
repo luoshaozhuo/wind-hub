@@ -246,6 +246,10 @@ class ControlTargetsUseCase:
             event,
             active,
         )
+        # 普通目标的有效期可能短于测点有效期，到期只撤销本模式。
+        if not fast and target.expires_at <= now:
+            self._withdraw(mode)
+            return
         if previous and previous.timestamp == stamp:
             if previous != target:
                 raise InputError("conflicting industrial samples")

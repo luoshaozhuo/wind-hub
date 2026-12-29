@@ -103,3 +103,34 @@ async def test_unavailable_point_does_not_drop_other_devices(quality: str) -> No
         result = await reader.read(bindings)
     assert set(result) == {("a", "p_meas")}
     assert result["a", "p_meas"].value == 12
+
+
+@pytest.mark.parametrize(("age", "validity"), [(1.0, 1.0), (0.75, 0.5), (1.01, 1.0)])
+def test_expired_station_target_does_not_discard_other_axis(age: float, validity: float) -> None:
+    """目标到期仅撤销对应模式，正常轴保持可用，新批次恢复。"""
+    modes = (Mode.AGC, Mode.AVC)
+    inputs = ControlInputManager(
+        tuple(ModeAuthorization(m, True, Source.REDIS, 1, 1) for m in modes),
+        service_allowed=True,
+        startup_service_enabled=True,
+        startup_modes=dict.fromkeys(modes, True),
+    )
+    targets = ControlTargetsUseCase(
+        inputs,
+        (
+            TargetRoute(Mode.AGC, Source.REDIS, "absolute", "p_agc", validity),
+            TargetRoute(Mode.AVC, Source.REDIS, "reactive", "q_avc", 1),
+        ),
+        frozenset({"D"}),
+    )
+    readings = {
+        ("", "p_agc"): Sample(250.0, 10 - age, "GOOD", 1),
+        ("", "q_avc"): Sample(-4.0, 9.875, "GOOD", 1),
+    }
+    targets.accept_redis(readings, now=10)
+    assert inputs.available(Mode.AGC, now=10) is None
+    assert inputs.available(Mode.AVC, now=10) is not None
+    readings["", "p_agc"] = Sample(251.0, 10.125, "GOOD", 1)
+    targets.accept_redis(readings, now=10.25)
+    assert inputs.available(Mode.AGC, now=10.25) is not None
+    assert inputs.available(Mode.AVC, now=10.25) is not None
