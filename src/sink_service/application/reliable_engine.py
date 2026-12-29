@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import logging
 import time
 from collections import deque
@@ -77,43 +76,21 @@ class ReliableDeliveryEngine:
     def __init__(self, io: ReliableIO) -> None:
         self._io = io
         self.buffer: HistoryBuffer
-        self._receipts: dict[int, tuple[str, str]] = {}
+        self.source_ack_failures = 0
         self._wake = asyncio.Event()
         self._drain_until = 0.0
+        self._admitting = False
         self._submitted = False
-        self._prefetching = False
-        self._consuming = False
         self._writer_error = ""
-        self._snapshot_error = ""
-        self._file_seq: int | None = None
-        self._file_retry = 0.0
-        self.snapshot_admitted = 0
-        self.snapshot_confirmed = 0
-        self._snapshot_read = True
         self._last_replay = time.monotonic()
 
     async def _verify_target(self) -> None:
         raise NotImplementedError
 
-    async def _read_snapshot(self) -> Record | None:
-        raise NotImplementedError
-
-    async def _checkpoint(self, rows: dict[int, tuple[str, str]]) -> None:
-        """原子替换成功后才允许推进源确认。"""
-        raise NotImplementedError
-
-    async def _reclaim_confirmed(self) -> None:
-        """持久化实现按同代 Durable 连续确认下界回收。"""
-
     async def _retry_pause(self, seconds: float) -> None:
         """A STOP must not wait for the full transient backoff."""
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._stop.wait(), timeout=seconds)
-
-    async def _guard_disposition(self, message: ReliableMessagePort) -> None:
-        """不能用新过滤规则或死信覆盖已有目标交付责任。"""
-        if message.metadata.stream_sequence in self._receipts:
-            raise RuntimeError("existing Kafka receipt requires matching projection")
 
     async def _admit(self, message: ReliableMessagePort) -> int | None:
         """返回过滤点数。仅明确的输入错误可登记拒收，内部异常交回来源。"""
@@ -133,7 +110,6 @@ class ReliableDeliveryEngine:
             self.input_values_total += len(batch.samples)
             selected = select_reliable(batch, self._selector)
             if not selected.count:
-                await self._guard_disposition(message)
                 logger.info(
                     "Reliable zero-match ACK delivery=%s revision=%s reason=%s batch_values=%d",
                     self._definition.delivery_id,
@@ -166,7 +142,6 @@ class ReliableDeliveryEngine:
             )
         except ValueError as exc:
             self.rejected_batches_total += 1
-            await self._guard_disposition(message)
             await self._io._dead_letter(message, str(exc))
             return 0
         now = time.time()
@@ -202,7 +177,8 @@ class ReliableDeliveryEngine:
         try:
             await message.ack(timeout=min(5, self._reliable["ack_wait_seconds"] / 2))
         except Exception as exc:
-            self.last_error = f"source ACK unknown: {exc}"
+            self.source_ack_failures += 1
+            self.last_error = f"source ACK send failed: {exc}"
             return False
         finally:
             self.reliable_source_ack_seconds_total += time.monotonic() - started
@@ -221,9 +197,15 @@ class ReliableDeliveryEngine:
             # 停机后不再接纳下一组，未确认部分仍归原 Durable，保留当前组 ACK。
             if self._stop.is_set():
                 return False
-            results = await asyncio.gather(
-                *(self._receive(m, delay) for m in messages[pos : pos + 32])
-            )
+            self._admitting = True
+            try:
+                results = await asyncio.gather(
+                    *(self._receive(m, delay) for m in messages[pos : pos + 32])
+                )
+            finally:
+                self._admitting = False
+                if self._stop.is_set():
+                    self._wake.set()
             ok = all(results) and ok
         if ok:
             self.last_error = ""
@@ -275,9 +257,6 @@ class ReliableDeliveryEngine:
         buf = self.buffer
         records = list(buf.flight.values())
         groups: dict[tuple[bytes, int], list[int]] = {}
-        positions = {j: r.stream_sequence for j, r in enumerate(records) if r.source}
-        acknowledged: set[int] = set()
-        held: set[int] = set()
         delivered: set[int] = set()
         rejected: dict[int, str] = {}
         errors: list[str] = []
@@ -291,38 +270,12 @@ class ReliableDeliveryEngine:
         started = time.monotonic()
         try:
             await self._verify_target()
-            # 验代可能跨过退出冻结点。此时记录仍未提交，不能在快照后再交给 Kafka。
+            # 验代后再次检查停机期限。
             if self._stop.is_set() and time.monotonic() >= self._drain_until:
                 buf.finish(set(), replay=replay)
                 return False
-            if len(self._receipts) + len(positions) > 2 * self._reliable["pull_max_messages"]:
-                await self._reclaim_confirmed()
-            window = self._receipts.copy()
             for j, r in enumerate(records):
-                if j in positions:
-                    seq = positions[j]
-                    digest = hashlib.sha256(r.payload).hexdigest()
-                    prior = window.get(seq)
-                    if prior:
-                        if prior == ("confirmed", digest):
-                            acknowledged.add(j)
-                        else:
-                            held.add(j)
-                            rejected[j] = "unknown"
-                            errors.append("unresolved or conflicting Kafka write")
-                        continue
-                    window[seq] = ("pending", digest)
                 groups.setdefault((r.key, r.stripe), []).append(j)
-            if len(window) > 2 * self._reliable["pull_max_messages"]:
-                raise RuntimeError("reliable receipt window exhausted")
-            if window != self._receipts:
-                await self._checkpoint(window)
-                if self._stop.is_set() and time.monotonic() >= self._drain_until:
-                    # 此处尚未调用适配器，撤回本次新增的写前凭据。
-                    await self._checkpoint(self._receipts)
-                    buf.finish(set(), replay=replay)
-                    return False
-                self._receipts = window
             self._submitted = True
             # 每个设备一个有序批次。分区队列由适配器串行排空，全部返回后再核对代次。
             results = await asyncio.gather(
@@ -342,40 +295,21 @@ class ReliableDeliveryEngine:
                     rejected[indices[0]] = "oversize"
                 if outcome.error:
                     errors.append(outcome.error)
-            if delivered or acknowledged:
+            if delivered:
                 await self._verify_target()
-            if positions:
-                settled = window.copy()
-                for j, seq in positions.items():
-                    if j in delivered:
-                        settled[seq] = ("confirmed", window[seq][1])
-                    elif j not in acknowledged and j not in held and rejected.get(j) != "unknown":
-                        del settled[seq]
-                if settled != window:
-                    await self._checkpoint(settled)
-                    self._receipts = settled
-                todo = sorted((delivered | acknowledged) & positions.keys())
+                todo = sorted(delivered)
                 for start in range(0, len(todo), 32):
                     chunk = todo[start : start + 32]
                     batch = [records[j].source for j in chunk]
-                    replies = await asyncio.gather(*(self._ack(m) for m in batch if m is not None))
-                    for j, ok in zip(chunk, replies, strict=True):
-                        if ok:
-                            self._receipts.pop(positions[j], None)
-                        else:
-                            errors.append("Kafka confirmed, source ACK unknown")
-                if todo:
-                    await self._checkpoint(self._receipts.copy())
+                    await asyncio.gather(*(self._ack(m) for m in batch if m is not None))
             for outcome in results:
                 if isinstance(outcome, BatchOutcome):
                     self._record_write(outcome)
         except asyncio.CancelledError:
-            # 取消等待不能证明 Kafka 未接收。已提交部分禁止进入退出快照。
             buf.finish(set(), replay=replay, discard="unknown" if self._submitted else "")
             raise
         except Exception as exc:
             self._writer_error = str(exc)
-            # 原生写调用抛错不能证明 Broker 未接收；不可去重目标不得盲重发。
             buf.finish(set(), replay=replay, discard="unknown" if self._submitted else "")
             return False
         finally:
@@ -383,8 +317,6 @@ class ReliableDeliveryEngine:
             self.reliable_write_operations_total += 1
             self._submitted = False
             self._active_io = False
-        if self._file_seq in buf.flight and list(buf.flight).index(self._file_seq) in delivered:
-            self.snapshot_confirmed += 1
         for index in sorted(delivered):
             r = records[index]
             self._confirmed_samples.append(
@@ -395,46 +327,14 @@ class ReliableDeliveryEngine:
                     "channel": "reliable",
                 }
             )
-        buf.finish(delivered | acknowledged, replay=replay, rejected=rejected)
-        ok = len(delivered | acknowledged) == len(records) and not errors
+        buf.finish(delivered, replay=replay, rejected=rejected)
+        ok = len(delivered) == len(records) and not errors
         self._writer_error = "" if ok else next(iter(errors), "Kafka delivery incomplete")
         if replay and delivered:
             self._last_replay = time.monotonic()
         return ok
 
-    def _advance_snapshot(self) -> None:
-        raise NotImplementedError
-
-    async def _prefetch(self) -> None:
-        """文件校验与当前写入并行，每次至多预取一条。"""
-        try:
-            record = await self._read_snapshot()
-            if record is not None:
-                buf = self.buffer
-                # 接纳和推进之间没有挂起点。过期记录由 admit 显式记账。
-                if buf.admit(record, time.time(), late=True):
-                    self._file_seq = buf.sequence
-                    self.snapshot_admitted += 1
-                    # 调度者已在异步预取时给内存历史一次机会。下次优先取此条，
-                    # 避免单条文件记录排在全部内存历史之后，当前数据仍优先。
-                    buf.history.move_to_end(buf.sequence, last=False)
-                self._advance_snapshot()
-                self._snapshot_read = True
-        except OSError as exc:
-            self._file_retry = time.monotonic() + self._reliable["retry_base_ms"] / 1000
-            self._snapshot_read = True
-            logger.warning("Snapshot read deferred: %s", exc)
-        except Exception as exc:
-            self._snapshot_error = str(exc)
-        finally:
-            self._prefetching = False
-            self._wake.set()
-
     async def _write_loop(self) -> None:
-        async with asyncio.TaskGroup() as tasks:
-            await self._schedule_writes(tasks)
-
-    async def _schedule_writes(self, tasks: asyncio.TaskGroup) -> None:
         """目标重连退避不占用源拉取任务。每轮回放前重新检查当前队列。"""
         buf = self.buffer
         base = self._reliable["retry_base_ms"] / 1000
@@ -443,28 +343,15 @@ class ReliableDeliveryEngine:
             self._wake.clear()
             stop = self._stop.is_set()
             now = time.monotonic()
-            if stop and (not buf or self._writer_error or now >= self._drain_until):
+            if stop and (self._writer_error or now >= self._drain_until):
                 return
-            if (
-                not stop
-                and self._snapshot_read
-                and not self._prefetching
-                and now >= self._file_retry
-                and self._file_seq not in buf.history
-                and buf.replay_ready(now)
-            ):
-                try:
-                    await self._verify_target()
-                    if self._stop.is_set():
-                        continue
-                    self._snapshot_read = False
-                    self._prefetching = True
-                    tasks.create_task(self._prefetch())
-                except Exception as exc:
-                    self._writer_error = str(exc)
-                    await self._retry_pause(backoff)
-                    backoff = min(backoff * 2, self._reliable["retry_max_ms"] / 1000)
-                    continue
+            if stop and not buf and self._admitting:
+                # 当前组已接纳，最后一次入队可能晚于停机信号。
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._wake.wait(), timeout=self._drain_until - now)
+                continue
+            if stop and not buf:
+                return
             replay = buf.take(time.monotonic(), time.time(), draining=stop)
             if not buf.flight:
                 if stop:
@@ -486,11 +373,9 @@ class ReliableDeliveryEngine:
     async def _run(self) -> None:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(self._write_loop())
-            self._consuming = True
             try:
                 await self._consume()
             finally:
-                self._consuming = False
                 self._stop.set()
                 self._wake.set()
 

@@ -85,8 +85,7 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown(monkeypatch)
         process.is_alive.return_value = True
         runtime._children[role] = _Child(role, process, Mock(), "v")
 
-    async def shutdown(child, command, *, timeout, normal_stop):
-        assert normal_stop
+    async def shutdown(child, command, *, timeout):
         assert command == "SHUTDOWN" and 0 < timeout < 30
         if child.role == "reliable":
             await asyncio.wait_for(released.wait(), 1)
@@ -103,33 +102,18 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown(monkeypatch)
 
 
 @pytest.mark.parametrize("blocked", [True, False])
-async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, monkeypatch):
+async def test_drain_respects_deadline_without_cancelling_native_task(blocked, monkeypatch):
     import time
     from unittest.mock import AsyncMock
-    from uuid import uuid4
 
     from sink_service.infrastructure.worker_process import SinkDataWorker
 
-    marker = tmp_path / "reliable.owner"
-    token = uuid4().hex
-    marker.write_text(
-        json.dumps(
-            {
-                "role": "reliable",
-                "phase": "active",
-                "token": token,
-                "service_id": "s",
-                "config_hash": "a" * 64,
-            }
-        )
-    )
-    pending = tmp_path / f"{token}.pending.json"
     worker = object.__new__(SinkDataWorker)
     worker._reliable_quota = None
     worker._producers = {}
     gate = asyncio.Event()
     task = asyncio.create_task(gate.wait())
-    worker._reliable = {"x": Mock(_task=task, save_remaining=AsyncMock())}
+    worker._reliable = {"x": Mock(_task=task)}
     worker._reliable["x"].buffer.budget.drain_ms = 5000
     worker._reliable["x"].buffer.flight = {}
     worker._reliable["x"].buffer.history = {}
@@ -139,17 +123,15 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, 
     try:
         if blocked:
             with pytest.raises(RuntimeError, match="UNSETTLED"):
-                await worker.drain_reliable(marker, time.monotonic())
+                await worker.drain_reliable(time.monotonic())
             stop.assert_not_awaited()
             assert worker._shutdown_failed and not task.done()
-            worker._reliable["x"].save_remaining.assert_not_awaited()
-            assert json.loads(marker.read_bytes())["phase"] == "active"
+            worker._reliable["x"]._stop.set.assert_called_once()
         else:
             gate.set()
-            await worker.drain_reliable(marker, time.monotonic() + 2)
+            await worker.drain_reliable(time.monotonic() + 2)
             stop.assert_awaited_once()
-            worker._reliable["x"].save_remaining.assert_awaited_once()
-            assert not pending.exists()
+            worker._reliable["x"]._wake.set.assert_called_once()
     finally:
         gate.set()
         await task
@@ -232,3 +214,43 @@ async def test_cancel_after_sender_starts_keeps_uncertain_request() -> None:
         peer.send_bytes(json.dumps({"request_id": message["request_id"], "ok": True}).encode())
         await runtime._reap_uncertain(child, loop.time() + 1)
         assert not child.uncertain_request_id
+
+
+async def test_history_owner_survives_ipc_loss_but_releases_on_kill(tmp_path):
+    import sys
+    from contextlib import ExitStack
+
+    from sink_service.infrastructure.worker_process import hold_history_targets
+
+    path = tmp_path / "target.owner"
+    paths = (str(path),)
+    child = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        """import sys,time
+from contextlib import ExitStack
+from sink_service.infrastructure.worker_process import hold_history_targets
+with ExitStack() as stack:
+    hold_history_targets(stack, (sys.argv[1],))
+    print("READY",flush=True)
+    time.sleep(20)
+""",
+        str(path),
+        stdout=asyncio.subprocess.PIPE,
+    )
+    try:
+        assert child.stdout is not None
+        assert await asyncio.wait_for(child.stdout.readline(), 10) == b"READY\n"
+        with ExitStack() as stack, pytest.raises(BlockingIOError):
+            hold_history_targets(stack, paths)
+    finally:
+        if child.returncode is None:
+            child.kill()
+        await child.wait()
+    with ExitStack() as stack:
+        hold_history_targets(stack, paths)
+    assert not path.exists()
+    path.write_text("unresolved")
+    with ExitStack() as stack, pytest.raises(RuntimeError, match="Legacy"):
+        hold_history_targets(stack, paths)
+    assert path.read_text() == "unresolved"

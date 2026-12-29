@@ -15,7 +15,7 @@ import sqlite3
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar, cast
@@ -91,6 +91,12 @@ def _is_settled(result: cmd.GetRequestResultResponse) -> bool:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _CommandPlan:
+    bindings: tuple[CommandBinding, ...]
+    points: dict[tuple[str, str], tuple[CommandBinding, str, cmd.CommandItem]]
+
+
 class CommanderClient:
     """A single gRPC client session; all submissions explicitly fenced by revision."""
 
@@ -111,7 +117,8 @@ class CommanderClient:
         self._metadata = (("authorization", f"Bearer {token}"),)
         self._timeout = timeout_s
         self._channel: grpc.aio.Channel | None = None
-        self._units: dict[CommandBinding, str] = {}
+        self._plan: _CommandPlan | None = None
+        self._prepared: _CommandPlan | None = None
         self._stub: cmd_grpc.CommanderServiceStub | None = None
         self._tracked: dict[str, TrackedRequest] = {}
         self._unresolved: set[str] = set()
@@ -120,6 +127,8 @@ class CommanderClient:
         self._journal_path = journal_path
         self._journal: sqlite3.Connection | None = None
         self._lock = asyncio.Lock()
+        self._sending: set[str] = set()
+        self._ordinary_sending: dict[str, asyncio.Event] = {}
         self._manual: ManualJournal | None = None
 
     @property
@@ -272,6 +281,8 @@ class CommanderClient:
         self._tracked = restored
         self._unresolved = set(restored)
         self._automatic.clear()
+        self._sending.clear()
+        self._ordinary_sending.clear()
         self._isolations.clear()
         self._channel = grpc.aio.insecure_channel(self._endpoint)
         self._stub = cmd_grpc.CommanderServiceStub(self._channel)
@@ -280,7 +291,7 @@ class CommanderClient:
         if self._channel is not None:
             await self._channel.close()
             self._channel = None
-            self._units.clear()
+            self._plan = self._prepared = None
             self._stub = None
         if self._journal is not None:
             self._manual = None
@@ -303,7 +314,40 @@ class CommanderClient:
 
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None:
         """Use Commander authoritative point metadata and current revision."""
-        await self._verified_units(bindings)
+        self._prepared = await self._prepare_plan(bindings)
+
+    async def _prepare_plan(self, bindings: tuple[CommandBinding, ...]) -> _CommandPlan:
+        if len({(b.device_id, b.channel) for b in bindings}) != len(bindings) or len(
+            {(b.device_id, b.point_id) for b in bindings}
+        ) != len(bindings):
+            raise CommanderAdapterError("duplicate Commander point mapping")
+        units = await self._verified_units(bindings)
+        return _CommandPlan(
+            bindings,
+            {
+                (b.device_id, b.channel): (
+                    b,
+                    units[b],
+                    cmd.CommandItem(
+                        device_id=b.device_id,
+                        point_id=b.point_id,
+                        expected_revision=b.expected_revision,
+                    ),
+                )
+                for b in bindings
+            },
+        )
+
+    async def _plan_for(self, bindings: tuple[CommandBinding, ...], manual: bool) -> _CommandPlan:
+        # 新配置通过校验后才可按对应绑定启用，准备失败不覆盖运行中的计划。
+        if self._prepared is not None and self._prepared.bindings == bindings:
+            self._plan, self._prepared = self._prepared, None
+        if self._plan is not None and self._plan.bindings == bindings:
+            return self._plan
+        plan = await self._prepare_plan(bindings)
+        if not manual:
+            self._plan = plan
+        return plan
 
     async def _verified_units(
         self, bindings: tuple[CommandBinding, ...]
@@ -325,17 +369,13 @@ class CommanderClient:
                     metadata=self._metadata,
                 )
             )
-            if (
-                device.device.device_id != binding.device_id
-                or device.device.availability != "CONFIGURED"
+            if device.device.device_id != binding.device_id or device.device.availability not in (
+                "CONFIGURED",
+                "BLOCKED",
             ):
                 raise CommanderAdapterError("Commander device identity or availability mismatch")
             if any(device.device.revision != item.expected_revision for item in group):
                 raise CommanderAdapterError("Commander device revision differs from applied config")
-            # 同一配置修订的点表不可变，仍逐设备检查可用性和实际修订。
-            if all(item in self._units for item in group):
-                units.update((item, self._units[item]) for item in group)
-                return
             token = ""
             wanted = {item.point_id for item in group}
             found: dict[str, common.PointMetadata] = {}
@@ -391,8 +431,8 @@ class CommanderClient:
                     if not task.done():
                         task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
-        if self._stub is stub:
-            self._units = units.copy()
+        if self._stub is not stub:
+            raise CommanderAdapterError("Commander changed during configuration verification")
         return units
 
     @property
@@ -406,7 +446,7 @@ class CommanderClient:
         if self.trials and self.trials.active:
             return None
         for key in self._unresolved:
-            if key in self._isolations:
+            if key in self._isolations or key in self._sending:
                 continue
             if key not in self._automatic or self._tracked[key].progress not in {
                 "ACCEPTED",
@@ -449,8 +489,6 @@ class CommanderClient:
             or now_utc >= joint.expires_at
         ):
             raise CommanderAdapterError("joint candidate expired")
-        # Verify every current Commander revision and PointMetadata before
-        # building a new write: startup verification is not a perpetual grant.
         trace = submission_trace.get()
         if trace:
             trace.enter("METADATA")
@@ -459,15 +497,21 @@ class CommanderClient:
             trace.marks["revision"] = str(joint.state_revision)
         isolated = self._check_scope(joint, manual)
         async with asyncio.timeout_at(trace.deadline if trace else None):
-            units = await self._verified_units(
-                tuple(b for b in bindings if b.device_id not in isolated)
-            )
+            plan = await self._plan_for(bindings, manual is not None)
         if trace:
             trace.enter("PREPARE")
-        index = {(item.device_id, item.channel): item for item in bindings}
-        if len(index) != len(bindings):
-            raise CommanderAdapterError("duplicate Commander point mapping")
+        periodic = (
+            trace is not None
+            and math.isfinite(trace.deadline)
+            and request_id is None
+            and manual is None
+            and not (self.trials and self.trials.active)
+        )
         request_key = uuid.uuid4().hex if request_id is None else request_id
+        if periodic:
+            request_key = f"cycle-{time.time_ns()}-{request_key}"
+        if request_id is not None and request_id.startswith("cycle-"):
+            raise CommanderAdapterError("reserved cycle identity")
         if not request_key.strip():
             raise CommanderAdapterError("missing Commander request identity")
         if trace:
@@ -477,28 +521,27 @@ class CommanderClient:
             joint, operations = await self.trials.prepare(joint, request_key)
         request = cmd.SubmitCommandsRequest(request_id=request_key)
         deadline = Timestamp()
-        deadline.FromDatetime(datetime.fromtimestamp(joint.expires_at, UTC))
+        expiry = joint.expires_at
+        if periodic and trace is not None:
+            expiry = min(expiry, time.time() + trace.deadline - time.monotonic())
+        deadline.FromDatetime(datetime.fromtimestamp(expiry, UTC))
         touched: list[str] = []
         channels: list[str] = []
         for item in joint.setpoints:
             for channel, value in (("p", item.p_set), ("q", item.q_set)):
                 if value is None:
                     continue
-                binding = index.get((item.device_id, channel))
-                if binding is None:
+                point = plan.points.get((item.device_id, channel))
+                if point is None:
                     raise CommanderAdapterError("missing declared Commander command mapping")
                 if not math.isfinite(value):
                     raise CommanderAdapterError("nonfinite control setpoint")
-                command = request.commands.add(
-                    device_id=item.device_id,
-                    point_id=binding.point_id,
-                    expected_revision=binding.expected_revision,
-                    expires_at=deadline,
-                )
+                binding, unit, template = point
+                command = request.commands.add()
+                command.CopyFrom(template)
+                command.expires_at.CopyFrom(deadline)
                 try:
-                    command.value.double_value = business_number(
-                        value, binding.unit, units[binding]
-                    )
+                    command.value.double_value = business_number(value, binding.unit, unit)
                 except ValueError as exc:
                     raise CommanderAdapterError("invalid Commander business value") from exc
                 if manual:
@@ -564,7 +607,7 @@ class CommanderClient:
                 except BaseException:
                     book.db.rollback()
                     raise
-            else:
+            elif not periodic:
                 if self.trials:
                     self.trials.fence(request_key, joint.expires_at)
                 # 在同一提交锁内等待落盘。取消时先收回线程，绝不在退出后发出 RPC。
@@ -585,7 +628,7 @@ class CommanderClient:
                     raise
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
-            # 串行处理提交回执和查询，避免迟到的受理回执覆盖已结算的查询。
+            # 仅同一请求的查询等待回执，其他周期可独立进入。
             if self.trials:
                 self.trials.fence(request_key, joint.expires_at)
             submitted_ns = time.time_ns()
@@ -593,10 +636,17 @@ class CommanderClient:
                 trace and time.monotonic() >= trace.deadline
             ):
                 # 本地确定未调用 RPC，保留已写日志，按原身份结算。
-                self._settle(request_key, "ISOLATED" if manual else None)
+                if not periodic:
+                    self._settle(request_key, "ISOLATED" if manual else None)
                 self._unresolved.discard(request_key)
                 self._tracked.pop(request_key, None)
                 raise CommanderAdapterError("joint candidate expired before handoff")
+            if periodic:
+                self._automatic[request_key] = joint.setpoints
+                self._sending.add(request_key)
+            else:
+                self._ordinary_sending[request_key] = asyncio.Event()
+        try:
             try:
                 try:
                     if trace:
@@ -606,7 +656,7 @@ class CommanderClient:
                         stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
                     )
                 finally:
-                    if self.archive:
+                    if self.archive and self.archive.timing_enabled:
                         for child, axis in zip(request.commands, channels, strict=True):
                             self.archive.timing(
                                 device=child.device_id,
@@ -660,12 +710,13 @@ class CommanderClient:
                 submitted_ns=submitted_ns,
             )
             if receipt.accepted:
-                self._persist(tracked)
+                if not periodic:
+                    self._persist(tracked)
                 if manual:
                     self.manual.acknowledge(request_key, manual.receipt)
-                if self.archive:
+                if self.archive and self.archive.timing_enabled:
                     for child, channel, ident in zip(request.commands, channels, ids, strict=True):
-                        route = index[child.device_id, channel]
+                        _, unit, _ = plan.points[child.device_id, channel]
                         self.archive.timing(
                             device=child.device_id,
                             signal="binding",
@@ -682,7 +733,7 @@ class CommanderClient:
                             signal=child.point_id,
                             value=child.value.double_value,
                             source_ns=submitted_ns,
-                            unit=units[route],
+                            unit=unit,
                             revision=joint.config_hash,
                             cycle=tracked.cycle_for(channel),
                             request=request_key,
@@ -691,12 +742,14 @@ class CommanderClient:
                             round_no=trial.round_index if trial else 0,
                         )
             else:
-                self._settle(request_key, "ISOLATED" if manual else None)
+                if not periodic:
+                    self._settle(request_key, "ISOLATED" if manual else None)
                 self._unresolved.discard(request_key)
             if receipt.accepted:
                 self._tracked[request_key] = tracked
             else:
                 self._tracked.pop(request_key)
+                self._automatic.pop(request_key, None)
             if (
                 receipt.accepted
                 and manual is None
@@ -704,11 +757,21 @@ class CommanderClient:
                 and not (self.trials and self.trials.active)
             ):
                 self._automatic[request_key] = joint.setpoints
+        finally:
+            self._sending.discard(request_key)
+            gate = self._ordinary_sending.pop(request_key, None)
+            if gate is not None:
+                gate.set()
         return tracked
 
     async def query(self, request_id: str) -> tuple[TrackedRequest, cmd.GetRequestResultResponse]:
         """Query the existing request result and release quarantine only at settled
         terminal state."""
+        gate = self._ordinary_sending.get(request_id)
+        if gate is not None:
+            await gate.wait()
+        if request_id in self._sending:
+            raise CommanderAdapterError("receipt pending")
         async with self._lock:
             stub = self._stub
             if stub is None:
@@ -758,7 +821,10 @@ class CommanderClient:
             settled = _is_settled(result)
             if settled and self.trials:
                 settled = await self.trials.settle(request_id, result)
-            manual_status = self.manual.confirmed(request_id, result) if settled else None
+            periodic = request_id.startswith("cycle-") and request_id in self._automatic
+            manual_status = (
+                self.manual.confirmed(request_id, result) if settled and not periodic else None
+            )
             if manual_status == "PENDING":
                 settled = False
             current = replace(
@@ -769,11 +835,13 @@ class CommanderClient:
                 command_ids=ids,
             )
             if settled:
-                self._settle(request_id, manual_status)
+                if not periodic:
+                    self._settle(request_id, manual_status)
                 self._unresolved.discard(request_id)
                 self._automatic.pop(request_id, None)
             else:
-                self._persist(current)
+                if not periodic:
+                    self._persist(current)
                 if (
                     request_id in self._automatic
                     and previous.accepted
@@ -799,6 +867,8 @@ class CommanderClient:
         failure: Exception | None = None
         # 单笔异常不能吞掉已结算的其他请求，也不能使后续身份永久得不到回查。
         for request_id in tuple(self._unresolved):
+            if request_id in self._sending:
+                continue
             try:
                 completed.append(await self.query(request_id))
             except (CommanderAdapterError, grpc.RpcError, TimeoutError) as exc:

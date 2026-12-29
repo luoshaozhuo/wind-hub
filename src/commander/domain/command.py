@@ -89,21 +89,24 @@ class CommandStateError(ValueError):
     """Illegal command transition or contradictory terminal evidence."""
 
 
+_EXPECTED = {
+    CommandState.SUCCEEDED: CommandOutcome.CONFIRMED_SUCCESS,
+    CommandState.FAILED: CommandOutcome.CONFIRMED_FAILURE,
+    CommandState.UNKNOWN: CommandOutcome.UNKNOWN,
+    CommandState.INTERRUPTED: CommandOutcome.NOT_SENT,
+    CommandState.EXPIRED: CommandOutcome.NOT_SENT,
+    CommandState.CANCELLED: CommandOutcome.NOT_SENT,
+}
+
+
 def validate_transition(
     previous: CommandState,
     current: CommandState,
     outcome: CommandOutcome | None = None,
 ) -> None:
-    if current not in _ALLOWED.get(previous, frozenset()):
+    if previous not in _ALLOWED or current not in _ALLOWED[previous]:
         raise CommandStateError(f"illegal command transition: {previous} -> {current}")
-    expected = {
-        CommandState.SUCCEEDED: CommandOutcome.CONFIRMED_SUCCESS,
-        CommandState.FAILED: CommandOutcome.CONFIRMED_FAILURE,
-        CommandState.UNKNOWN: CommandOutcome.UNKNOWN,
-        CommandState.INTERRUPTED: CommandOutcome.NOT_SENT,
-        CommandState.EXPIRED: CommandOutcome.NOT_SENT,
-        CommandState.CANCELLED: CommandOutcome.NOT_SENT,
-    }.get(current)
+    expected = _EXPECTED.get(current)
     if expected is not None and outcome != expected:
         raise CommandStateError(f"{current} requires outcome {expected}")
 
@@ -135,19 +138,23 @@ class CommandSpec:
 
 def request_fingerprint(specs: Sequence[CommandSpec]) -> str:
     """Bind request order, scalar type, expiry and expected revisions."""
-    items = [
-        {
-            **({"operation_id": item.operation_id} if item.operation_id is not None else {}),
-            "device_id": item.device_id,
-            "point_id": item.point_id,
-            "value": item.value,
-            "expected_revision": item.config_reference,
-            "expires_at": (
-                item.expires_at.astimezone(UTC).isoformat() if item.expires_at is not None else None
-            ),
+    items: list[dict[str, object]] = []
+    previous: datetime | None = None
+    expiry: str | None = None
+    for spec in specs:
+        if spec.expires_at is not previous:
+            previous = spec.expires_at
+            expiry = previous.astimezone(UTC).isoformat() if previous is not None else None
+        item: dict[str, object] = {
+            "device_id": spec.device_id,
+            "point_id": spec.point_id,
+            "value": spec.value,
+            "expected_revision": spec.config_reference,
+            "expires_at": expiry,
         }
-        for item in specs
-    ]
+        if spec.operation_id is not None:
+            item["operation_id"] = spec.operation_id
+        items.append(item)
     payload = json.dumps(
         items, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False
     )

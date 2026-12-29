@@ -3,7 +3,6 @@ import type { Input } from './database'
 export const cacheFields = [
   { name: 'buffer_max_bytes', title: '内存缓存上限', unit: 'MiB' },
   { name: 'buffer_seconds', title: '目标缓存时长', unit: '秒' },
-  { name: 'snapshot_max_bytes', title: '快照目录上限', unit: 'MiB' },
   { name: 'max_age_seconds', title: '最长保留时间', unit: '秒' },
   { name: 'drain_timeout_ms', title: '退出排空时间', unit: '毫秒' },
 ] as const

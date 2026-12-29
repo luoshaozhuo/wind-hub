@@ -26,14 +26,13 @@ from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-from sink_service.infrastructure.history_snapshot import HistorySnapshot
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from sink_service.infrastructure.reliable_runtime import (
     CurrentReliableDeliveryRuntime,
     _historical_readable_points,
 )
-from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, routing_digest, sink_plan
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 
 _LOG = logging.getLogger(__name__)
 MAX_IPC_FRAME_BYTES = 65536
@@ -72,10 +71,8 @@ class SinkDataWorker:
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
         self._producers: dict[str, KafkaOutput] = {}
-        self._handoff_closes: set[asyncio.Task[None]] = set()
         self._reliable_quota: OutputQuota | None = None
         self._started = False
-        self.handoff_count = 0
         self._shutdown_failed = False
         self._metric_sampler = DeliveryMetricSampler(
             window_ms=int(self.plan.service_settings["metrics_window_ms"])
@@ -146,9 +143,7 @@ class SinkDataWorker:
             runtime.output_quota = quota
             self._reliable[task.delivery_id] = runtime
         self._total_demand = sum(r.demand for r in self._reliable.values())
-        scope = routing_digest(dto)
         for r in self._reliable.values():
-            r.scope = scope
             r.buffer.budget = Budget.allocate(
                 self.plan.service_settings, r.demand, self._total_demand
             )
@@ -170,10 +165,8 @@ class SinkDataWorker:
             raise
         self._started = True
 
-    async def drain_reliable(
-        self, marker: Path, deadline: float, *, normal_stop: bool = True
-    ) -> None:
-        """同时停拉，按任务冻结未发记录；任何未决写入继续阻止干净退出。"""
+    async def drain_reliable(self, deadline: float) -> None:
+        """同步停止拉取，限时排空。未确认消息只由原 Durable 重投。"""
         now = time.monotonic()
         freeze_at = deadline - min(1.0, max(0.0, deadline - now) / 2)
         for r in self._reliable.values():
@@ -186,91 +179,19 @@ class SinkDataWorker:
             r._stop.set()
             r._wake.set()
 
-        async def persist(runtime: CurrentReliableDeliveryRuntime) -> bool:
-            task = runtime._task
-            if task is not None and not task.done():
-                await asyncio.wait(
-                    {task}, timeout=max(0.0, runtime._drain_until - time.monotonic())
-                )
-                # 来源和预读会改变待保存集合；原生写卡住时则可提前保存其余队列。
-                if not task.done() and (runtime._consuming or runtime._prefetching):
-                    await asyncio.wait({task}, timeout=max(0.0, freeze_at - time.monotonic()))
-            if (
-                task is not None
-                and not task.done()
-                and isinstance(runtime, CurrentReliableDeliveryRuntime)
-                and runtime.replay_unconfirmed
-            ):
-                await asyncio.wait(
-                    {task}, timeout=min(0.15, max(0.0, freeze_at - time.monotonic()))
-                )
-            if time.monotonic() >= deadline:
-                return False
-            return await runtime.save_remaining(deadline, normal_stop=normal_stop)
-
-        saved = await asyncio.gather(*(persist(r) for r in self._reliable.values()))
-        transferred = sum(
-            r.handoff_count
-            for r in self._reliable.values()
-            if isinstance(r, CurrentReliableDeliveryRuntime)
-        )
-        # 仅正常停机可走交接。未纳入快照的任务必须先正常退出。
-        if (
-            transferred
-            and all(saved)
-            and all(
-                r._task is None or r._task.done() or r.handoff_count
-                for r in self._reliable.values()
-            )
-        ):
-            self.handoff_count = transferred
-            # 仅在所有未决责任均已持久化后关闭原生入口，禁止降格为干净退出。
-            closing = {
-                asyncio.create_task(p.close_after_handoff()) for p in self._producers.values()
-            }
-            if closing:
-                remaining = max(0.0, deadline - time.monotonic())
-                done, pending_close = await asyncio.wait(closing, timeout=remaining * 0.8)
-                self._handoff_closes = pending_close
-                for task in done:
-                    if task.exception() is not None:
-                        _LOG.error("Producer handoff close failed: %s", task.exception())
-                if pending_close:
-                    _LOG.warning(
-                        "Handoff retains %d producer close operations until exit",
-                        len(pending_close),
-                    )
-            _LOG.warning("Reliable handoff retains %d unconfirmed records", transferred)
-            return
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
             if pending:
                 self._shutdown_failed = True
                 _LOG.error(
-                    "Reliable shutdown pending_tasks=%d active_permits=%d confirmation_groups=%d",
+                    "Reliable shutdown pending_tasks=%d active_permits=%d inflight_records=%d",
                     len(pending),
                     self._reliable_quota.in_flight if self._reliable_quota else 0,
-                    sum(p.pending_confirmation_groups for p in self._producers.values()),
+                    sum(len(r.buffer.flight) for r in self._reliable.values()),
                 )
-                for key, runtime in self._reliable.items():
-                    if runtime._task in pending:
-                        _LOG.error(
-                            "Reliable shutdown pending delivery=%s consuming=%s prefetching=%s "
-                            "adapter_called=%s flight=%d history=%d current=%d",
-                            key,
-                            runtime._consuming,
-                            runtime._prefetching,
-                            runtime._submitted,
-                            len(runtime.buffer.flight),
-                            len(runtime.buffer.history),
-                            len(runtime.buffer.current),
-                        )
                 raise RuntimeError("UNSETTLED: reliable tasks have not stopped")
         await self.stop()
-        if not all(saved):
-            self._shutdown_failed = True
-            raise RuntimeError("history snapshot incomplete")
 
     def set_budget(self, settings: dict[str, int]) -> None:
         """先核实所有任务，任何一项缩容失败均不更新。"""
@@ -283,16 +204,9 @@ class SinkDataWorker:
         for key, r in self._reliable.items():
             budget = budgets[key]
             r.buffer.check_resize(budget)
-            if r.target_binding:
-                directory, service = r.target_binding
-                path = HistorySnapshot.location(directory, service + "/" + key)
-                if HistorySnapshot.occupied(path) > budget.disk:
-                    raise ValueError("快照超过新容量")
         for key, r in self._reliable.items():
             r.buffer.budget = budgets[key]
             r._reliable.update(settings)
-            if r.snapshot:
-                r.snapshot.limit = budgets[key].disk
         self.plan.service_settings.update(settings)
 
     async def stop(self) -> None:
@@ -357,7 +271,6 @@ class SinkDataWorker:
             "DEGRADED"
             if runtime.last_error
             or runtime._writer_error
-            or runtime._snapshot_error
             or runtime._starvation_alarm
             or runtime._capacity_alarm
             else "RUNNING"
@@ -373,7 +286,6 @@ class SinkDataWorker:
                     else (
                         self._reliable[task.delivery_id].last_error
                         or self._reliable[task.delivery_id]._writer_error
-                        or self._reliable[task.delivery_id]._snapshot_error
                         or self._reliable[task.delivery_id]._starvation_alarm
                         or self._reliable[task.delivery_id]._capacity_alarm
                     )
@@ -401,7 +313,7 @@ class SinkDataWorker:
             }
 
         buffers = [r.buffer for r in self._reliable.values()]
-        for field in ("buffer_max_bytes", "snapshot_max_bytes", "buffer_seconds"):
+        for field in ("buffer_max_bytes", "buffer_seconds"):
             report(
                 field,
                 self.plan.service_settings[field],
@@ -411,15 +323,11 @@ class SinkDataWorker:
         report("pending", sum(len(b) for b in buffers), "count")
         report("replayed", sum(b.replayed for b in buffers), "count")
         report(
-            "snapshot_admitted", sum(r.snapshot_admitted for r in self._reliable.values()), "count"
-        )
-        report(
-            "snapshot_confirmed",
-            sum(r.snapshot_confirmed for r in self._reliable.values()),
-            "count",
+            "ack_send_failed", sum(r.source_ack_failures for r in self._reliable.values()), "count"
         )
         for reason in ("inflight", "expired", "overflow", "oversize", "unknown"):
             report(reason, sum(b.loss[reason] for b in buffers), "count")
+            report("unacked_" + reason, sum(b.returned[reason] for b in buffers), "count")
         active = [r for key, r in self._reliable.items() if key not in self._stopped]
         if active and all(r.buffer.mean_bytes for r in active):
             cover = min(
@@ -545,7 +453,7 @@ async def _worker_loop(
     config_hash: str,
     initially_stopped: tuple[str, ...],
     marker_paths: tuple[str, ...],
-) -> int:
+) -> None:
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     worker = SinkDataWorker(source, role, frozenset(initially_stopped))
@@ -601,11 +509,8 @@ async def _worker_loop(
                     result = worker.status()
                 elif command == "SHUTDOWN":
                     if marker:
-                        await worker.drain_reliable(
-                            marker,
-                            float(request["drain_until"]),
-                            normal_stop=request.get("normal_stop") is True,
-                        )
+                        await worker.drain_reliable(float(request["drain_until"]))
+
                     else:
                         await worker.stop()
                     _send(
@@ -613,10 +518,9 @@ async def _worker_loop(
                         {
                             "request_id": request_id,
                             "ok": True,
-                            "unconfirmed_snapshot": worker.handoff_count,
                         },
                     )
-                    return worker.handoff_count
+                    return
                 else:
                     raise ValueError("unknown Sink IPC command")
                 _send(connection, {"request_id": request_id, "ok": True, **result})
@@ -642,12 +546,11 @@ async def _worker_loop(
             metric_task.cancel()
             await asyncio.gather(metric_task, return_exceptions=True)
         try:
-            if worker._started and not worker._shutdown_failed and not worker.handoff_count:
+            if worker._started and not worker._shutdown_failed:
                 await worker.stop()
         finally:
             if timing:
                 await timing.close()
-    return 0
 
 
 def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
@@ -786,6 +689,22 @@ async def _preflight_dependencies(
     raise RuntimeError(f"Sink reliable preflight timed out: {last_error}")
 
 
+def hold_history_targets(stack: contextlib.ExitStack, paths: tuple[str, ...]) -> None:
+    """使用稳定锁文件，进程终止时由操作系统释放。"""
+    import fcntl
+
+    for path in paths:
+        marker = Path(path)
+        marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if marker.parent.is_symlink():
+            raise RuntimeError("Sink fence directory cannot be a symlink")
+        fd = os.open(marker.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        stack.callback(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if marker.exists() or marker.is_symlink():
+            raise RuntimeError("Legacy reliable ownership unresolved")
+
+
 def sink_worker_entry(
     connection: Connection,
     role: str,
@@ -795,7 +714,7 @@ def sink_worker_entry(
     activation_gate: Any,
     marker_paths: tuple[str, ...],
 ) -> None:
-    """Wait for a durable PID-owned reservation before opening native I/O."""
+    """Wait for activation and acquire role ownership before opening native I/O."""
     freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
@@ -803,14 +722,20 @@ def sink_worker_entry(
         _send(connection, {"type": "PREPARED", "role": role, "generation": config_hash})
         if not activation_gate.wait(timeout=30.0):
             raise RuntimeError("Sink worker activation was not durably authorized")
-        transferred = asyncio.run(
+        if role == "reliable":
+            with contextlib.ExitStack() as stack:
+                hold_history_targets(stack, marker_paths)
+                asyncio.run(
+                    _worker_loop(
+                        connection, role, config_bytes, config_hash, initially_stopped, marker_paths
+                    )
+                )
+            return
+        asyncio.run(
             _worker_loop(
                 connection, role, config_bytes, config_hash, initially_stopped, marker_paths
             )
         )
-        if transferred:
-            # 没有 Broker 回执，严禁写 clean 收据。仅活着的主进程凭关联应答和 join 交接。
-            return
         # _worker_loop can return only after its finally block has safely
         # stopped all native I/O. A new Main can trust this durable receipt
         # only after both the former Main and this worker PID have terminated.

@@ -6,7 +6,32 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from sink_service.infrastructure.recovery_window import _validate_source
+
+def _validate_source(row: dict[str, Any]) -> None:
+    if not isinstance(row, dict) or any(
+        not isinstance(row.get(field), str) or not row[field].strip()
+        for field in (
+            "delivery",
+            "durable",
+            "stream",
+            "config_hash",
+            "sink",
+            "topic",
+            "cluster_id",
+            "topic_id",
+            "batch_id",
+            "record_id",
+            "sha256",
+        )
+    ):
+        raise ValueError("invalid reliable record")
+    # 源流和 Durable 均须有创建代次，旧窗口缺失的身份不可推断。
+    epoch = row.get("source_epoch")
+    parts = epoch.split("/") if isinstance(epoch, str) else []
+    if len(parts) != 2 or any(part.strip() in {"", "None"} for part in parts):
+        raise ValueError("invalid reliable source epoch")
+    if len(row["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in row["sha256"]):
+        raise ValueError("invalid reliable record digest")
 
 
 def review(run: Path, source: Path, broker: Path) -> dict[str, Any]:

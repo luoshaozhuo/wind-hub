@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from array import array
+from bisect import bisect_left
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from math import ceil
@@ -37,19 +39,53 @@ class _Series:
         return [value for timestamp, value in self.samples if timestamp >= since]
 
 
+class _Counter:
+    """累计计数只存批次时标与累计量，查询窗口用二分定位。"""
+
+    def __init__(self) -> None:
+        self.times = array("d")
+        self.totals = array("Q")
+        self.total = 0
+        self.base = 0
+        self.evicted_at: float | None = None
+
+    def observe(self, count: int = 1) -> None:
+        if count <= 0:
+            return
+        now = monotonic()
+        self.total += count
+        self.times.append(now)
+        self.totals.append(self.total)
+        if len(self.times) > _MAX_SAMPLES:
+            # 按固定块回收，保留被移除范围以拒绝不完整的窗口。
+            n = max(1, _MAX_SAMPLES // 16)
+            self.base = self.totals[n - 1]
+            self.evicted_at = self.times[n - 1]
+            del self.times[:n]
+            del self.totals[:n]
+
+    def count(self, window_ms: int) -> int:
+        if not 0 < window_ms <= _RETENTION * 1000:
+            raise ValueError("metrics window_ms must be in (0, 300000]")
+        start = monotonic() - window_ms / 1000
+        if self.evicted_at is not None and self.evicted_at >= start:
+            raise RuntimeError("metric window exceeds retained sample capacity")
+        i = bisect_left(self.times, start)
+        return self.total - (self.totals[i - 1] if i else self.base)
+
+
 class CommandMetrics:
     """One event loop owns mutations; no cross-thread synchronization required."""
 
     def __init__(self) -> None:
-        self._accepted = _Series()
-        self._completed: dict[str, _Series] = defaultdict(_Series)
+        self._accepted = _Counter()
+        self._completed: dict[str, _Counter] = defaultdict(_Counter)
         self._accept_latency = _Series()
         self._query_latency = _Series()
-        self._config_failures = _Series()
+        self._config_failures = _Counter()
 
     def accepted(self, count: int) -> None:
-        for _ in range(count):
-            self._accepted.observe()
+        self._accepted.observe(count)
 
     def completed(self, outcome: str) -> None:
         self._completed[outcome].observe()
@@ -65,12 +101,11 @@ class CommandMetrics:
 
     def counters(self, window_ms: int) -> dict[str, int]:
         if window_ms:
-            accepted = len(self._accepted.values(window_ms))
+            accepted = self._accepted.count(window_ms)
             completed = {
-                outcome: len(series.values(window_ms))
-                for outcome, series in self._completed.items()
+                outcome: series.count(window_ms) for outcome, series in self._completed.items()
             }
-            failed = len(self._config_failures.values(window_ms))
+            failed = self._config_failures.count(window_ms)
         else:
             accepted = self._accepted.total
             completed = {outcome: series.total for outcome, series in self._completed.items()}

@@ -74,10 +74,10 @@ class GatedSession(FakeSession):
 async def test_internal_deadline_stops_suffix_when_timeout_callback_delayed(
     control, buffer, monkeypatch
 ) -> None:
-    """S1-2：事件循环尚未调度 wait_for 超时回调时，内部截止时间已禁止后缀。
+    """S1-2：事件循环尚未调度超时回调时，内部截止时间已禁止后缀。
 
     受控时钟 = 真实单调时钟 + 偏移。首点放行前把偏移推到写超时之外，
-    _write_group 内部检查必须先于 wait_for 触发 _SerialWriteError；
+    write_group 内部检查必须先于定时回调触发 SerialWriteError；
     p1/p2 均为 NOT_SENT（而非 UNKNOWN），现场只写 p0。
     """
     import commander.application.queued_executor as qe
@@ -98,7 +98,7 @@ async def test_internal_deadline_stops_suffix_when_timeout_callback_delayed(
             return ProtocolWriteResult(write.point, WriteOutcome.CONFIRMED_SUCCESS)
 
     session = FirstGateSession()
-    # 真实 wait_for 超时 30s，远大于本用例耗时：若后缀被终止，只能来自内部检查。
+    # 实际定时器超时 30s，远大于本用例耗时：若后缀被终止，只能来自内部检查。
     executor = build_executor(control, {"WT01": session}, max_batch_points=10, write_timeout=30.0)
     accepted = await executor.accept(
         [make_spec("p0"), make_spec("p1"), make_spec("p2")],
@@ -107,7 +107,7 @@ async def test_internal_deadline_stops_suffix_when_timeout_callback_delayed(
     )
     try:
         await asyncio.wait_for(first_started.wait(), timeout=2.0)
-        offset = 60.0  # 受控时钟越过 write_deadline；wait_for 真实超时远未到期
+        offset = 60.0  # 受控时钟越过 write_deadline；实际定时器超时远未到期
         release_first.set()
         await _poll(
             lambda: all(
@@ -130,7 +130,7 @@ async def test_internal_deadline_stops_suffix_when_timeout_callback_delayed(
             assert result.outcome is CommandOutcome.NOT_SENT
             assert result.error_code == "BATCH_ABORTED_NOT_SENT"
         assert session.one_calls == ["p0"]
-        # 内部 _SerialWriteError 路径保守阻断设备，物理隔离（close）后解除。
+        # 内部 SerialWriteError 路径保守阻断设备，物理隔离（close）后解除。
         await _poll(lambda: not executor.blocked_devices())
         assert session.closes >= 1
     finally:
@@ -506,3 +506,60 @@ async def test_isolate_session_close_failure_keeps_block_and_allows_retry(contro
     assert session.closes == 2  # 首次失败 + 重试成功（并发共享同一次重试）
     assert executor.blocked_devices() == frozenset()
     await executor.close(grace_seconds=1.0)
+
+
+@pytest.mark.parametrize("late_error", [False, True])
+async def test_resident_write_timeout_does_not_hold_healthy_device(control, late_error):
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    owners = {}
+
+    class Recording(FakeSession):
+        def __init__(self, device):
+            super().__init__()
+            self.device = device
+
+        async def write_one(self, write):
+            owner = asyncio.current_task()
+            assert owner is executor._workers[self.device]
+            assert owner is owners.setdefault(self.device, owner)
+            self.one_calls.append(write.point)
+            if self.device == "slow" and write.point == "q":
+                entered.set()
+                await release.wait()
+                if late_error:
+                    raise OSError("late failure")
+            return ProtocolWriteResult(write.point, WriteOutcome.CONFIRMED_SUCCESS)
+
+    sessions = {key: Recording(key) for key in ("slow", "fast")}
+    executor = build_executor(control, sessions, global_capacity=2, write_timeout=0.08)
+    try:
+        batch = await executor.accept(
+            [make_spec(p, device="slow") for p in ("p", "q", "suffix")],
+            caller_id="op",
+            request_id="slow",
+        )
+        await asyncio.wait_for(entered.wait(), 2)
+        async with asyncio.timeout(2):
+            results = [await executor.wait(c.command_id) for c in batch]
+            assert [r.outcome for r in results] == [
+                CommandOutcome.CONFIRMED_SUCCESS,
+                CommandOutcome.UNKNOWN,
+                CommandOutcome.NOT_SENT,
+            ]
+            assert executor.blocked_devices() == {"slow"}
+            for i in range(3):
+                (other,) = await executor.accept(
+                    [make_spec("p", device="fast")], caller_id="op", request_id=f"fast-{i}"
+                )
+                assert (await executor.wait(other.command_id)).state is CommandState.SUCCEEDED
+            assert not owners["slow"].done() and not sessions["slow"].closes
+            assert not await executor.isolate_device("slow")
+            release.set()
+            await _poll(lambda: bool(sessions["slow"].closes))
+            assert sessions["slow"].one_calls == ["p", "q"]
+            assert sessions["fast"].one_calls == ["p"] * 3
+            assert (await control.get_command(batch[1].command_id)).state is CommandState.UNKNOWN
+    finally:
+        release.set()
+        await executor.close()

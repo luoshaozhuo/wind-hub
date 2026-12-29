@@ -439,3 +439,37 @@ def test_startup_recovers_early_step_without_certifying_missing_minute(tmp_path)
         assert scanner.tasks.states["a"].watermark_ms is None
         missing = [r for r in rows if r[0] != 65_100_000]
         assert not tracking(binding, binding.plan, missing, job.left, job.right).facts
+
+
+def test_partial_minute_retries_observation_before_regular_repair(tmp_path):
+    from unittest.mock import patch
+
+    with (
+        closing(Ledger(tmp_path / "partial")) as ledger,
+        patch(
+            "energy_evaluator.infrastructure.storage_scan.read",
+            side_effect=lambda history, binding, device, start, end: [
+                r for r in data((1199,)) if max(62_000_000, start) <= r[0] <= end
+            ],
+        ),
+    ):
+        history = Mock()
+        scanner, binding = setup(ledger, history)
+        now = 120_200_000
+        job = scanner.schedule(binding, source, dev, now)[0]
+        report = job.query(history, now)
+        assert report.status == "PARTIAL" and report.waiting_observation
+        scanner.save(job, report, now)
+        assert ledger.db.execute("SELECT retry FROM ee_coverage").fetchone()[0] == now + 2_000_000
+        tick = now + 2_000_000
+        (retry,) = [j for j in scanner.schedule(binding, source, dev, tick) if j.left == job.left]
+        report = retry.query(history, tick)
+        assert report.status == "PARTIAL" and report.reason == "LEADING_GAP"
+        assert not report.waiting_observation
+        for _ in range(2):
+            scanner.save(retry, report, tick)
+        assert ledger.db.execute("SELECT retry FROM ee_coverage").fetchone()[0] == tick + 30_000_000
+        assert (
+            ledger.db.execute("SELECT count(*) FROM ee_event WHERE source='ONLINE'").fetchone()[0]
+            == 1
+        )

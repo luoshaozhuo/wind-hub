@@ -20,22 +20,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sink_service.infrastructure.ownership import OwnershipJournal
-from sink_service.infrastructure.recovery_window import approve_window
 
 _TICKET = re.compile(r"[A-Za-z0-9._-]{6,128}\Z")
 
 
 @contextmanager
-def _exclusive_directory(directory: Path, *, existing_lock: bool = False) -> Iterator[None]:
+def _exclusive_directory(directory: Path) -> Iterator[None]:
     if not directory.is_dir() or directory.is_symlink():
         raise RuntimeError("Sink ownership directory must exist and cannot be a symlink")
     flags = os.O_RDWR | os.O_NOFOLLOW
-    fd = os.open(
-        directory / ".ownership.lock", flags if existing_lock else flags | os.O_CREAT, 0o600
-    )
+    fd = os.open(directory / ".ownership.lock", flags | os.O_CREAT, 0o600)
     try:
-        if existing_lock and os.fstat(fd).st_uid != directory.stat().st_uid:
-            raise PermissionError("Sink lock UID mismatch")
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
@@ -115,7 +110,6 @@ def recover_operator_active_fences(
     confirm_target_fenced: bool,
     confirm_no_inflight_io: bool,
     stopped_container_id: str | None = None,
-    settlement_evidence: Path | None = None,
 ) -> tuple[Path, ...]:
     """Move proven-dead active markers into an audit archive under a shared lock.
 
@@ -124,7 +118,9 @@ def recover_operator_active_fences(
     """
     if not confirm_target_fenced or not confirm_no_inflight_io or not _TICKET.fullmatch(ticket):
         raise ValueError("approved ticket and both I/O safety attestations are required")
-    if role not in {"realtime", "reliable"} or not service_id:
+    if role == "reliable":
+        raise RuntimeError("Legacy reliable evidence requires independent offline review")
+    if role != "realtime" or not service_id:
         raise ValueError("invalid Sink service or role")
     if (
         len(expected_token) != 32
@@ -135,12 +131,7 @@ def recover_operator_active_fences(
         raise ValueError("exact owner token and configuration hash are required")
 
     runtime = OwnershipJournal
-    uid = directory.stat().st_uid
-    external = role == "reliable" and uid != os.geteuid()
-    # 跨命名空间需要宿主机 Docker 见证，不向服务账户授予 Docker 权限。
-    if external and (os.geteuid() != 0 or not stopped_container_id):
-        raise PermissionError("run recovery under the Sink service UID")
-    with _exclusive_directory(directory, existing_lock=external):
+    with _exclusive_directory(directory):
         boot_id, namespace = runtime.host_identity()
         if not boot_id or not namespace:
             raise RuntimeError("local process identity is not verifiable")
@@ -149,14 +140,10 @@ def recover_operator_active_fences(
             record = runtime.read_fence(path)
             if record.get("service_id") != service_id or record.get("role") != role:
                 continue
-            if role == "reliable" and path.stat().st_uid != uid:
-                raise PermissionError("Sink owner UID mismatch")
             candidates.append((path, record))
         if not candidates:
             raise RuntimeError("matching Sink owner evidence not found")
         cross_namespace = any(record.get("pid_namespace") != namespace for _, record in candidates)
-        if external and any(record.get("pid_namespace") == namespace for _, record in candidates):
-            raise PermissionError("host recovery requires a private stopped container")
         stopped_hostname = ""
         if cross_namespace:
             if stopped_container_id is None:
@@ -204,19 +191,6 @@ def recover_operator_active_fences(
             ),
             "paths": [path.name for path, _ in candidates],
         }
-        if role == "reliable":
-            try:
-                common["decision_sha256"] = approve_window(
-                    directory,
-                    service_id,
-                    expected_token,
-                    expected_config_hash,
-                    settlement_evidence,
-                    ticket,
-                )
-            except (ValueError, RuntimeError, OSError) as exc:
-                _audit(directory, {**common, "phase": "FENCED", "reason": type(exc).__name__})
-                raise
         _audit(directory, {**common, "phase": "AUTHORIZED"})
         archived: list[tuple[Path, Path]] = []
         try:
@@ -247,14 +221,13 @@ def main() -> None:
     )
     parser.add_argument("--fence-dir", required=True, type=Path)
     parser.add_argument("--service-id", required=True)
-    parser.add_argument("--role", choices=("realtime", "reliable"), required=True)
+    parser.add_argument("--role", choices=("realtime",), required=True)
     parser.add_argument("--token", required=True)
     parser.add_argument("--config-hash", required=True)
     parser.add_argument("--ticket", required=True)
     parser.add_argument("--confirm-target-fenced", action="store_true")
     parser.add_argument("--confirm-no-inflight-io", action="store_true")
     parser.add_argument("--stopped-container-id")
-    parser.add_argument("--settlement-evidence", type=Path)
     args = parser.parse_args()
     archived = recover_operator_active_fences(
         args.fence_dir,
@@ -266,7 +239,6 @@ def main() -> None:
         confirm_target_fenced=args.confirm_target_fenced,
         confirm_no_inflight_io=args.confirm_no_inflight_io,
         stopped_container_id=args.stopped_container_id,
-        settlement_evidence=args.settlement_evidence,
     )
     for path in archived:
         print(f"RECOVERED_ARCHIVE={path}")

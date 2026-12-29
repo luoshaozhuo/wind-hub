@@ -650,3 +650,116 @@ async def test_uncontended_permit_and_cancelled_waiter() -> None:
     permits.release()
     assert await permits.acquire(entry())
     permits.release()
+
+
+async def test_continuous_batch_reuses_worker_during_sqlite_stall(control, repository, monkeypatch):
+    import threading
+    from dataclasses import replace
+    from time import time_ns
+
+    from commander.application.admission import AdmissionUnavailableError
+
+    gate = threading.Event()
+    started = threading.Event()
+    append = repository.append_events
+
+    def stall(events):
+        started.set()
+        if not gate.wait(5):
+            raise TimeoutError
+        append(events)
+
+    monkeypatch.setattr(repository, "append_events", stall)
+    session = FakeSession()
+    executor = build_executor(
+        control, {"WT01": session}, continuous_outputs=frozenset({("WT01", "p")})
+    )
+    spec = replace(make_spec("p"), expires_at=datetime.now(UTC) + timedelta(seconds=2))
+
+    async def send(key, value=spec):
+        return await executor.accept([value], caller_id="energy_manager", request_id=key)
+
+    try:
+        key = f"cycle-{time_ns()}-{uuid4().hex}"
+        first = await asyncio.wait_for(send(key), 1)
+        await _drain(executor, first)
+        assert await asyncio.to_thread(started.wait, 1)
+        worker = executor._workers["WT01"]
+        slot = executor._slots["WT01", "p"]
+        assert slot is not None and slot.done
+        assert await send(key) == first
+        with pytest.raises(FileExistsError):
+            await send(key, replace(spec, value=8.0))
+        with pytest.raises(AdmissionUnavailableError):
+            await send(f"cycle-{time_ns()}-{uuid4().hex}", replace(spec, point_id="pulse"))
+        with pytest.raises(AdmissionUnavailableError):
+            await send(f"cycle-1-{uuid4().hex}")
+        second = await asyncio.wait_for(
+            send(f"cycle-{time_ns()}-{uuid4().hex}", replace(spec, value=8.0)), 1
+        )
+        await _drain(executor, second)
+        assert executor._workers["WT01"] is worker
+        assert executor._slots["WT01", "p"] is slot
+        assert session.one_calls == ["p", "p"]
+        assert (await control.get_request(key, "energy_manager"))[0].state == CommandState.SUCCEEDED
+    finally:
+        gate.set()
+        await executor.close()
+
+
+def test_control_counts_preserve_batch_weight_and_exact_window(monkeypatch):
+    from commander.application import metrics
+
+    now = 10.0
+    monkeypatch.setattr(metrics, "monotonic", lambda: now)
+    monkeypatch.setattr(metrics, "_MAX_SAMPLES", 3)
+    report = metrics.CommandMetrics()
+    for n in [200, 180, 200, 180]:
+        report.accepted(n)
+        report.completed("CONFIRMED_SUCCESS")
+        now += 1
+    counts = report.counters(2000)
+    assert counts["control_accepted_total"] == 380
+    assert counts["control_completed_total"] == 2
+    assert report.counters(0)["control_accepted_total"] == 760
+    with pytest.raises(RuntimeError, match="retained"):
+        report.counters(4000)
+
+
+async def test_cycle_receipt_precedes_device_work_and_capacity_releases(control):
+    from dataclasses import replace
+    from time import time_ns
+
+    from commander.application.admission import AdmissionFullError
+
+    sessions = {d: FakeSession() for d in ("WT01", "WT02")}
+    outputs = frozenset((d, p) for d in sessions for p in ("p", "q"))
+    executor = build_executor(
+        control,
+        sessions,
+        continuous_outputs=outputs,
+        max_queued_batches_global=1,
+        max_queued_batches_per_device=1,
+    )
+
+    async def submit():
+        expiry = datetime.now(UTC) + timedelta(seconds=5)
+        return await executor.accept(
+            [replace(make_spec(p, device=d), expires_at=expiry) for d, p in sorted(outputs)],
+            caller_id="energy_manager",
+            request_id=f"cycle-{time_ns()}-{uuid4().hex}",
+        )
+
+    try:
+        for iteration in range(2):
+            batch = await submit()
+            assert all(len(session.one_calls) == iteration * 2 for session in sessions.values())
+            assert len(executor._occupancy.global_batches) == 1
+            assert all(len(b) == 1 for b in executor._occupancy.by_device.values())
+            with pytest.raises(AdmissionFullError):
+                await submit()
+            assert all(x.state is CommandState.SUCCEEDED for x in await _drain(executor, batch))
+            assert not executor._occupancy.global_batches
+            assert not any(executor._occupancy.by_device.values())
+    finally:
+        await executor.close()

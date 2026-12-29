@@ -99,6 +99,14 @@ class CommandDispatchUseCase(Generic[ResultT]):
         if not task.cancelled():
             task.result()
 
+    def detach_cycle(self) -> asyncio.Task[TrackedRequest]:
+        """已发出的周期 RPC 由原槽继续收取，释放下一槽入口。"""
+        task = self._submission
+        if task is None:
+            raise RuntimeError("no submission in flight")
+        self._submission = None
+        return task
+
     def collect_submission(self) -> DispatchReceipt | None:
         task = self._submission
         if task is None or not task.done():

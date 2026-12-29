@@ -97,7 +97,6 @@
     "max_inflight_per_delivery": "1",
     "buffer_seconds": "60",
     "buffer_max_bytes": "134217728",
-    "snapshot_max_bytes": "402653184",
     "max_age_seconds": "86400",
     "drain_timeout_ms": "5000",
     "replay_max_rate_per_second": "50",

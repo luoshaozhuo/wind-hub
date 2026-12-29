@@ -496,21 +496,12 @@ class KafkaOutput:
         self._verified_epoch = None
         self._closing = False
 
-    async def close_after_handoff(self) -> None:
-        """已冻结并持久交接后启动原生关闭，仍由退出进程拥有未决凭证。"""
-        await self._close_producer(handoff=True)
-
     async def close(self) -> None:
-        await self._close_producer(handoff=False)
-
-    async def _close_producer(self, *, handoff: bool) -> None:
         producer = self._producer
         if producer is not None:
             # Stop admission before draining submissions and their confirmations.
             # Normal STOP/Reload must never cancel an owned Broker Future.
             self._closing = True
-            if handoff:
-                await producer.stop()
             workers = tuple(self._partition_workers.values())
             if workers:
                 await asyncio.gather(*(asyncio.shield(task) for task in workers))
@@ -519,8 +510,7 @@ class KafkaOutput:
                 await asyncio.gather(*(asyncio.shield(task) for task in settlements))
             producer.client.cluster.remove_listener(self._invalidate_partition_cache)
             self._partition_cache.clear()
-            if not handoff:
-                await producer.stop()
+            await producer.stop()
             self._producer = None
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:

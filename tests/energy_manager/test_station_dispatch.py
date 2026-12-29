@@ -82,6 +82,11 @@ async def run_station(n: int, fault: str):
         await asyncio.sleep(0)
         if fault and abs(t - 51.001) < 0.0001:
             refresh(now_utc + 0.002)
+            if fault == "revoke":
+                inputs.set_device_enabled("0", "p", False)
+                inputs.set_device_enabled("0", "p", True)
+            if fault == "offline":
+                engine.ingest("0", "comm_state_rep", Sample(False, now_utc + 0.002, "GOOD", 1))
             if fault == "journal":
                 trace.enter("JOURNAL")
             if fault == "error":
@@ -114,6 +119,8 @@ async def run_station(n: int, fault: str):
                 engine.ingest(d.device_id, role, Sample(s.value, now, "GOOD", 1))
             for role, v in (("q_meas", 0.0), ("q_enabled", True), ("q_external", False)):
                 engine.ingest(d.device_id, role, Sample(v, now, "GOOD", 1))
+        if fault == "offline":
+            engine.ingest("0", "comm_state_rep", Sample(True, now, "GOOD", 1))
         await dispatch.query_due(now_monotonic=t)
         engine.tick_state(now_monotonic=t, now_utc=now)
         for ch in ("p", "q"):
@@ -143,12 +150,13 @@ async def run_station(n: int, fault: str):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("n", [9, 10])
-@pytest.mark.parametrize("fault", ["", "refresh", "journal", "error"])
+@pytest.mark.parametrize("fault", ["", "refresh", "journal", "error", "revoke", "offline"])
 async def test_station_dispatch_complete(n: int, fault: str) -> None:
     rows, errors = await run_station(n, fault)
-    assert errors == ([51.001] if fault else [])
-    assert rows == [(j / 5, 2 * n) for j in range(300) if not fault or j != 255]
-    assert sum(count for _, count in rows) == (300 - bool(fault)) * 2 * n
+    lost = fault in ("error", "revoke", "offline")
+    assert errors == ([51.001] if lost else [])
+    assert rows == [(j / 5, 2 * n) for j in range(300) if not lost or j != 255]
+    assert sum(count for _, count in rows) == (300 - lost) * 2 * n
 
 
 @pytest.mark.asyncio
@@ -233,6 +241,7 @@ async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
     )
     first = await usecase.execute(now_utc=1, now_monotonic=1)
     assert first.decisions[0].reason == "SUBMITTING"
+    assert first.decisions[0].slot["p"] == first.decisions[0].slot["q"] == "NO_INPUT"
     gate.set()
     await asyncio.sleep(0)
     second = await usecase.execute(now_utc=1.2, now_monotonic=1.2)
@@ -242,3 +251,49 @@ async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
     ]
     receipt, _ = await usecase.drain()
     assert receipt.request.request_id == "current"
+
+
+async def test_late_cycle_receipt_does_not_consume_next_slot():
+    from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase
+
+    remote = Mock(unresolved=frozenset(), pending_setpoints=())
+    gate = asyncio.Event()
+    calls = []
+
+    async def submit(*args, **kw):
+        trace = submission_trace.get()
+        trace.request_id = f"cycle-{len(calls)}"
+        calls.append(trace.request_id)
+        trace.rpc_started = True
+        if len(calls) == 1:
+            await gate.wait()
+        return Mock(accepted=True, request_id=trace.request_id, dispatch_config_hash="revision")
+
+    remote.submit = submit
+    engine = Mock()
+    engine.control_evidence.side_effect = [{"slot_index": i} for i in range(3)]
+    engine.tick_send.return_value.deadline = 2
+    inputs = Mock()
+    inputs.selected.return_value = None
+    cycle = ControlCycleUseCase(
+        engine=engine,
+        inputs=inputs,
+        mode_signals=Mock(),
+        commander=remote,
+        commands=(),
+        internal_modes=(),
+        targets=Mock(),
+    )
+    await cycle.execute(now_utc=1, now_monotonic=1)
+    next_slot = await cycle.execute(now_utc=1.2, now_monotonic=1.2)
+    assert calls == ["cycle-0", "cycle-1"]
+    assert next_slot.dispatched.request.request_id == "cycle-1"
+    gate.set()
+    await asyncio.sleep(0)
+    last = await cycle.execute(now_utc=1.4, now_monotonic=1.4)
+    assert [(d.slot["slot_index"], d.request) for d in last.decisions] == [
+        (0, "cycle-0"),
+        (2, "cycle-2"),
+    ]
+    assert last.late_receipts[0].request.request_id == "cycle-0"
+    assert not cycle.busy

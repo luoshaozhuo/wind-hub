@@ -19,6 +19,7 @@ from sink_service.infrastructure.adapters.inbound.reliable_message import (
 )
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 from tests.fixtures.services import r5_stack
+from tests.sink_service.delivery.ack_observation import observed_ack
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
 
@@ -95,7 +96,7 @@ async def _exercise_dead_letter(
                 await message.retry(delay=0.05)
             else:
                 await message.ack(timeout=5)
-        assert (await js.consumer_info(source, "reader")).num_ack_pending == 0
+        assert (await observed_ack(js, source, "reader", published.seq)).num_ack_pending == 0
         if restart is not None:
             # 先完成持久订阅清理，保留两条流供新连接独立核对。
             await consumer.unsubscribe()
@@ -206,7 +207,7 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
         fresh._nats.update(dead_letter_stream=dlq, dead_letter_subject=dlq)
         again = JetStreamMessage((await sub.fetch(1, timeout=3))[0])
         assert await fresh._process_window([again], 0.1)
-        info = await js.consumer_info(source, "delivery")
+        info = await observed_ack(js, source, "delivery", published.seq)
         assert info.ack_floor.stream_seq == published.seq and not info.num_ack_pending
         if lose_confirmation:
             assert (await js.stream_info(dlq)).state.messages == 1

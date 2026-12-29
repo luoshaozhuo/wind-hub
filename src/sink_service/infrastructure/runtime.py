@@ -21,7 +21,6 @@ from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.history_buffer import FIELDS
 from sink_service.infrastructure.ipc import wait_response
 from sink_service.infrastructure.ownership import OwnershipJournal
-from sink_service.infrastructure.recovery_window import load_matches
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, routing_digest, sink_plan
 from sink_service.infrastructure.worker_process import (
     MAX_IPC_FRAME_BYTES,
@@ -120,7 +119,7 @@ class SinkRuntime:
         )
         try:
             # Child preflights read-only dependencies without a physical claim.
-            # It cannot open native target I/O until Main commits its PID fence.
+            # Activation precedes target I/O. History workers also acquire the endpoint lock.
             process.start()
             prepared = await wait_response(main_pipe, 20.0)
             if (
@@ -131,14 +130,12 @@ class SinkRuntime:
                 raise RuntimeError(f"Sink {role} preflight failed: {prepared}")
             if not process.is_alive() or process.pid is None:
                 raise RuntimeError(f"Sink {role} preflight process exited")
-            if role == "reliable":
-                await asyncio.to_thread(
-                    load_matches, self.journal.fence_dir, self.journal.service_id()
-                )
-            self.journal.claim_fence(role, selected)
+            if role != "reliable":
+                self.journal.claim_fence(role, selected)
             if not process.is_alive():
                 raise RuntimeError(f"Sink {role} preflight worker exited before activation")
-            self.journal.activate_fence(role, process.pid)
+            if role != "reliable":
+                self.journal.activate_fence(role, process.pid)
             activation_gate.set()
         except BaseException:
             main_pipe.close()
@@ -242,7 +239,6 @@ class SinkRuntime:
         budget: dict[str, int] | None = None,
         offset: int = 0,
         timeout: float = 10.0,
-        normal_stop: bool = False,
     ) -> dict[str, Any]:
         async with child.lock:
             deadline = time.monotonic() + timeout if command == "SHUTDOWN" else None
@@ -264,7 +260,6 @@ class SinkRuntime:
             }
             if deadline is not None:
                 # 子进程与本机主进程共用单调时钟。保留一秒报告未决并自主退出。
-                request["normal_stop"] = normal_stop
                 request["drain_until"] = (
                     time.monotonic() + deadline - asyncio.get_running_loop().time() - 1.0
                 )
@@ -379,11 +374,15 @@ class SinkRuntime:
                             )
                     continue
                 if not child.process.is_alive():
-                    # The worker entrypoint returns exitcode 0 only after
-                    # worker.stop() has certified native quota/connection drain.
-                    # Abnormal exit remains UNKNOWN and is never auto-unfenced.
                     async with self._operations:
                         await asyncio.to_thread(child.process.join, 0)
+                        if role == "reliable" and child.process.exitcode is not None:
+                            self.record("WORKER_EXITED", role, "ERROR")
+                            self.journal.unsafe_roles.discard(role)
+                            child.connection.close()
+                            child.process.close()
+                            self._children.pop(role, None)
+                            continue
                         if child.process.exitcode == 0:
                             try:
                                 self.journal.unsafe_roles.discard(role)
@@ -462,14 +461,14 @@ class SinkRuntime:
                                 await self._call(
                                     child,
                                     "SHUTDOWN",
-                                    normal_stop=group is self._children,
                                     timeout=max(0.01, deadline - asyncio.get_running_loop().time()),
                                 )
                         await asyncio.to_thread(child.process.join, 2.0)
                         if child.process.is_alive() or child.process.exitcode != 0:
                             raise RuntimeError(f"Sink {role} native I/O shutdown was not confirmed")
                         self.journal.unsafe_roles.discard(role)
-                        self.journal.release_fence(role)
+                        if role != "reliable":
+                            self.journal.release_fence(role)
                     except Exception as exc:
                         self._mark_unsafe(role)
                         errors.append(exc)
@@ -574,7 +573,8 @@ class SinkRuntime:
                         f"Sink {role} has not safely released its native I/O"
                     )
                 self.journal.unsafe_roles.discard(role)
-                self.journal.release_fence(role)
+                if role != "reliable":
+                    self.journal.release_fence(role)
             except BaseException:
                 self._mark_unsafe(role)
                 raise

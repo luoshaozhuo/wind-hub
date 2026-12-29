@@ -20,7 +20,6 @@ class Record:
     device: str
     sample: str
     points: int
-    unconfirmed: bool = False
     source: ReliableMessagePort | None = None
 
     @property
@@ -43,7 +42,6 @@ FIELDS = (
     "buffer_seconds",
     "buffer_max_bytes",
     "max_age_seconds",
-    "snapshot_max_bytes",
     "drain_timeout_ms",
 )
 
@@ -52,7 +50,6 @@ FIELDS = (
 class Budget:
     count: int
     memory: int
-    disk: int
     age: int
     drain_ms: int
     rate: float
@@ -68,13 +65,11 @@ class Budget:
             raise ValueError("invalid Sink retention or task rate")
         share = demand / total
         memory = int(settings["buffer_max_bytes"] * share)
-        disk = int(settings["snapshot_max_bytes"] * share)
-        if memory < 1024 or disk < 1024:
+        if memory < 1024:
             raise ValueError("Sink cache cannot hold a record")
         return cls(
             ceil(demand * settings["buffer_seconds"]),
             memory,
-            disk,
             settings["max_age_seconds"],
             settings["drain_timeout_ms"],
             min(demand / 5, share * settings["replay_max_rate_per_second"]),
@@ -184,7 +179,7 @@ class HistoryBuffer:
         limit = min(16, max(1, int(self.budget.rate / 10))) if replay and not draining else 128
         while pending and len(self.flight) < limit:
             seq, r = next(iter(pending.items()))
-            # 磁盘快照未核销前按原键回放。正常供数按窗口并行。
+            # 积压按设备键分批，正常供数按窗口并行。
             if replay and self.flight and r.key != next(iter(self.flight.values())).key:
                 break
             pending.popitem(last=False)

@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from collections import deque
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
-from commander.application.device_queue import QueueEntry
+from commander.application.device_queue import QueueOccupancy
 from commander.domain.command import (
     AcceptedCommand,
     CommandResult,
@@ -46,7 +45,7 @@ def replay(
 
 def check_capacity(
     commands: Sequence[CommandSpec],
-    queues: dict[str, deque[QueueEntry]],
+    occupancy: QueueOccupancy,
     device_limit: int,
     global_limit: int,
     reloading: set[str],
@@ -64,15 +63,8 @@ def check_capacity(
             raise AdmissionDeniedError("command device/point/config reference is not authorized")
         # Reject invalid values before admitting them to the in-memory journal.
         writes.append(prepare(spec))
-    for device_id in {spec.device_id for spec in commands}:
-        pending = {(item.command.caller_id, item.command.request_id) for item in queues[device_id]}
-        if len(pending) >= device_limit:
+        if len(occupancy.by_device.get(spec.device_id, ())) >= device_limit:
             raise AdmissionFullError("per-device pending batch capacity exceeded")
-    pending_global = {
-        (item.command.caller_id, item.command.request_id)
-        for queue in queues.values()
-        for item in queue
-    }
-    if len(pending_global) >= global_limit:
+    if len(occupancy.global_batches) >= global_limit:
         raise AdmissionFullError("global pending batch capacity exceeded")
     return writes

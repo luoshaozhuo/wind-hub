@@ -23,7 +23,7 @@ _T = TypeVar("_T")
 
 
 class CommandControl:
-    """Keep volatile command state; await durable T1 before allowing device I/O."""
+    """Keep command state and enforce durable admission for non-periodic operations."""
 
     def __init__(
         self,
@@ -55,6 +55,7 @@ class CommandControl:
         *,
         caller_id: str,
         request_id: str,
+        continuous: bool = False,
         operator_id: str | None = None,
         trace_id: str | None = None,
     ) -> tuple[AcceptedCommand, ...]:
@@ -65,6 +66,9 @@ class CommandControl:
             operator_id=operator_id,
             trace_id=trace_id,
         )
+        if continuous:
+            self._buffer.mark_cycle(caller_id, request_id)
+            return accepted
         # An acknowledged control must have a durable request identity before
         # any caller can schedule physical I/O.
         try:
@@ -103,7 +107,7 @@ class CommandControl:
             tuple((command_id, CommandState.EXECUTING, None, None) for command_id in command_ids)
         )
 
-    async def complete_many(
+    def complete_many(
         self,
         changes: Sequence[tuple[str, CommandState, CommandOutcome, str | None]],
     ) -> None:
@@ -132,9 +136,14 @@ class CommandControl:
             return cached
         return await self._run(self._repository.get, command_id)
 
+    def cached_request(self, request_id: str, caller_id: str) -> tuple[CommandResult, ...]:
+        return self._buffer.get_request_cached(request_id, caller_id) or ()
+
     async def get_request(self, request_id: str, caller_id: str) -> tuple[CommandResult, ...]:
         cached = self._buffer.get_request_cached(request_id, caller_id)
         if cached is not None:
+            if self._buffer.is_cycle(caller_id, request_id):
+                return cached
             # A provisional in-memory T1 must never appear as accepted
             # before its batch is durably committed.
             await asyncio.wait_for(

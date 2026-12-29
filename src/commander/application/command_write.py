@@ -26,6 +26,63 @@ from core.application.protocol_contract import (
 from core.application.write_window import write_window
 
 
+class WriteBudget:
+    """同一设备工作任务独占。计时到期只发布终态，不取消原生 I/O。"""
+
+    def __init__(self, timeout: float, clock: Callable[[], float]) -> None:
+        self._clock = clock
+        self._alarm = 0.0
+        self.loop = asyncio.get_running_loop()
+        self.timeout = timeout
+        self.progress: list[ProtocolWriteResult] = []
+        self.started = 0
+        self.stopped = True
+        self.deadline = 0.0
+        self._timer: asyncio.TimerHandle | None = None
+        self._on_timeout: Callable[[], None] | None = None
+
+    def begin(self, on_timeout: Callable[[], None]) -> None:
+        self.started = 0
+        self.stopped = False
+        self._on_timeout = on_timeout
+        self.renew()
+
+    def renew(self) -> None:
+        self.deadline = self._clock() + self.timeout
+        self._alarm = self.loop.time() + self.timeout
+        if self._timer is None:
+            self._timer = self.loop.call_at(self._alarm, self._check)
+
+    def _check(self) -> None:
+        if self.loop.time() < self._alarm:
+            self._timer = self.loop.call_at(self._alarm, self._check)
+        else:
+            self.expire()
+
+    def expire(self) -> None:
+        if not self.stopped and self._on_timeout is not None:
+            self.stopped = True
+            self._on_timeout()
+
+    @property
+    def expired(self) -> bool:
+        return self.stopped or self.loop.time() >= self._alarm
+
+    def check_return(self) -> None:
+        # 事件循环可能先恢复协议协程，后执行已到期的定时回调。
+        if self.expired:
+            self.expire()
+            raise TimeoutError("late protocol return")
+
+    def clear(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        self._on_timeout = None
+        self.progress.clear()
+        self.stopped = True
+
+
 class SerialWriteError(Exception):
     def __init__(
         self,
@@ -61,13 +118,13 @@ class CommandWriter:
         await self._operation_check(spec, caller)
 
     async def _before_send(
-        self, command: AcceptedCommand, stop: asyncio.Event, deadline: float
+        self, command: AcceptedCommand, budget: WriteBudget, deadline: float
     ) -> None:
         spec = command.spec
         await self.check_operation(spec, command.caller_id)
         if (
             not self._authorize(spec)
-            or stop.is_set()
+            or budget.stopped
             or self._clock() >= deadline
             or (spec.expires_at is not None and spec.expires_at <= datetime.now(UTC))
         ):
@@ -77,14 +134,12 @@ class CommandWriter:
         self,
         session: WriteSession,
         writes: tuple[ProtocolWrite, ...],
-        progress: list[ProtocolWriteResult],
+        budget: WriteBudget,
         commands: tuple[AcceptedCommand, ...],
-        stop_unstarted: asyncio.Event,
-        started_count: list[int],
-        write_deadline: float,
-        next_transaction: Callable[[], float],
     ) -> tuple[ProtocolWriteResult, ...]:
-        """Native batch for real devices; command-aware calls retain idempotent identity."""
+        """在设备工作任务中直接写入，保留逐事务的最后授权检查。"""
+        progress = budget.progress
+        write_deadline = budget.deadline
         if any(not self._authorize(command.spec) for command in commands):
             raise SerialWriteError(
                 (), PermissionError("task authorization revoked"), current_unconfirmed=False
@@ -96,24 +151,37 @@ class CommandWriter:
             and len(writes) > 1
             and ProtocolCapability.WRITE_MANY in session.capabilities()
         ):
-            started_count[0] = len(writes)
+            if (
+                budget.stopped
+                or self._clock() >= write_deadline
+                or any(
+                    c.spec.expires_at is not None and c.spec.expires_at <= datetime.now(UTC)
+                    for c in commands
+                )
+            ):
+                raise SerialWriteError(
+                    (), PermissionError("batch expired before handoff"), current_unconfirmed=False
+                )
+            budget.started = len(writes)
             results = await session.write_many(writes)
+            budget.check_return()
             if len(results) == len(writes):
                 for command, write, result in zip(commands, writes, results, strict=True):
                     if result.point_id == write.point and result.dispatched_at:
                         self._control.record_dispatch(command.command_id, result.dispatched_at)
             return results
         for write, command in zip(writes, commands, strict=True):
-            if stop_unstarted.is_set() or self._clock() >= write_deadline:
+            if budget.stopped or self._clock() >= write_deadline:
                 # Only completed writes can be confirmed. Unstarted suffix
-                # must not be sent even if asyncio.wait_for has not resumed.
+                # must not be sent even if the deadline callback is delayed.
                 raise SerialWriteError(
                     tuple(progress),
                     TimeoutError("serial write deadline exceeded"),
                     current_unconfirmed=False,
                 )
             if progress:
-                write_deadline = next_transaction()
+                budget.renew()
+                write_deadline = budget.deadline
             if not self._authorize(command.spec):
                 raise SerialWriteError(
                     tuple(progress),
@@ -125,23 +193,13 @@ class CommandWriter:
                 item: AcceptedCommand = command, deadline: float = write_deadline
             ) -> None:
                 try:
-                    await self._before_send(item, stop_unstarted, deadline)
-                    if (
-                        not self._authorize(item.spec)
-                        or stop_unstarted.is_set()
-                        or self._clock() >= deadline
-                        or (
-                            item.spec.expires_at is not None
-                            and item.spec.expires_at <= datetime.now(UTC)
-                        )
-                    ):
-                        raise PermissionError("write expired or revoked before handoff")
+                    await self._before_send(item, budget, deadline)
                 except PermissionError as exc:
                     raise SendDeniedError("permission revoked") from exc
 
                 # 只读预检可能先耗尽预算。通过最后一道发送检查后才有写入风险。
                 # 已返回的预检失败也占一个批次位置，不能用实际发送次数作索引。
-                started_count[0] = len(progress) + 1
+                budget.started = len(progress) + 1
 
             try:
 
@@ -149,7 +207,8 @@ class CommandWriter:
                     deadline: float = write_deadline, item: AcceptedCommand = command
                 ) -> bool:
                     return (
-                        not stop_unstarted.is_set()
+                        not budget.stopped
+                        and budget.deadline == deadline
                         and self._clock() < deadline
                         and (
                             item.spec.expires_at is None or datetime.now(UTC) < item.spec.expires_at
@@ -168,6 +227,7 @@ class CommandWriter:
                 raise SerialWriteError(tuple(progress), exc, current_unconfirmed=False) from exc
             except Exception as exc:
                 raise SerialWriteError(tuple(progress), exc, current_unconfirmed=True) from exc
+            budget.check_return()
             if result.point_id == write.point and result.dispatched_at:
                 self._control.record_dispatch(command.command_id, result.dispatched_at)
             progress.append(result)

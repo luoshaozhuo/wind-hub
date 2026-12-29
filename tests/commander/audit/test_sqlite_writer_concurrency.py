@@ -160,7 +160,7 @@ def _fail_append_for(repo: EventRepository, *, fail_calls: int | None = None) ->
 
 
 async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settles_in_order(
-    control, repository, sqlite_writer, buffer, persistence
+    control, repository, sqlite_writer, buffer, persistence, monkeypatch
 ) -> None:
     """SQLite 暂时不可用（v1_22 RR-01）：受理阻塞到 T1 COMMIT，恢复后按序落盘不重复。
 
@@ -171,6 +171,19 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
     fault = _fail_append_for(repository, fail_calls=5)
     session = FakeSession()
     executor = build_executor(control, {"WT01": session})
+    # 在普通指令受理完成、尚未入设备队列时核对提交。外层返回时可能已执行成功。
+    accept = control.accept
+    snapshots = {}
+
+    async def capture_accept(*args, **kwargs):
+        batch = await accept(*args, **kwargs)
+        for command in batch:
+            snapshots[command.command_id] = sqlite_writer.submit(
+                repository.get, command.command_id
+            ).result()
+        return batch
+
+    monkeypatch.setattr(control, "accept", capture_accept)
     started = time.monotonic()
     accepted = await executor.accept(
         [make_spec()], request_id=f"req-swc-{uuid4().hex}", caller_id="op"
@@ -178,7 +191,7 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
     # RR-01：受理返回经历了 worker 失败重试（5 个失败批次 × interval），
     # 且返回时刻 T1 必须已经 durable——现场 I/O 不可能先于 COMMIT 发生。
     assert time.monotonic() - started >= 0.05
-    durable = sqlite_writer.submit(repository.get, accepted[0].command_id).result()
+    durable = snapshots[accepted[0].command_id]
     assert durable is not None and durable.state is CommandState.ACCEPTED
     # 内存终态立即可查，现场写入真实发生，执行器不进入 fatal。
     result = await wait_for_result(executor, accepted[0])
@@ -194,7 +207,7 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
         accepted2 = await executor.accept(
             [make_spec(point="p2")], request_id=f"req-swc-{uuid4().hex}", caller_id="op"
         )
-        durable2 = sqlite_writer.submit(repository.get, accepted2[0].command_id).result()
+        durable2 = snapshots[accepted2[0].command_id]
         assert durable2 is not None and durable2.state is CommandState.ACCEPTED
         result2 = await wait_for_result(executor, accepted2[0])
         assert result2.state is CommandState.SUCCEEDED
@@ -1142,3 +1155,56 @@ async def test_stop_interrupts_coalescing_window_without_waiting_interval(
     assert await worker.stop(timeout=5.0)
     assert time.monotonic() - started < 1.0
     assert buffer.pending_count == 0
+
+
+def test_stable_lifecycle_events_are_encoded_only_on_flush(monkeypatch) -> None:
+    import json
+
+    import commander.application.persistence as journal
+
+    first = BufferedJournal()
+    restarted = BufferedJournal()
+    specs = [make_spec("p"), make_spec("q")]
+    original = journal.request_fingerprint
+    calls = []
+
+    def digest(items):
+        calls.append(tuple(items))
+        return original(items)
+
+    def unexpected_random():
+        raise AssertionError("per-event random identity")
+
+    monkeypatch.setattr(journal, "request_fingerprint", digest)
+    monkeypatch.setattr(journal, "uuid4", unexpected_random)
+    accepted = first.accept(specs, request_id="same", caller_id="test")
+    other = restarted.accept(specs, request_id="same", caller_id="test")
+    assert {c.command_id for c in accepted}.isdisjoint(c.command_id for c in other)
+    assert all(len(c.command_id) == 32 for c in accepted)
+    for command in accepted:
+        first.transition(command.command_id, CommandState.EXECUTING)
+        first.transition(
+            command.command_id, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS
+        )
+    assert not calls
+    batch = first.snapshot(1)
+    assert calls == [tuple(specs)]
+    assert len(batch) == 2
+    assert [json.loads(row["detail_json"])["request_index"] for row in batch] == [0, 1]
+    assert batch == first.snapshot(1)
+    first.confirm(2)
+    events = batch + first.snapshot(10)
+    assert len({row["event_id"] for row in events}) == len(events) == 6
+    for row in events:
+        assert row["event_id"] == f"{row['command_id']}:{row['event_type']}"
+    assert [row["state"] for row in events[2:]] == ["EXECUTING", "SUCCEEDED"] * 2
+
+
+def test_receipt_sequence_exhaustion_rejects_entire_batch() -> None:
+    journal = BufferedJournal(initial_sequence=(1 << 63) - 2)
+    with pytest.raises(OverflowError):
+        journal.accept([make_spec("p"), make_spec("q")], request_id="overflow", caller_id="op")
+    assert journal.pending_count == 0
+    assert not journal.get_request_cached("overflow", "op")
+    (last,) = journal.accept([make_spec()], request_id="last", caller_id="op")
+    assert last.receive_seq == (1 << 63) - 1

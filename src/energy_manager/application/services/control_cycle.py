@@ -80,6 +80,7 @@ class CycleSnapshot:
     captured_at: float
     states: tuple[DeviceState, ...]
     selected: SelectedInput
+    safety_revision: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +120,7 @@ class AllocationCandidate:
     generated_at: float
     expires_at: float
     plan: ChannelPlan
+    safety_revision: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,6 +412,7 @@ class CycleCoordinator:
 
     def capture(self, channel: str, slot: SlotClaim, *, now: float) -> CycleSnapshot | None:
         with self._lock:
+            revision = self._inputs.safety_revision
             selected = self._inputs.selected(channel, now=now)
             if selected is None:
                 self.deactivate(channel)
@@ -425,6 +428,7 @@ class CycleCoordinator:
                 captured_at=now,
                 states=self._states,
                 selected=selected,
+                safety_revision=revision,
             )
 
     def calculate(
@@ -496,8 +500,9 @@ class CycleCoordinator:
                 channel=snapshot.channel,
                 slot_index=snapshot.slot_index,
                 generated_at=snapshot.captured_at,
-                expires_at=snapshot.selected.input.expires_at,
+                expires_at=self._inputs.target_deadline(snapshot.selected.input),
                 plan=plan,
+                safety_revision=snapshot.safety_revision,
             )
             self._latest_candidates[snapshot.channel] = candidate
             return candidate
@@ -521,7 +526,11 @@ class CycleCoordinator:
                 or not math.isfinite(now)
                 or now >= candidate.expires_at
                 or calculated.mode is not selected.mode
-                or calculated.input_timestamp != selected.input.timestamp
+                or candidate.safety_revision != self._inputs.safety_revision
+                or (
+                    selected.mode not in (Mode.AGC, Mode.AVC)
+                    and calculated.input_timestamp != selected.input.timestamp
+                )
             ):
                 return None
             return candidate
@@ -548,5 +557,6 @@ class CycleCoordinator:
         if (
             snapshot.config_hash != self._config.config_hash
             or snapshot.state_revision != self._revision
+            or snapshot.safety_revision != self._inputs.safety_revision
         ):
             raise CycleError("stale cycle snapshot was superseded")

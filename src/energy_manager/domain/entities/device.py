@@ -101,6 +101,13 @@ class DeviceState:
             return None
         return float(sample.value)
 
+    def online(self, now: float) -> bool:
+        """通信报告优先。缺省时要求两轴测量均为当前可用的现场数据。"""
+        if "comm_state_rep" in self.signals:
+            report = self.signal("comm_state_rep", now)
+            return report is not None and (report.value is True or report.value == "ONLINE")
+        return self.numeric("p_meas", now) is not None and self.numeric("q_meas", now) is not None
+
     def controllable(self, channel: str, now: float) -> bool:
         """读取时即时收紧权限，不用周期发布延长旧 GOOD 样本。"""
         return not self.control_blocker(channel, now)
@@ -109,6 +116,8 @@ class DeviceState:
         """给分配记录保留首个不满足授权条件的原因。"""
         if channel not in {"p", "q"} or not math.isfinite(now):
             return "INVALID_CONTROL_CONTEXT"
+        if "comm_state_rep" in self.signals and not self.online(now):
+            return "COMMUNICATION_UNAVAILABLE"
         if (self.owner_p if channel == "p" else self.owner_q) != "ENERGY_MANAGER":
             return "NO_CONTROL_AUTHORIZATION"
         if (self.p_bounds if channel == "p" else self.q_bounds) is None:

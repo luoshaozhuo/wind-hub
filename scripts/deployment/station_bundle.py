@@ -639,7 +639,11 @@ def _control_capacity(db: sqlite3.Connection, devices: list[str]) -> dict[str, i
     if not 1 <= per_device <= pending:
         raise ValueError("invalid Commander pending batch capacity")
     limit = max(current, required)
-    db.execute("UPDATE serv_commander SET max_batch_size=? WHERE id=?", (limit, service))
+    db.execute(
+        "UPDATE serv_commander SET max_batch_size=?, "
+        "max_concurrency=max(max_concurrency,?) WHERE id=?",
+        (limit, len(devices), service),
+    )
     return {"required_points": required, "max_batch_size": limit}
 
 

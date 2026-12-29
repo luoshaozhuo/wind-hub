@@ -33,6 +33,29 @@ class JointCandidate:
     setpoints: tuple[JointSetpoint, ...]
 
 
+_VALIDITY_ROLES = (
+    "p_meas",
+    "q_meas",
+    "comm_state_rep",
+    "is_fault",
+    "is_maintenance",
+    "is_test",
+    "is_grid_connected",
+    "local_state_rep",
+    "p_enabled",
+    "q_enabled",
+    "p_external",
+    "q_external",
+    "p_min_rep",
+    "p_max_rep",
+    "q_min_rep",
+    "q_max_rep",
+    "p_avail",
+    "p_ch_max",
+    "p_dis_max",
+)
+
+
 class OutputPipeline:
     """输出阶段固定执行 P/Q 联合可行性与控制权安全校核。
 
@@ -54,7 +77,7 @@ class OutputPipeline:
         """形成设备级联合安全见证，缺少另一通道证据时拒绝而非假定为零。
 
         这是 UR-04 提交前安全复核的 Application 前置条件；Commander Adapter
-        必须再次查询真实设备控制点、修订及 UNKNOWN 隔离状态。
+        携带预核验的点位修订，并检查 UNKNOWN 隔离状态。
         """
         if not math.isfinite(now) or not config_hash or state_revision < 1:
             raise JointSafetyError("invalid joint arbitration identity")
@@ -96,6 +119,7 @@ class OutputPipeline:
         if set(p_items) - identities or set(q_items) - identities:
             raise JointSafetyError("unknown device in channel candidate")
 
+        deadline = min(candidate.expires_at for candidate in candidates if candidate is not None)
         joint: list[JointSetpoint] = []
         for state in states:
             ident = state.definition.device_id
@@ -122,14 +146,18 @@ class OutputPipeline:
             q_witness = q.expected_contribution if q is not None else q_meas
             if not state.safe_pair(p_witness, q_witness, now):
                 raise JointSafetyError(f"{ident}: unsafe joint P-Q transition")
+            for role in _VALIDITY_ROLES:
+                sample = state.signal(role, now)
+                if sample is not None:
+                    expiry = sample.source_timestamp + sample.valid_for_s
+                    if expiry < deadline:
+                        deadline = expiry
             joint.append(JointSetpoint(ident, p_set, q_set, p_witness, q_witness))
-
-        deadlines = [candidate.expires_at for candidate in candidates if candidate is not None]
         return JointCandidate(
             config_hash=config_hash,
             state_revision=state_revision,
             p_cycle_id=p_candidate.cycle_id if p_candidate is not None else None,
             q_cycle_id=q_candidate.cycle_id if q_candidate is not None else None,
-            expires_at=min(deadlines),
+            expires_at=deadline,
             setpoints=tuple(joint),
         )

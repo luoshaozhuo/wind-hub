@@ -51,7 +51,7 @@ class _QuerySession(FakeSession):
 async def _unfinished(control):
     commands = await control.accept([make_spec(), make_spec("q")], caller_id="op", request_id="old")
     ids = tuple(command.command_id for command in commands)
-    await control.complete_many(
+    control.complete_many(
         tuple((ident, CommandState.UNKNOWN, CommandOutcome.UNKNOWN, None) for ident in ids)
     )
     await control._buffer.wait_persisted(ids)

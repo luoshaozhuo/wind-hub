@@ -129,6 +129,8 @@ class EnergyCycleRunner:
         )
         self._watch = watch
         self._commands = commands
+        self._axes = {(b.device_id, b.point_id): b.channel for b in commands}
+        self._state_records: tuple[em.DeviceCycleState, ...] | None = None
         self._farm = farm_id
         self._farm_units = dict(farm_units or {})
         self._device_units = dict(device_units or {})
@@ -269,6 +271,7 @@ class EnergyCycleRunner:
                 device_ids=frozenset(item.device_id for item in prepared.device_config.definitions),
             )
             self._commands = prepared.device_config.commands
+            self._axes = {(b.device_id, b.point_id): b.channel for b in self._commands}
             self._farm_units = prepared.farm_units()
             self._device_units = prepared.device_units()
             self._archived_samples.clear()
@@ -302,6 +305,11 @@ class EnergyCycleRunner:
                 self._record_error("cycle_task_failed", exc)
             finally:
                 self._task = None
+        for previous in await self._cycle.drain_late():
+            if isinstance(previous, Exception):
+                self._record_error("late_send", previous)
+            else:
+                await self._publish_dispatch(previous)
         receipt, queried = await self._cycle.drain()
         if receipt is not None:
             await self._publish_dispatch(receipt)
@@ -375,6 +383,12 @@ class EnergyCycleRunner:
                         await self._publish_channel(out, now_utc)
                     except Exception as exc:
                         self._record_error(out.channel, exc)
+                self._state_records = None
+                for previous in result.late_receipts:
+                    try:
+                        await self._publish_dispatch(previous)
+                    except Exception as exc:
+                        self._record_error("publish_send", exc)
                 if result.dispatched is not None:
                     try:
                         await self._publish_dispatch(result.dispatched)
@@ -399,6 +413,9 @@ class EnergyCycleRunner:
         candidate = out.allocation
         if self._archive and self._archive.timing_enabled and out.marks:
             record_cycle(self._archive, out, self._engine.observed_slots, self._state_ns)
+        watching = self._watch.has_subscribers("energy_manager.device_control")
+        if not watching and not (self._archive and self._archive.timing_enabled):
+            return
         if calculation is not None:
             packet = em.EnergyControlObservation(
                 calculation=em.ControlCalculationRecord(
@@ -499,12 +516,14 @@ class EnergyCycleRunner:
                 packet.calculation.p_ctrl_kw = calculation.target
             else:
                 packet.calculation.q_ctrl_kvar = calculation.target
+            if not watching:
+                return
             await self._watch.publish(
                 "energy_manager.device_control",
                 packet,
                 calculation.config_hash,
             )
-        if candidate is not None:
+        if candidate is not None and watching:
             observation = em.EnergyControlObservation(
                 allocation=em.AllocationCycleRecord(
                     cycle_id=candidate.cycle_id,
@@ -519,14 +538,12 @@ class EnergyCycleRunner:
                 )
             )
             observation.allocation.snapshot_at.FromNanoseconds(round(candidate.generated_at * 1e9))
-            for state in out.states:
-                observation.allocation.device_states.add().CopyFrom(
-                    device_state_record(
-                        state,
-                        now=now_utc,
-                        units=self._device_units,
-                    )
+            if self._state_records is None:
+                self._state_records = tuple(
+                    device_state_record(state, now=now_utc, units=self._device_units)
+                    for state in out.states
                 )
+            observation.allocation.device_states.extend(self._state_records)
             for device in candidate.plan.devices:
                 allocation_item = observation.allocation.allocations.add(
                     device_id=device.device_id, reason=device.reason
@@ -565,7 +582,9 @@ class EnergyCycleRunner:
 
     async def _publish_farm(self, now_utc: float, measurements: Mapping[str, Sample]) -> None:
         """Publish only actual configured farm samples, preserving source quality."""
-        if not self._farm_units:
+        if not self._farm_units or not self._watch.has_subscribers(
+            "energy_manager.farm_statistics"
+        ):
             return
         packet = em.FarmStatistics(
             farm_id=self._farm,
@@ -608,6 +627,8 @@ class EnergyCycleRunner:
         )
 
     async def _publish_dispatch(self, submitted: DispatchReceipt) -> None:
+        if not self._watch.has_subscribers("energy_manager.control_execution"):
+            return
         receipt = submitted.request
         update = em.CommandExecutionUpdate(
             request_id=receipt.request_id,
@@ -630,14 +651,10 @@ class EnergyCycleRunner:
         await self._publish_execution(receipt, update, submitted.config_hash)
 
     def _command_channel(self, device: str, point: str) -> str:
-        matches = [
-            binding.channel
-            for binding in self._commands
-            if binding.device_id == device and binding.point_id == point
-        ]
-        if len(matches) != 1:
+        axis = self._axes.get((device, point))
+        if axis is None:
             raise RunnerError("Commander result point cannot be mapped to a unique P/Q channel")
-        return matches[0]
+        return axis
 
     async def _publish_execution(
         self, tracked: TrackedRequest, update: em.CommandExecutionUpdate, frame_hash: str
@@ -655,6 +672,8 @@ class EnergyCycleRunner:
     async def _publish_query(
         self, tracked: TrackedRequest, result: cmd.GetRequestResultResponse
     ) -> None:
+        if not self._watch.has_subscribers("energy_manager.control_execution"):
+            return
         update = em.CommandExecutionUpdate(
             request_id=tracked.request_id,
             dispatch_config_hash=tracked.dispatch_config_hash,

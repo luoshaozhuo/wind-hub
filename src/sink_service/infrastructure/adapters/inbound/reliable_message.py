@@ -38,11 +38,12 @@ class JetStreamMessage:
         )
 
     async def ack(self, timeout: float) -> None:
-        await self.raw.ack_sync(timeout=timeout)
+        async with asyncio.timeout(timeout):
+            await self.raw.ack()
         if os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1":
             meta = self.raw.metadata
             logging.getLogger(__name__).info(
-                "Sink AckSync stream=%s seq=%s consumer=%s attempt=%d",
+                "Sink AckSent stream=%s seq=%s consumer=%s attempt=%d",
                 getattr(meta, "stream", None),
                 getattr(getattr(meta, "sequence", None), "stream", None),
                 getattr(meta, "consumer", None),

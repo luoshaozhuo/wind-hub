@@ -42,6 +42,7 @@ async def test_stop_publishes_pending_query_exactly_once(settled: bool) -> None:
 
     client.poll_unresolved = AsyncMock(side_effect=query)
     watch = AsyncMock()
+    watch.has_subscribers = lambda topic: True
     runner = EnergyCycleRunner(
         engine=engine,
         inputs=Mock(),

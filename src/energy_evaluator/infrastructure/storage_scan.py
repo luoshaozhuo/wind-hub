@@ -69,6 +69,7 @@ class Segment:
     energy: float = 0
     violation: float = 0
     fingerprint: str = ""
+    waiting_observation: bool = False
 
 
 def inspect_rows(
@@ -130,6 +131,7 @@ def tracking(
         data = [r for r in rows if start <= r[0] <= end]
         if not data or data[-1][0] < at + 1 + (plan.limits.observe_ms + plan.timing.late_ms) * 1000:
             report.pending += 1
+            report.waiting_observation = True
             if report.status == "COMPLETE":
                 report.status, report.reason = "PENDING", "OBSERVATION"
             continue
@@ -395,13 +397,17 @@ class Scanner:
                 "AND target=? AND binding_hash=? AND first=?",
                 key,
             ).fetchone()
-            retry = now + (
-                300_000_000
-                if report.status == "COMPLETE"
-                else 30_000_000
-                if report.status != "PENDING"
-                else 2_000_000
-            )
+            plan = job.binding.plan
+            retry = now + (300_000_000 if report.status == "COMPLETE" else 30_000_000)
+            if report.waiting_observation and isinstance(plan, Tracking):
+                horizon = (
+                    job.right
+                    + (plan.limits.observe_ms + plan.timing.late_ms + plan.limits.max_gap_ms) * 1000
+                )
+                if now < horizon:
+                    retry = now + 2_000_000
+            elif report.status == "PENDING":
+                retry = now + 2_000_000
             rev = 1
             if prev:
                 rev = prev["revision"]

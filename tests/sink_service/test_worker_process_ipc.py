@@ -67,7 +67,6 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
         "max_inflight_per_sink": 4,
         "buffer_seconds": 60,
         "buffer_max_bytes": 134217728,
-        "snapshot_max_bytes": 402653184,
         "max_age_seconds": 86400,
         "drain_timeout_ms": 5000,
         "pull_max_messages": 1024,

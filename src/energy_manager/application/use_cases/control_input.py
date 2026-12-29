@@ -47,6 +47,19 @@ class ControlInputManager:
         self._device_enabled: dict[tuple[str, str], bool] = {}
         self._manual_axes: set[str] = set()
         self._targets: dict[Mode, ControlInput] = {}
+        self._safety_revision = 0
+
+    @property
+    def safety_revision(self) -> int:
+        """撤权后即使立即重入也不能恢复已经失效的旧槽。"""
+        with self._lock:
+            return self._safety_revision
+
+    def target_deadline(self, target: ControlInput) -> float:
+        with self._lock:
+            return min(
+                target.expires_at, target.timestamp + self._modes[target.mode].target_max_age_s
+            )
 
     @property
     def service_enabled(self) -> bool:
@@ -56,6 +69,7 @@ class ControlInputManager:
     def isolate_axis(self, channel: str) -> None:
         """恢复时有旧人工责任的轴保持停用，操作员须重新确认退出。"""
         with self._lock:
+            self._safety_revision += 1
             self._manual_axes.discard(channel)
             for mode in _PRIORITY[channel]:
                 if mode in self._mode_enabled:
@@ -66,6 +80,8 @@ class ControlInputManager:
         with self._lock:
             if enabled and not self._service_allowed:
                 raise InputError("service enable exceeds persistent authorization")
+            if self._service_enabled != enabled:
+                self._safety_revision += 1
             self._service_enabled = enabled
             if not enabled:
                 self._manual_axes.clear()
@@ -84,6 +100,8 @@ class ControlInputManager:
                 for item in _PRIORITY[axis]:
                     self._targets.pop(item, None)
                 self._manual_axes.discard(axis)
+            if self._mode_enabled[mode] != enabled:
+                self._safety_revision += 1
             self._mode_enabled[mode] = enabled
             if (
                 not enabled
@@ -99,6 +117,8 @@ class ControlInputManager:
             raise InputError("invalid device/channel authorization")
         with self._lock:
             # 动态设备许可仍由 DeviceState/Commander 作最终强制门禁。
+            if self._device_enabled.get((device_id, channel), False) != enabled:
+                self._safety_revision += 1
             self._device_enabled[(device_id, channel)] = enabled
             return enabled
 
@@ -122,6 +142,16 @@ class ControlInputManager:
                 if value == previous:
                     return
                 raise InputError("out-of-order or conflicting control input")
+            if value.mode in (Mode.PFR, Mode.INR, Mode.PVR):
+                if value.action_active or (previous and previous.action_active):
+                    self._safety_revision += 1
+            elif previous is not None and (
+                value.event_id != previous.event_id
+                or value.action_active != previous.action_active
+                or value.target_kind != previous.target_kind
+                or now >= self.target_deadline(previous)
+            ):
+                self._safety_revision += 1
             self._targets[value.mode] = value
 
     def require_manual(
@@ -195,11 +225,13 @@ class ControlInputManager:
         with self._lock:
             target = self._targets.get(mode)
             if target is not None and target.source is Source.REDIS:
+                self._safety_revision += 1
                 del self._targets[mode]
 
     def clear_targets(self) -> None:
         """Invalidate all accepted targets after a changed control generation."""
         with self._lock:
+            self._safety_revision += 1
             self._targets.clear()
             self._manual_axes.clear()
 
@@ -215,6 +247,7 @@ class ControlInputManager:
             raise InputError("duplicate mode authorization")
         with self._lock:
             self._manual_axes.clear()
+            self._safety_revision += 1
             self._service_allowed = service_allowed
             self._service_enabled &= service_allowed
             self._mode_enabled = {

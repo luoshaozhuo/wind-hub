@@ -356,3 +356,24 @@ def test_internal_frequency_and_ten_turbine_admission(tmp_path: Path) -> None:
                 )
                 with pytest.raises(ValueError, match="increment requires mode 1"):
                     assemble_energy_manager(db, EM)
+
+
+@pytest.mark.parametrize(("existing", "expected"), [(32, 100), (120, 120)])
+def test_hundred_device_control_capacity(existing: int, expected: int) -> None:
+    from contextlib import closing
+
+    from scripts.deployment.station_bundle import _control_capacity
+
+    devices = [f"WT{i:03}" for i in range(100)]
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript("""
+            CREATE TABLE serv_commander (id, enabled, max_batch_size, max_concurrency,
+                max_pending_global, max_pending_per_device);
+            CREATE TABLE task_commander (device_id, commander_id, enabled);
+        """)
+        db.execute("INSERT INTO serv_commander VALUES(1,1,20,?,1000,10)", (existing,))
+        db.executemany("INSERT INTO task_commander VALUES(?,1,1)", [(d,) for d in devices])
+        assert _control_capacity(db, devices)["required_points"] == 200
+        assert db.execute(
+            "SELECT max_batch_size,max_concurrency FROM serv_commander"
+        ).fetchone() == (200, expected)

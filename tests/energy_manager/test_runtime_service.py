@@ -1083,10 +1083,12 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
     await stack.start_commander()
     try:
         await client.open()
-        for status in ("BLOCKED", "DISABLED", ""):
+        server.devices[DEVICE_ID].availability = "BLOCKED"
+        await client.verify(bindings)
+        for status in ("DISABLED", ""):
             server.devices[DEVICE_ID].availability = status
             with pytest.raises(CommanderAdapterError, match="availability"):
-                await client.submit(joint, bindings, now_utc=now, request_id="blocked")
+                await client.verify(bindings)
             assert not client.unresolved and not server.submissions
         server.devices[DEVICE_ID].availability = "CONFIGURED"
         if lost_receipt:
@@ -1437,10 +1439,12 @@ async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
             client.validate_submission = None
 
         server.metadata_gate = asyncio.Event()
-        trace = SubmissionTrace(deadline=asyncio.get_running_loop().time() + 0.05)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(client.verify((binding,)), timeout=0.05)
+        trace = SubmissionTrace(deadline=asyncio.get_running_loop().time() - 0.01)
         token = submission_trace.set(trace)
         try:
-            with pytest.raises(TimeoutError):
+            with pytest.raises(CommanderAdapterError, match="expired"):
                 await client.submit(joint, (binding,), now_utc=now, request_id="expired")
             assert not trace.rpc_started and not client.unresolved and not server.submissions
         finally:

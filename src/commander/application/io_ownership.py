@@ -73,7 +73,7 @@ class Permits:
 class Sessions:
     def __init__(self, factory: SessionFactory, idle_timeout: float) -> None:
         self.factory = factory
-        self._idle_timeout = idle_timeout
+        self.idle_timeout = idle_timeout
         self.active: dict[str, WriteSession] = {}
         self.closing: dict[str, asyncio.Task[None]] = {}
         self.idle_closing: set[str] = set()
@@ -89,7 +89,6 @@ class Sessions:
         return self.active[device_id]
 
     async def expire(self, device_id: str, busy: Callable[[], bool], blocked: set[str]) -> None:
-        await asyncio.sleep(self._idle_timeout)
         if busy() or device_id in blocked:
             return
         session = self.active.get(device_id)

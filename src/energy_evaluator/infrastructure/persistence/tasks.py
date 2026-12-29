@@ -35,6 +35,10 @@ class TaskRegistry:
     @staticmethod
     def _interrupt(db: Connection, task_id: str) -> None:
         db.execute(
+            "UPDATE ee_coverage SET retry=0 WHERE task=? AND status='PARTIAL' AND pending>0",
+            (task_id,),
+        )
+        db.execute(
             "UPDATE ee_coverage SET status='PARTIAL',reason='TASK_STOPPED',retry=0 "
             "WHERE task=? AND status='PENDING'",
             (task_id,),

@@ -73,6 +73,7 @@ _SAFETY_ROLES = frozenset(
         "q_min_rep",
         "q_max_rep",
         "p_avail_rep",
+        "p_avail",
         "p_ch_max",
         "p_dis_max",
         "comm_state_rep",
@@ -117,6 +118,8 @@ class ControlEngine:
             raise EngineError("duplicate device definition")
         self._lock = RLock()
         self._settings = settings
+        self._device_ids = frozenset(d.device_id for d in settings.devices)
+        self._issued: JointCandidate | None = None
         self._inputs = inputs
         self._isolated: frozenset[str] = frozenset()
         self._manual: dict[tuple[str, str], float | None] = {}
@@ -139,9 +142,18 @@ class ControlEngine:
     def ingest(self, device_id: str, role: str, sample: Sample) -> bool:
         """只接受源时标递增样本；安全变更立即让待发候选失效。"""
         with self._lock:
-            if device_id not in {item.device_id for item in self._settings.devices}:
+            if device_id not in self._device_ids:
                 raise EngineError("unconfigured source device")
             changed = self._updater.ingest(device_id, role, sample)
+            if (
+                changed
+                and role in ("p_meas", "q_meas")
+                and (
+                    not sample.valid_at(sample.source_timestamp)
+                    or isinstance(sample.value, bool | str)
+                )
+            ):
+                self._cycle.invalidate_candidates()
             if changed and role in _SAFETY_ROLES:
                 key = (device_id, role)
                 prior = self._capabilities.get(key)
@@ -263,6 +275,7 @@ class ControlEngine:
             if claimed is None:
                 return None
             self._slot = None
+            self._issued = None
             self._stages.clear()
             self._snapshots.clear()
             if not math.isfinite(now_utc):
@@ -469,16 +482,17 @@ class ControlEngine:
                         trace.marks[channel + "_calculated_input"] = str(calculated.input_timestamp)
                     if selected:
                         trace.marks[channel + "_current_input"] = str(selected.input.timestamp)
-            current = self._output_pipeline.process(
-                p_candidate=self._cycle.latest_candidate("p", now=now),
-                q_candidate=self._cycle.latest_candidate("q", now=now),
-                states=states,
-                inputs=self._inputs,
-                config_hash=config,
-                state_revision=rev,
-                now=now,
-            )
-            if current != expected or now >= expected.expires_at:
+            # 只复核不可变联合结果的身份、权限及原期限，不重建分配与安全矩形。
+            p = self._cycle.latest_candidate("p", now=now)
+            q = self._cycle.latest_candidate("q", now=now)
+            if (
+                expected != self._issued
+                or expected.config_hash != config
+                or expected.state_revision != rev
+                or now >= expected.expires_at
+                or expected.p_cycle_id != (p.cycle_id if p else None)
+                or expected.q_cycle_id != (q.cycle_id if q else None)
+            ):
                 raise CandidateSupersededError("control candidate superseded before submit")
 
     def tick_send(
@@ -508,6 +522,7 @@ class ControlEngine:
                 state_revision=revision,
                 now=now_utc,
             )
+            self._issued = joint
             return EngineSendDecision(slot.index, generation, joint, slot.deadline)
 
     def tick_query(self, *, now_monotonic: float, busy: bool = False) -> int | None:
@@ -540,9 +555,11 @@ class ControlEngine:
                 controls_changed=control_settings_changed,
             )
             self._settings = settings
+            self._device_ids = frozenset(ids)
             if device_inputs_changed:
                 self._updater = DeviceStateUpdater()
             self._slot = None
+            self._issued = None
             self._stages.clear()
             self._snapshots.clear()
             self._last_sample.clear()

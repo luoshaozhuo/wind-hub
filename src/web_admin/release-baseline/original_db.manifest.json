@@ -1,9 +1,9 @@
 {
   "schema_version": "wind-hub",
-  "source_revision": "4de0291d1e0e53fdef0b0bb1abd44a2a1e991f81",
+  "source_revision": "9ffbedc59d99026c9645c84744460b3ce8c9c677",
   "source_path": "deploy/windhub_configuration.sqlite3",
-  "source_sha256": "1d2969054532bba26de656758ef93a1b325538f567b5319f786155cb2b14d25f",
-  "original_db_sha256": "1047a9f76a40c49808c90891e404a0f63d4d2efefe9df34e8cf3b94a4c52710b",
+  "source_sha256": "0cdaf6b07386ae2a4ff6d49773af410bac6407ec7ef68abee653e08d15a674d6",
+  "original_db_sha256": "802dae2daac7d06622b4677a024a228b3749bbff6d66264f7fcce3c26f33ba52",
   "original_db_size": 745472,
   "schema_objects": {
     "table": 60,

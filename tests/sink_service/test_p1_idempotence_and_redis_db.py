@@ -58,7 +58,6 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
         "max_reconnect_interval_ms": 5_000,
         "buffer_seconds": 60,
         "buffer_max_bytes": 134217728,
-        "snapshot_max_bytes": 402653184,
         "max_age_seconds": 86400,
         "drain_timeout_ms": 5000,
         "pull_max_messages": 1024,

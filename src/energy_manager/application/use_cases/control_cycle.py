@@ -63,7 +63,7 @@ class ChannelCycle:
 class SlotDecision:
     at_ns: int
     reason: str
-    slot: Mapping[str, int | float]
+    slot: Mapping[str, int | float | str]
     request: str = ""
     failure: Mapping[str, object] | None = None
 
@@ -78,6 +78,7 @@ class ControlCycleResult(Generic[ResultT]):
     errors: tuple[tuple[str, Exception], ...]
     decisions: tuple[SlotDecision, ...] = ()
     state_ns: int = 0
+    late_receipts: tuple[DispatchReceipt, ...] = ()
     captured_at: float = 0.0
 
 
@@ -103,12 +104,30 @@ class ControlCycleUseCase(Generic[ResultT]):
         self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
         self._commander = commander
         self._dispatcher = CommandDispatchUseCase(engine, commander, commands, wake)
-        self._pending: tuple[SubmissionTrace, Mapping[str, int | float]] | None = None
+        self._late: dict[
+            asyncio.Task[TrackedRequest], tuple[Mapping[str, int | float | str], str]
+        ] = {}
+        self._pending: tuple[SubmissionTrace, Mapping[str, int | float | str]] | None = None
         self._measurements: dict[str, Sample] = {}
 
     @property
     def busy(self) -> bool:
-        return self._dispatcher.busy
+        return bool(self._late) or self._dispatcher.busy
+
+    async def drain_late(self) -> tuple[DispatchReceipt | Exception, ...]:
+        if not self._late:
+            return ()
+        tasks = tuple(self._late)
+        await asyncio.wait(tasks)
+        self._late.clear()
+        completed: list[DispatchReceipt | Exception] = []
+        for task in tasks:
+            try:
+                request = task.result()
+                completed.append(DispatchReceipt(request, request.dispatch_config_hash))
+            except Exception as exc:
+                completed.append(exc)
+        return tuple(completed)
 
     async def drain(
         self,
@@ -194,18 +213,25 @@ class ControlCycleUseCase(Generic[ResultT]):
             values["q_0"] = self._internal.q_baseline
         return values, dict(snapshot.signals)
 
-    def _run_channel(self, channel: str, now_utc: float, now_mono: float) -> ChannelCycle | None:
+    def _run_channel(
+        self, channel: str, now_utc: float, now_mono: float, stages: dict[str, int | float | str]
+    ) -> ChannelCycle | None:
+        stages[channel] = "SELECT_INPUT"
         selected = self._inputs.selected(channel, now=now_utc)
         if selected is None:
             self._engine.deactivate(channel)
+            stages[channel] = "NO_INPUT"
             return None
         # 旧写完成隔离后必须等新状态槽。空快照不能消耗新目标的计算槽。
         if not self._engine.current_states():
+            stages[channel] = "NO_STATE"
             return None
+        stages[channel] = "FEEDBACK"
         t13 = time.time_ns()
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
         t14 = time.time_ns()
         mono = time.monotonic_ns()
+        stages[channel] = "CALCULATE"
         calculation = self._engine.tick_target(
             channel,
             now_monotonic=now_mono,
@@ -224,6 +250,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         compute_ns = time.monotonic_ns() - mono
         t16 = time.time_ns()
         mono = time.monotonic_ns()
+        stages[channel] = "ALLOCATE"
         allocation = self._engine.tick_allocation(
             channel,
             now_monotonic=now_mono,
@@ -231,6 +258,13 @@ class ControlCycleUseCase(Generic[ResultT]):
         )
         t17 = time.time_ns()
         alloc_ns = time.monotonic_ns() - mono
+        stages[channel] = (
+            "ALLOCATED"
+            if allocation is not None
+            else "NO_ALLOCATION"
+            if calculation is not None
+            else "NO_CALCULATION"
+        )
         if calculation is None and allocation is None:
             return None
         return ChannelCycle(
@@ -277,9 +311,12 @@ class ControlCycleUseCase(Generic[ResultT]):
                 self._internal.update(self._measurements, now=now_utc)
         except Exception as exc:
             errors.append(("internal_input", exc))
+        slot: dict[str, int | float | str] = {}
+        if publish_farm:
+            slot.update(self._engine.control_evidence(now_monotonic))
         for channel in ("p", "q") if publish_farm else ():
             try:
-                output = self._run_channel(channel, now_utc, now_monotonic)
+                output = self._run_channel(channel, now_utc, now_monotonic, slot)
                 if output is not None:
                     channels.append(output)
             except Exception as exc:
@@ -288,11 +325,37 @@ class ControlCycleUseCase(Generic[ResultT]):
         # candidate. Invalidate old candidates even if the next cycle recovers;
         # query still resolves earlier UNKNOWN requests.
         decisions: list[SlotDecision] = []
-        blocked = any(scope != "query" for scope, _ in errors) or inhibit_dispatch
+        late = []
+        for task in tuple(self._late):
+            if not task.done():
+                continue
+            previous_slot, identity = self._late.pop(task)
+            try:
+                previous = task.result()
+                late.append(DispatchReceipt(previous, previous.dispatch_config_hash))
+                decisions.append(
+                    SlotDecision(
+                        time.time_ns(),
+                        "SUBMITTED" if previous.accepted else "REJECTED",
+                        previous_slot,
+                        previous.request_id,
+                    )
+                )
+            except Exception as exc:
+                errors.append(("late_send", exc))
+                decisions.append(
+                    SlotDecision(time.time_ns(), "SEND_ERROR", previous_slot, identity)
+                )
+
+        blocked = (
+            any(scope not in {"query", "late_send"} for scope, _ in errors) or inhibit_dispatch
+        )
         if blocked:
             self._engine.invalidate_candidates()
         # 先收取旧提交。它与本次控制决策是两个事实，不共享槽号或请求号。
-        slot = self._engine.control_evidence(now_monotonic) if publish_farm else {}
+        for scope, error in errors:
+            if scope in {"p", "q", "state", "internal_input"}:
+                slot[scope + "_error"] = type(error).__name__
         for collecting in (True, False):
             if collecting:
                 if self._pending is None:
@@ -321,6 +384,13 @@ class ControlCycleUseCase(Generic[ResultT]):
                         continue
                     receipt = self._dispatcher.collect_submission()
                     if receipt is None:
+                        if (
+                            publish_farm
+                            and trace.rpc_started
+                            and trace.request_id.startswith("cycle-")
+                        ):
+                            self._late[self._dispatcher.detach_cycle()] = (origin, trace.request_id)
+                            self._pending = None
                         continue
                     self._pending = None
                 else:
@@ -364,6 +434,7 @@ class ControlCycleUseCase(Generic[ResultT]):
             farm_samples=dict(self._measurements),
             channels=tuple(channels),
             dispatched=dispatched,
+            late_receipts=tuple(late),
             queried=queried,
             errors=tuple(errors),
             decisions=tuple(decisions),

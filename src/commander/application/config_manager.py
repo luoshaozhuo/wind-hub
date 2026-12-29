@@ -36,6 +36,13 @@ class ReloadReport:
     restart_required: bool
 
 
+@dataclass(frozen=True, slots=True)
+class _OutputBinding:
+    point: Point
+    business: BusinessPoint
+    convert_units: bool
+
+
 class CurrentCommanderConfigManager:
     """Single active Snapshot; Reload is managed by the generic service boundary."""
 
@@ -48,7 +55,7 @@ class CurrentCommanderConfigManager:
         self._settings = settings
         self._snapshot: SharedDomainSnapshot | None = None
         self._routes = frozenset(device for device, _, enabled in source.tasks.values() if enabled)
-        self._outputs: dict[tuple[str, str], tuple[Point, BusinessPoint]] = {}
+        self._outputs: dict[tuple[str, str], _OutputBinding] = {}
 
     def start(self) -> ServiceSettings:
         if self._snapshot is not None:
@@ -57,7 +64,7 @@ class CurrentCommanderConfigManager:
         for device_id in self._routes:
             if DeviceId(device_id) not in self._snapshot.site.devices:
                 raise ValueError("Commander route refers to missing Device")
-        outputs: dict[tuple[str, str], tuple[Point, BusinessPoint]] = {}
+        outputs: dict[tuple[str, str], _OutputBinding] = {}
         occupied: set[tuple[object, ...]] = set()
         for name in self._routes:
             endpoint, table, options = self.device_connection(name)
@@ -100,7 +107,10 @@ class CurrentCommanderConfigManager:
                 if occupied.intersection(slots):
                     raise ValueError("overlapping Commander physical outputs")
                 occupied.update(slots)
-                outputs[name, key] = point, self.snapshot.business_points[point.business_point_id]
+                business = self.snapshot.business_points[point.business_point_id]
+                outputs[name, key] = _OutputBinding(
+                    point, business, business.standard_unit != point.source_unit
+                )
         self._outputs = outputs
         return self._settings
 
@@ -131,7 +141,7 @@ class CurrentCommanderConfigManager:
         if spec.config_reference != self.revision or binding is None:
             return False
         try:
-            binding[1].coerce(spec.value)
+            binding.business.coerce(spec.value)
         except (TypeError, ValueError, OverflowError):
             return False
         return True
@@ -140,17 +150,13 @@ class CurrentCommanderConfigManager:
         binding = self._outputs.get((spec.device_id, spec.point_id))
         if spec.config_reference != self.revision or binding is None:
             raise PermissionError("not an authorized current-configuration command")
-        point, business = binding
+        point, business = binding.point, binding.business
         try:
             typed = business.coerce(spec.value)
         except (TypeError, ValueError, OverflowError) as exc:
             raise PermissionError("invalid command value") from exc
         value: Any = typed
-        if (
-            isinstance(typed, int | float)
-            and not isinstance(typed, bool)
-            and business.standard_unit != point.source_unit
-        ):
+        if isinstance(typed, int | float) and not isinstance(typed, bool) and binding.convert_units:
             if isinstance(typed, int) and abs(typed) > 2**53:
                 raise ValueError("integer unit conversion would lose precision")
             value = convert_value(float(typed), business.standard_unit, point.source_unit)

@@ -123,7 +123,13 @@ def device_state_record(
         ("CONNECTED" if grid.value is True else "DISCONNECTED") if grid is not None else "UNKNOWN"
     )
     comm = state.signal("comm_state_rep", now)
-    record.communication_state = str(comm.value) if comm is not None else "UNKNOWN"
+    record.communication_state = (
+        "ONLINE"
+        if state.online(now)
+        else "OFFLINE"
+        if comm is not None and (comm.value is False or comm.value == "OFFLINE")
+        else "UNKNOWN"
+    )
     record.participating_p = (
         record.control_authorized_p and device.dispatch_p.value == "participate"
     )

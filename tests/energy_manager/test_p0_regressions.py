@@ -834,8 +834,9 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change(
     inputs.accept(
         ControlInput(Mode.AGC, Source.GRPC, "absolute", 25.0, NOW + 1.02, NOW + 21), now=NOW + 1.02
     )
+    engine.validate_submission(joint, NOW + 1.03)
     with pytest.raises(CandidateSupersededError):
-        engine.validate_submission(joint, NOW + 1.03)
+        engine.validate_submission(joint, joint.expires_at)
     engine.tick_state(
         now_monotonic=2,
         now_utc=NOW + 2,
@@ -996,3 +997,21 @@ async def test_verified_isolation_keeps_coincident_send_slot_for_healthy_devices
     engine.tick_query.return_value = None
     assert not await dispatch.query_due(now_monotonic=5.01)
     remote.poll_unresolved.assert_awaited_once()
+
+
+def test_online_report_does_not_extend_validity_or_hide_offline() -> None:
+    state = _state(_definition("A", p_hi=50.0))
+    assert not state.online(NOW)
+    state = replace(state, signals={**state.signals, "q_meas": Sample(0.0, NOW, "GOOD", 30.0)})
+    assert state.online(NOW)
+    for value, quality, allowed in (
+        (True, "GOOD", True),
+        ("ONLINE", "GOOD", True),
+        (False, "GOOD", False),
+        ("UNKNOWN", "GOOD", False),
+        ("ONLINE", "BAD", False),
+    ):
+        report = Sample(value, NOW, quality, 1.0)
+        updated = replace(state, signals={**state.signals, "comm_state_rep": report})
+        assert updated.controllable("p", NOW + 0.5) is allowed
+        assert not updated.controllable("p", NOW + 1.1)

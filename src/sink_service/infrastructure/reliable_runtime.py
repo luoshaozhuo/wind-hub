@@ -9,7 +9,7 @@ import json
 import logging
 import time
 from collections import deque
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,7 +34,7 @@ from core.configuration.semantic_identity import (
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
-from sink_service.application.history_buffer import Budget, HistoryBuffer, Record
+from sink_service.application.history_buffer import Budget, HistoryBuffer
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.output_quota import OutputQuota
 from sink_service.application.ports.reliable import ReliableMessagePort
@@ -48,17 +48,12 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-from sink_service.infrastructure.history_snapshot import HistorySnapshot
-from sink_service.infrastructure.recovery_window import (
-    DeliveryReceipts,
-    saved_target_binding,
-    verify_target_binding,
-)
 from sink_service.infrastructure.runtime_config import (
     RuntimeDelivery,
     RuntimeSinkPlan,
     bind_projection,
 )
+from sink_service.infrastructure.target_binding import verify_target_binding
 
 _LOG = logging.getLogger(__name__)
 
@@ -165,22 +160,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("Reliable Kafka requires acks=all and enable_idempotence=1")
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
-        self.replay_unconfirmed = ext.get(
-            "business_duplicate_policy"
-        ) == "allow_at_least_once" and json.loads(
-            str(ext.get("dedup_identity_fields") or "[]")
-        ) == ["wind_farm_id", "device_id", "data_level", "sample_time"]
-        self.handoff_count = 0
         self.output_quota: OutputQuota | None = None
-        self._servers = bootstrap
         self._topic = str(ext["topic"])
-        self._source_epoch = ""
         self.target_binding: tuple[Path, str] | None = None
         self._target_epoch: tuple[str, str] | None = None
-        self._receipt_store: DeliveryReceipts | None = None
-        self._receipt_lock = asyncio.Lock()
-        self.snapshot: HistorySnapshot | None = None
-        self.scope = ""
         self.demand = (
             len(points_by_device)
             * 1000
@@ -247,11 +230,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def _durable_id(delivery_id: str) -> str:
         return "wh_" + hashlib.sha256(delivery_id.encode("utf-8")).hexdigest()[:36]
 
-    async def _guard_disposition(self, message: ReliableMessagePort) -> None:
-        if self.target_binding and self._receipt_store is None:
-            await self._verify_target()
-        await super()._guard_disposition(message)
-
     async def _verify_target(self) -> None:
         """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
         if self.output_quota and self.output_quota.quarantined_for_sink(self._definition.sink_id):
@@ -284,72 +262,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._target_epoch = target
         if target != self._target_epoch:
             raise RuntimeError("Kafka generation mismatch")
-
-        if self.target_binding and self._receipt_store is None:
-            async with self._receipt_lock:
-                if self._receipt_store is None:
-                    await self._load_receipts(target)
-
-    async def _load_receipts(self, target: tuple[str, str]) -> None:
-        if self.target_binding is None:
-            raise RuntimeError("missing target binding")
-        directory, service = self.target_binding
-        if not all(part and part != "None" for part in self._source_epoch.split("/")):
-            raise RuntimeError("missing source generation")
-        binding = json.dumps(
-            [
-                self.scope,
-                self._nats["reliable_stream"],
-                self._source_epoch,
-                self._definition.sink_id,
-                self._topic,
-                target,
-            ],
-            separators=(",", ":"),
-        )
-        store = DeliveryReceipts(
-            directory,
-            service,
-            self._definition.delivery_id,
-            binding,
-            2 * self._reliable["pull_max_messages"],
-        )
-        rows = await asyncio.to_thread(store.load)
-        retained = await self._retained(rows)
-        if retained != rows:
-            await asyncio.to_thread(store.save, retained)
-        self._receipts = retained
-        self._receipt_store = store
-
-    async def _retained(self, rows: dict[int, tuple[str, str]]) -> dict[int, tuple[str, str]]:
-        """只有同代源的连续确认下界才可证明确认回包遗失的消息已结清。"""
-        if self._client is None or not any(v[0] == "confirmed" for v in rows.values()):
-            return rows
-        js = self._client.jetstream()
-        name = self._nats["reliable_stream"]
-        stream = await js.stream_info(name)
-        info = await js.consumer_info(name, self._durable_id(self._definition.delivery_id))
-        if f"{stream.created}/{info.created}" != self._source_epoch:
-            raise RuntimeError("reliable source generation changed")
-        floor = info.ack_floor.stream_seq if info.ack_floor else 0
-        return {seq: row for seq, row in rows.items() if seq > floor or row[0] != "confirmed"}
-
-    async def _reclaim_confirmed(self) -> None:
-        retained = await self._retained(self._receipts)
-        if retained != self._receipts:
-            await self._checkpoint(retained)
-            self._receipts = retained
-
-    async def _checkpoint(self, rows: dict[int, tuple[str, str]]) -> None:
-        if self._receipt_store is not None:
-            task = asyncio.create_task(asyncio.to_thread(self._receipt_store.save, rows))
-            try:
-                await asyncio.shield(task)
-            except asyncio.CancelledError:
-                await task
-                raise
-        elif self.target_binding:
-            raise RuntimeError("missing reliable receipt store")
 
     async def start(self) -> None:
         if self._task is not None:
@@ -432,10 +344,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             actual = await js.consumer_info(stream_name, durable)
             if not matches(actual.config) or actual.config.max_ack_pending != limit:
                 raise ValueError("JetStream Durable did not bind requested source")
-            self._source_epoch = (
-                f"{getattr(stream, 'created', None)}/{getattr(actual, 'created', None)}"
-            )
-            self._receipt_store = None
             self._subscription = BoundedPull(
                 client,
                 stream_name,
@@ -461,7 +369,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise
 
     async def stop(self) -> None:
-        self._stop.set()
+        if not self._stop.is_set():
+            self._drain_until = time.monotonic() + self.buffer.budget.drain_ms / 1000
+            self._stop.set()
+        self._wake.set()
         errors: list[Exception] = []
         task = self._task
         if task is not None:
@@ -508,156 +419,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         if self._subscription is None:
             raise RuntimeError("JetStream Durable is not bound")
         return await self._subscription.fetch()
-
-    def _snapshot_file(self, offline: tuple[str, str] | None = None) -> HistorySnapshot | None:
-        target = self._target_epoch or offline
-        if not self.target_binding or target is None:
-            return None
-        if self.snapshot is None:
-            root, service = self.target_binding
-            delivery = self._definition.delivery_id
-            binding = json.dumps(
-                [
-                    service,
-                    self.scope,
-                    self._source_epoch,
-                    self._topic,
-                    target,
-                    delivery,
-                ],
-                separators=(",", ":"),
-            )
-            snapshot = HistorySnapshot(
-                root, service + "/" + delivery, binding, self.buffer.budget.disk
-            )
-            if offline is not None:
-                return snapshot
-            self.snapshot = snapshot
-        return self.snapshot
-
-    async def _read_snapshot(self) -> Record | None:
-        snapshot = self._snapshot_file()
-        if snapshot is None:
-            return None
-        record = await asyncio.to_thread(snapshot.peek)
-        if self._stop.is_set():
-            self._snapshot_read = True
-            return None
-        if record is not None:
-            if record.unconfirmed and not self.replay_unconfirmed:
-                raise RuntimeError("snapshot requires same-key deduplication")
-            # 文件读取期间当前队列可能已经占用预留空间，不能为回放淘汰实时数据。
-            buf = self.buffer
-            if record.size > buf.budget.memory:
-                raise ValueError("snapshot record exceeds memory budget")
-            if len(buf) >= buf.budget.count or buf.used + record.size > buf.budget.memory:
-                self._snapshot_read = True
-                buf.next_replay = time.monotonic() + 0.1
-                return None
-        return record
-
-    def _advance_snapshot(self) -> None:
-        if self.snapshot is None:
-            raise RuntimeError("snapshot binding lost during prefetch")
-        self.snapshot.advance()
-
-    async def save_remaining(self, deadline: float, *, normal_stop: bool = True) -> bool:
-        """冻结未发记录，只有正常停机允许按策略另存未确认的原始写入。"""
-        if self._consuming or self._prefetching:
-            _LOG.error(
-                "history source or snapshot reader still active: %s", self._definition.delivery_id
-            )
-            return False
-        buf = self.buffer
-        pending = tuple(buf.flight) if self._submitted else ()
-        self.handoff_count = 0
-        if (
-            normal_stop
-            and pending
-            and all(item.source is None for item in buf.flight.values())
-            and self.replay_unconfirmed
-            and self._target_epoch
-            and self._source_epoch
-        ):
-            # 保留完整原字节。只有进程退出后才可由同目标的新实例重读。
-            frozen = tuple(replace(item, unconfirmed=True) for item in buf.flight.values())
-            if not await self._save_snapshot(
-                (
-                    *frozen,
-                    *(
-                        r
-                        for r in (*buf.history.values(), *buf.current.values())
-                        if r.source is None
-                    ),
-                ),
-                deadline,
-            ):
-                return False
-            self.handoff_count = len(frozen)
-            return True
-        items = (
-            *(() if pending else buf.flight.values()),
-            *buf.history.values(),
-            *buf.current.values(),
-        )
-        # 源未确认的记录仍由原 Durable 持有，不能交给第二条快照回放路径。
-        items = tuple(item for item in items if item.source is None)
-        if items and not await self._save_snapshot(items, deadline):
-            return False
-        if normal_stop and pending and self._receipt_store and self._submitted:
-            # 只在真实原生调用尚未返回且整组有同代持久证据时交回来源。
-            flight = tuple(buf.flight.values())
-            if flight and all(r.source is not None for r in flight):
-                try:
-                    saved = await asyncio.to_thread(self._receipt_store.load)
-                except (ValueError, OSError):
-                    _LOG.exception("source handoff receipt unavailable")
-                    return False
-                if (
-                    self._submitted
-                    and tuple(buf.flight) == pending
-                    and all(
-                        saved.get(r.stream_sequence, ("", ""))[1]
-                        == hashlib.sha256(r.payload).hexdigest()
-                        for r in flight
-                    )
-                ):
-                    self.handoff_count = len(flight)
-                    return True
-        if pending and self._task is not None:
-            await asyncio.wait({self._task}, timeout=max(0.0, deadline - time.monotonic()))
-            # 冻结后才明确失败的部分已回到历史队列。仅补存这些原序号，不重发未知项。
-            late = tuple(
-                buf.history[seq]
-                for seq in pending
-                if seq in buf.history and buf.history[seq].source is None
-            )
-            if late:
-                return await self._save_snapshot(late, deadline)
-        return True
-
-    async def _save_snapshot(self, items: tuple[Record, ...], deadline: float) -> bool:
-        try:
-            offline = None
-            if self._target_epoch is None and self.target_binding:
-                directory, service = self.target_binding
-                offline = await asyncio.to_thread(
-                    saved_target_binding, directory, service, self._definition.sink_id, self._topic
-                )
-            snapshot = self._snapshot_file(offline)
-            if snapshot is None or self._snapshot_error:
-                raise RuntimeError("no verified history snapshot binding")
-            await asyncio.to_thread(snapshot.save, items, deadline)
-            # 原子替换后，旧文件的预读偏移不再适用于新文件。
-            self.snapshot = None
-            return True
-        except Exception:
-            _LOG.exception(
-                "history snapshot failed for %s, %d records at risk",
-                self._definition.delivery_id,
-                len(items),
-            )
-            return False
 
     def _compile_columns(
         self, binding: SemanticBinding, device_config_id: str, table_id: str

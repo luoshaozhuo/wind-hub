@@ -218,7 +218,7 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
             "backup_root='/app/data/configuration/backups',max_workers=16,"
             "max_concurrent_queries=64 WHERE id='configuration'"
         )
-        if profile in {"control", "control_safety", "dcems_control"}:
+        if profile in {"control", "control_safety", "dcems_control", "three_exit"}:
             # 和 station_bundle 一致。G1 必须交给 Commander，只有 G2 可安装到模型。
             task = "gateway:gw-g1-wtg"
             (raw,) = conn.execute("SELECT control FROM task_gateway WHERE id=?", (task,)).fetchone()

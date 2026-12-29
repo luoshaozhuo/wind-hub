@@ -175,12 +175,20 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             await self._boundary.invalid(context, exc)
             raise
 
-    def _devices(self) -> list[commander_pb2.Device]:
+    def _devices(self, requested: str | None = None) -> list[commander_pb2.Device]:
         config = self._boundary.service.config_manager
         snapshot = config.snapshot
         devices: list[commander_pb2.Device] = []
         blocked = self._boundary.service.health().blocked_devices
-        for device_id, device in sorted(snapshot.site.devices.items()):
+        if requested is None:
+            entries = sorted(snapshot.site.devices.items())
+        else:
+            key = DeviceId(requested)
+            found = snapshot.site.devices.get(key)
+            if found is None:
+                return []
+            entries = [(key, found)]
+        for device_id, device in entries:
             model = snapshot.device_models[device.device_model_id]
             table = snapshot.point_tables[model.point_table_id]
             devices.append(
@@ -214,9 +222,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
     async def GetDevice(self, request: Any, context: Any) -> Any:
         await self._boundary.require(context, "query")
         try:
-            return commander_pb2.GetDeviceResponse(
-                device=next(item for item in self._devices() if item.device_id == request.id)
-            )
+            return commander_pb2.GetDeviceResponse(device=next(iter(self._devices(request.id))))
         except StopIteration:
             await context.abort(grpc.StatusCode.NOT_FOUND, "device not found")
         except Exception as exc:

@@ -83,6 +83,9 @@ class WatchHub:
                 raise ValueError("control execution Watch requires farm scope")
         return selected
 
+    def has_subscribers(self, topic: str) -> bool:
+        return not self._closed and bool(self._listeners[topic])
+
     async def publish(self, topic: str, message: Message, config_hash: str) -> None:
         expected = self._PAYLOADS.get(topic)
         if expected is None or not isinstance(message, expected) or not config_hash:

@@ -136,6 +136,8 @@ def migrate(source: Path, output: Path, *, control_period_s: float | None = None
         old.backup(db)
         ref.executescript(ddl.read_text())
         db.row_factory = sqlite3.Row
+        if "snapshot_max_bytes" in {r[1] for r in db.execute("PRAGMA table_info(serv_sink)")}:
+            db.execute("ALTER TABLE serv_sink DROP COLUMN snapshot_max_bytes")
         columns = {r[1] for r in db.execute("PRAGMA table_info(task_commander)")}
         current = {r[1] for r in ref.execute("PRAGMA table_info(task_commander)")}
         if columns == (current - {"control_points"}) | {"gateway_task_id"}:

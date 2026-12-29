@@ -70,3 +70,23 @@ def test_reject_external_publication(service):
     with pytest.raises(ValueError):
         check({"services": {"dcems": service}})
     check({"services": {"dcems": {"ports": [{"host_ip": "127.0.0.1"}, {"host_ip": "::1"}]}}})
+
+
+def test_offline_removal_preserves_sink_settings(tmp_path):
+    old, new = tmp_path / "source", tmp_path / "result"
+    old.write_bytes(Path("tests/fixtures/worlds/em.sqlite3").read_bytes())
+    with closing(sqlite3.connect(old)) as db:
+        expected = db.execute("SELECT * FROM serv_sink").fetchall()
+        assert expected
+        db.execute(
+            "ALTER TABLE serv_sink ADD COLUMN snapshot_max_bytes INTEGER NOT NULL "
+            "DEFAULT 1000 CHECK(snapshot_max_bytes>0)"
+        )
+    original = old.read_bytes()
+    migrate(old, new)
+    assert original == old.read_bytes()
+    with closing(sqlite3.connect(new)) as db:
+        assert db.execute("SELECT * FROM serv_sink").fetchall() == expected
+        assert "snapshot_max_bytes" not in {
+            r[1] for r in db.execute("PRAGMA table_info(serv_sink)")
+        }

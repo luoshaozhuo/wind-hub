@@ -36,6 +36,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
         "storage_quality",
         "capacity",
         "control",
+        "three_exit",
     ],
 )
 def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
@@ -74,7 +75,7 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
         assert len({v["tdengine_sql"] for v in data["storage_levels"].values()}) == 3
         for name, entry in data["storage_levels"].items():
             assert (" AS DOUBLE)" in entry["tdengine_sql"]) == (name != "RAW")
-    if profile == "control":
+    if profile in {"control", "three_exit"}:
         with closing(sqlite3.connect(source)) as db:
             controls = {
                 gateway: json.loads(raw)
