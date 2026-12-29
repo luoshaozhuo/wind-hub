@@ -435,6 +435,24 @@ class KafkaOutput:
         """进程退出时冻结新提交。已交给生产者的批次仍由原确认任务负责。"""
         self._admission.freeze(deadline)
 
+    async def close_for_exit(self) -> None:
+        """仅限即将退出的独占子进程。停止连接，不声明未决写入成功。"""
+        if not self._admission.frozen:
+            raise RuntimeError("Kafka submissions are not frozen")
+        producer = self._producer
+        if producer is None:
+            return
+        self._closing = True
+        # 幂等 Producer.stop 会等待所有确认。排空期已过，只给连接清理留短窗。
+        timer = asyncio.timeout(0.25)
+        try:
+            async with timer:
+                await producer.stop()
+        except TimeoutError:
+            if not timer.expired():
+                raise
+            await producer.client.close()
+
     def _invalidate_partition_cache(self, _cluster: Any) -> None:
         """Never reuse a partition selected from obsolete broker metadata."""
         self._partition_cache.clear()

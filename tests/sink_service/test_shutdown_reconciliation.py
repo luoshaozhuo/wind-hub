@@ -85,7 +85,8 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown(monkeypatch)
         process.is_alive.return_value = True
         runtime._children[role] = _Child(role, process, Mock(), "v")
 
-    async def shutdown(child, command, *, timeout):
+    async def shutdown(child, command, *, timeout, final):
+        assert final == (child.role == "reliable")
         assert command == "SHUTDOWN" and 0 < timeout < 30
         if child.role == "reliable":
             await asyncio.wait_for(released.wait(), 1)
@@ -254,3 +255,82 @@ with ExitStack() as stack:
     with ExitStack() as stack, pytest.raises(RuntimeError, match="Legacy"):
         hold_history_targets(stack, paths)
     assert path.read_text() == "unresolved"
+
+
+@pytest.mark.parametrize("case", ["offline", "reload", "admitting", "quarantine", "close_error"])
+async def test_final_shutdown_only_defers_unconfirmed_kafka(case: str) -> None:
+    import time
+    from unittest.mock import AsyncMock
+
+    from sink_service.infrastructure.worker_process import SinkDataWorker
+
+    worker = object.__new__(SinkDataWorker)
+    producer = Mock(pending_confirmation_groups=1, close_for_exit=AsyncMock())
+    if case == "close_error":
+        producer.close_for_exit.side_effect = OSError("close failed")
+    worker._producers = {"k": producer}
+    worker._reliable_quota = Mock(
+        in_flight=1, quarantined_endpoints={"k"} if case == "quarantine" else set()
+    )
+    task = asyncio.create_task(asyncio.Event().wait())
+    runtime = Mock(_task=task, _submitted=True, _admitting=case == "admitting")
+    runtime._definition.sink_id = "k"
+    runtime._client.close = AsyncMock()
+    runtime.buffer.budget.drain_ms = 1
+    runtime.buffer.flight = {1: Mock()}
+    worker._reliable = {"history": runtime}
+    try:
+        deadline = time.monotonic() + 0.2
+        if case == "offline":
+            assert await worker.drain_reliable(deadline, final=True)
+            producer.close_for_exit.assert_awaited_once()
+            runtime._client.close.assert_awaited_once()
+            assert not worker._started
+        elif case == "close_error":
+            with pytest.raises(OSError, match="close failed"):
+                await worker.drain_reliable(deadline, final=True)
+            assert worker._shutdown_failed
+        else:
+            with pytest.raises(RuntimeError, match="UNSETTLED"):
+                await worker.drain_reliable(deadline, final=case != "reload")
+            producer.close_for_exit.assert_not_awaited()
+        assert not task.done()
+        assert worker._reliable_quota.in_flight == 1
+        runtime.buffer.flight[1].source.ack.assert_not_called()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.parametrize("fault", ["none", "offline", "native_timeout", "client_error"])
+async def test_exit_close_requires_frozen_admission_and_propagates_failures(fault: str) -> None:
+    import time
+    from unittest.mock import AsyncMock
+
+    from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
+
+    adapter = KafkaOutput(servers=["localhost:9092"], topic="history", timeout_ms=500)
+    client = Mock(close=AsyncMock())
+    producer = Mock(stop=AsyncMock(), client=client)
+    adapter._producer = producer
+    with pytest.raises(RuntimeError, match="not frozen"):
+        await adapter.close_for_exit()
+    producer.stop.assert_not_awaited()
+    adapter.freeze_submissions(time.monotonic())
+    if fault == "native_timeout":
+        producer.stop.side_effect = TimeoutError("producer failure")
+        with pytest.raises(TimeoutError, match="producer failure"):
+            await adapter.close_for_exit()
+        client.close.assert_not_awaited()
+    elif fault == "none":
+        await adapter.close_for_exit()
+        producer.stop.assert_awaited_once()
+    else:
+        producer.stop.side_effect = asyncio.Event().wait
+        if fault == "client_error":
+            client.close.side_effect = OSError("transport failure")
+            with pytest.raises(OSError, match="transport failure"):
+                await adapter.close_for_exit()
+        else:
+            await adapter.close_for_exit()
+        client.close.assert_awaited_once()

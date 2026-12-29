@@ -165,8 +165,12 @@ class SinkDataWorker:
             raise
         self._started = True
 
-    async def drain_reliable(self, deadline: float) -> None:
-        """同步停止拉取，限时排空。未确认消息只由原 Durable 重投。"""
+    async def drain_reliable(self, deadline: float, *, final: bool = False) -> bool:
+        """停拉并排空。仅整机停服可将未确认批次留给原 Durable 重投。
+
+        Returns:
+            True 要求退出独占事件循环后再回复，不能复用该进程或释放写入许可。
+        """
         now = time.monotonic()
         freeze_at = deadline - min(1.0, max(0.0, deadline - now) / 2)
         for r in self._reliable.values():
@@ -181,7 +185,25 @@ class SinkDataWorker:
 
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:
-            _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
+            until = max(r._drain_until for r in self._reliable.values()) if final else deadline
+            done, pending = await asyncio.wait(tasks, timeout=max(0.0, until - time.monotonic()))
+            while pending and final and time.monotonic() < deadline:
+                if (
+                    all(not t.cancelled() and t.exception() is None for t in done)
+                    and self._only_kafka_pending()
+                ):
+                    self._shutdown_failed = True
+                    async with asyncio.timeout(max(0.0, deadline - time.monotonic())):
+                        await self._close_for_exit()
+                    self._started = False
+                    self._shutdown_failed = False
+                    return True
+                finished, pending = await asyncio.wait(
+                    pending,
+                    timeout=max(0.0, deadline - time.monotonic()),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                done.update(finished)
             if pending:
                 self._shutdown_failed = True
                 _LOG.error(
@@ -192,6 +214,37 @@ class SinkDataWorker:
                 )
                 raise RuntimeError("UNSETTLED: reliable tasks have not stopped")
         await self.stop()
+        return False
+
+    def _only_kafka_pending(self) -> bool:
+        """拒绝把接收卡死、隔离中的端点或非 Kafka 阻塞归为未确认写入。"""
+        quota = self._reliable_quota
+        if quota is None or not quota.in_flight or quota.quarantined_endpoints:
+            return False
+        for r in self._reliable.values():
+            if r._task is None or r._task.done():
+                continue
+            producer = self._producers.get(r._definition.sink_id)
+            if (
+                r._admitting
+                or not r._submitted
+                or not r.buffer.flight
+                or producer is None
+                or not producer.pending_confirmation_groups
+            ):
+                return False
+        return True
+
+    async def _close_for_exit(self) -> None:
+        """保持进程互斥。先关闭输出，再关闭来源；任何失败均阻止正常退出回执。"""
+        _LOG.warning(
+            "Kafka shutdown unconfirmed, retaining source: records=%d",
+            sum(len(r.buffer.flight) for r in self._reliable.values()),
+        )
+        await asyncio.gather(*(p.close_for_exit() for p in self._producers.values()))
+        await asyncio.gather(
+            *(r._client.close() for r in self._reliable.values() if r._client is not None)
+        )
 
     def set_budget(self, settings: dict[str, int]) -> None:
         """先核实所有任务，任何一项缩容失败均不更新。"""
@@ -453,7 +506,7 @@ async def _worker_loop(
     config_hash: str,
     initially_stopped: tuple[str, ...],
     marker_paths: tuple[str, ...],
-) -> None:
+) -> str | None:
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     worker = SinkDataWorker(source, role, frozenset(initially_stopped))
@@ -509,8 +562,10 @@ async def _worker_loop(
                     result = worker.status()
                 elif command == "SHUTDOWN":
                     if marker:
-                        await worker.drain_reliable(float(request["drain_until"]))
-
+                        if await worker.drain_reliable(
+                            float(request["drain_until"]), final=request.get("final") is True
+                        ):
+                            return request_id
                     else:
                         await worker.stop()
                     _send(
@@ -520,7 +575,7 @@ async def _worker_loop(
                             "ok": True,
                         },
                     )
-                    return
+                    return None
                 else:
                     raise ValueError("unknown Sink IPC command")
                 _send(connection, {"request_id": request_id, "ok": True, **result})
@@ -541,6 +596,7 @@ async def _worker_loop(
                     # A failed shutdown must not become a clean exit after EOF.
                     # The outer entrypoint emits FAILED and exits nonzero.
                     raise
+        return None
     finally:
         if "metric_task" in locals():
             metric_task.cancel()
@@ -725,11 +781,14 @@ def sink_worker_entry(
         if role == "reliable":
             with contextlib.ExitStack() as stack:
                 hold_history_targets(stack, marker_paths)
-                asyncio.run(
+                deferred = asyncio.run(
                     _worker_loop(
                         connection, role, config_bytes, config_hash, initially_stopped, marker_paths
                     )
                 )
+                if deferred is not None:
+                    # 事件循环和原生任务均已结束，仍持有互斥锁。Main 必须再核实进程退出。
+                    _send(connection, {"request_id": deferred, "ok": True})
             return
         asyncio.run(
             _worker_loop(
