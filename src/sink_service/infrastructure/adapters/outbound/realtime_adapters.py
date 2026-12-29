@@ -414,12 +414,15 @@ class RedisOutput:
                         index for index, status in enumerate(results) if status in (-1, 0)
                     ),
                 )
-            except Exception as exc:
+            except (Exception, asyncio.CancelledError) as exc:
                 # The script may have executed before its reply was lost.
                 # Stable sample IDs and versions protect a subsequent retry.
                 self._writer = None
                 self._reader = None
                 writer.transport.abort()
+                # 取消后仍可能收到旧应答，下次写入必须重新建立会话。
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
                 return BatchOutcome(
                     (),
                     (),

@@ -434,3 +434,35 @@ async def test_nonfinite_value_rejects_entire_redis_batch(redis_service: str, va
         assert outcome.error and not outcome.settled and not outcome.native_unknown
         assert await chain.reader.get(chain.key()) is None
         assert await chain.reader.get(chain.key().removesuffix("p1") + invalid.point_id) is None
+
+
+async def test_cancelled_redis_reply_cannot_confirm_next_conflict(
+    redis_service: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """取消已提交的批次后，下一笔冲突不能读到上一次的成功应答。"""
+    async with _Chain(redis_service) as chain:
+        submitted = asyncio.Event()
+        read = chain.writer._integer_array
+
+        async def pause(count: int) -> list[int]:
+            submitted.set()
+            await asyncio.Event().wait()
+            return await read(count)
+
+        item = _sample(sample_time=datetime.now(UTC))
+        with monkeypatch.context() as patch:
+            patch.setattr(chain.writer, "_integer_array", pause)
+            task = asyncio.create_task(chain.writer.write_batch((item,)))
+            try:
+                async with asyncio.timeout(1):
+                    await submitted.wait()
+                    while await chain.value() is None:
+                        await asyncio.sleep(0.001)
+            finally:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+        conflict = replace(item, sample_id="different", value=2.0)
+        result = await chain.writer.write_batch((conflict,))
+        assert not result.delivered and result.permanent == (0,)
+        assert await chain.value() == item.value
