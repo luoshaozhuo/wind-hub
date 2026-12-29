@@ -1,0 +1,3 @@
+ack,k,saved,same,final,metadata,td Counter({('1', 1, '-', 0, '-', 1, 1): 12706})
+files Counter()
+duplicate keys 0 conflict 0

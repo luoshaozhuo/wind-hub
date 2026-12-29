@@ -1,0 +1,1 @@
+cold3 Counter({('main', 'linked'): 5725, ('warmup', 'linked'): 587, ('end', 'linked'): 40, ('main', 'no_independent_match'): 24, ('warmup', 'no_independent_match'): 5})

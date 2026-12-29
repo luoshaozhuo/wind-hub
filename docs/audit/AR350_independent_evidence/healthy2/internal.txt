@@ -1,0 +1,1 @@
+healthy2 {'slots': 300, 'want': 6000, 'accepted': 5880, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 298, 'gap': 120, 'expired': 0, 'decision-NO_VALID_CANDIDATE': 2, 'wall_only': 0}

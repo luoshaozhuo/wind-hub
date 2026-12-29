@@ -1,0 +1,1 @@
+cold1 {'slots': 300, 'want': 6000, 'accepted': 5960, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 300, 'gap': 40, 'expired': 0, 'wall_only': 0}

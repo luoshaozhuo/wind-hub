@@ -1,0 +1,1 @@
+reentry3 Counter({('main', 'linked'): 1728, ('warmup', 'linked'): 582, ('end', 'linked'): 29, ('warmup', 'no_independent_match'): 18, ('main', 'no_independent_match'): 12, ('end', 'no_independent_match'): 11})

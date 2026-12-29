@@ -1,0 +1,4 @@
+tests/core/protocol/ads/test_stability.py::test_ads_notification_planner_soak
+tests/core/protocol/ads/test_stability.py::test_real_ads_session_soak
+tests/core/protocol/iec104/test_stability.py::test_iec104_long_soak_with_session_replacement
+tests/core/protocol/modbus/test_stability.py::test_modbus_long_soak_with_repeated_reconnect

@@ -1,0 +1,4 @@
+diff --git a/tests/test_storage_slot_reconciliation.py b/tests/storage_service/test_storage_slot_reconciliation.py
+similarity index 100%
+rename from tests/test_storage_slot_reconciliation.py
+rename to tests/storage_service/test_storage_slot_reconciliation.py

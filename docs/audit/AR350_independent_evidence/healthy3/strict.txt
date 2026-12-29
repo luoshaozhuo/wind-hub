@@ -1,0 +1,1 @@
+healthy3 Counter({('main', 'linked'): 5775, ('warmup', 'linked'): 550, ('main', 'no_independent_match'): 225, ('warmup', 'no_independent_match'): 50, ('end', 'linked'): 20})

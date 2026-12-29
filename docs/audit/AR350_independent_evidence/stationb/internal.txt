@@ -1,0 +1,1 @@
+stationb {'slots': 300, 'want': 1800, 'accepted': 1800, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 300, 'gap': 0, 'expired': 0, 'wall_only': 0}

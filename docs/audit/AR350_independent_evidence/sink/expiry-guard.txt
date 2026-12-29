@@ -1,0 +1,4 @@
+bad 400 750
+not_collected 400 1099
+after measurement deadline not_collected
+after original expiry, prior-to-invalidation GOOD rejected

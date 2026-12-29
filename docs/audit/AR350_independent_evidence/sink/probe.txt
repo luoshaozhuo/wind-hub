@@ -1,0 +1,16 @@
+
+async def test_ar350_expiry(redis_service: str) -> None:
+    async with _Chain(redis_service) as chain:
+        stamp = datetime.now(UTC) - timedelta(milliseconds=800)
+        good = _sample(sample_time=stamp, max_staleness_ms=1200)
+        assert (await chain.writer.write_batch((good,))).delivered == (0,)
+        initial = await chain.reader.pttl(chain.key())
+        for i, quality in enumerate(("bad", "not_collected"), 1):
+            bad = replace(good, sample_time=stamp + timedelta(milliseconds=i * 350),
+                          sample_id=f'bad{i}', quality=quality, value=None)
+            assert (await chain.writer.write_batch((bad,))).delivered == (0,)
+            print(quality, initial, await chain.reader.pttl(chain.key()))
+        await asyncio.sleep(0.55)
+        raw = await chain.reader.get(chain.key())
+        print('after measurement deadline', json.loads(raw)['quality'] if raw else None)
+        assert raw is None or json.loads(raw)["value"] is None

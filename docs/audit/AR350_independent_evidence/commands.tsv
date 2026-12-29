@@ -1,0 +1,258 @@
+collect	2026-12-29T19:11:21,611126466+08:00	2026-12-29T19:11:25,645893605+08:00	0	python\ -m\ pytest\ --collect-only\ -q
+arch	2026-12-29T19:11:21,611126493+08:00	2026-12-29T19:11:22,894286826+08:00	1	python\ scripts/check_test_structure.py
+imports	2026-12-29T19:11:21,611126505+08:00	2026-12-29T19:11:21,754591827+08:00	0	lint-imports
+web	2026-12-29T19:11:21,611126582+08:00	2026-12-29T19:11:35,441457717+08:00	0	npm\ run\ build
+raw	2026-12-29T19:11:21,611465955+08:00	2026-12-29T19:11:22,021833956+08:00	0	python\ -m\ pytest\ -q\ tests/test_storage_slot_reconciliation.py\ --junitxml=AR350.work/raw.xml
+proto	2026-12-29T19:11:21,611469223+08:00	2026-12-29T19:11:21,832349517+08:00	0	python\ scripts/generate_rpc.py\ --check
+fmt	2026-12-29T19:11:21,611474469+08:00	2026-12-29T19:11:21,663821927+08:00	0	ruff\ format\ --check\ src\ tests\ scripts
+lint	2026-12-29T19:11:21,611552363+08:00	2026-12-29T19:11:21,657499310+08:00	0	ruff\ check\ src\ tests\ scripts
+types	2026-12-29T19:11:21,611558988+08:00	2026-12-29T19:11:23,371337869+08:00	0	mypy\ --strict\ src
+ui	2026-12-29T19:11:35,444363356+08:00	2026-12-29T19:11:41,084125006+08:00	0	npm\ test\ --\ --reporter=junit\ --outputFile=AR350.work/ui.xml
+arch2	2026-12-29T19:11:40,802446587+08:00	2026-12-29T19:11:42,013958154+08:00	0	python\ scripts/check_test_structure.py
+raw2	2026-12-29T19:11:42,019189255+08:00	2026-12-29T19:11:42,333334279+08:00	0	python\ -m\ pytest\ -q\ tests/storage_service/test_storage_slot_reconciliation.py\ --junitxml=AR350.work/raw2.xml
+sink_service	2026-12-29T19:11:42,338019691+08:00	2026-12-29T19:11:59,090248798+08:00	0	python\ -m\ pytest\ tests/sink_service\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/sink_service.xml
+energy_evaluator	2026-12-29T19:11:42,338093719+08:00	2026-12-29T19:11:42,933943699+08:00	5	python\ -m\ pytest\ tests/energy_evaluator\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/energy_evaluator.xml
+energy_manager	2026-12-29T19:11:42,338093746+08:00	2026-12-29T19:11:43,179226982+08:00	0	python\ -m\ pytest\ tests/energy_manager\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/energy_manager.xml
+contracts	2026-12-29T19:11:42,338221957+08:00	2026-12-29T19:11:43,599033574+08:00	0	python\ -m\ pytest\ tests/contracts\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/contracts.xml
+cli	2026-12-29T19:11:42,338306345+08:00	2026-12-29T19:11:43,116298966+08:00	0	python\ -m\ pytest\ tests/cli\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/cli.xml
+commander	2026-12-29T19:11:42,338325388+08:00	2026-12-29T19:11:43,104600044+08:00	0	python\ -m\ pytest\ tests/commander\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/commander.xml
+collector	2026-12-29T19:11:42,338501496+08:00	2026-12-29T19:11:43,431931370+08:00	0	python\ -m\ pytest\ tests/collector\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/collector.xml
+configuration_service	2026-12-29T19:11:42,338745245+08:00	2026-12-29T19:11:43,142290524+08:00	5	python\ -m\ pytest\ tests/configuration_service\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/configuration_service.xml
+storage_service	2026-12-29T19:11:42,339233912+08:00	2026-12-29T19:11:43,571364233+08:00	0	python\ -m\ pytest\ tests/storage_service\ -m\ unit\ and\ not\ performance\ and\ not\ hardware\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ -q\ --junitxml=AR350.work/storage_service.xml
+build	2026-12-29T19:11:54,063803489+08:00	2026-12-29T19:12:06,881596803+08:00	0	python\ -m\ tests.cross_module.build_candidate
+fncollector	2026-12-29T19:12:06,213916422+08:00	2026-12-29T19:12:10,764277479+08:00	0	python\ -m\ pytest\ tests/collector\ -q\ -m\ \(functional\ or\ reliability\)\ and\ not\ hardware\ and\ not\ real_service\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ and\ not\ benchmark\ --junitxml=AR350.work/fncollector.xml
+fnconfiguration_service	2026-12-29T19:12:06,213916464+08:00	2026-12-29T19:12:25,096169415+08:00	0	python\ -m\ pytest\ tests/configuration_service\ -q\ -m\ \(functional\ or\ reliability\)\ and\ not\ hardware\ and\ not\ real_service\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ and\ not\ benchmark\ --junitxml=AR350.work/fnconfiguration_service.xml
+finalcollect	2026-12-29T19:12:06,214332621+08:00	2026-12-29T19:12:09,350571527+08:00	0	python\ -m\ pytest\ --collect-only\ -q
+fnenergy_evaluator	2026-12-29T19:12:06,214392448+08:00	2026-12-29T19:12:11,674114482+08:00	0	python\ -m\ pytest\ tests/energy_evaluator\ -q\ -m\ \(functional\ or\ reliability\)\ and\ not\ hardware\ and\ not\ real_service\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ and\ not\ benchmark\ --junitxml=AR350.work/fnenergy_evaluator.xml
+fnsink_service	2026-12-29T19:12:06,214468441+08:00	2026-12-29T19:12:52,558253796+08:00	1	python\ -m\ pytest\ tests/sink_service\ -q\ -m\ \(functional\ or\ reliability\)\ and\ not\ hardware\ and\ not\ real_service\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ and\ not\ benchmark\ --junitxml=AR350.work/fnsink_service.xml
+fnenergy_manager	2026-12-29T19:12:06,214526077+08:00	2026-12-29T19:12:10,027717910+08:00	0	python\ -m\ pytest\ tests/energy_manager\ -q\ -m\ \(functional\ or\ reliability\)\ and\ not\ hardware\ and\ not\ real_service\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ and\ not\ benchmark\ --junitxml=AR350.work/fnenergy_manager.xml
+normal	2026-12-29T19:12:24,379674536+08:00	2026-12-29T19:15:00,816769629+08:00	0	bash\ AR350.work/off\ normal
+queue	2026-12-29T19:13:12,283237104+08:00	2026-12-29T19:22:16,740866245+08:00	0	bash\ AR350.work/queue
+late	2026-12-29T19:13:22,916500566+08:00	2026-12-29T19:13:23,500901794+08:00	0	python\ -m\ pytest\ -q\ tests/sink_service/delivery/test_reliable_window.py\ -k\ late_pong\ --junitxml=AR350.work/late.xml
+ack	2026-12-29T19:13:23,506500750+08:00	2026-12-29T19:13:24,660236594+08:00	0	python\ -m\ pytest\ -q\ tests/sink_service/delivery/test_reliable_window.py\ -k\ two_ack\ --junitxml=AR350.work/ack.xml
+playwright	2026-12-29T19:14:47,742241329+08:00	2026-12-29T19:14:52,557764130+08:00	0	npm\ run\ test:e2e:mock\ --\ --workers=1\ --output=AR350.work/playwright
+historic	2026-12-29T19:14:55,477253159+08:00	2026-12-29T19:15:01,894078967+08:00	0	bash\ AR350.work/history
+normalclone	2026-12-29T19:15:03,384894667+08:00	2026-12-29T19:15:14,232450137+08:00	0	bash\ AR350.work/closed\ normal
+normalcalc	2026-12-29T19:15:14,235248283+08:00	2026-12-29T19:15:15,570156841+08:00	0	bash\ AR350.work/sinkcalc\ normal
+kill	2026-12-29T19:15:15,573221548+08:00	2026-12-29T19:19:47,736301971+08:00	0	bash\ AR350.work/off\ kill
+chain	2026-12-29T19:16:43,457647764+08:00	2026-12-29T19:51:30,971349420+08:00	0	bash\ AR350.work/chain
+killclone	2026-12-29T19:19:47,742874904+08:00	2026-12-29T19:19:59,246550834+08:00	0	bash\ AR350.work/closed\ kill
+killcalc	2026-12-29T19:19:59,250196490+08:00	2026-12-29T19:20:01,145773425+08:00	0	bash\ AR350.work/sinkcalc\ kill
+recover	2026-12-29T19:20:01,148944050+08:00	2026-12-29T19:22:04,450201854+08:00	0	bash\ AR350.work/cleanstop\ recover
+recoverclone	2026-12-29T19:22:04,457049688+08:00	2026-12-29T19:22:15,464699993+08:00	0	bash\ AR350.work/closed\ recover
+recovercalc	2026-12-29T19:22:15,467057592+08:00	2026-12-29T19:22:16,737482205+08:00	0	bash\ AR350.work/sinkcalc\ recover
+levels	2026-12-29T19:22:20,364533778+08:00	2026-12-29T19:23:25,880445944+08:00	0	python\ -m\ pytest\ -q\ -rs\ --tb=short\ tests/e2e/test_storage_levels.py\ --junitxml=AR350.work/levels.xml
+first	2026-12-29T19:23:25,883632005+08:00	2026-12-29T19:27:00,429894863+08:00	0	bash\ AR350.work/matrixrun\ cold1
+cold1	2026-12-29T19:23:25,906041274+08:00	2026-12-29T19:26:55,449945230+08:00	0	bash\ AR350.work/ten\ cold1
+cold1launch	2026-12-29T19:23:25,963759925+08:00	2026-12-29T19:24:02,948951697+08:00	0	bash\ AR350.work/cold1/launch\ ar350cold1\ em
+cold1record	2026-12-29T19:24:03,713896588+08:00	2026-12-29T19:26:49,835328836+08:00	0	bash\ AR350.work/cold1/record
+cold1seal	2026-12-29T19:26:49,837778287+08:00	2026-12-29T19:26:55,445010974+08:00	0	bash\ AR350.work/cold1/seal
+cold1calc	2026-12-29T19:26:55,452960990+08:00	2026-12-29T19:26:59,223623505+08:00	0	bash\ AR350.work/derive\ cold1
+cold1after	2026-12-29T19:26:59,226678323+08:00	2026-12-29T19:26:59,895235356+08:00	0	bash\ AR350.work/after\ cold1
+cold1dispatch	2026-12-29T19:26:59,898167749+08:00	2026-12-29T19:27:00,425891620+08:00	0	bash\ AR350.work/exportcmd\ cold1
+vctrl08	2026-12-29T19:27:03,647458105+08:00	2026-12-29T19:29:02,735292270+08:00	0	bash\ AR350.work/vendor\ ctrl08
+h5a	2026-12-29T19:29:02,739114845+08:00	2026-12-29T19:31:04,289604265+08:00	0	bash\ AR350.work/normalcol\ h5a\ 5
+last	2026-12-29T19:29:54,736872749+08:00	2026-12-29T20:02:15,632772211+08:00	0	bash\ AR350.work/last
+h5aresult	2026-12-29T19:31:04,293276507+08:00	2026-12-29T19:31:04,424346108+08:00	0	python\ AR350.work/pub/poll.py\ AR350.work/h5a
+h10a	2026-12-29T19:31:04,427124372+08:00	2026-12-29T19:33:12,588860477+08:00	0	bash\ AR350.work/normalcol\ h10a\ 10
+h10aresult	2026-12-29T19:33:12,592037193+08:00	2026-12-29T19:33:12,819247718+08:00	0	python\ AR350.work/pub/poll.py\ AR350.work/h10a
+stationb	2026-12-29T19:33:12,821990992+08:00	2026-12-29T19:36:51,922859094+08:00	0	bash\ AR350.work/startB\ stationb
+stationblaunch	2026-12-29T19:33:12,909149653+08:00	2026-12-29T19:33:51,246677467+08:00	0	bash\ AR350.work/stationb/launch\ ar350stationb\ em
+stationbrecord	2026-12-29T19:33:51,955312712+08:00	2026-12-29T19:36:46,594124510+08:00	0	bash\ AR350.work/stationb/record
+stationbseal	2026-12-29T19:36:46,597129423+08:00	2026-12-29T19:36:51,918694861+08:00	0	bash\ AR350.work/stationb/seal
+eecold1	2026-12-29T19:36:51,110467153+08:00	2026-12-29T19:37:07,884939046+08:00	0	bash\ AR350.work/offlineEE\ cold1
+stationbderive	2026-12-29T19:36:51,925742641+08:00	2026-12-29T19:36:52,670697492+08:00	0	bash\ AR350.work/derive\ stationb
+stationbafter	2026-12-29T19:36:52,673594607+08:00	2026-12-29T19:36:52,843679193+08:00	0	bash\ AR350.work/after\ stationb
+stationbexportcmd	2026-12-29T19:36:52,846904003+08:00	2026-12-29T19:36:53,457989954+08:00	0	bash\ AR350.work/exportcmd\ stationb
+stepb	2026-12-29T19:36:53,460779424+08:00	2026-12-29T19:40:42,610798384+08:00	0	bash\ AR350.work/startStepB\ stepb
+stepblaunch	2026-12-29T19:36:53,524139773+08:00	2026-12-29T19:37:31,017659552+08:00	0	bash\ AR350.work/stepb/launch\ ar350stepb\ em
+eestb	2026-12-29T19:37:07,888557295+08:00	2026-12-29T19:37:10,125912339+08:00	0	bash\ AR350.work/offlineEE\ stationb
+stepbrecord	2026-12-29T19:37:31,722705799+08:00	2026-12-29T19:40:38,960199711+08:00	0	bash\ AR350.work/stepb/record
+verifycold1	2026-12-29T19:37:32,297322081+08:00	2026-12-29T19:37:33,081351410+08:00	0	bash\ AR350.work/verifyee\ cold1
+verifystationb	2026-12-29T19:37:33,084022749+08:00	2026-12-29T19:37:33,803503730+08:00	0	bash\ AR350.work/verifyee\ stationb
+verifier	2026-12-29T19:38:08,927919575+08:00	2026-12-29T20:02:16,176293297+08:00	2	bash\ AR350.work/verifier
+stepbseal	2026-12-29T19:40:38,963118403+08:00	2026-12-29T19:40:42,604860466+08:00	0	bash\ AR350.work/stepb/seal
+stepbderive	2026-12-29T19:40:42,614768006+08:00	2026-12-29T19:40:43,401350485+08:00	0	bash\ AR350.work/derive\ stepb
+stepbafter	2026-12-29T19:40:43,403689931+08:00	2026-12-29T19:40:43,571783840+08:00	0	bash\ AR350.work/after\ stepb
+stepbexportcmd	2026-12-29T19:40:43,574744298+08:00	2026-12-29T19:40:44,179922322+08:00	0	bash\ AR350.work/exportcmd\ stepb
+rest	2026-12-29T19:40:44,182860321+08:00	2026-12-29T19:51:30,969006148+08:00	1	bash\ AR350.work/matrixrun\ cold2\ cold3\ healthy1\ healthy2\ healthy3\ blocked1\ blocked2\ blocked3\ reentry1\ reentry2\ reentry3
+cold2	2026-12-29T19:40:44,207137581+08:00	2026-12-29T19:44:14,267677094+08:00	0	bash\ AR350.work/ten\ cold2
+cold2launch	2026-12-29T19:40:44,270052907+08:00	2026-12-29T19:41:21,324883964+08:00	0	bash\ AR350.work/cold2/launch\ ar350cold2\ em
+verifystepb	2026-12-29T19:40:53,977630365+08:00	2026-12-29T19:40:57,012574363+08:00	0	bash\ AR350.work/verifyee\ stepb
+cold2record	2026-12-29T19:41:22,197273630+08:00	2026-12-29T19:44:08,665008330+08:00	0	bash\ AR350.work/cold2/record
+cold2seal	2026-12-29T19:44:08,668009292+08:00	2026-12-29T19:44:14,263119438+08:00	0	bash\ AR350.work/cold2/seal
+cold2calc	2026-12-29T19:44:14,271066898+08:00	2026-12-29T19:44:18,081312246+08:00	0	bash\ AR350.work/derive\ cold2
+cold2after	2026-12-29T19:44:18,084470137+08:00	2026-12-29T19:44:18,734591955+08:00	0	bash\ AR350.work/after\ cold2
+cold2dispatch	2026-12-29T19:44:18,737335552+08:00	2026-12-29T19:44:19,320781476+08:00	0	bash\ AR350.work/exportcmd\ cold2
+cold3	2026-12-29T19:44:19,341684029+08:00	2026-12-29T19:47:52,329301872+08:00	0	bash\ AR350.work/ten\ cold3
+cold3launch	2026-12-29T19:44:19,401504312+08:00	2026-12-29T19:44:56,909507583+08:00	0	bash\ AR350.work/cold3/launch\ ar350cold3\ em
+verifycold2	2026-12-29T19:44:22,069448688+08:00	2026-12-29T19:44:40,410796269+08:00	0	bash\ AR350.work/verifyee\ cold2
+cold3record	2026-12-29T19:44:57,703528766+08:00	2026-12-29T19:47:44,912856455+08:00	0	bash\ AR350.work/cold3/record
+cold3seal	2026-12-29T19:47:44,915668147+08:00	2026-12-29T19:47:52,324196886+08:00	0	bash\ AR350.work/cold3/seal
+cold3calc	2026-12-29T19:47:52,332888133+08:00	2026-12-29T19:47:56,027372726+08:00	0	bash\ AR350.work/derive\ cold3
+cold3after	2026-12-29T19:47:56,030270041+08:00	2026-12-29T19:47:56,689105608+08:00	0	bash\ AR350.work/after\ cold3
+cold3dispatch	2026-12-29T19:47:56,692612410+08:00	2026-12-29T19:47:57,194514598+08:00	0	bash\ AR350.work/exportcmd\ cold3
+healthy1	2026-12-29T19:47:57,216357714+08:00	2026-12-29T19:51:28,507316858+08:00	0	bash\ AR350.work/ten\ healthy1
+healthy1launch	2026-12-29T19:47:57,279170106+08:00	2026-12-29T19:48:34,484303391+08:00	0	bash\ AR350.work/healthy1/launch\ ar350healthy1\ em
+verifycold3	2026-12-29T19:48:05,465559002+08:00	2026-12-29T19:48:23,876901007+08:00	0	bash\ AR350.work/verifyee\ cold3
+healthy1record	2026-12-29T19:48:35,214676112+08:00	2026-12-29T19:51:21,562185523+08:00	0	bash\ AR350.work/healthy1/record
+package3	2026-12-29T19:48:42,179595830+08:00	2026-12-29T19:48:43,682467223+08:00	0	bash\ AR350.work/package\ cold3
+diagnosticpair	2026-12-29T19:49:30,500663352+08:00	2026-12-29T20:06:10,186016549+08:00	0	bash\ AR350.work/diagnosticpair
+healthy1seal	2026-12-29T19:51:21,564948522+08:00	2026-12-29T19:51:28,502495145+08:00	0	bash\ AR350.work/healthy1/seal
+healthy1calc	2026-12-29T19:51:28,510351216+08:00	2026-12-29T19:51:29,731413474+08:00	1	bash\ AR350.work/derive\ healthy1
+healthy1after	2026-12-29T19:51:29,734026278+08:00	2026-12-29T19:51:30,252487602+08:00	1	bash\ AR350.work/after\ healthy1
+healthy1dispatch	2026-12-29T19:51:30,255870725+08:00	2026-12-29T19:51:30,964121840+08:00	0	bash\ AR350.work/exportcmd\ healthy1
+vctrl08b	2026-12-29T19:51:35,095718323+08:00	2026-12-29T19:53:42,538624506+08:00	0	bash\ AR350.work/vendor2\ ctrl08b
+verifyhealthy1	2026-12-29T19:51:38,934478447+08:00	2026-12-29T19:51:56,008680371+08:00	0	bash\ AR350.work/verifyee\ healthy1
+healthy1calc2	2026-12-29T19:51:47,851832641+08:00	2026-12-29T19:51:51,721598160+08:00	0	bash\ AR350.work/derive\ healthy1
+healthy1after2	2026-12-29T19:51:51,723689539+08:00	2026-12-29T19:51:52,423035023+08:00	0	bash\ AR350.work/after\ healthy1
+continue	2026-12-29T19:51:59,780922079+08:00	2026-12-29T20:34:28,567251966+08:00	0	bash\ AR350.work/continue
+makeRamp	2026-12-29T19:53:42,542010359+08:00	2026-12-29T19:53:42,880653544+08:00	0	bash\ AR350.work/makeRamp
+rampa	2026-12-29T19:53:42,883557967+08:00	2026-12-29T19:57:57,761519250+08:00	0	bash\ AR350.work/startRamp
+rampacalc	2026-12-29T19:57:57,765660076+08:00	2026-12-29T19:57:58,253716672+08:00	0	bash\ AR350.work/derive\ rampa
+rampaafter	2026-12-29T19:57:58,256576710+08:00	2026-12-29T19:57:58,369867920+08:00	0	bash\ AR350.work/after\ rampa
+rampadispatch	2026-12-29T19:57:58,372841606+08:00	2026-12-29T19:57:58,669102377+08:00	0	bash\ AR350.work/exportcmd\ rampa
+makeA2	2026-12-29T19:57:58,671354190+08:00	2026-12-29T19:57:59,035526435+08:00	0	bash\ AR350.work/makeA2
+stablea	2026-12-29T19:57:59,039319632+08:00	2026-12-29T20:02:14,382778143+08:00	0	bash\ AR350.work/startA2
+verifyrampa	2026-12-29T19:58:49,125403458+08:00	2026-12-29T19:58:52,978262363+08:00	0	bash\ AR350.work/verifyee\ rampa
+stableacalc	2026-12-29T20:02:14,386725120+08:00	2026-12-29T20:02:15,200651689+08:00	0	bash\ AR350.work/derive\ stablea
+stableaafter	2026-12-29T20:02:15,203635094+08:00	2026-12-29T20:02:15,398385706+08:00	0	bash\ AR350.work/after\ stablea
+stableadispatch	2026-12-29T20:02:15,401540323+08:00	2026-12-29T20:02:15,630079593+08:00	0	bash\ AR350.work/exportcmd\ stablea
+clockpair	2026-12-29T20:02:20,717268294+08:00	2026-12-29T20:05:53,924106267+08:00	0	bash\ AR350.work/matrixrun\ clock2cpu
+clock2cpu	2026-12-29T20:02:20,738218592+08:00	2026-12-29T20:05:48,966148599+08:00	0	bash\ AR350.work/ten\ clock2cpu
+clock2cpulaunch	2026-12-29T20:02:20,798119022+08:00	2026-12-29T20:02:56,585103927+08:00	0	bash\ AR350.work/clock2cpu/launch\ ar350clock2cpu\ em
+link	2026-12-29T20:02:21,446586721+08:00	2026-12-29T20:02:21,471117574+08:00	0	python\ AR350.work/pub/vendorlink.py\ AR350.work
+verifystablea	2026-12-29T20:02:21,481607607+08:00	2026-12-29T20:02:23,790791871+08:00	0	bash\ AR350.work/verifyee\ stablea
+clock2cpurecord	2026-12-29T20:02:57,349327464+08:00	2026-12-29T20:05:43,040977718+08:00	0	bash\ AR350.work/clock2cpu/record
+clock2cpuseal	2026-12-29T20:05:43,043594704+08:00	2026-12-29T20:05:48,961496121+08:00	0	bash\ AR350.work/clock2cpu/seal
+clock2cpucalc	2026-12-29T20:05:48,969765315+08:00	2026-12-29T20:05:52,750724927+08:00	0	bash\ AR350.work/derive\ clock2cpu
+clock2cpuafter	2026-12-29T20:05:52,753606598+08:00	2026-12-29T20:05:53,414143781+08:00	0	bash\ AR350.work/after\ clock2cpu
+clock2cpudispatch	2026-12-29T20:05:53,416344040+08:00	2026-12-29T20:05:53,920537698+08:00	0	bash\ AR350.work/exportcmd\ clock2cpu
+verifyclock2cpu	2026-12-29T20:05:53,926845754+08:00	2026-12-29T20:06:10,180850753+08:00	0	bash\ AR350.work/verifyee\ clock2cpu
+subhealthy2	2026-12-29T20:06:20,017597723+08:00	2026-12-29T20:09:55,536906128+08:00	0	bash\ AR350.work/matrixrun\ healthy2
+healthy2	2026-12-29T20:06:20,040874339+08:00	2026-12-29T20:09:50,155209920+08:00	0	bash\ AR350.work/ten\ healthy2
+healthy2launch	2026-12-29T20:06:20,101480326+08:00	2026-12-29T20:06:57,125622956+08:00	0	bash\ AR350.work/healthy2/launch\ ar350healthy2\ em
+remaining	2026-12-29T20:06:45,964091010+08:00	2026-12-29T20:35:33,906000459+08:00	0	bash\ AR350.work/remaining
+healthy2record	2026-12-29T20:06:57,906470425+08:00	2026-12-29T20:09:44,383966964+08:00	0	bash\ AR350.work/healthy2/record
+healthy2seal	2026-12-29T20:09:44,386623164+08:00	2026-12-29T20:09:50,150709074+08:00	0	bash\ AR350.work/healthy2/seal
+healthy2calc	2026-12-29T20:09:50,158562274+08:00	2026-12-29T20:09:53,872595891+08:00	0	bash\ AR350.work/derive\ healthy2
+healthy2after	2026-12-29T20:09:53,875729933+08:00	2026-12-29T20:09:54,541244854+08:00	0	bash\ AR350.work/after\ healthy2
+healthy2dispatch	2026-12-29T20:09:54,543838995+08:00	2026-12-29T20:09:55,532998033+08:00	0	bash\ AR350.work/exportcmd\ healthy2
+verifyhealthy2	2026-12-29T20:09:55,540003155+08:00	2026-12-29T20:10:13,022655251+08:00	0	bash\ AR350.work/verifyee\ healthy2
+subhealthy3	2026-12-29T20:10:13,025254844+08:00	2026-12-29T20:13:48,634742732+08:00	0	bash\ AR350.work/matrixrun\ healthy3
+healthy3	2026-12-29T20:10:13,048250680+08:00	2026-12-29T20:13:43,449498363+08:00	0	bash\ AR350.work/ten\ healthy3
+healthy3launch	2026-12-29T20:10:13,111092201+08:00	2026-12-29T20:10:49,705208320+08:00	0	bash\ AR350.work/healthy3/launch\ ar350healthy3\ em
+healthy3record	2026-12-29T20:10:50,452608676+08:00	2026-12-29T20:13:36,804706765+08:00	0	bash\ AR350.work/healthy3/record
+healthy3seal	2026-12-29T20:13:36,807389514+08:00	2026-12-29T20:13:43,444966476+08:00	0	bash\ AR350.work/healthy3/seal
+healthy3calc	2026-12-29T20:13:43,451833391+08:00	2026-12-29T20:13:47,219453723+08:00	0	bash\ AR350.work/derive\ healthy3
+healthy3after	2026-12-29T20:13:47,222073715+08:00	2026-12-29T20:13:47,908432008+08:00	0	bash\ AR350.work/after\ healthy3
+healthy3dispatch	2026-12-29T20:13:47,911253098+08:00	2026-12-29T20:13:48,631544609+08:00	0	bash\ AR350.work/exportcmd\ healthy3
+verifyhealthy3	2026-12-29T20:13:48,637886394+08:00	2026-12-29T20:14:04,356635783+08:00	0	bash\ AR350.work/verifyee\ healthy3
+subblocked1	2026-12-29T20:14:04,359473759+08:00	2026-12-29T20:17:39,860420093+08:00	0	bash\ AR350.work/matrixrun\ blocked1
+blocked1	2026-12-29T20:14:04,382933002+08:00	2026-12-29T20:17:35,178516889+08:00	0	bash\ AR350.work/ten\ blocked1
+blocked1launch	2026-12-29T20:14:04,447185553+08:00	2026-12-29T20:14:40,575626934+08:00	0	bash\ AR350.work/blocked1/launch\ ar350blocked1\ em
+blocked1record	2026-12-29T20:14:41,302077116+08:00	2026-12-29T20:17:29,142889000+08:00	0	bash\ AR350.work/blocked1/record
+blocked1seal	2026-12-29T20:17:29,145493303+08:00	2026-12-29T20:17:35,173986410+08:00	0	bash\ AR350.work/blocked1/seal
+blocked1calc	2026-12-29T20:17:35,181526020+08:00	2026-12-29T20:17:38,690056550+08:00	0	bash\ AR350.work/derive\ blocked1
+blocked1after	2026-12-29T20:17:38,692019095+08:00	2026-12-29T20:17:39,336436928+08:00	0	bash\ AR350.work/after\ blocked1
+blocked1dispatch	2026-12-29T20:17:39,338581335+08:00	2026-12-29T20:17:39,856533790+08:00	0	bash\ AR350.work/exportcmd\ blocked1
+verifyblocked1	2026-12-29T20:17:39,863248380+08:00	2026-12-29T20:17:55,923919458+08:00	0	bash\ AR350.work/verifyee\ blocked1
+subblocked2	2026-12-29T20:17:55,926715537+08:00	2026-12-29T20:21:31,088728579+08:00	0	bash\ AR350.work/matrixrun\ blocked2
+blocked2	2026-12-29T20:17:55,952467397+08:00	2026-12-29T20:21:26,415079915+08:00	0	bash\ AR350.work/ten\ blocked2
+blocked2launch	2026-12-29T20:17:56,014689270+08:00	2026-12-29T20:18:33,486338567+08:00	0	bash\ AR350.work/blocked2/launch\ ar350blocked2\ em
+blocked2record	2026-12-29T20:18:34,282259132+08:00	2026-12-29T20:21:21,637820220+08:00	0	bash\ AR350.work/blocked2/record
+blocked2seal	2026-12-29T20:21:21,640221737+08:00	2026-12-29T20:21:26,410019716+08:00	0	bash\ AR350.work/blocked2/seal
+blocked2calc	2026-12-29T20:21:26,418148071+08:00	2026-12-29T20:21:30,022589761+08:00	0	bash\ AR350.work/derive\ blocked2
+blocked2after	2026-12-29T20:21:30,025358910+08:00	2026-12-29T20:21:30,668940190+08:00	0	bash\ AR350.work/after\ blocked2
+blocked2dispatch	2026-12-29T20:21:30,671826733+08:00	2026-12-29T20:21:31,085037010+08:00	0	bash\ AR350.work/exportcmd\ blocked2
+verifyblocked2	2026-12-29T20:21:31,092315387+08:00	2026-12-29T20:21:46,581135138+08:00	0	bash\ AR350.work/verifyee\ blocked2
+subblocked3	2026-12-29T20:21:46,583920718+08:00	2026-12-29T20:25:21,785688378+08:00	0	bash\ AR350.work/matrixrun\ blocked3
+blocked3	2026-12-29T20:21:46,609934538+08:00	2026-12-29T20:25:17,173604916+08:00	0	bash\ AR350.work/ten\ blocked3
+blocked3launch	2026-12-29T20:21:46,674712657+08:00	2026-12-29T20:22:23,290267754+08:00	0	bash\ AR350.work/blocked3/launch\ ar350blocked3\ em
+blocked3record	2026-12-29T20:22:24,058020148+08:00	2026-12-29T20:25:11,519360650+08:00	0	bash\ AR350.work/blocked3/record
+browser	2026-12-29T20:24:32,225156591+08:00	2026-12-29T20:24:35,255920947+08:00	0	npm\ run\ test:e2e:real\ --\ --workers=1\ --output=AR350.work/browser
+blocked3seal	2026-12-29T20:25:11,521556415+08:00	2026-12-29T20:25:17,168928394+08:00	0	bash\ AR350.work/blocked3/seal
+blocked3calc	2026-12-29T20:25:17,176944702+08:00	2026-12-29T20:25:20,631161623+08:00	0	bash\ AR350.work/derive\ blocked3
+blocked3after	2026-12-29T20:25:20,633039295+08:00	2026-12-29T20:25:21,295122952+08:00	0	bash\ AR350.work/after\ blocked3
+blocked3dispatch	2026-12-29T20:25:21,298214487+08:00	2026-12-29T20:25:21,781875177+08:00	0	bash\ AR350.work/exportcmd\ blocked3
+verifyblocked3	2026-12-29T20:25:21,789496235+08:00	2026-12-29T20:25:38,273265905+08:00	0	bash\ AR350.work/verifyee\ blocked3
+subreentry1	2026-12-29T20:25:38,276229751+08:00	2026-12-29T20:28:19,105209888+08:00	0	bash\ AR350.work/matrixrun\ reentry1
+reentry1	2026-12-29T20:25:38,298730014+08:00	2026-12-29T20:28:16,872166555+08:00	0	bash\ AR350.work/ten\ reentry1
+reentry1launch	2026-12-29T20:25:38,365726812+08:00	2026-12-29T20:26:15,717925684+08:00	0	bash\ AR350.work/reentry1/launch\ ar350reentry1\ em
+reentry1record	2026-12-29T20:26:16,467538879+08:00	2026-12-29T20:28:11,769136755+08:00	0	bash\ AR350.work/reentry1/record
+reentry1seal	2026-12-29T20:28:11,771464241+08:00	2026-12-29T20:28:16,867443694+08:00	0	bash\ AR350.work/reentry1/seal
+reentry1calc	2026-12-29T20:28:16,875693487+08:00	2026-12-29T20:28:18,286462096+08:00	0	bash\ AR350.work/derive\ reentry1
+reentry1after	2026-12-29T20:28:18,289312822+08:00	2026-12-29T20:28:18,695730010+08:00	0	bash\ AR350.work/after\ reentry1
+reentry1dispatch	2026-12-29T20:28:18,698287547+08:00	2026-12-29T20:28:19,101184118+08:00	0	bash\ AR350.work/exportcmd\ reentry1
+verifyreentry1	2026-12-29T20:28:19,108894321+08:00	2026-12-29T20:28:34,501016617+08:00	0	bash\ AR350.work/verifyee\ reentry1
+subreentry2	2026-12-29T20:28:34,503749231+08:00	2026-12-29T20:31:16,526371570+08:00	0	bash\ AR350.work/matrixrun\ reentry2
+reentry2	2026-12-29T20:28:34,529681039+08:00	2026-12-29T20:31:14,287537164+08:00	0	bash\ AR350.work/ten\ reentry2
+reentry2launch	2026-12-29T20:28:34,591838151+08:00	2026-12-29T20:29:12,789569583+08:00	0	bash\ AR350.work/reentry2/launch\ ar350reentry2\ em
+post	2026-12-29T20:29:09,261763912+08:00	2026-12-29T20:29:17,295200326+08:00	0	bash\ AR350.work/post
+gaphealthy1	2026-12-29T20:29:09,266393582+08:00	2026-12-29T20:29:09,402926527+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/healthy1
+expiryhealthy1	2026-12-29T20:29:09,405311754+08:00	2026-12-29T20:29:09,569223507+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/healthy1
+adjacenthealthy1	2026-12-29T20:29:09,572224087+08:00	2026-12-29T20:29:10,077140483+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/healthy1
+gaphealthy2	2026-12-29T20:29:10,080089197+08:00	2026-12-29T20:29:10,226051772+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/healthy2
+expiryhealthy2	2026-12-29T20:29:10,228297306+08:00	2026-12-29T20:29:10,338200764+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/healthy2
+adjacenthealthy2	2026-12-29T20:29:10,341204531+08:00	2026-12-29T20:29:10,869609362+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/healthy2
+gaphealthy3	2026-12-29T20:29:10,872945395+08:00	2026-12-29T20:29:10,984906741+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/healthy3
+expiryhealthy3	2026-12-29T20:29:10,988021902+08:00	2026-12-29T20:29:11,085106517+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/healthy3
+adjacenthealthy3	2026-12-29T20:29:11,088144100+08:00	2026-12-29T20:29:11,589709397+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/healthy3
+gapblocked1	2026-12-29T20:29:11,591963066+08:00	2026-12-29T20:29:11,714605724+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/blocked1
+expiryblocked1	2026-12-29T20:29:11,718128245+08:00	2026-12-29T20:29:11,838245475+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/blocked1
+adjacentblocked1	2026-12-29T20:29:11,840868373+08:00	2026-12-29T20:29:12,348553674+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/blocked1
+gapblocked2	2026-12-29T20:29:12,351360367+08:00	2026-12-29T20:29:12,483193385+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/blocked2
+expiryblocked2	2026-12-29T20:29:12,486433285+08:00	2026-12-29T20:29:12,557300186+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/blocked2
+adjacentblocked2	2026-12-29T20:29:12,560868753+08:00	2026-12-29T20:29:13,073150748+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/blocked2
+gapblocked3	2026-12-29T20:29:13,076396010+08:00	2026-12-29T20:29:13,235530518+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/blocked3
+expiryblocked3	2026-12-29T20:29:13,238269359+08:00	2026-12-29T20:29:13,331022935+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/blocked3
+adjacentblocked3	2026-12-29T20:29:13,334562638+08:00	2026-12-29T20:29:13,874360520+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/blocked3
+reentry2record	2026-12-29T20:29:13,627942386+08:00	2026-12-29T20:31:09,037218312+08:00	0	bash\ AR350.work/reentry2/record
+gapreentry1	2026-12-29T20:29:13,877148926+08:00	2026-12-29T20:29:14,026724119+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/reentry1
+expiryreentry1	2026-12-29T20:29:14,029126565+08:00	2026-12-29T20:29:14,105680247+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/reentry1
+adjacentreentry1	2026-12-29T20:29:14,108951133+08:00	2026-12-29T20:29:14,466733941+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/reentry1
+adjacentcold1	2026-12-29T20:29:14,468958549+08:00	2026-12-29T20:29:15,001477084+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/cold1
+gapcold2	2026-12-29T20:29:15,005223973+08:00	2026-12-29T20:29:15,120771977+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/cold2
+expirycold2	2026-12-29T20:29:15,124128715+08:00	2026-12-29T20:29:15,205438733+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/cold2
+adjacentcold2	2026-12-29T20:29:15,208178546+08:00	2026-12-29T20:29:15,683544005+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/cold2
+gapcold3	2026-12-29T20:29:15,685756990+08:00	2026-12-29T20:29:15,859311038+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/cold3
+expirycold3	2026-12-29T20:29:15,861538228+08:00	2026-12-29T20:29:16,021829829+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/cold3
+adjacentcold3	2026-12-29T20:29:16,025570266+08:00	2026-12-29T20:29:16,508321974+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/cold3
+gapclock2cpu	2026-12-29T20:29:16,511509768+08:00	2026-12-29T20:29:16,653816797+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/clock2cpu
+expiryclock2cpu	2026-12-29T20:29:16,657389051+08:00	2026-12-29T20:29:16,739352916+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/clock2cpu
+adjacentclock2cpu	2026-12-29T20:29:16,741820188+08:00	2026-12-29T20:29:17,291770517+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/clock2cpu
+reentry2seal	2026-12-29T20:31:09,040174295+08:00	2026-12-29T20:31:14,282482016+08:00	0	bash\ AR350.work/reentry2/seal
+reentry2calc	2026-12-29T20:31:14,291582015+08:00	2026-12-29T20:31:15,715554953+08:00	0	bash\ AR350.work/derive\ reentry2
+reentry2after	2026-12-29T20:31:15,717955053+08:00	2026-12-29T20:31:16,125746131+08:00	0	bash\ AR350.work/after\ reentry2
+reentry2dispatch	2026-12-29T20:31:16,127846039+08:00	2026-12-29T20:31:16,522319693+08:00	0	bash\ AR350.work/exportcmd\ reentry2
+verifyreentry2	2026-12-29T20:31:16,529937619+08:00	2026-12-29T20:31:32,183392840+08:00	0	bash\ AR350.work/verifyee\ reentry2
+subreentry3	2026-12-29T20:31:32,186132998+08:00	2026-12-29T20:34:12,982133652+08:00	0	bash\ AR350.work/matrixrun\ reentry3
+reentry3	2026-12-29T20:31:32,208657139+08:00	2026-12-29T20:34:10,476878123+08:00	0	bash\ AR350.work/ten\ reentry3
+reentry3launch	2026-12-29T20:31:32,272978291+08:00	2026-12-29T20:32:08,938424477+08:00	0	bash\ AR350.work/reentry3/launch\ ar350reentry3\ em
+reentry3record	2026-12-29T20:32:09,761719819+08:00	2026-12-29T20:34:05,286647216+08:00	0	bash\ AR350.work/reentry3/record
+reentry3seal	2026-12-29T20:34:05,289718276+08:00	2026-12-29T20:34:10,472158837+08:00	0	bash\ AR350.work/reentry3/seal
+reentry3calc	2026-12-29T20:34:10,480332320+08:00	2026-12-29T20:34:11,915455236+08:00	0	bash\ AR350.work/derive\ reentry3
+reentry3after	2026-12-29T20:34:11,918510229+08:00	2026-12-29T20:34:12,327803111+08:00	0	bash\ AR350.work/after\ reentry3
+reentry3dispatch	2026-12-29T20:34:12,330751470+08:00	2026-12-29T20:34:12,977905578+08:00	0	bash\ AR350.work/exportcmd\ reentry3
+verifyreentry3	2026-12-29T20:34:12,985903455+08:00	2026-12-29T20:34:28,563883117+08:00	0	bash\ AR350.work/verifyee\ reentry3
+redis	2026-12-29T20:34:31,259544365+08:00	2026-12-29T20:34:38,482403447+08:00	0	python\ -m\ pytest\ -q\ tests/sink_service/redis/test_redis_ttl.py\ -m\ not\ performance\ --junitxml=AR350.work/redis.xml
+protocols	2026-12-29T20:34:38,485625809+08:00	2026-12-29T20:34:47,654508587+08:00	0	python\ -m\ pytest\ -q\ tests/collector/configuration/test_collector_hot_reload_real_protocol.py\ tests/collector/configuration/test_iec104_rpc.py\ tests/collector/publishing/test_batch_nats_real_link.py\ tests/industrial_gateway/ads/test_ads_server_interop.py::test_ads_independent_process_wire_and_reconnect\ tests/industrial_gateway/iec104/test_iec104_server_interop.py::test_concurrent_sessions_and_reconnect_release\ tests/industrial_gateway/modbus/test_modbus_server_interop.py::test_unit_isolation_and_reconnect_release\ -m\ not\ performance\ and\ not\ hardware\ -k\ not\ load_test\ and\ not\ throughput\ and\ not\ stress\ and\ not\ capacity\ and\ not\ soak\ --junitxml=AR350.work/protocols.xml
+sinklocked	2026-12-29T20:34:47,656917751+08:00	2026-12-29T20:35:33,902850759+08:00	0	python\ -m\ pytest\ tests/sink_service\ -q\ -m\ \(functional\ or\ reliability\)\ and\ not\ hardware\ and\ not\ real_service\ and\ not\ docker\ -k\ not\ capacity\ and\ not\ stress\ and\ not\ soak\ and\ not\ throughput\ and\ not\ benchmark\ --junitxml=AR350.work/sinklocked.xml
+gapreentry2	2026-12-29T20:35:34,131133820+08:00	2026-12-29T20:35:34,204265329+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/reentry2
+expiryreentry2	2026-12-29T20:35:34,206783851+08:00	2026-12-29T20:35:34,261345171+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/reentry2
+adjacentreentry2	2026-12-29T20:35:34,264299582+08:00	2026-12-29T20:35:34,556395576+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/reentry2
+gapreentry3	2026-12-29T20:35:34,559521540+08:00	2026-12-29T20:35:34,639289600+08:00	0	python\ AR350.work/pub/redisgap.py\ AR350.work/reentry3
+expiryreentry3	2026-12-29T20:35:34,641790492+08:00	2026-12-29T20:35:34,700020885+08:00	0	python\ AR350.work/pub/expiry.py\ AR350.work/reentry3
+adjacentreentry3	2026-12-29T20:35:34,702794054+08:00	2026-12-29T20:35:34,992313165+08:00	0	python\ AR350.work/pub/unmatched.py\ AR350.work/reentry3
+nine1	2026-12-29T20:36:27,967268899+08:00	2026-12-29T20:37:42,756960458+08:00	0	bash\ AR350.work/nine\ nine1
+nine1launch	2026-12-29T20:36:28,048847808+08:00	2026-12-29T20:37:04,721216035+08:00	0	bash\ AR350.work/nine1/launch\ ar350nine1\ em
+nine1record	2026-12-29T20:37:05,405073940+08:00	2026-12-29T20:37:34,161742710+08:00	0	bash\ AR350.work/nine1/record
+ttlprobe	2026-12-29T20:37:11,313239400+08:00	2026-12-29T20:37:17,989183835+08:00	1	python\ -m\ pytest\ -q\ -s\ -p\ tests.conftest\ AR350.work/ttlprobe.py\ -k\ ar350\ --tb=short
+ttlprobe2	2026-12-29T20:37:23,015711498+08:00	2026-12-29T20:37:30,023071131+08:00	1	python\ -m\ pytest\ -c\ pyproject.toml\ -q\ -s\ -p\ tests.conftest\ AR350.work/ttlprobe.py::test_ar350_expiry\ --tb=short
+nine1seal	2026-12-29T20:37:34,164420031+08:00	2026-12-29T20:37:42,752180964+08:00	0	bash\ AR350.work/nine1/seal
+nine1calc	2026-12-29T20:37:42,760400256+08:00	2026-12-29T20:37:43,025826009+08:00	0	bash\ AR350.work/derive\ nine1
+nine1after	2026-12-29T20:37:43,029219358+08:00	2026-12-29T20:37:43,111667058+08:00	0	bash\ AR350.work/after\ nine1
+ttlguard	2026-12-29T20:37:54,804694860+08:00	2026-12-29T20:38:01,957729550+08:00	0	python\ -m\ pytest\ -c\ pyproject.toml\ -q\ -s\ -p\ tests.conftest\ AR350.work/ttlguard.py::test_ar350_expiry\ --tb=short
+gateStatic	2026-12-29T20:38:17,821453609+08:00	2026-12-29T20:38:19,819180646+08:00	0	python\ scripts/ci_gate.py\ fast\ --part\ backend-static
+releasecollect	2026-12-29T20:38:31,163180601+08:00	2026-12-29T20:38:33,982244765+08:00	0	python\ -m\ pytest\ --collect-only\ -q\ tests\ -m\ functional\ and\ not\ hardware\ --ignore=tests/e2e
+contracts2	2026-12-29T20:38:52,900926530+08:00	2026-12-29T20:39:00,919609933+08:00	0	python\ -m\ pytest\ -q\ tests/contracts/test_d10_matrix_contract.py\ tests/contracts/test_dcems_vendor_contract.py\ tests/storage_service/queries/test_reconcile_unit.py\ tests/cross_module/test_station_publication.py\ tests/cross_module/test_cli_configuration_lifecycle.py\ tests/cross_module/test_web_command_state.py\ tests/cross_module/test_station_industrial.py\ -m\ functional\ and\ not\ hardware\ -k\ not\ capacity\ and\ not\ soak\ and\ not\ stress\ --junitxml=AR350.work/contracts2.xml

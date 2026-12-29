@@ -1,0 +1,13 @@
+lint	0	All checks passed!
+fmt	0	1161 files already formatted
+types	0	Success: no issues found in 602 source files
+imports	0	Contracts: 26 kept, 0 broken.
+proto	0	Writing mypy to contracts/storage_service_pb2_grpc.pyi
+arch	1	unexpected test owner: test_storage_slot_reconciliation.py
+arch2	0	Test structure PASS: 382 test files, canonical functional directories
+collect	0	4096 tests collected in 3.26s
+finalcollect	0	4096 tests collected in 2.30s
+web	0	✓ built in 7.04s
+ui	0	JUNIT report written to ~/.local/share/wind-hub/AR350.work/ui.xml
+browser	0	  1 passed (2.6s)
+playwright	0	  1 passed (4.5s)
