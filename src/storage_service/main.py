@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import faulthandler
 import logging
 import os
 import signal
@@ -316,7 +317,11 @@ async def serve() -> None:
                 raise RuntimeError("Storage management gRPC bind failed")
             timing = asyncio.create_task(
                 run_consumer(
-                    backend, storage_rpc.trace, set(config.allowed_wind_farms), config.service_id
+                    backend,
+                    storage_rpc.trace,
+                    set(config.allowed_wind_farms),
+                    config.service_id,
+                    stop=stop,
                 ),
                 name="timing-consumer",
             )
@@ -339,10 +344,16 @@ async def serve() -> None:
                     await waiter
             finally:
                 stop.set()
+                started = loop.time()
+                deadline = started + config.kafka.shutdown_drain_timeout_ms / 1000
+                _LOG.info("Storage stopping consumers")
                 timing.cancel()
                 consumer.request_stop()
+                if faulthandler.is_enabled():
+                    faulthandler.dump_traceback_later(10)
                 if server_started:
                     await server.stop(grace=3)
+                _LOG.info("Storage RPC stopped elapsed=%.3f", loop.time() - started)
                 if waiter is not None:
                     waiter.cancel()
                     await asyncio.gather(waiter, return_exceptions=True)
@@ -352,23 +363,36 @@ async def serve() -> None:
                     try:
                         await asyncio.wait_for(
                             asyncio.shield(ingestion_task),
-                            timeout=config.kafka.shutdown_drain_timeout_ms / 1000,
+                            timeout=max(0.0, deadline - loop.time()),
                         )
                     except TimeoutError as exc:
                         _LOG.error("Storage ingest drain exceeded deadline")
                         raise RuntimeError("Storage unconfirmed write could not drain") from exc
                 else:
                     await consumer.stop()
+                _LOG.info("Storage ingestion stopped elapsed=%.3f", loop.time() - started)
                 await tasks.close()
-                # 订阅须在关闭 TDengine 后端之前退出，不能遗留重订阅任务。
+                # 限时回收时标任务，禁止在后端关闭后重新订阅。
+                _, pending = await asyncio.wait({timing}, timeout=max(0.0, deadline - loop.time()))
+                if pending:
+                    timing.print_stack()
+                    timing.cancel()
+                    raise RuntimeError("Storage timing consumer did not stop")
                 await asyncio.gather(timing, return_exceptions=True)
+                _LOG.info("Storage timing stopped elapsed=%.3f", loop.time() - started)
         finally:
-            await backend.close()
+            try:
+                await backend.close()
+                _LOG.info("Storage backend closed")
+            finally:
+                if faulthandler.is_enabled():
+                    faulthandler.cancel_dump_traceback_later()
 
 
 @background(consume)
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
+    faulthandler.enable()
     try:
         asyncio.run(serve())
     except (ValueError, OSError, RuntimeError, grpc.RpcError) as exc:

@@ -257,3 +257,40 @@ async def test_stop_failure_cannot_restart_cancelled_timing(monkeypatch) -> None
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_shutdown_during_poll_with_suppressed_cancellation(monkeypatch) -> None:
+    """客户端吞掉取消并正常返回空页时也不得继续轮询。"""
+    import asyncio
+    from unittest.mock import Mock
+
+    from storage_service.infrastructure.adapters.inbound.timing_consumer import run_consumer
+
+    monkeypatch.setenv("WIND_HUB_TRACE_KAFKA", "localhost:9092")
+    monkeypatch.setenv("WIND_HUB_TRACE_FARM_ID", "farm")
+    monkeypatch.setenv("WIND_HUB_TIMING_EM_KEY", "k" * 32)
+    ready = asyncio.Event()
+
+    async def poll(**kwargs):
+        ready.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return {}
+
+    consumer = SimpleNamespace(
+        start=AsyncMock(), stop=AsyncMock(), getmany=AsyncMock(side_effect=poll)
+    )
+    monkeypatch.setattr("aiokafka.AIOKafkaConsumer", Mock(return_value=consumer))
+    task = asyncio.create_task(run_consumer(Mock(), Mock(), {"farm"}, "service"))
+    try:
+        await asyncio.wait_for(ready.wait(), 1)
+        task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=0.5)
+        assert task in done
+        consumer.getmany.assert_awaited_once()
+        consumer.stop.assert_awaited_once()
+    finally:
+        consumer.getmany.side_effect = asyncio.CancelledError
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

@@ -101,7 +101,12 @@ async def consume_page(
 
 
 async def run_consumer(
-    backend: TDengineBackend, trace: ControlTrace, farms: set[str], service: str
+    backend: TDengineBackend,
+    trace: ControlTrace,
+    farms: set[str],
+    service: str,
+    *,
+    stop: asyncio.Event | None = None,
 ) -> None:
     """诊断配置不完整时仅停用本消费者。"""
     brokers = os.getenv("WIND_HUB_TRACE_KAFKA")
@@ -121,8 +126,15 @@ async def run_consumer(
 
     from aiokafka import AIOKafkaConsumer
 
+    stopping = stop if stop is not None else asyncio.Event()
+    task = asyncio.current_task()
+
+    def active() -> bool:
+        # 驱动可能吞掉取消并返回空页，不能只依靠 CancelledError 退出。
+        return not stopping.is_set() and not (task and task.cancelling())
+
     errors = 0
-    while True:
+    while active():
         try:
             consumer = AIOKafkaConsumer(
                 TOPIC,
@@ -135,7 +147,7 @@ async def run_consumer(
             try:
                 await consumer.start()
                 next_report: dict[Any, float] = {}
-                while True:
+                while active():
                     await consume_page(consumer, write, farm, keys, next_report=next_report)
             finally:
                 # 关闭异常不能覆盖外层取消，否则退避循环会在停机后重新订阅。
@@ -154,4 +166,8 @@ async def run_consumer(
                 _LOG.warning(
                     "Timing consumer unavailable count=%d error=%s", errors, type(exc).__name__
                 )
-        await asyncio.sleep(2)
+        if active():
+            try:
+                await asyncio.wait_for(stopping.wait(), timeout=2)
+            except TimeoutError:
+                continue
