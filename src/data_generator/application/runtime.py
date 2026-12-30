@@ -26,6 +26,7 @@ from data_generator.domain.model import (
     DataPoint,
     DeliveryResult,
     GeneratorError,
+    OutputMapping,
     OutputTarget,
     Scalar,
 )
@@ -685,16 +686,17 @@ class Runtime:
         sequence = 0
         models = SimulationCoordinator(scenario)
         generation.physical_engine = models.physical
+        by_device: dict[str, list[OutputMapping]] = defaultdict(list)
+        for mapping in scenario.mappings:
+            by_device[mapping.device_id].append(mapping)
+        routes = {
+            name: replace(scenario, mappings=tuple(mappings))
+            for name, mappings in by_device.items()
+        }
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
-        routes = {
-            name: replace(
-                scenario, mappings=tuple(m for m in scenario.mappings if m.device_id == name)
-            )
-            for name in {m.device_id for m in scenario.mappings}
-        }
         latest: dict[str, DataBatch] = {}
-        sending: dict[str, asyncio.Task[None]] = {}
+        ready = {device: asyncio.Event() for device in routes}
         failed = asyncio.Event()
         error: Exception | None = None
 
@@ -702,9 +704,12 @@ class Runtime:
             nonlocal error
             try:
                 while generation.desired_state == "RUNNING" and not failed.is_set():
-                    batch = latest.pop(device, None)
-                    if batch is None:
+                    # 发送在途时合并多次唤醒，恢复后只取最新完整快照。
+                    await ready[device].wait()
+                    ready[device].clear()
+                    if generation.desired_state != "RUNNING" or failed.is_set():
                         return
+                    batch = latest.pop(device)
                     if time.monotonic() >= epoch + (batch.sequence + 1) * interval:
                         self.counters["missed_output_periods"] += 1
                         continue
@@ -718,6 +723,7 @@ class Runtime:
                 error = exc
                 failed.set()
 
+        sending = [asyncio.create_task(drain(device)) for device in routes]
         try:
             while generation.desired_state == "RUNNING":
                 planned = epoch + (sequence + 1) * interval
@@ -759,8 +765,7 @@ class Runtime:
                         updated_devices=batch.updated_devices & {device},
                     )
                     self._record_batch(latest[device], 1, duration_us)
-                    if device not in sending or sending[device].done():
-                        sending[device] = asyncio.create_task(drain(device))
+                    ready[device].set()
                 self.observations.append(
                     (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
                 )
@@ -775,9 +780,9 @@ class Runtime:
             self.counters["failed_periods"] = self.counters.get("failed_periods", 0) + 1
             raise
         finally:
-            for task in sending.values():
+            for task in sending:
                 task.cancel()
-            await asyncio.gather(*sending.values(), return_exceptions=True)
+            await asyncio.gather(*sending, return_exceptions=True)
 
     async def _replay(self, generation: GenerationState) -> None:
         scenario = generation.scenario

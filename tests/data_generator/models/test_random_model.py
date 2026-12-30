@@ -94,3 +94,17 @@ def test_generate_values_resolves_all_points_once() -> None:
     values = generate_values(5, 1, points)
     assert set(values) == set(points)
     assert all(math.isfinite(float(v)) for v in values.values())
+
+
+def test_fixed_range_preserves_type_and_boolean_stream() -> None:
+    """固定范围仅省去数值点的随机流，不能跳过类型检查或固定布尔值。"""
+    bounds = {"minimum": 3, "maximum": 3}
+    for kind, expected in (("float64", float), ("int32", int)):
+        value = random_value(1, "d", "p", 1, {**bounds, "data_type": kind})
+        assert type(value) is expected and value == 3
+    with pytest.raises(GeneratorError):
+        random_value(1, "d", "p", 1, {**bounds, "data_type": "int32", "maximum": 3.0})
+    for step in range(1, 10):
+        assert random_value(1, "d", "p", step, {**bounds, "data_type": "bool"}) is random_value(
+            1, "d", "p", step, {"data_type": "bool"}
+        )

@@ -21,9 +21,6 @@ def random_value(
     """Independent point/step PRNG streams are stable under device reordering."""
     if step < 1:
         raise GeneratorError("step must be positive")
-    key = f"{seed}:{device_id}:{point_id}:{step}".encode()
-    point_seed = int.from_bytes(hashlib.sha256(key).digest()[:8], "big")
-    rng = random.Random(point_seed)
     kind = str(params.get("data_type", "float64"))
     lower = params.get("minimum", 0)
     upper = params.get("maximum", 1)
@@ -40,6 +37,15 @@ def random_value(
         raise GeneratorError("random minimum exceeds maximum")
     if params.get("distribution", "uniform") != "uniform":
         raise GeneratorError("unsupported random distribution")
+    # 固定数值不需要创建独立随机流，布尔点的语义与上下界无关。
+    if lower == upper:
+        if kind in ("float32", "float64"):
+            return validate_scalar(float(lower) + 0.0, kind)
+        if kind.startswith(("int", "uint")) and type(lower) is int and type(upper) is int:
+            return validate_scalar(lower, kind)
+    key = f"{seed}:{device_id}:{point_id}:{step}".encode()
+    point_seed = int.from_bytes(hashlib.sha256(key).digest()[:8], "big")
+    rng = random.Random(point_seed)
     if kind == "bool":
         value: Scalar = rng.random() >= 0.5
     elif kind.startswith(("int", "uint")):

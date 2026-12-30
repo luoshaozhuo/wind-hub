@@ -723,7 +723,9 @@ def test_outage_backoff_survives_growing_minute_and_recovers(tmp_path):
         now = 95_000_000
         job = scanner.schedule(binding, source, dev, now)[0]
         assert not scanner.run(job, now)
-        assert not scanner.schedule(binding, source, dev, now + 1_000_000)
+        (waiting,) = scanner.schedule(binding, source, dev, now + 1_000_000)
+        assert waiting.deferred and not scanner.run(waiting, now + 1_000_000)
+        history.measurements.assert_called_once()
         assert (
             ledger.db.execute("SELECT reason FROM ee_coverage").fetchone()[0] == "DEADLINE_EXCEEDED"
         )

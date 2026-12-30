@@ -220,6 +220,7 @@ class Scan:
     revision: str
     task_state: State
     blocked: bool = False
+    deferred: bool = False
 
     def query(self, history: History, now: int) -> Segment:
         if self.blocked:
@@ -356,7 +357,7 @@ class Scanner:
                 and latest["retry"] > now
                 and until < (start // MINUTE + 1) * MINUTE
             )
-            if start < until and not deferred:
+            if start < until:
                 jobs.append(
                     Scan(
                         binding,
@@ -368,6 +369,7 @@ class Scanner:
                         prior,
                         self.revision,
                         state,
+                        deferred=deferred,
                     )
                 )
             if isinstance(plan, Tracking):
@@ -392,6 +394,9 @@ class Scanner:
             return jobs
 
     def run(self, job: Scan, now: int) -> bool:
+        # 退避不是成功读取，不能写新覆盖或触发 INPUT_RESTORED。
+        if job.deferred:
+            return False
         try:
             report = job.query(self.history, now)
         except (grpc.RpcError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
