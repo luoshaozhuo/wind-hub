@@ -202,9 +202,9 @@ class RealtimeEngine:
             ):
                 return shared.projected
             business = table.project(sample.point_id, sample.value)
-        result = project_value(sample, self._level, business)
         if self._level == "protocol" and not targets:
             return sample
+        result = project_value(sample, self._level, business)
         mapped: tuple[tuple[str, float | int | bool | str], ...] = ()
         if targets and result.value is not None:
             unit = (
@@ -387,9 +387,14 @@ class RealtimeEngine:
 
     def _evict_expired(self, now: datetime, tick: float) -> None:
         """仅清退到期值。回拨时已准入样本暂停发送，保留原有确认基准。"""
-        for key, (sample, deadline) in tuple(self._latest.items()):
-            if tick >= deadline or self._remaining_seconds(sample, now) <= 0:
-                self._expire(key, sample)
+        # 只暂存过期键，避免每次唤醒都复制全场键值对。
+        expired = [
+            key
+            for key, (sample, deadline) in self._latest.items()
+            if tick >= deadline or self._remaining_seconds(sample, now) <= 0
+        ]
+        for key in expired:
+            self._expire(key, self._latest[key][0])
 
     def _expire(self, key: tuple[str, str], sample: DeliveryPoint) -> None:
         confirmed = self._sent.get(key)

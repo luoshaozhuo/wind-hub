@@ -541,3 +541,18 @@ async def test_ingress_returns_control_to_ready_writer_after_dispatch() -> None:
     asyncio.get_running_loop().call_soon(writer_ready)
     await ingress._on_message(_batch_msg("burst"))
     assert seen == [(1, 1)]
+
+
+async def test_rejected_identity_does_not_advance_source_clock() -> None:
+    """被拒帧不能抢占相同时标，合法样本仍须到达实时出口。"""
+    ingress = _ingress()
+    engine = FakeEngine("only")
+    _register(ingress, engine)
+    sample = _batch_msg("valid")
+    identity = ingress._identities.pop("WT001")
+    await ingress._on_message(sample)
+    assert not engine.offers and ingress.rejected_batches_total == 1
+    ingress._identities["WT001"] = identity
+    await ingress._on_message(sample)
+    await ingress._on_message(sample)
+    assert len(engine.offers) == 1

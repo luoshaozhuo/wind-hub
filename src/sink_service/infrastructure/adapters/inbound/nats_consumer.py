@@ -146,7 +146,6 @@ class NatsRealtimeIngress:
             )
             if msg.subject in self._latest and batch.sample_time <= self._latest[msg.subject]:
                 return
-            self._latest[msg.subject] = batch.sample_time
         except (ValueError, UnicodeError) as exc:
             self.last_error = str(exc)
             self.rejected_batches_total += 1
@@ -158,6 +157,8 @@ class NatsRealtimeIngress:
             self.rejected_batches_total += 1
             self.last_error = "unrecognized or stale Device/PointTable semantic identity"
             return
+        # 只有通过设备及点表身份校验的批次才能推进源时标。
+        self._latest[msg.subject] = batch.sample_time
         self.received_batches_total += 1
         self.received_values_total += len(batch.samples)
         source = (batch.wind_farm_id, batch.collector_id)
