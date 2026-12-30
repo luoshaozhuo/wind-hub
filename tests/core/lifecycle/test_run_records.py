@@ -179,3 +179,45 @@ def test_encode_fault_isolated_in_worker(tmp_path: Path) -> None:
     wait_for_count(s, "encode", 1)
     s.close()
     assert s.items == s.size == 0
+
+
+def test_background_releases_retry_tasks_before_reload(tmp_path: Path, monkeypatch) -> None:
+    """重载时旧驱动的重试协程须在新订阅启动之前退出。"""
+    import threading
+
+    from core.infrastructure.record_runtime import background
+
+    started = threading.Event()
+    released = threading.Event()
+    restarted = threading.Event()
+    results = []
+
+    async def retry() -> None:
+        try:
+            started.set()
+            await asyncio.Event().wait()
+        finally:
+            released.set()
+
+    async def run(path: Path, catalog: Catalog) -> None:
+        if not catalog.tasks:
+            pending = asyncio.create_task(retry())
+            await asyncio.wait([pending])
+        else:
+            results.append(released.is_set())
+            restarted.set()
+            await asyncio.Event().wait()
+
+    monkeypatch.setenv("WIND_HUB_RECORD_CATALOG", str(tmp_path))
+    publish(tmp_path, Catalog(farm="before", tasks=()))
+    with background(run):
+        assert started.wait(3)
+        time.sleep(0.02)
+        publish(
+            tmp_path,
+            Catalog(
+                farm="before", tasks=(Task(role="commander", task=2, devices=("a",), revision="r"),)
+            ),
+        )
+        assert restarted.wait(3)
+    assert results == [True]

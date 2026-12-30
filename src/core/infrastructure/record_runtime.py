@@ -206,29 +206,33 @@ def background(run: Callable[[Path, Catalog], Coroutine[Any, Any, None]]) -> Ite
     stop = threading.Event()
     root = os.getenv("WIND_HUB_RECORD_CATALOG")
 
-    async def supervise(path: Path) -> None:
+    async def run_once(path: Path) -> None:
+        marker = (path / "tasks.json").stat().st_mtime_ns
+        task = asyncio.create_task(run(path, Catalog.load(path)))
+        try:
+            while not task.done() and not stop.is_set():
+                await asyncio.sleep(0.5)
+                if (path / "tasks.json").stat().st_mtime_ns != marker:
+                    break
+            if task.done():
+                task.result()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    def supervise(path: Path) -> None:
+        # 每次重启独占事件循环，关闭时一并取消驱动残留的重试任务。
         while not stop.is_set():
             try:
-                marker = (path / "tasks.json").stat().st_mtime_ns
-                task = asyncio.create_task(run(path, Catalog.load(path)))
-                try:
-                    while not task.done() and not stop.is_set():
-                        await asyncio.sleep(0.5)
-                        if (path / "tasks.json").stat().st_mtime_ns != marker:
-                            break
-                    if task.done():
-                        task.result()
-                finally:
-                    task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
+                asyncio.run(run_once(path))
             except Exception as exc:
                 _LOG.warning("记录通道异常 %s", type(exc).__name__)
-                await asyncio.sleep(1)
+                stop.wait(1)
 
     worker = None
     if root:
         worker = threading.Thread(
-            target=lambda: asyncio.run(supervise(Path(root))), daemon=True, name="records-channel"
+            target=supervise, args=(Path(root),), daemon=True, name="records-channel"
         )
         try:
             worker.start()

@@ -513,12 +513,16 @@ class StorageServicer(rpc.StorageServiceServicer):
                     task, request.from_us, request.to_us, request.record_id, request.limit or 50
                 )
                 page = pb.RunRecordPage(written=METRICS["written"], discarded=METRICS["discarded"])
+                # 每行重算整页大小会反复遍历已有内容，先按净负载限流。
+                remaining = 3_000_000
                 for row in rows:
-                    page.records_json.append(
-                        json.dumps(row, separators=(",", ":"), allow_nan=False)
-                    )
-                    if page.ByteSize() > 3000000:
+                    payload = json.dumps(row, separators=(",", ":"), allow_nan=False)
+                    remaining -= len(payload.encode("utf-8"))
+                    if remaining < 0:
                         raise ValueError("请缩小查询范围")
+                    page.records_json.append(payload)
+                if page.ByteSize() > 3_000_000:
+                    raise ValueError("请缩小查询范围")
                 return page
             finally:
                 table.close()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from importlib import import_module
@@ -64,6 +65,15 @@ async def bridge(root: Path, catalog: Catalog) -> None:
                     await producer.send_and_wait(msg.subject, msg.data, key=msg.subject.encode())
                     await msg.ack_sync()
         finally:
-            await producer.stop()
+            # 幂等发送可能持续重试。未获 Kafka 确认的消息仍由 JetStream 持有。
+            timer = asyncio.timeout(0.5)
+            try:
+                async with timer:
+                    await producer.stop()
+            except TimeoutError:
+                if not timer.expired():
+                    raise
+                logging.getLogger(__name__).warning("运行记录 Kafka 停机排空超时，关闭连接")
+                await producer.client.close()
     finally:
         await client.close()

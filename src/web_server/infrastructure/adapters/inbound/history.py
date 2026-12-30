@@ -295,6 +295,16 @@ def download(r: Request, key: str, farm_id: str) -> Response:
     )
 
 
+def _record_item(payload: str) -> dict[str, Any]:
+    """身份字段统一用十进制字符串，保留测量值、时间与空值。"""
+    row: dict[str, Any] = json.loads(payload)
+    values = row.get("values", {})
+    for field in ("parent_record_id", "event_id", "actor", "object_id"):
+        if type(values.get(field)) is int:
+            values[field] = str(values[field])
+    return row
+
+
 @router.get("/run-records")
 def run_records(
     r: Request,
@@ -322,7 +332,7 @@ def run_records(
         },
     )
     return {
-        "items": [json.loads(v) for v in result.records_json],
+        "items": [_record_item(v) for v in result.records_json],
         "written": str(result.written),
         "discarded": str(result.discarded),
     }

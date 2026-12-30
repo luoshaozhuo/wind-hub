@@ -185,7 +185,7 @@ def test_trace_splits_large_table_at_sql_byte_limit() -> None:
 def test_timing_page_keeps_instance_lookups_separate_and_combines_writes() -> None:
     trace = ControlTrace("simulation", "30d", b"test")
     db = Mock()
-    db.query.return_value = []
+    db.query.side_effect = lambda sql: [(64,)] if "MAX(seq)" in sql else []
     batch = pb.ControlBatch()
     for seq in range(1, 65):
         for instance in ("a", "b"):
@@ -224,3 +224,29 @@ def test_control_rejects_unconfirmed_affected_rows(affected: object) -> None:
     ]
     db.execute.return_value = 1
     assert list(trace.append(db, Mock(), batch).item_status) == ["duplicate", "stored"]
+
+
+def test_timing_watermark_skips_only_fresh_and_rechecks_unknown() -> None:
+    """顺序页免历史查重，写入结果不明后重建水位，重放仍判冲突。"""
+    trace = ControlTrace("timing", "30d", b"test")
+    db = Mock()
+    db.query.side_effect = [[], [(0,)]]
+    db.execute.return_value = 1
+
+    def page(seq: int, value: int) -> pb.ControlBatch:
+        row = record(seq, value)
+        row.stage = "em_timing"
+        return pb.ControlBatch(records=[row])
+
+    for seq in (1, 2):
+        assert list(trace.append(db, Mock(), page(seq, seq)).item_status) == ["stored"]
+    assert db.query.call_count == 2
+    db.execute.side_effect = TimeoutError()
+    with pytest.raises(TimeoutError):
+        trace.append(db, Mock(), page(3, 3))
+    row = page(3, 3).records[0]
+    known = [(row.evidence_id, sha256(row.SerializeToString(deterministic=True)).hexdigest())]
+    db.query.side_effect = [[(3,)], known, known]
+    assert list(trace.append(db, Mock(), page(3, 3)).item_status) == ["duplicate"]
+    assert list(trace.append(db, Mock(), page(3, 4)).item_status) == ["conflict"]
+    assert db.query.call_count == 5

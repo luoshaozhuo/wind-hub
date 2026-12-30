@@ -1486,3 +1486,5 @@ CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,sum
 | actor:q、action:I、object_id:q、request_digest:B[] | result:B、elapsed_us:I |
 
 规定的特权操作逐次保留脱敏副本。先完成本地安全审计，不可写时拒绝特权变更。副本失败只告警。任务管理沿用权限校验，历史读取限定风场。
+
+运行记录查询中父记录、事件、对象等长整型身份以十进制字符串返回。保留空值与测量数值类型，禁止经浮点中转。

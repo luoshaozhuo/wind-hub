@@ -130,6 +130,7 @@ class ControlTrace:
         self._secret = secret
         self._lock = threading.Lock()
         self._last = -1
+        self._sequences: dict[tuple[str, str], int] = {}
 
     def _open(self, db: Any) -> None:
         if self._last >= 0:
@@ -149,6 +150,7 @@ class ControlTrace:
             lease.remaining()
             self._open(db)
             for offset in range(0, len(batch.records), 128):
+                sequences: dict[tuple[str, str], list[int]] = {}
                 groups: dict[tuple[str, str], list[tuple[int, str, str, str, str]]] = {}
                 for item in batch.records[offset : offset + 128]:
                     index = len(ack.item_status)
@@ -159,20 +161,41 @@ class ControlTrace:
                     except ValueError:
                         continue
                     digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
-                    groups.setdefault((item.farm_id, item.instance_id), []).append(
+                    identity = (item.farm_id, item.instance_id)
+                    sequences.setdefault(identity, []).append(item.seq)
+                    groups.setdefault(identity, []).append(
                         (index, item.evidence_id, digest, tags, body)
                     )
                 blocks: dict[str, list[str]] = {}
-                for (farm, instance), entries in groups.items():
+                timing = all(
+                    row.stage.endswith("_timing") for row in batch.records[offset : offset + 128]
+                )
+                confirmed: dict[tuple[str, str], int] = {}
+                for identity, entries in groups.items():
+                    farm, instance = identity
                     lease.remaining()
-                    keys = ",".join(_literal(entry[1]) for entry in entries)
-                    known = dict(
-                        db.query(
-                            f"SELECT evidence_id,digest FROM {self._stable} "
-                            f"WHERE farm_id={_literal(farm)} AND instance_id={_literal(instance)} "
-                            f"AND evidence_id IN ({keys})"
+                    scope = f"farm_id={_literal(farm)} AND instance_id={_literal(instance)}"
+                    # 同一服务独占写入。先撤销水位，部分写入或未知结果后必须从库重建。
+                    ceiling = self._sequences.pop(identity, None)
+                    if not timing:
+                        ceiling = 2**63 - 1
+                    if ceiling is None:
+                        maxima = list(
+                            db.query(f"SELECT MAX(seq) FROM {self._stable} WHERE {scope}")
                         )
-                    )
+                        ceiling = int(maxima[0][0] or 0) if maxima else 0
+                    numbers = sequences[identity]
+                    if timing:
+                        confirmed[identity] = max(ceiling, max(numbers))
+                    known: dict[str, str] = {}
+                    if min(numbers) <= ceiling:
+                        keys = ",".join(_literal(entry[1]) for entry in entries)
+                        known = dict(
+                            db.query(
+                                f"SELECT evidence_id,digest FROM {self._stable} "
+                                f"WHERE {scope} AND evidence_id IN ({keys})"
+                            )
+                        )
                     for index, key, digest, tags, body in entries:
                         if key in known:
                             ack.item_status[index] = (
@@ -205,6 +228,9 @@ class ControlTrace:
                 if blocks:
                     lease.remaining()
                     self._insert(db, sql, pending)
+                if len(self._sequences) + len(confirmed) > 4096:
+                    self._sequences.clear()
+                self._sequences.update(confirmed)
         return ack
 
     @staticmethod

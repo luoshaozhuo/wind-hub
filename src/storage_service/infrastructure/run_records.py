@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from collections import Counter
@@ -105,6 +106,14 @@ class Tables:
         ):
             raise ValueError("记录查询范围无效")
         self.open()
+        database, name = self.table(task).split(".")
+        if not list(
+            self.db.query(
+                "SELECT table_name FROM information_schema.ins_tables "
+                f"WHERE db_name='{database}' AND table_name='{name}'"
+            )
+        ):
+            return []
         where = f"start_time>={start} and start_time<{end}"
         if rid:
             where += f" and record_id={rid}"
@@ -161,7 +170,13 @@ async def consume(root: Path, catalog: Catalog) -> None:
                     if task.store:
                         if tables is None:
                             tables = Tables(root, catalog)
-                        tables.write(task, rows)
+                        # 原生写入期间继续调度 Kafka 心跳，退出前须等在途调用释放连接。
+                        write = asyncio.create_task(asyncio.to_thread(tables.write, task, rows))
+                        try:
+                            await asyncio.shield(write)
+                        except asyncio.CancelledError:
+                            await asyncio.gather(write, return_exceptions=True)
+                            raise
                         counts["written"] += len(rows)
                     else:
                         counts["discarded"] += len(rows)

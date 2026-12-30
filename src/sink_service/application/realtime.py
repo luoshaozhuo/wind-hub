@@ -507,6 +507,22 @@ class RealtimeEngine:
                             return ()
                         if len(keys) > limit:
                             keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
+                    selected = keys[index : index + limit]
+                    if (
+                        index
+                        and self._slot_periodic
+                        and self._forward_invalidations
+                        and len(selected) < limit
+                    ):
+                        # 尾批有余量时捎带已确认键的新样本。整组放不下则留给下一轮，
+                        # 避免持续满载时总是偏向键序靠前的设备。
+                        refresh = [
+                            key
+                            for key in keys[max(0, index - _BATCH_SIZE) : index]
+                            if key in self._sent and self._due(key, periodic_due, now_mono)
+                        ]
+                        if len(refresh) <= limit - len(selected):
+                            selected.extend(refresh)
                     now = datetime.now(UTC)
                     tick = monotonic()
                     batch = tuple(
@@ -521,7 +537,7 @@ class RealtimeEngine:
                             and sample.max_staleness_ms > self._max_age_ms
                         )
                         else sample
-                        for key in keys[index : index + limit]
+                        for key in selected
                         if (not index or self._due(key, periodic_due, now_mono))
                         and self._writable(sample := self._latest[key][0], now, tick)
                     )

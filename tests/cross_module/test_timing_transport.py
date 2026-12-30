@@ -226,3 +226,34 @@ async def test_mixed_partition_page_never_commits_partial_ack() -> None:
     write.return_value = pb.ArchiveAck(item_status=["stored", "duplicate"])
     await consume_page(consumer, write, "simulation", keys)
     consumer.commit.assert_awaited_once_with({0: 11, 1: 3})
+
+
+async def test_stop_failure_cannot_restart_cancelled_timing(monkeypatch) -> None:
+    """停机时即使 Kafka 关闭失败也不能重新订阅。"""
+    import asyncio
+    from unittest.mock import Mock
+
+    from storage_service.infrastructure.adapters.inbound.timing_consumer import run_consumer
+
+    monkeypatch.setenv("WIND_HUB_TRACE_KAFKA", "localhost:9092")
+    monkeypatch.setenv("WIND_HUB_TRACE_FARM_ID", "farm")
+    monkeypatch.setenv("WIND_HUB_TIMING_EM_KEY", "k" * 32)
+    ready = asyncio.Event()
+
+    async def start() -> None:
+        ready.set()
+        await asyncio.Event().wait()
+
+    consumer = SimpleNamespace(start=start, stop=AsyncMock(side_effect=TimeoutError))
+    factory = Mock(return_value=consumer)
+    monkeypatch.setattr("aiokafka.AIOKafkaConsumer", factory)
+    task = asyncio.create_task(run_consumer(Mock(), Mock(), {"farm"}, "service"))
+    await asyncio.wait_for(ready.wait(), 1)
+    task.cancel()
+    try:
+        done, _ = await asyncio.wait({task}, timeout=1)
+        assert task in done and task.cancelled()
+        factory.assert_called_once()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

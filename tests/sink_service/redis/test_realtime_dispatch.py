@@ -222,3 +222,53 @@ async def test_incomplete_redis_array_never_returns_partial_success() -> None:
     reader.feed_data(b"*2\r\n:1\r\n")
     with pytest.raises(TimeoutError):
         await output._integer_array(2)
+
+
+async def test_periodic_tail_refreshes_updated_head_without_delaying_tail() -> None:
+    """首批等待时更新的测点应利用尾批余量，不能挤掉尾批或重复发送旧值。"""
+    writer = _Writer()
+    engine = _engine(writer, "periodic")
+    for i in range(750):
+        assert engine.offer(_point(f"p{i:03}", "old"))
+    await engine.start()
+    try:
+        await asyncio.wait_for(writer.entered.wait(), timeout=2)
+        for i in range(75):
+            assert engine.offer(_point(f"p{i:03}", "new", 2.0))
+        assert engine.offer(_point("p000", "latest", 3.0))
+        writer.release.set()
+        async with asyncio.timeout(2):
+            while len(writer.batches) < 2:
+                await asyncio.sleep(0.001)
+        tail = writer.batches[1]
+        assert [s.point_id for s in tail[:250]] == [f"p{i:03}" for i in range(500, 750)]
+        assert [s.sample_id for s in tail[250:]] == [
+            "latestp000",
+            *(f"newp{i:03}" for i in range(1, 75)),
+        ]
+        assert all(s.max_staleness_ms == 500 for s in tail)
+    finally:
+        writer.release.set()
+        await engine.stop()
+
+
+async def test_periodic_refresh_does_not_favor_a_prefix_under_full_load() -> None:
+    """持续满载时不让键序靠前的刷新抢占本轮尾批。"""
+    writer = _Writer()
+    engine = _engine(writer, "periodic")
+    for i in range(750):
+        assert engine.offer(_point(f"p{i:03}", "old"))
+    await engine.start()
+    try:
+        await asyncio.wait_for(writer.entered.wait(), timeout=2)
+        for i in range(750):
+            assert engine.offer(_point(f"p{i:03}", "new", 2.0))
+        writer.release.set()
+        async with asyncio.timeout(2):
+            while len(writer.batches) < 3:
+                await asyncio.sleep(0.001)
+        assert [s.sample_id for s in writer.batches[1]] == [f"newp{i:03}" for i in range(500, 750)]
+        assert [s.sample_id for s in writer.batches[2]] == [f"newp{i:03}" for i in range(500)]
+    finally:
+        writer.release.set()
+        await engine.stop()

@@ -138,8 +138,16 @@ async def run_consumer(
                 while True:
                     await consume_page(consumer, write, farm, keys, next_report=next_report)
             finally:
-                async with asyncio.timeout(0.5):
-                    await consumer.stop()
+                # 关闭异常不能覆盖外层取消，否则退避循环会在停机后重新订阅。
+                try:
+                    async with asyncio.timeout(0.5):
+                        await consumer.stop()
+                except Exception as exc:
+                    _LOG.warning("Timing consumer close failed: %s", type(exc).__name__)
+                    current = asyncio.current_task()
+                    if current is not None and current.cancelling():
+                        raise asyncio.CancelledError from exc
+                    raise
         except Exception as exc:
             errors += 1
             if not errors & (errors - 1):

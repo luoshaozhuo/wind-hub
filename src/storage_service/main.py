@@ -360,7 +360,8 @@ async def serve() -> None:
                 else:
                     await consumer.stop()
                 await tasks.close()
-                await asyncio.wait({timing}, timeout=0.1)
+                # 订阅须在关闭 TDengine 后端之前退出，不能遗留重订阅任务。
+                await asyncio.gather(timing, return_exceptions=True)
         finally:
             await backend.close()
 
