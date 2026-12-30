@@ -1,0 +1,5 @@
+login_form_visible false page #/dashboard labels [ '监控', '实时', '功率', '系统' ]
+1798588218357 online true 0 0 0 false
+1798588225364 offline false 0 0 0 false
+1798588235374 reconnected true 0 0 0 false
+1798588246862 credentials_removed true 0 0 0 true
