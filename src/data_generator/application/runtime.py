@@ -696,6 +696,7 @@ class Runtime:
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
         latest: dict[str, DataBatch] = {}
+        unchanged: frozenset[str] = frozenset()
         ready = {device: asyncio.Event() for device in routes}
         failed = asyncio.Event()
         error: Exception | None = None
@@ -762,7 +763,9 @@ class Runtime:
                         batch.sequence,
                         batch.produced_at,
                         tuple(points),
-                        updated_devices=batch.updated_devices & {device},
+                        updated_devices=frozenset((device,))
+                        if device in batch.updated_devices
+                        else unchanged,
                     )
                     self._record_batch(latest[device], 1, duration_us)
                     ready[device].set()
@@ -969,19 +972,21 @@ class Runtime:
         self._record_batch(batch, 3 if status == "SUCCESS" else 4)
         self.last_batch_status = status
         # 正常批次已逐项计数，避免默认日志管道背压阻塞同一循环的输入处理。
-        logger.log(
-            logging.DEBUG if status == "SUCCESS" else logging.INFO,
-            "delivery batch %s confirmed=%d failed=%d unknown=%d",
-            status,
-            confirmed,
-            failed,
-            unknown,
-            extra={
-                "source_id": generation.generation_id,
-                "batch_sequence": batch.sequence,
-                "stage": "gateway_delivery",
-            },
-        )
+        level = logging.DEBUG if status == "SUCCESS" else logging.INFO
+        if logger.isEnabledFor(level):
+            logger.log(
+                level,
+                "delivery batch %s confirmed=%d failed=%d unknown=%d",
+                status,
+                confirmed,
+                failed,
+                unknown,
+                extra={
+                    "source_id": generation.generation_id,
+                    "batch_sequence": batch.sequence,
+                    "stage": "gateway_delivery",
+                },
+            )
         if status != "SUCCESS":
             self.record(
                 "WARNING",

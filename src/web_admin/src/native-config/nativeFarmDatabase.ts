@@ -94,7 +94,9 @@ export function readNativeTasks(db: Database, farm: string, kind: NativeTaskKind
   // 历史任务库可能只保存设备引用，预览时不构造控制点绑定。
   const sourceBinding =
     kind === 'commander' &&
-    !db.exec('PRAGMA table_info(task_commander)')[0]?.values.some((row) => row[1] === 'control_points')
+    !db
+      .exec('PRAGMA table_info(task_commander)')[0]
+      ?.values.some((row) => row[1] === 'control_points')
       ? 'NULL'
       : binding
   const statement = db.prepare(

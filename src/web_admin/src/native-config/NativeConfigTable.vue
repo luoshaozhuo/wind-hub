@@ -1356,7 +1356,9 @@ async function remove(row: Row) {
             />
           </el-select>
         </el-form-item>
-        <p>有功、无功分别选源。测量优先采用并网点，其次采用同口径升压站测量。求和要求全场机组数据完整。梯度先测量，测量不可用时再求和。</p>
+        <p>
+          有功、无功分别选源。测量优先采用并网点，其次采用同口径升压站测量。求和要求全场机组数据完整。梯度先测量，测量不可用时再求和。
+        </p>
       </section>
       <NativeConfigFields
         :gateway="gateway"

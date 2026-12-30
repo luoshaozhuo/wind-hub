@@ -334,12 +334,7 @@ function submit() {
       !Array.isArray(rows) ||
       !rows.length ||
       rows.some(
-        (r) =>
-          !r.device_id ||
-          !r.role ||
-          !r.business_point_id ||
-          !r.unit ||
-          !(r.max_gap_ms > 0),
+        (r) => !r.device_id || !r.role || !r.business_point_id || !r.unit || !(r.max_gap_ms > 0),
       )
     )
       return feedback.warning('请完善测点绑定，最大间隔必须为正。')
