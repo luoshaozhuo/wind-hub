@@ -1,0 +1,15 @@
+ar400longb-collector-1 91 0 0 139252
+ar400longb-commander-1 91 5547 112829673 124576
+ar400longb-configuration-1 91 74 72337 54656
+ar400longb-data-generator-1 91 135 5608855 123696
+ar400longb-energy-evaluator-1 91 0 0 127408
+ar400longb-energy-manager-1 91 3 7821 109160
+ar400longb-gateway-g2-1 91 2491 4734019 109352
+ar400longb-kafka-1 91 42 4737975 482732
+ar400longb-nats-1 91 0 0 183084
+ar400longb-redis-1 91 0 0 16828
+ar400longb-sink-1 91 53991 7005542719 84472
+ar400longb-storage-1 91 299 599678 139700
+ar400longb-tdengine-1 91 39 622039 1324
+max_unflushed_observed 5481
+end {'pending_events': 13099, 'retry': 0, 'alive': 0, '_add': 1621870, 'append_events': 41696, 'persisted': 1621870, 'confirm': 41696, 'send': 815697, 'publish': 815697, 'ack_ns': 215532848449, 'mark_published': 815697, 'cleanup': 47, 'deleted': 38000, 'persistence.py_stop_ns': 1798622889471665619, 'stop': 2, 'persistence.py_result': 'True', 'audit.py_stop_ns': 1798622889472003389, 'audit.py_result': 'False'}

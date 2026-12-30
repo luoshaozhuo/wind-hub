@@ -1,0 +1,12 @@
+blocked1 {}
+blocked2 {}
+blocked3 {}
+cold1 {'empty': 23, 'before_commit_observation': 37, 'OVERWRITTEN': 10, 'FAILED': 10}
+cold2 {}
+cold3 {'no_batch': 10, 'FAILED': 9}
+fault {'FAILED': 340, 'no_batch': 30, 'empty': 10}
+healthy1 {}
+healthy2 {}
+healthy3 {}
+longb {'before_commit_observation': 555, 'empty': 1155, 'OVERWRITTEN': 251, 'no_batch': 121, 'FAILED': 130}
+stationa {'empty': 161, 'before_commit_observation': 18, 'no_batch': 7, 'OVERWRITTEN': 33}

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+sha256sum -c --quiet SHA256SUMS
+(cd ../../..; sha256sum --quiet -c docs/audit/AR400_independent_evidence/manifest; sha256sum --quiet -c docs/audit/AR400_independent_evidence/src.sha)
+export PYTHONDONTWRITEBYTECODE=1
+python3 event400.py | diff - longb/event.txt
+python3 resources400.py | diff - longb/usage.txt
+python3 minute400.py | diff - longb/publish.tsv
+python3 native.py | diff - native.tsv
+python3 review.py | diff - review.txt
+python3 redis_a.py | diff - stationa/redis.txt
+python3 g1.py | diff - stationa/g1.txt
+python3 check.py

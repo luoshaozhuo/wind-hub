@@ -1,0 +1,5 @@
+2026-12-30T09:21:45.467283668Z INFO:core.infrastructure.control_archive:Control archive ack instance=6027063f91854659a9ebeade70b53a15 items=540483:stored,540484:stored,540485:store
+2026-12-30T09:28:19.579024469Z INFO:core.infrastructure.timing_stream:Timing final role=COMMANDER instance=c78b358e3cd34cf1babffe47c11cc466 attempted=2352000 confirmed=2342348 drop
+2026-12-30T09:28:19.579335991Z INFO:core.infrastructure.control_archive:Control archive drain instance=6027063f91854659a9ebeade70b53a15 peak_queued=3898 outstanding=0 elapsed_ms=0.
+2026-12-30T09:28:19.579419432Z INFO:core.infrastructure.control_archive:Control archive final instance=6027063f91854659a9ebeade70b53a15 produced=540490 confirmed=540490 dropped=0
+2026-12-30T09:28:19.581496985Z ERROR:commander.main:Commander startup/operation failed: Commander has unresolved in-flight device I/O: ['__audit_publisher__']

@@ -1,0 +1,5 @@
+delayed ['RPC_TIMEOUT'] TARGET_QUARANTINED ['SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS'] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] {'g0': 1, 'g1': 1, 'g2': 1, 'g3': 1, 'g4': 1, 'g5': 1, 'g6': 1, 'g7': 1, 'g8': 1, 'g9': 1}
+.cancel [] TARGET_QUARANTINED ['SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS'] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] {'g0': 1, 'g1': 1, 'g2': 1, 'g3': 1, 'g4': 1, 'g5': 1, 'g6': 1, 'g7': 1, 'g8': 1, 'g9': 1}
+.lost ['LEASE_LOST'] TARGET_QUARANTINED ['SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS'] [0, 1, 1, 1, 1, 1, 1, 1, 1, 1] [0, 1, 1, 1, 1, 1, 1, 1, 1, 1] {'g1': 1, 'g0': 1, 'g2': 1, 'g3': 1, 'g4': 1, 'g5': 1, 'g6': 1, 'g7': 1, 'g8': 1, 'g9': 1}
+............
+14 passed, 2 deselected in 0.85s
