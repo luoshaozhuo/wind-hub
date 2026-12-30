@@ -219,6 +219,8 @@ def reconcile_fault_slots(
     matched = comparison["matched"]
     return {
         "phase_anchor": anchor.isoformat(),
+        # DG 不与采集锁相。保留相邻步原值，供区别相位偏移、旧值和实际缺行。
+        "adjacent_source_steps": _adjacent_steps(source, unique),
         "expected_slots": len(expected),
         "persisted_count": len(aligned) + len(off_grid),
         "slot_samples": [
@@ -234,6 +236,40 @@ def reconcile_fault_slots(
         "coverage_fraction": matched / len(expected),
         "value_check": comparison,
     }
+
+
+def _adjacent_steps(
+    source: Sequence[dict[str, Any]], samples: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """仅作诊断。保留同点采样前后两步，不对邻步补配或计入命中。"""
+    from bisect import bisect_right
+
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in source:
+        groups.setdefault((row["device_id"], row["point_id"]), []).append(row)
+    for rows in groups.values():
+        rows.sort(key=lambda row: row["time"])
+    result = []
+    for sample in samples:
+        rows = groups.get((sample["device_id"], sample["point_id"]), [])
+        index = bisect_right(rows, sample["time"], key=lambda row: row["time"])
+        result.append(
+            {
+                "device": sample["device_id"],
+                "point": sample["point_id"],
+                "sample": sample["time"].isoformat(),
+                "steps": [
+                    (
+                        row["time"].isoformat(),
+                        (sample["time"] - row["time"]).total_seconds() * 1000,
+                        row["value"],
+                        row["quality"],
+                    )
+                    for row in rows[max(0, index - 1) : index + 1]
+                ],
+            }
+        )
+    return result
 
 
 def _float32_timing(

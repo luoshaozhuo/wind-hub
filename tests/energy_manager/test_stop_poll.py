@@ -75,3 +75,57 @@ async def test_stop_publishes_pending_query_exactly_once(settled: bool) -> None:
         engine.isolate_devices.assert_not_called()
         assert client.unresolved == frozenset({"req"})
     assert frame.items[0].command_id == "child"
+
+
+@pytest.mark.asyncio
+async def test_missing_snapshot_retains_read_interval_and_skipped_slot(monkeypatch) -> None:
+    """失去输入时不补发，保留读前、读后及本次执行证据。"""
+    import time
+
+    from energy_manager.infrastructure import cycle_runner
+
+    engine = Mock()
+    engine.missed_slots.return_value = {"control": 1}
+    engine.control_deadline.return_value = time.monotonic() + 0.2
+    runner = EnergyCycleRunner(
+        engine=engine,
+        inputs=Mock(),
+        mode_signals=Mock(),
+        commander=Mock(),
+        commands=(CommandBinding("wtg", "p", "power", "revision", "kW"),),
+        farm_id="farm",
+        watch=AsyncMock(),
+        targets=Mock(),
+    )
+    monkeypatch.setattr(cycle_runner.records, "enabled", lambda: False)
+    runner._archive = Mock()
+    runner._read_snapshot = AsyncMock(return_value=None)
+    runner._ingest_snapshot = Mock()
+    decision = Mock(
+        at_ns=1,
+        request="",
+        reason="SAFETY_BLOCKED",
+        failure=None,
+        slot={"slot_index": 2455, "skipped_before": 1},
+    )
+
+    async def execute(**kwargs):
+        assert kwargs["inhibit_dispatch"]
+        runner._stop.set()
+        return Mock(
+            decisions=(decision,),
+            errors=(),
+            channels=(),
+            late_receipts=(),
+            dispatched=None,
+            queried=(),
+            publish_farm=False,
+        )
+
+    runner._cycle = Mock(execute=execute)
+    runner._cycle.next_due.return_value = 0
+    await asyncio.wait_for(runner._loop(), timeout=1)
+    detail = runner._archive.timing.call_args.kwargs["detail"]
+    assert detail["skipped_before"] == 1 and detail["snapshot_unavailable"]
+    assert detail["wake_ns"] <= detail["snapshot_start_ns"] <= detail["snapshot_end_ns"]
+    assert detail["snapshot_end_ns"] <= detail["execute_start_ns"] <= detail["execute_end_ns"]

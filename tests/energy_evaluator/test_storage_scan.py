@@ -735,3 +735,38 @@ def test_outage_backoff_survives_growing_minute_and_recovers(tmp_path):
         assert retry.left == job.left and retry.right == 120_000_000
         assert scanner.run(retry, now + 30_000_000)
         assert scanner.schedule(binding, source, dev, now + 31_000_000)[0].left == retry.right
+
+
+def test_late_leading_gap_recomputes_identical_online_fact(tmp_path) -> None:
+    """首两秒迟到，等到退避结束后自动修复同一窗口并与历史逐项一致。"""
+    from energy_evaluator.application.use_cases.replay import bounds, calculate
+    from energy_evaluator.infrastructure.adapters.outbound.ledger import Fact
+
+    with closing(Ledger(tmp_path / "late")) as ledger:
+        history = Mock()
+        scan, binding = setup(ledger, history)
+        rows = list(data((650,)))
+        for tick, lower in [(151_000_000, 62_000_000), (182_000_000, 0)]:
+            jobs = scan.schedule(binding, source, dev, tick)
+            job = next(j for j in jobs if j.left == 60_000_000)
+            history.measurements.return_value = [r for r in rows if r[0] >= lower]
+            report = job.query(history, tick)
+            scan.save(job, report, tick)
+            if lower:
+                assert report.status == "PARTIAL" and report.reason == "LEADING_GAP"
+                assert report.samples == 580
+            else:
+                assert report.status == "COMPLETE" and report.samples == 600
+                first, last = bounds(binding.plan, job.left, job.right)
+                replay = calculate(
+                    binding.plan, job.left, job.right, [r for r in rows if first <= r[0] <= last]
+                )
+                assert len(report.facts) == len(replay) == 1
+                online = report.facts[0]
+                assert online == Fact.from_event(online.snapshot, replay[0])
+                assert (
+                    ledger.db.execute(
+                        "SELECT count(*) FROM ee_event WHERE source='ONLINE'"
+                    ).fetchone()[0]
+                    == 1
+                )

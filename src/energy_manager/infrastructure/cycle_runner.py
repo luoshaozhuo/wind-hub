@@ -362,6 +362,7 @@ class EnergyCycleRunner:
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
+            wake_ns = time.monotonic_ns()
             self._wake.clear()
             async with self._iteration_lock:
                 if self._manual is not None:
@@ -373,8 +374,11 @@ class EnergyCycleRunner:
                     await trials.tick()
                 deadline = self._engine.control_deadline(time.monotonic())
                 unavailable = False
+                snapshot_start = snapshot_end = None
                 if deadline is not None and self._read_snapshot is not None:
+                    snapshot_start = time.monotonic_ns()
                     readings = await self._read_snapshot(deadline)
+                    snapshot_end = time.monotonic_ns()
                     unavailable = readings is None
                     self._ingest_snapshot(readings if readings is not None else {})
                 if self._stop.is_set():
@@ -388,8 +392,9 @@ class EnergyCycleRunner:
                     read_deadline=deadline,
                     inhibit_dispatch=unavailable or bool(trials and trials.blocked),
                 )
+                execution_end = time.monotonic_ns()
                 if deadline is not None and records.enabled():
-                    elapsed = (time.monotonic_ns() - began) // 1000
+                    elapsed = (execution_end - began) // 1000
                     start = round(now_utc * 1e6)
 
                     _capture_cycle(result, start, elapsed)
@@ -407,6 +412,13 @@ class EnergyCycleRunner:
                         request=decision.request,
                         detail={
                             "decision": decision.reason,
+                            # 本轮调度区间，不将上一槽的异步回执当作本轮发帧。
+                            "wake_ns": wake_ns,
+                            "snapshot_start_ns": snapshot_start,
+                            "snapshot_end_ns": snapshot_end,
+                            "snapshot_unavailable": unavailable,
+                            "execute_start_ns": began,
+                            "execute_end_ns": execution_end,
                             **decision.slot,
                             **(decision.failure or {}),
                             "errors": [scope for scope, _ in result.errors],

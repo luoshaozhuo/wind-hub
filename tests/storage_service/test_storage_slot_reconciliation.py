@@ -90,3 +90,18 @@ def test_original_timestamp_and_fixed_slot_are_both_preserved():
     slot, observed, _, _ = result["slot_samples"][0]
     assert slot == (START + timedelta(microseconds=127)).isoformat()
     assert observed == (START - timedelta(microseconds=1)).isoformat()
+
+
+def test_adjacent_model_steps_cannot_bypass_twenty_milliseconds():
+    source = [sample(START + timedelta(milliseconds=ms), 42) for ms in (-27, 23)]
+    result = reconcile_fault_slots(
+        source,
+        [sample(START, 42)],
+        anchor=START - PERIOD,
+        start=START,
+        end=START + PERIOD,
+        max_time_error_seconds=1,
+        relative_value_error=0.005,
+    )
+    assert result["matched"] == 0 and result["missing"] == 1
+    assert [v[1] for v in result["adjacent_source_steps"][0]["steps"]] == [27, -23]
