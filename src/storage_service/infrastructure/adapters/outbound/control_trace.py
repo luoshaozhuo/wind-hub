@@ -196,6 +196,7 @@ class ControlTrace:
                     row.stage.endswith("_timing") for row in batch.records[offset : offset + 128]
                 )
                 confirmed: dict[tuple[str, str], _SequenceWindow] = {}
+                pending_keys: dict[str, dict[str, list[str]]] = {}
                 for identity, entries in groups.items():
                     farm, instance = identity
                     lease.remaining()
@@ -217,15 +218,22 @@ class ControlTrace:
                         ]
                         window.observe(numbers)
                         confirmed[identity] = window
-                    known: dict[str, str] = {}
                     if lookup:
-                        keys = ",".join(_literal(entry[1]) for entry in lookup)
-                        known = dict(
-                            db.query(
-                                f"SELECT evidence_id,digest FROM {self._stable} "
-                                f"WHERE {scope} AND evidence_id IN ({keys})"
-                            )
-                        )
+                        pending_keys.setdefault(farm, {})[instance] = [entry[1] for entry in lookup]
+                # 同一风场每页一次回查。以返回行的实例和证据键共同定位，禁止跨实例确认。
+                history: dict[tuple[str, str], dict[str, str]] = {}
+                for farm, requests in pending_keys.items():
+                    lease.remaining()
+                    keys = ",".join(_literal(key) for ids in requests.values() for key in ids)
+                    instances = ",".join(_literal(name) for name in requests)
+                    for owner, evidence, digest in db.query(
+                        f"SELECT instance_id,evidence_id,digest FROM {self._stable} "
+                        f"WHERE farm_id={_literal(farm)} AND instance_id IN ({instances}) "
+                        f"AND evidence_id IN ({keys})"
+                    ):
+                        history.setdefault((farm, owner), {})[evidence] = digest
+                for identity, entries in groups.items():
+                    known = history.get(identity, {})
                     for index, key, digest, tags, body in entries:
                         if key in known:
                             ack.item_status[index] = (

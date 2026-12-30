@@ -272,7 +272,14 @@ class WideIngestionService:
         pending_bytes = 0
         pending_physical_bytes = 0
         accepted = 0
+        loop = asyncio.get_running_loop()
+        resume_at = loop.time() + 0.004
         for source in records:
+            # A resolver may complete synchronously for every row. Give the
+            # consumer heartbeat a turn without flushing or confirming a prefix.
+            if pending and loop.time() >= resume_at:
+                await asyncio.sleep(0)
+                resume_at = loop.time() + 0.004
             if source.partition != offsets.partition:
                 raise ValueError("Kafka record belongs to a different partition")
             if pending and (

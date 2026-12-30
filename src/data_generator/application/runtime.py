@@ -968,7 +968,9 @@ class Runtime:
             status = "FAILED"
         self._record_batch(batch, 3 if status == "SUCCESS" else 4)
         self.last_batch_status = status
-        logger.info(
+        # 正常批次已逐项计数，避免默认日志管道背压阻塞同一循环的输入处理。
+        logger.log(
+            logging.DEBUG if status == "SUCCESS" else logging.INFO,
             "delivery batch %s confirmed=%d failed=%d unknown=%d",
             status,
             confirmed,

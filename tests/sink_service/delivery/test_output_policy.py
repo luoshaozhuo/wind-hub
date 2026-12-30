@@ -444,3 +444,36 @@ async def test_second_batch_rechecks_expiry_and_replacement(utc_clock: _Clock) -
         assert engine.dropped_total == 2 and engine.delivered_total == 501
     finally:
         await engine.stop()
+
+
+@pytest.mark.parametrize("first", ["success", "error", "skip", "partial"])
+async def test_replaced_inflight_samples_settle_once(first: str) -> None:
+    done = asyncio.Event()
+
+    class ReplacingWriter(RecordingWriter):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            if samples[0].sample_id.startswith("old"):
+                for point in ("a", "b"):
+                    assert engine.offer(_sample("mid-" + point, point=point))
+                    assert engine.offer(_sample("new-" + point, point=point))
+                if first == "error":
+                    raise RuntimeError("unavailable")
+                if first == "skip":
+                    return BatchOutcome((), (0, 1))
+                if first == "partial":
+                    return BatchOutcome((0,), (0,))
+            else:
+                done.set()
+            return await super().write_batch(samples)
+
+    engine = _engine(ReplacingWriter(), source_interval_ms=30)
+    for point in ("a", "b"):
+        assert engine.offer(_sample("old-" + point, point=point))
+    await engine.start()
+    try:
+        await asyncio.wait_for(done.wait(), 2)
+    finally:
+        await engine.stop()
+    expected = {"success": 4, "error": 2, "skip": 2, "partial": 3}[first]
+    assert engine.delivered_total == expected
+    assert engine.dropped_total == 6 - expected

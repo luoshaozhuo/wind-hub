@@ -148,3 +148,27 @@ def test_events_are_bounded_filtered_and_paginated() -> None:
     now = datetime.now(UTC)
     future = obs.query_events(from_time=now + timedelta(days=1))
     assert future.events == []
+
+
+def test_global_percentile_uses_all_samples_and_one_window() -> None:
+    """不同设备样本数不等时，全局分位数仍取全场原始样本的最近秩。"""
+
+    async def scenario() -> None:
+        obs = await _started()
+        try:
+            for value in range(1, 100):
+                obs.latency("gw1", float(value))
+            obs.latency("gw2", 500.0)
+            obs.record("gw1", "updated_variables_total", 100)
+            obs.record("gw2", "updated_variables_total", 200)
+            total = await _snapshot(obs)
+            left = await _snapshot(obs, "gw1")
+            right = await _snapshot(obs, "gw2")
+            assert total["update_latency_ms_p99"] == 99.0
+            assert right["update_latency_ms_p99"] == 500.0
+            rate = "updated_variables_rate_per_second"
+            assert total[rate] == pytest.approx(left[rate] + right[rate])
+        finally:
+            await obs.stop()
+
+    asyncio.run(scenario())

@@ -110,6 +110,8 @@ class RealtimeEngine:
         self.last_error = ""
         self.received_total = 0
         self.dropped_total = 0
+        self._inflight: dict[tuple[str, str], int] = {}
+        self._replaced: set[int] = set()
         self.delivered_total = 0
         self.failed_total = 0
         self.write_success_total = 0
@@ -326,7 +328,12 @@ class RealtimeEngine:
         if prior is not None:
             confirmed = self._sent.get(key)
             if confirmed is None or confirmed.sample_id != prior.sample_id:
-                self.dropped_total += 1
+                # 首次覆盖在途值时延后结算。再覆盖的中间值仍立即计损。
+                offset = self._inflight.pop(key, None)
+                if offset is None:
+                    self.dropped_total += 1
+                else:
+                    self._replaced.add(offset)
         self._latest[key] = (sample, deadline)
         self._authorities[key] = sample.task_id
         if not self._wakeup.is_set() and (
@@ -546,6 +553,8 @@ class RealtimeEngine:
                         if (not index or self._due(key, periodic_due, now_mono))
                         and self._writable(sample := self._latest[key][0], now, tick)
                     )
+                    for offset, point in enumerate(batch):
+                        self._inflight[self._key(point)] = offset
                     index += limit
                     return batch
 
@@ -565,10 +574,17 @@ class RealtimeEngine:
                         or len(settled) != len(outcome.settled)
                     ):
                         raise RuntimeError("Adapter returned invalid sample indexes")
+                    if self._replaced:
+                        self._replaced.difference_update(delivered)
                 except Exception as exc:
                     self.last_error = str(exc)
                     self._retry_pending = True
                     break
+                finally:
+                    # 异常或取消时也只结算已被替换、不能再投的样本。
+                    self.dropped_total += len(self._replaced)
+                    self._replaced.clear()
+                    self._inflight.clear()
                 confirmed_at = datetime.now(UTC)
                 sent_at = loop.time()
                 for offset in settled:

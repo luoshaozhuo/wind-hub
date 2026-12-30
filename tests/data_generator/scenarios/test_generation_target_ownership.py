@@ -391,3 +391,27 @@ async def test_refused_start_preserves_old_generation_evidence(tmp_path: Path) -
         assert not list(tmp_path.iterdir())
     finally:
         await runtime.shutdown()
+
+
+async def test_success_keeps_counters_without_info_per_batch(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+    from datetime import UTC, datetime
+
+    target = OutputTarget("gw", "p")
+    scenario = _scenario("plant", "d", target)
+    runtime, writer = _runtime(scenario)
+    generation = GenerationState("gen", scenario, runtime.settings)
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        return [DeliveryResult(target, "SUCCESS")]
+
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    with caplog.at_level(logging.INFO):
+        assert await runtime._emit(generation, 1, datetime.now(UTC), {("d", "p"): 1.0}) == "SUCCESS"
+    assert runtime.counters["confirmed"] == 1
+    assert "delivery batch SUCCESS" not in caplog.text
+    with caplog.at_level(logging.DEBUG):
+        await runtime._emit(generation, 2, datetime.now(UTC), {("d", "p"): 2.0})
+    assert caplog.text.count("delivery batch SUCCESS") == 1
