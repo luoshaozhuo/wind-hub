@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import math
+from bisect import bisect_left, insort
 from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from heapq import merge
+from itertools import islice
 from time import monotonic
 from uuid import uuid4
 
@@ -78,6 +81,8 @@ class GatewayObservability:
         self.started = monotonic()
         self.counters: Counter[tuple[str, str]] = Counter()
         self.samples: deque[Observation] = deque()
+        self._updates: Counter[str] = Counter()
+        self._latencies: dict[str, list[float]] = {}
         self.events: deque[EventRecord] = deque(maxlen=4096)
         self._snapshots: dict[str, tuple[MetricRecord, ...]] = {}
         self._last_snapshot_at = 0.0
@@ -92,11 +97,13 @@ class GatewayObservability:
         self.counters[gateway_id, metric] += value
         # 只有更新速率和延迟分位数需要滑窗，其余指标使用累计计数。
         if metric == "updated_variables_total":
+            self._updates[gateway_id] += value
             self.samples.append(Observation(monotonic(), gateway_id, metric, value))
         self._trim()
 
     def latency(self, gateway_id: str, duration_ms: float) -> None:
         """Record the completed gRPC update batch response time."""
+        insort(self._latencies.setdefault(gateway_id, []), duration_ms)
         self.samples.append(
             Observation(monotonic(), gateway_id, "update_latency_ms_p99", duration_ms)
         )
@@ -125,39 +132,41 @@ class GatewayObservability:
             )
         )
 
-    def _trim(self) -> None:
-        boundary = monotonic() - self.window_seconds
+    def _trim(self, now: float | None = None) -> None:
+        boundary = (monotonic() if now is None else now) - self.window_seconds
         while self.samples and self.samples[0].moment <= boundary:
-            self.samples.popleft()
+            item = self.samples.popleft()
+            key = item.gateway_id
+            if item.metric == "updated_variables_total":
+                self._updates[key] -= int(item.value)
+                if not self._updates[key]:
+                    del self._updates[key]
+            else:
+                times = self._latencies[key]
+                times.pop(bisect_left(times, item.value))
+                if not times:
+                    del self._latencies[key]
 
     def _snapshot(self) -> dict[str, tuple[MetricRecord, ...]]:
-        """一次遍历同一时刻的窗口，所有网关共用边界，全局分位数仍按原始样本计算。"""
+        """按设备维护有序窗口，全场只归并最大的百分之一至最近秩。"""
         now = monotonic()
         sampled_at = datetime.now(UTC)
+        self._trim(now)
         covered = min(self.window_seconds, now - self.started)
-        boundary = now - self.window_seconds
-        successful: Counter[str] = Counter()
-        latencies: dict[str, list[float]] = {}
-        all_times: list[float] = []
-        for item in self.samples:
-            if item.moment <= boundary:
-                continue
-            if item.metric == "updated_variables_total":
-                successful[item.gateway_id] += int(item.value)
-            else:
-                latencies.setdefault(item.gateway_id, []).append(item.value)
-                all_times.append(item.value)
-        successful[""] = sum(successful.values())
-        latencies[""] = all_times
-        return {
-            scope: self._build(
-                scope, sampled_at, covered, successful[scope], latencies.get(scope, [])
-            )
-            for scope in ("", *self._gateways())
-        }
+        count = sum(map(len, self._latencies.values()))
+        global_p99 = None
+        if count:
+            descending = merge(*(reversed(v) for v in self._latencies.values()), reverse=True)
+            global_p99 = next(islice(descending, count - math.ceil(0.99 * count), None))
+        result = {"": self._build("", sampled_at, covered, self._updates.total(), global_p99)}
+        for scope in self._gateways():
+            times = self._latencies.get(scope)
+            p99 = times[math.ceil(0.99 * len(times)) - 1] if times else None
+            result[scope] = self._build(scope, sampled_at, covered, self._updates[scope], p99)
+        return result
 
     def _build(
-        self, scope: str, sampled_at: datetime, covered: float, successful: int, times: list[float]
+        self, scope: str, sampled_at: datetime, covered: float, successful: int, p99: float | None
     ) -> tuple[MetricRecord, ...]:
         if covered <= 0:
             return ()
@@ -171,9 +180,8 @@ class GatewayObservability:
                 )
             )
         values["updated_variables_rate_per_second"] = successful / covered
-        times.sort()
-        if times:
-            values["update_latency_ms_p99"] = times[math.ceil(0.99 * len(times)) - 1]
+        if p99 is not None:
+            values["update_latency_ms_p99"] = p99
         values["control_events_pending"] = float(
             sum(count for gateway, count in self._pending.items() if not scope or gateway == scope)
         )
@@ -194,7 +202,6 @@ class GatewayObservability:
     async def _sample(self) -> None:
         while True:
             await asyncio.sleep(self.interval_ms / 1000)
-            self._trim()
             self._snapshots = self._snapshot()
             self._last_snapshot_at = monotonic()
 

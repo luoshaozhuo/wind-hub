@@ -172,3 +172,24 @@ def test_global_percentile_uses_all_samples_and_one_window() -> None:
             await obs.stop()
 
     asyncio.run(scenario())
+
+
+def test_window_expires_duplicate_latencies_and_retired_gateways(monkeypatch) -> None:
+    from industrial_gateway.infrastructure import observability
+
+    now = 0.0
+    monkeypatch.setattr(observability, "monotonic", lambda: now)
+    obs = GatewayObservability(window_seconds=60, interval_ms=1000)
+    obs.record("old", "updated_variables_total", 40)
+    obs.latency("old", 90.0)
+    obs.latency("gw", 9.0)
+    now = 1.0
+    obs.latency("gw", 9.0)
+    obs.record("gw", "updated_variables_total", 60)
+    now = 60.0
+    metrics = {m.name: m.value for m in obs._snapshot()[""]}
+    assert metrics["update_latency_ms_p99"] == 9.0
+    assert metrics["updated_variables_rate_per_second"] == 1.0
+    now = 61.0
+    assert "update_latency_ms_p99" not in {m.name for m in obs._snapshot()[""]}
+    assert not obs._latencies and not obs._updates
