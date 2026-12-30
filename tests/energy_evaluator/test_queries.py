@@ -44,7 +44,7 @@ def populate(ledger: Ledger) -> None:
         s.original_verdict = verdict
         s.window.start.FromMilliseconds(i)
         s.window.end.FromMilliseconds(i + 1)
-        facts.append(Fact(snap, str(i), detail))
+        facts.append(Fact(snap, str(i), detail, i * 1000))
     with ledger.write() as db:
         for f in facts:
             Ledger.insert_result(db, Ledger.prepare_result("online", "f", f, 0, 10000, True)[1])

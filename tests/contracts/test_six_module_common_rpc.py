@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, Mock, PropertyMock, call
 
 import grpc
@@ -21,10 +21,12 @@ from typer.testing import CliRunner
 
 from cli import rpc_commands
 from cli.main import app
+from collector.application.acquisition import CollectorAcquisition
 from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from commander.application.metrics import CommandMetrics
-from commander.application.service_lifecycle import ServiceState
+from commander.application.service_lifecycle import CommanderService, ServiceState
 from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
 from commander.infrastructure.adapters.inbound.grpc.service import CommanderCommonService
 from contracts import common_pb2 as common
@@ -41,14 +43,18 @@ from core.infrastructure.rpc_auth import (
     load_role_tokens,
     method_scopes,
 )
+from data_generator.application.runtime import Runtime
 from data_generator.infrastructure.adapters.inbound.grpc_auth import GeneratorAuthorization
 from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
 from industrial_gateway.infrastructure.adapters.inbound.grpc.service import GatewayCommonService
 from industrial_gateway.infrastructure.observability import GatewayObservability
+from industrial_gateway.infrastructure.runtime import GatewayRuntime
+from sink_service.infrastructure.runtime import SinkRuntime
 from sink_service.infrastructure.service import SinkCommonService
 from storage_service.application.config import StorageConfig
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.infrastructure.adapters.inbound.grpc_server import AuthorizationPolicy
+from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 from storage_service.infrastructure.service import StorageCommonService
 
 pytestmark = [pytest.mark.module, pytest.mark.real_service]
@@ -64,7 +70,7 @@ SERVICE_IDS = {
     "gateway": "gateway-svc",
     "data_generator": "dg-svc",
 }
-BRANCH_TYPES: dict[str, tuple[int, str, Any]] = {
+BRANCH_TYPES: dict[str, tuple[config.ServiceType.ValueType, str, Any]] = {
     "collector": (config.SERVICE_COLLECTOR, "collector", config.CollectorRuntimeConfig),
     "commander": (config.SERVICE_COMMANDER, "commander", config.CommanderRuntimeConfig),
     "sink": (config.SERVICE_SINK, "sink", config.SinkRuntimeConfig),
@@ -98,7 +104,6 @@ class _StubCommanderHealth:
     state = ServiceState.READY
     ready = True
     journal_operational = True
-    audit_operational = True
     dispatcher_operational = True
     persistence_operational = True
 
@@ -282,7 +287,7 @@ class Harness:
     def channel(self) -> grpc.aio.Channel:
         return grpc.aio.insecure_channel(f"127.0.0.1:{self.port}")
 
-    def stub(self, channel: grpc.aio.Channel) -> common_rpc.CommonServiceStub:
+    def stub(self, channel: grpc.aio.Channel) -> common_rpc.CommonServiceAsyncStub:
         return common_rpc.CommonServiceStub(channel)
 
 
@@ -304,9 +309,15 @@ async def _build(
     revoke: Any = _no_revoke
     interceptors: list[grpc.aio.ServerInterceptor] = []
 
+    # 只替换模块内部协作者。实际服务与异步 RPC 通道均使用生成契约。
+    servicer: common_rpc.CommonServiceServicer
     if module == "collector":
         servicer = CollectorCommonService(
-            SERVICE_IDS[module], manager, _StubAcquisition(), _StubPublisher(), CollectorTelemetry()
+            SERVICE_IDS[module],
+            manager,
+            cast(CollectorAcquisition, _StubAcquisition()),
+            cast(CollectorPublisher, _StubPublisher()),
+            CollectorTelemetry(),
         )
         # Production main.py enforces Bearer scopes through ScopedBearerInterceptor,
         # not inside the servicer. Mount the same interceptor so these cases observe
@@ -341,7 +352,9 @@ async def _build(
         }
         servicer = CommanderCommonService(
             _Authorized(
-                service=diagnostic_port if diagnostic_port is not None else _StubCommanderService(),
+                service=diagnostic_port
+                if diagnostic_port is not None
+                else cast(CommanderService, _StubCommanderService()),
                 permissions=permissions,
             ),
             manager,
@@ -354,7 +367,9 @@ async def _build(
 
     elif module == "sink":
         servicer = SinkCommonService(
-            diagnostic_port if diagnostic_port is not None else _StubSinkRuntime(),
+            diagnostic_port
+            if diagnostic_port is not None
+            else cast(SinkRuntime, _StubSinkRuntime()),
             manager,
             SERVICE_IDS[module],
         )
@@ -399,7 +414,9 @@ async def _build(
         servicer = StorageCommonService(
             SERVICE_IDS[module],
             manager,
-            diagnostic_port if diagnostic_port is not None else _StubConsumer(),
+            diagnostic_port
+            if diagnostic_port is not None
+            else cast(KafkaStorageConsumer, _StubConsumer()),
             StorageRuntimeMetrics(),
             AuthorizationPolicy(StorageConfig.model_validate(values)),
         )
@@ -417,7 +434,9 @@ async def _build(
                 "WIND_HUB_GW_ADMIN_TOKEN", "cli-admin", ("read", "lifecycle", "diagnose")
             ),
         ]
-        servicer = GatewayCommonService(_StubGatewayRuntime(callers), manager, SERVICE_IDS[module])
+        servicer = GatewayCommonService(
+            cast(GatewayRuntime, _StubGatewayRuntime(callers)), manager, SERVICE_IDS[module]
+        )
         read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
 
         def revoke() -> None:
@@ -429,7 +448,9 @@ async def _build(
             RELOAD_TOKEN: ("cli-admin", frozenset({"variables_read", "generation_manage"})),
         }
         interceptors.append(GeneratorAuthorization(identities))
-        servicer = GeneratorCommonService(_StubDgRuntime(), manager, SERVICE_IDS[module])
+        servicer = GeneratorCommonService(
+            cast(Runtime, _StubDgRuntime()), manager, SERVICE_IDS[module]
+        )
         read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
 
         def revoke() -> None:
@@ -603,6 +624,7 @@ async def test_watch_first_frame_change_and_illegal_requests(
 
         call = stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
         first = await call.read()
+        assert isinstance(first, common.WatchFrame)
         assert first.sequence == 1
         assert first.topic == "service.status"
         assert first.config_hash == "a" * 64
@@ -617,6 +639,7 @@ async def test_watch_first_frame_change_and_illegal_requests(
         )
         assert applied.result == common.RELOAD_APPLIED  # 生效 Hash 更新后订阅者才可见变化
         changed = await asyncio.wait_for(call.read(), timeout=5)
+        assert isinstance(changed, common.WatchFrame)
         assert changed.sequence == 2
         assert changed.config_hash == "b" * 64
         call.cancel()
@@ -626,6 +649,7 @@ async def test_watch_first_frame_change_and_illegal_requests(
                 common.WatchRequest(topic="service.status"), metadata=harness.read_meta
             )
             frame = await probe.read()
+            assert isinstance(frame, common.WatchFrame)
             assert frame.sequence == 1
             probe.cancel()
         await channel.close()
@@ -644,6 +668,7 @@ async def test_watch_capacity_is_bounded(monkeypatch: pytest.MonkeyPatch) -> Non
         ]
         for call in calls:
             frame = await call.read()
+            assert isinstance(frame, common.WatchFrame)
             assert frame.sequence == 1
         overflow = stub.Watch(
             common.WatchRequest(topic="service.status"), metadata=harness.read_meta
@@ -665,6 +690,7 @@ async def test_concurrent_reload_while_watching(monkeypatch: pytest.MonkeyPatch)
         stub = harness.stub(channel)
         call = stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
         first = await call.read()
+        assert isinstance(first, common.WatchFrame)
         assert first.sequence == 1
         results = await asyncio.gather(
             *(
@@ -725,6 +751,7 @@ async def test_revoked_credentials_end_the_watch_stream(
         stub = harness.stub(channel)
         call = stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
         first = await call.read()
+        assert isinstance(first, common.WatchFrame)
         assert first.sequence == 1
         harness.revoke()
         harness.control.rehash("z" * 64)
@@ -835,6 +862,7 @@ async def test_slow_status_reader_converges_without_fabricated_gap(
             stream = stub.Watch(request, metadata=harness.read_meta, timeout=10)
             try:
                 first = await stream.read()
+                assert isinstance(first, common.WatchFrame)
                 assert first.sequence == 1 and first.config_hash == "a" * 64
                 hashes = [char * 64 for char in "bcdef"]
                 for index, revision in enumerate(hashes):
@@ -850,6 +878,7 @@ async def test_slow_status_reader_converges_without_fabricated_gap(
                 previous = -1
                 for sequence in range(2, len(hashes) + 2):
                     current = await stream.read()
+                    assert isinstance(current, common.WatchFrame)
                     assert current.runtime_instance_id == first.runtime_instance_id
                     assert current.sequence == sequence and current.HasField("emitted_at")
                     assert current.WhichOneof("content") == "data"
@@ -867,6 +896,7 @@ async def test_slow_status_reader_converges_without_fabricated_gap(
             resumed = stub.Watch(request, metadata=harness.read_meta, timeout=5)
             try:
                 final = await resumed.read()
+                assert isinstance(final, common.WatchFrame)
                 assert final.sequence == 1 and final.config_hash == hashes[-1]
                 assert final.runtime_instance_id == first.runtime_instance_id
                 assert harness.control.activations == hashes
@@ -883,22 +913,21 @@ async def test_diagnose_uses_only_read_operations(
     """通过正式 RPC 核对完整依赖调用序列，禁止提交、重放、交付启停和配置换代。"""
     recovering = PropertyMock(return_value=True)
     if module == "commander":
-        port = Mock(spec_set=_StubCommanderService())
+        port = Mock(spec_set=cast(CommanderService, _StubCommanderService()))
         port.health.return_value = _StubCommanderHealth()
         expected = {
             "command_journal": "PASS",
-            "audit_publisher": "PASS",
             "control_dispatcher": "PASS",
             "persistence": "PASS",
         }
         overall = "READY"
     elif module == "storage":
-        port = Mock(spec_set=_StubConsumer())
+        port = Mock(spec_set=cast(KafkaStorageConsumer, _StubConsumer()))
         type(port).recovering = recovering
         expected = {"kafka_commit_and_replay": "RECOVERING"}
         overall = "DEGRADED"
     else:
-        port = Mock(spec_set=_StubSinkRuntime())
+        port = Mock(spec_set=cast(SinkRuntime, _StubSinkRuntime()))
         port.plan = _StubSinkRuntime.plan
         port.diagnose = AsyncMock(
             return_value={
@@ -912,7 +941,7 @@ async def test_diagnose_uses_only_read_operations(
     try:
         async with harness.channel() as channel:
             stub = harness.stub(channel)
-            options = {"metadata": harness.read_meta, "timeout": 5}
+            options: dict[str, Any] = {"metadata": harness.read_meta, "timeout": 5}
             before = await stub.GetConfig(common.Empty(), **options)
             activations = tuple(harness.control.activations)
             report = await stub.Diagnose(common.DiagnoseRequest(), **options)

@@ -1,7 +1,7 @@
 """崩溃恢复保守裁决测试（Commander v1_22 §9.5）——真实 SQLite，禁纯 Mock。
 
 模拟进程崩溃的方式是丢弃全部内存态（BufferedJournal/CommandControl/
-QueuedExecutor 不再可达），在同一数据库文件上新建 EventRepository——
+QueuedExecutor 不再可达），在同一数据库文件上新建 SafetyStore——
 文件锁释放、WAL 重放、连接重开均为真实行为。恢复路径不构造任何现场
 会话，因此结构上不可能产生重发。
 
@@ -26,14 +26,14 @@ from commander.domain.command import (
     CommandSpec,
     CommandState,
 )
-from commander.infrastructure.persistence.event_repository import EventRepository
-from tests.commander.seed_events import seed_accept, seed_transition
+from commander.infrastructure.persistence.safety_store import SafetyStore
+from tests.commander.seed_safety import seed_accept, seed_transition
 
 pytestmark = [pytest.mark.reliability, pytest.mark.module]
 
 
-def _open_repo(writer: ThreadPoolExecutor, path: Path) -> EventRepository:
-    return writer.submit(lambda: EventRepository(path, retention_seconds=1800)).result()
+def _open_repo(writer: ThreadPoolExecutor, path: Path) -> SafetyStore:
+    return writer.submit(lambda: SafetyStore(path)).result()
 
 
 def test_unfinished_commands_recover_conservatively_after_reopen(tmp_path: Path) -> None:

@@ -3,25 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import logging
 import math
 import time
 import uuid
-from asyncio import Event
 from collections import defaultdict, deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from pathlib import Path
 
+from core.application import records
 from core.application.cadence import first_tick_delay
-from data_generator.application.input_archive import Entry, Identity, InputArchive, Record
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
-from data_generator.application.ports.recording import RecordingPort
 from data_generator.application.replay import decode_value, replay_deadline
 from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.application.simulation import SimulationCoordinator
@@ -64,10 +60,10 @@ class GenerationState:
         tuple[int, str, dict[str, float | int], tuple[str, str], int, int | None]
     ] = field(default_factory=list)
     request_history: dict[tuple[str, str], tuple[bytes, int]] = field(default_factory=dict)
-    archive: InputArchive = field(default_factory=InputArchive)
+    retire_at: dict[tuple[str, str], int] = field(default_factory=dict)
     installed_devices: set[str] = field(default_factory=set)
 
-    def _status(self, key: Identity, step: int) -> str:
+    def _status(self, key: tuple[str, str], step: int) -> str:
         if key in self.expired_inputs:
             return "EXPIRED"
         if key in self.overwritten:
@@ -81,38 +77,30 @@ class GenerationState:
             return "PENDING"
         return "UNKNOWN"
 
-    async def input_record(self, key: Identity) -> Record | None:
+    def input_record(self, key: tuple[str, str]) -> tuple[bytes, int, str] | None:
         """按调用方及请求身份查找本代唯一结果。"""
         item = self.request_history.get(key)
         if item is None:
-            return await self.archive.lookup(key)
+            return None
         return item[0], item[1], self._status(key, item[1])
 
-    async def reserve_history_space(self) -> None:
-        """保留原内存上限，只有不可变终态可以移出热表。"""
-        if len(self.request_history) < 10000:
-            return
-        rows: list[Entry] = []
-        for key, (digest, step) in self.request_history.items():
-            status = self._status(key, step)
-            if status in {"PENDING", "UNKNOWN"}:
-                continue
-            replaced = ",".join(sorted(self.overwritten.get(key, ())))
-            rows.append((*key, digest, step, status, replaced))
-            if len(rows) == 256:
-                break
-        if not rows:
-            raise GeneratorError("generation pending input capacity exceeded")
-        directory = self.bound_settings.service.get("recording", {}).get(
-            "directory", self.bound_settings.root
-        )
-        await self.archive.store(rows, Path(directory))
-        for caller, request_id, *_ in rows:
-            identity = (caller, request_id)
-            del self.request_history[identity]
-            self.overwritten.pop(identity, None)
-            self.partially_applied.discard(identity)
-            self.expired_inputs.discard(identity)
+    def reserve_identity(self, key: tuple[str, str], expiry: int | None, now: int) -> None:
+        """只淘汰期限已过的终态，防止重试重复安装。内部无时标请求不提前淘汰。"""
+        if len(self.request_history) >= 10_000:
+            for old in tuple(self.retire_at):
+                if now < self.retire_at[old]:
+                    continue
+                if self._status(old, self.request_history[old][1]) in {"UNKNOWN", "PENDING"}:
+                    continue
+                del self.request_history[old], self.retire_at[old]
+                self.overwritten.pop(old, None)
+                self.partially_applied.discard(old)
+                self.expired_inputs.discard(old)
+                if len(self.request_history) <= 9500:
+                    break
+            if len(self.request_history) >= 10_000:
+                raise GeneratorError("generation input capacity exceeded")
+        self.retire_at[key] = max(now + 60_000_000_000, expiry if expiry is not None else 2**63 - 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +120,6 @@ class Runtime:
         self,
         settings: CurrentGeneratorSettings,
         writer: OutputPort,
-        recorder: RecordingPort | None = None,
         *,
         history_reader: HistoryReaderPort,
         observe_input: Callable[[str, str, str, int, int, int], None] | None = None,
@@ -140,7 +127,6 @@ class Runtime:
         self._observe_input = observe_input
         self.settings = settings
         self.writer = writer
-        self._recorder = recorder
         self._history_reader = history_reader
         self.generations: dict[str, GenerationState] = {}
         self.events: deque[RuntimeEvent] = deque(maxlen=1000)
@@ -170,7 +156,7 @@ class Runtime:
             "unknown_batches": 0,
             "skipped_steps": 0,
             "missed_output_periods": 0,
-            "output_backpressure": 0,
+            "overwritten_snapshots": 0,
         }
 
     def record(self, severity: str, source: str, error_code: str, message: str) -> None:
@@ -265,7 +251,7 @@ class Runtime:
             generation = self.generations.get(generation_id)
             if generation is None:
                 return "UNKNOWN", 0
-            record = await generation.input_record((caller, request_id))
+            record = generation.input_record((caller, request_id))
             return ("UNKNOWN", 0) if record is None else (record[2], record[1])
 
     async def update_inputs(
@@ -288,7 +274,7 @@ class Runtime:
             history_key = (caller, request_id)
             # A previously accepted identity must remain queryable after STOP
             # or configuration revision changes; replay never adds model input.
-            record = await state.input_record(history_key)
+            record = state.input_record(history_key)
             if record is not None:
                 previous, step, status = record
                 if previous != fingerprint:
@@ -349,10 +335,7 @@ class Runtime:
                     raise GeneratorError(f"unknown or non-writable model input: {point_id}")
             if not verified:
                 raise GeneratorError("input batch must not be empty")
-            await state.reserve_history_space()
-            # 归档期间模型仍能推进，必须按最新步骤和剩余期限预约。
-            if state.actual_state != "RUNNING" or state.desired_state != "RUNNING":
-                raise GeneratorError("generation is not active for physical input control")
+            state.reserve_identity(history_key, expires_ns, time.time_ns())
             effective_step = state.current_step + 1
             if expires_ns is not None and time.time_ns() >= expires_ns:
                 state.request_history[history_key] = (fingerprint, 0)
@@ -398,7 +381,6 @@ class Runtime:
         due = [item for item in generation.pending_inputs if item[0] <= step]
         generation.pending_inputs = [item for item in generation.pending_inputs if item[0] > step]
         for _, device, values, identity, received_ns, expires_ns in due:
-            request_id = identity[1]
             weather_id = engine.weather_refs.get(device)
             external = {key: float(value) for key, value in values.items() if key in WEATHER_INPUTS}
             model = {
@@ -430,12 +412,36 @@ class Runtime:
                 continue
             # 过期回滚不能改变交付顺序。补算步累积到下一次真实输出。
             generation.installed_devices.add(device)
+            if records.enabled():
+
+                def installed(
+                    receiver: records.Receiver,
+                    device_id: str = device,
+                    at: int = installed_ns,
+                    data: tuple[tuple[str, float], ...] = tuple({**external, **model}.items()),
+                ) -> None:
+                    receiver.submit(
+                        at // 1000,
+                        (
+                            step,
+                            at // 1000,
+                            (receiver.devices.index(device_id),),
+                            tuple(receiver.points.get(k) for k, _ in data),
+                            tuple(value for _, value in data),
+                            (),
+                            (),
+                            5,
+                            0,
+                        ),
+                    )
+
+                records.capture(installed)
             if self._observe_input:
                 try:
                     self._observe_input(
                         generation.generation_id,
                         device,
-                        request_id,
+                        identity[1],
                         step,
                         received_ns,
                         installed_ns,
@@ -446,11 +452,11 @@ class Runtime:
 
     def _prune_terminal_generations(self) -> None:
         """Bound retained read-only generation evidence without retiring ownership."""
-        maximum = 1024
-        if len(self.generations) < maximum:
+        maximum = 16
+        if len(self.generations) <= maximum:
             return
         for generation_id, generation in tuple(self.generations.items()):
-            if len(self.generations) < maximum:
+            if len(self.generations) <= maximum:
                 break
             if generation_id in self._tasks or generation.actual_state not in {
                 "COMPLETED",
@@ -460,7 +466,7 @@ class Runtime:
                 continue
             if self._blocked(generation):
                 continue
-            self.generations.pop(generation_id, None)
+            self.generations.pop(generation_id)
 
     def _start_scenario(self, scenario_id: str, version: str | None, revision: str) -> Scenario:
         if revision and revision != self.settings.revision:
@@ -504,7 +510,6 @@ class Runtime:
         async with self._lock:
             scenario = self._start_scenario(scenario_id, version, revision)
             self._reconcile_locked()
-            self._prune_terminal_generations()
             devices = set(scenario.devices)
             targets = [item.target for item in scenario.mappings]
             conflicting_targets = sorted(
@@ -541,6 +546,7 @@ class Runtime:
             self._tasks[state.generation_id] = task
             task.add_done_callback(lambda _: asyncio.create_task(self._finish_when_settled(state)))
             self.record("INFO", state.generation_id, "STARTED", scenario_id)
+            self._prune_terminal_generations()
             return state
 
     async def _finish_when_settled(self, generation: GenerationState) -> None:
@@ -620,6 +626,8 @@ class Runtime:
             await self.stop(generation_id, "")
         # The adapter must retain native ownership until its own transport settles.
         settled = await self.writer.close()
+        async with self._lock:
+            self._reconcile_locked()
         if not settled:
             self.record(
                 "WARNING",
@@ -661,6 +669,15 @@ class Runtime:
                 elif generation.desired_state == "STOPPED":
                     generation.actual_state = "STOPPED"
 
+    async def _wait_step(self, deadline: float, failed: asyncio.Event) -> None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            await asyncio.sleep(0)
+        else:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(remaining):
+                    await failed.wait()
+
     async def _simulate(self, generation: GenerationState) -> None:
         scenario = generation.scenario
         interval = float(scenario.source["interval_seconds"])
@@ -668,139 +685,99 @@ class Runtime:
         sequence = 0
         models = SimulationCoordinator(scenario)
         generation.physical_engine = models.physical
-        intermediate: list[DataBatch] = []
-
-        def capture(index: int, outputs: dict[tuple[str, str], Scalar]) -> None:
-            # 只保存已执行步的不可变快照。补算步不进入 Gateway 发送队列。
-            stamp = datetime.now(UTC)
-            intermediate.append(
-                DataBatch(
-                    generation.generation_id,
-                    index,
-                    stamp,
-                    tuple(DataPoint(d, p, v, stamp) for (d, p), v in outputs.items()),
-                )
-            )
-
-        recording = generation.bound_settings.service.get("recording", {})
-        # 真实等待到公共周期边界。采样记录仍使用实际执行时刻。
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
-        service = generation.bound_settings.service
-        capacity = int(service.get("buffer", {}).get("max_batches", 2))
-        timeout = float(service.get("output", {}).get("grpc_timeout_seconds", 3.0))
-        pending: deque[tuple[DataBatch, dict[tuple[str, str], Scalar]]] = deque()
-        space = Event()
-        delivery: asyncio.Task[None] | None = None
+        routes = {
+            name: replace(
+                scenario, mappings=tuple(m for m in scenario.mappings if m.device_id == name)
+            )
+            for name in {m.device_id for m in scenario.mappings}
+        }
+        latest: dict[str, DataBatch] = {}
+        sending: dict[str, asyncio.Task[None]] = {}
+        failed = asyncio.Event()
+        error: Exception | None = None
 
-        async def drain() -> None:
-            # 在途批仍占用容量。仅交付完成后释放，租约丢失时禁止启动后批。
+        async def drain(device: str) -> None:
+            nonlocal error
             try:
-                while pending and generation.desired_state == "RUNNING":
-                    # 模型推进与此任务同循环，计算中不挂起。新步可能仍在写记录，
-                    # 此时队列长度尚未变化，按已推进的步号识别关闭周期。
-                    # 保留模型和记录证据，不向网关补发，也不计作成功交付。
-                    batch, outputs = pending[0]
-                    if (
-                        batch.sequence < sequence
-                        and time.monotonic() >= epoch + (batch.sequence + 1) * interval
-                    ):
+                while generation.desired_state == "RUNNING" and not failed.is_set():
+                    batch = latest.pop(device, None)
+                    if batch is None:
+                        return
+                    if time.monotonic() >= epoch + (batch.sequence + 1) * interval:
                         self.counters["missed_output_periods"] += 1
-                        self.record(
-                            "WARNING",
-                            generation.generation_id,
-                            "OUTPUT_PERIOD_MISSED",
-                            str(batch.sequence),
-                        )
-                    else:
-                        await self._deliver(generation, batch, outputs)
-                    pending.popleft()
-                    space.set()
-            finally:
-                space.set()
+                        continue
+                    await self._deliver(
+                        generation,
+                        batch,
+                        {(v.device_id, v.point_id): v.value for v in batch.points},
+                        routes[device],
+                    )
+            except Exception as exc:
+                error = exc
+                failed.set()
 
         try:
             while generation.desired_state == "RUNNING":
                 planned = epoch + (sequence + 1) * interval
-                if delivery is not None:
-                    await asyncio.wait((delivery,), timeout=max(0.0, planned - time.monotonic()))
-                    if delivery.done():
-                        finished, delivery = delivery, None
-                        await finished
-                        if generation.desired_state != "RUNNING":
-                            return
-                await asyncio.sleep(max(0.0, planned - time.monotonic()))
+                await self._wait_step(planned, failed)
+                if error is not None:
+                    raise error
                 if generation.desired_state != "RUNNING":
-                    return
-                if len(pending) >= capacity and delivery is not None and not delivery.done():
-                    self.counters["output_backpressure"] += 1
-                    space.clear()
-                    try:
-                        async with asyncio.timeout(timeout):
-                            await space.wait()
-                    except TimeoutError as exc:
-                        raise GeneratorError("simulation output buffer timeout") from exc
-                if delivery is not None and delivery.done():
-                    finished, delivery = delivery, None
-                    await finished
-                if generation.desired_state != "RUNNING":
-                    return
+                    break
                 began = time.monotonic()
-                # 按实际唤醒时刻选取仍开放的周期。仅已结束的周期计入跳期，
-                # 上一批交付跨过本周期起点时，不再额外等待一整步。
                 next_step = max(sequence + 1, math.floor((began - epoch) / interval))
                 skipped = next_step - sequence - 1
-                if skipped:
-                    self.counters["skipped_steps"] += skipped
-                    self.record(
-                        "WARNING",
-                        generation.generation_id,
-                        "SKIPPED_PERIOD",
-                        str(skipped),
-                    )
+                self.counters["skipped_steps"] += skipped
                 sequence = next_step
-                planned = epoch + sequence * interval
-                lag = max(0.0, began - planned)
-                try:
-                    intermediate.clear()
-                    values, last_step = models.advance(
-                        record_intermediate=capture
-                        if skipped and recording.get("enabled")
-                        else None,
-                        step=sequence,
-                        skipped=skipped,
-                        interval=interval,
-                        seed=seed,
-                        install_inputs=lambda index: self._install_inputs(generation, index),
+                values, last_step = models.advance(
+                    step=sequence,
+                    skipped=skipped,
+                    interval=interval,
+                    seed=seed,
+                    install_inputs=lambda index: self._install_inputs(generation, index),
+                )
+                if last_step is not None:
+                    generation.completed_step = last_step
+                # 每台设备独占一个待发槽，慢设备只覆盖自己的整份快照。
+                batch = self._snapshot(generation, sequence, datetime.now(UTC), values)
+                duration_us = int((time.monotonic() - began) * 1e6)
+                grouped: dict[str, list[DataPoint]] = defaultdict(list)
+                for point in batch.points:
+                    if point.device_id in routes:
+                        grouped[point.device_id].append(point)
+                for device, points in grouped.items():
+                    if device in latest:
+                        self._record_batch(latest[device], 2)
+                        self.counters["overwritten_snapshots"] += 1
+                    latest[device] = DataBatch(
+                        batch.source_id,
+                        batch.sequence,
+                        batch.produced_at,
+                        tuple(points),
+                        updated_devices=batch.updated_devices & {device},
                     )
-                    if last_step is not None:
-                        generation.completed_step = last_step
-                    for snapshot in intermediate:
-                        await self._record(generation, snapshot, execution_only=True)
-                    batch = self._snapshot(generation, sequence, datetime.now(UTC), values)
-                    await self._record(generation, batch)
-                    if delivery is not None and delivery.done():
-                        finished, delivery = delivery, None
-                        await finished
-                    if generation.desired_state != "RUNNING":
-                        return
-                    pending.append((batch, values))
-                    if delivery is None:
-                        delivery = asyncio.create_task(drain())
-                finally:
-                    self.observations.append(
-                        (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
+                    self._record_batch(latest[device], 1, duration_us)
+                    if device not in sending or sending[device].done():
+                        sending[device] = asyncio.create_task(drain(device))
+                self.observations.append(
+                    (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
+                )
+                self.observations.append(
+                    (
+                        time.monotonic(),
+                        "schedule_lag_seconds",
+                        max(0.0, began - epoch - sequence * interval),
                     )
-                    self.observations.append((time.monotonic(), "schedule_lag_seconds", lag))
+                )
         except Exception:
             self.counters["failed_periods"] = self.counters.get("failed_periods", 0) + 1
             raise
         finally:
-            if delivery is not None:
-                if not delivery.done():
-                    delivery.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await delivery
+            for task in sending.values():
+                task.cancel()
+            await asyncio.gather(*sending.values(), return_exceptions=True)
 
     async def _replay(self, generation: GenerationState) -> None:
         scenario = generation.scenario
@@ -859,63 +836,6 @@ class Runtime:
         if sequence == 0:
             raise GeneratorError("EMPTY_REPLAY_WINDOW: no source records in time range")
 
-    async def _record(
-        self, generation: GenerationState, batch: DataBatch, *, execution_only: bool = False
-    ) -> None:
-        """Capture generated source values before delivery; never use Gateway ACK as truth."""
-        options = generation.bound_settings.service.get("recording", {})
-        if not options.get("enabled", False):
-            return
-        if self._recorder is None:
-            raise GeneratorError("recording adapter is not configured")
-
-        def encode(value: Scalar) -> Scalar | dict[str, str]:
-            if isinstance(value, bytes):
-                return {
-                    "encoding": "base64",
-                    "value": base64.b64encode(value).decode("ascii"),
-                }
-            return value
-
-        # 同一模型步共享时标，回放批次仍保留各点的原始时标。
-        first = batch.points[0].source_time
-        encoded_time = first.isoformat()
-        payload: dict[str, object] = {
-            "generation_id": batch.source_id,
-            "sequence": batch.sequence,
-            "produced_at": batch.produced_at.isoformat(),
-            "points": [
-                {
-                    "device_id": point.device_id,
-                    "point_id": point.point_id,
-                    "source_time": encoded_time
-                    if point.source_time is first
-                    else point.source_time.isoformat(),
-                    "value": encode(point.value),
-                }
-                for point in batch.points
-            ],
-        }
-        # to_thread-based Recording can outlive cancellation of its awaiting task.
-        # Retain ownership until the actual append has settled. A concurrent STOP
-        # may report STOPPING, but must never release Generation ownership early.
-        if execution_only:
-            payload["execution_only"] = True
-        append_task = asyncio.create_task(
-            self._recorder.append(generation.bound_settings, generation.generation_id, payload)
-        )
-        try:
-            await asyncio.shield(append_task)
-        except asyncio.CancelledError:
-            try:
-                await asyncio.shield(append_task)
-            except Exception as exc:
-                self.record(
-                    "ERROR", generation.generation_id, "RECORDING_SETTLEMENT_FAILED", str(exc)
-                )
-                raise
-            raise
-
     async def _emit(
         self,
         generation: GenerationState,
@@ -924,7 +844,6 @@ class Runtime:
         values: dict[tuple[str, str], Scalar],
     ) -> str:
         batch = self._snapshot(generation, sequence, timestamp, values)
-        await self._record(generation, batch)
         return await self._deliver(generation, batch, values)
 
     def _snapshot(
@@ -947,15 +866,48 @@ class Runtime:
         generation.installed_devices.clear()
         return batch
 
+    @staticmethod
+    def _record_batch(batch: DataBatch, status: int, elapsed: int = 0) -> None:
+        if not records.enabled():
+            return
+
+        def submit(receiver: records.Receiver) -> None:
+            start = int(batch.produced_at.timestamp() * 1e6)
+            receiver.submit(
+                start,
+                (
+                    batch.sequence,
+                    start,
+                    tuple(
+                        receiver.devices.index(d)
+                        for d in dict.fromkeys(p.device_id for p in batch.points)
+                    ),
+                    (),
+                    (),
+                    tuple(receiver.points.get(p.point_id) for p in batch.points),
+                    tuple(
+                        p.value if isinstance(p.value, int | float) else None for p in batch.points
+                    ),
+                    status,
+                    elapsed,
+                ),
+            )
+
+        records.capture(submit)
+
     async def _deliver(
-        self, generation: GenerationState, batch: DataBatch, values: dict[tuple[str, str], Scalar]
+        self,
+        generation: GenerationState,
+        batch: DataBatch,
+        values: dict[tuple[str, str], Scalar],
+        route: Scenario | None = None,
     ) -> str:
         self.counters["generated"] += len(batch.points)
         self.counters["batches"] += 1
-        results = await self.writer.send(generation.scenario, batch)
+        route = route or generation.scenario
+        results = await self.writer.send(route, batch)
         expected = sum(
-            (mapping.device_id, mapping.point_id) in values
-            for mapping in generation.scenario.mappings
+            (mapping.device_id, mapping.point_id) in values for mapping in route.mappings
         )
         if len(results) != expected or expected == 0:
             raise GeneratorError("Gateway delivery results incomplete")
@@ -1009,6 +961,7 @@ class Runtime:
             self.counters["partial_batches"] += 1
         else:
             status = "FAILED"
+        self._record_batch(batch, 3 if status == "SUCCESS" else 4)
         self.last_batch_status = status
         logger.info(
             "delivery batch %s confirmed=%d failed=%d unknown=%d",

@@ -50,12 +50,13 @@ def _generator(pipe, root, params, weather):
         first_step = asyncio.Event()
 
         class StepBarrier(Runtime):
-            async def _record(self, generation, batch, *, execution_only=False):
-                await super()._record(generation, batch, execution_only=execution_only)
-                # 交付可与下一步并行。直接阻塞首步记录，确保强杀前模型未继续推进。
-                if not first_step.is_set():
+            async def _wait_step(self, deadline, failed):
+                if writer.batches.qsize() or any(
+                    g.completed_step for g in self.generations.values()
+                ):
                     first_step.set()
                     await release.wait()
+                await super()._wait_step(deadline, failed)
 
         class ObservedGenerator(DataGeneratorService):
             async def ListVariables(self, request, context):  # noqa: N802
@@ -123,9 +124,10 @@ def _generator(pipe, root, params, weather):
                 assert len(state.pending_inputs) == len(calls) == 1
                 assert state.completed_step == initial_step
                 release.set()
-                first = await asyncio.wait_for(writer.batches.get(), 8)
-                assert first.sequence == initial_step
+                assert (await writer.batches.get()).sequence == initial_step
                 second = await asyncio.wait_for(writer.batches.get(), 8)
+                assert second.sequence > initial_step
+                assert runtime.counters["skipped_steps"] >= 1
                 pipe.send((second.sequence, state.completed_step, second.points[0].value))
                 assert await asyncio.to_thread(pipe.recv) == "evidence"
                 pipe.send((calls, len(state.request_history), len(state.pending_inputs)))

@@ -213,7 +213,9 @@ class GatewayOutputCoordinator:
 
     async def _retry_failed_release(self, key: tuple[str, str]) -> None:
         """Independently retry an acknowledged acquisition after startup failure."""
-        while key in self._claims:
+        for _ in range(3):
+            if key not in self._claims:
+                return
             if key[0] not in self.unsettled_gateways:
                 try:
                     if await self._release_one(key):

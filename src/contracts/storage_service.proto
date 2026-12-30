@@ -220,9 +220,18 @@ message ExportBlock {
   uint64 offset = 1;
   bytes data = 2;
 }
+message RunRecordQuery {
+  string farm_id = 1;
+  string role = 2;
+  int64 from_us = 3;
+  int64 to_us = 4;
+  int64 record_id = 5;
+  uint32 limit = 6;
+}
+message RunRecordPage { repeated string records_json = 1; uint64 written = 2; uint64 discarded = 3; }
 service StorageService {
   rpc ReadExport(ExportReadRequest) returns (stream ExportBlock);
-  rpc AppendControl(ControlBatch) returns (ArchiveAck);
+  rpc QueryRunRecords(RunRecordQuery) returns (RunRecordPage);
   rpc QueryControl(TraceQuery) returns (TracePage);
   rpc QueryCoverage(TraceQuery) returns (CoveragePage);
   rpc QuerySamples(QuerySamplesRequest) returns (QuerySamplesResponse);

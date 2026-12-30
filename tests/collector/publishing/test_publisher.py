@@ -7,12 +7,13 @@ Fake NATS 只隔离传输 I/O，批次封装、背压、过期、重投身份与
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
-from collector.infrastructure.adapters.outbound import publisher as publisher_module
+from collector.application.acquisition import read_timing
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from core.application import ProtocolSample
 from tests.support.frame import unpack
@@ -66,7 +67,9 @@ def fake_nats(monkeypatch: pytest.MonkeyPatch) -> FakeNatsClient:
         client.connect_kwargs = kwargs  # type: ignore[attr-defined]
         return client
 
-    monkeypatch.setattr(publisher_module.nats, "connect", fake_connect)
+    import nats
+
+    monkeypatch.setattr(nats, "connect", fake_connect)
     return client
 
 
@@ -356,7 +359,7 @@ async def test_reliable_concurrent_publishers_and_stop_drain_complete_events(
     assert len(fake_nats.jetstream_calls) == 4
     assert publisher.pubacked_samples == 8
     assert publisher._queue.empty()
-    assert publisher._queue._unfinished_tasks == 0
+    await asyncio.wait_for(publisher._queue.join(), 1)
 
 
 @pytest.mark.asyncio
@@ -435,6 +438,17 @@ async def test_stop_releases_connection(fake_nats: FakeNatsClient) -> None:
 
 
 @pytest.mark.asyncio
+async def test_unified_puback_without_audit(fake_nats: FakeNatsClient) -> None:
+    publisher = _publisher("reliable", confirmed_tasks=frozenset({"task-component"}))
+    await publisher.start()
+    await _publish(publisher, "wtg-01", (_sample("p1"),))
+    await publisher.stop()
+    assert publisher.pubacked == 1 and len(fake_nats.jetstream_calls) == 1
+    assert fake_nats.jetstream_calls[0]["headers"]["Nats-Msg-Id"]
+    assert fake_nats.drained and fake_nats.closed
+
+
+@pytest.mark.asyncio
 async def test_unified_puback_preserves_publish_mark(fake_nats: FakeNatsClient) -> None:
     """有序帧经 JetStream 同时分发给实时消费者时，保留真实发布调用时刻。"""
     from unittest.mock import AsyncMock, Mock
@@ -443,14 +457,14 @@ async def test_unified_puback_preserves_publish_mark(fake_nats: FakeNatsClient) 
     await publisher.start()
     timing = Mock(farm="farm-a", close=AsyncMock())
     publisher._timing = timing
-    before = publisher_module.time.time_ns()
-    token = publisher_module.read_timing.set((before, before, 0, 0, 0, 10, 110))
+    before = time.time_ns()
+    token = read_timing.set((before, before, 0, 0, 0, 10, 110))
     try:
         await _publish(publisher, "wtg-01", (_sample("p1"),))
     finally:
-        publisher_module.read_timing.reset(token)
+        read_timing.reset(token)
     await publisher.stop()
-    after = publisher_module.time.time_ns()
+    after = time.time_ns()
     assert timing.timing.call_count == 2
     read = timing.timing.call_args_list[0].kwargs
     assert read["signal"] == "read"

@@ -82,7 +82,7 @@ def test_all_v2_rpc_and_message_descriptors_match_frozen_contract() -> None:
     service = storage_pb.DESCRIPTOR.services_by_name["StorageService"]
     assert [method.name for method in service.methods] == [
         "ReadExport",
-        "AppendControl",
+        "QueryRunRecords",
         "QueryControl",
         "QueryCoverage",
         "QuerySamples",

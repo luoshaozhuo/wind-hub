@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
+import logging
 from collections import defaultdict, deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import Executor
 from dataclasses import replace
 from datetime import datetime
-from functools import partial
 from itertools import islice
-from typing import Any, NamedTuple
 from uuid import uuid4
 
 from commander.application.metrics import CommandMetrics
@@ -24,87 +22,13 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
     CommandState,
-    request_fingerprint,
     utc_now,
     validate_transition,
 )
 
 
-class AdmissionDetails(NamedTuple):
-    specs: tuple[CommandSpec, ...]
-    operator_id: str | None
-    trace_id: str | None
-
-
-class PendingEvent(NamedTuple):
-    """只引用发生时的不可变结果，后台写入不读取主循环的实时状态。"""
-
-    result: CommandResult
-    admission: AdmissionDetails | None = None
-    request_index: int = 0
-    task_id: str = ""
-
-
-def _encoded(events: Sequence[PendingEvent]) -> tuple[dict[str, Any], ...]:
-    """完整受理批只计算一次指纹，重试沿用同一命令身份和发生时刻。"""
-    rows: list[dict[str, Any]] = []
-    fingerprint = ""
-    for event in events:
-        result = event.result
-        command = result.command
-        state = result.state
-        kind = "COMPLETED" if state in TERMINAL_STATES else state.value
-        row: dict[str, Any] = {
-            "event_id": f"{command.command_id}:{kind}",
-            "command_id": command.command_id,
-            "event_type": kind,
-            "occurred_at": (result.updated_at or command.received_at).isoformat(),
-            "state": state.value,
-        }
-        if (details := event.admission) is not None:
-            if event.request_index == 0:
-                fingerprint = request_fingerprint(details.specs)
-            spec = command.spec
-            row.update(
-                request_id=command.request_id,
-                caller_id=command.caller_id,
-                operator_id=details.operator_id,
-                trace_id=details.trace_id,
-                device_id=spec.device_id,
-                task_id=event.task_id,
-                point_id=spec.point_id,
-                config_reference=spec.config_reference,
-                receive_seq=command.receive_seq,
-                requested_value=json.dumps(spec.value, allow_nan=False),
-                detail_json=json.dumps(
-                    {
-                        "expires_at": spec.expires_at.isoformat() if spec.expires_at else None,
-                        "operation_id": spec.operation_id,
-                        "request_fingerprint": fingerprint,
-                        "request_index": event.request_index,
-                    }
-                ),
-            )
-        else:
-            dispatched = result.dispatched_at
-            row.update(
-                outcome=result.outcome.value if result.outcome else None,
-                error_code=result.error_code,
-                error_message=result.error_message,
-                detail_json=json.dumps({"dispatched_at": dispatched.isoformat()})
-                if dispatched
-                else None,
-            )
-        rows.append(row)
-    return tuple(rows)
-
-
 class BufferedJournal:
-    """Event-loop-owned volatile state with bounded pending durable events.
-
-    Caller owns all mutations on the asyncio loop. Only snapshots are passed to
-    the SQLite writer; the writer never accesses this mutable state.
-    """
+    """事件循环内的有界当前结果与待提交安全状态。"""
 
     def __init__(
         self,
@@ -112,16 +36,16 @@ class BufferedJournal:
         maximum_events: int = 100_000,
         initial_sequence: int = 0,
         metrics: CommandMetrics | None = None,
-        task_ids: dict[str, str] | None = None,
+        observe: Callable[[CommandResult], None] | None = None,
     ) -> None:
         if maximum_events <= 0 or initial_sequence < 0:
             raise ValueError("invalid buffer capacity or receive sequence")
         self._maximum = maximum_events
+        self._observe = observe
         self._metrics = metrics
-        self._task_ids = task_ids or {}
         self._sequence = initial_sequence
         self._identity = uuid4().int
-        self._pending: deque[PendingEvent] = deque()
+        self._pending: deque[CommandResult] = deque()
         self._pending_counts: dict[str, int] = defaultdict(int)
         self._evictable_requests: deque[tuple[str, str]] = deque()
         self._cache_limit = 2048
@@ -143,21 +67,28 @@ class BufferedJournal:
     def pending_count(self) -> int:
         return len(self._pending)
 
+    def _notify(self, result: CommandResult) -> None:
+        if self._observe:
+            try:
+                self._observe(result)
+            except Exception:
+                self._observe = None
+                logging.getLogger(__name__).exception("Commander timing observer disabled")
+
     def _capacity(self, amount: int) -> None:
         if self._closed:
             raise RuntimeError("persistence queue closed")
         if len(self._pending) + self._reserved_total + amount > self._maximum:
             raise OverflowError("persistence queue full")
 
-    def _add(self, event: PendingEvent) -> None:
-        command_id = event.result.command.command_id
+    def _add(self, result: CommandResult) -> None:
+        command_id = result.command.command_id
         reserved = self._reserved.get(command_id, 0)
         if reserved:
             self._reserved[command_id] = reserved - 1
             self._reserved_total -= 1
-        self._pending.append(event)
-        if event.admission is not None or event.result.state in TERMINAL_STATES:
-            self.urgent.set()
+        self._pending.append(result)
+        self.urgent.set()
         self._pending_counts[command_id] += 1
         self._wake.set()
 
@@ -167,20 +98,23 @@ class BufferedJournal:
         *,
         caller_id: str,
         request_id: str,
-        operator_id: str | None = None,
-        trace_id: str | None = None,
+        continuous: bool = False,
     ) -> tuple[AcceptedCommand, ...]:
         if not specs or not caller_id.strip() or not request_id.strip():
             raise ValueError("nonempty batch, caller_id and request_id required")
-        # Reserve T1, optional CONNECTING, T2 and T3 for every command.
-        self._capacity(4 * len(specs))
+        # 普通请求预留占位与终态，周期请求只为可能出现的未知结果预留空间。
+        reserve = 1 if continuous else 2
+        self._capacity(reserve * len(specs))
+        if len(self._results) + len(specs) > self._maximum:
+            raise OverflowError("command result capacity exhausted")
+        if continuous:
+            self._cycles.add((caller_id, request_id))
         if self._sequence + len(specs) > (1 << 63) - 1:
             raise OverflowError("command receive sequence exhausted")
-        details = AdmissionDetails(tuple(specs), operator_id, trace_id)
         request = self._requests[(caller_id, request_id)]
         now = utc_now()
         accepted: list[AcceptedCommand] = []
-        for index, spec in enumerate(specs):
+        for spec in specs:
             self._sequence += 1
             command = AcceptedCommand(
                 f"{self._identity ^ self._sequence:032x}",
@@ -190,20 +124,15 @@ class BufferedJournal:
                 now,
                 self._sequence,
             )
-            self._reserved[command.command_id] = 4
-            self._reserved_total += 4
+            self._reserved[command.command_id] = reserve
+            self._reserved_total += reserve
             self._results[command.command_id] = CommandResult(
                 command, CommandState.ACCEPTED, None, None, None, None, now
             )
+            self._notify(self._results[command.command_id])
             request.append(command.command_id)
-            self._add(
-                PendingEvent(
-                    self._results[command.command_id],
-                    details,
-                    index,
-                    self._task_ids.get(spec.device_id, ""),
-                )
-            )
+            if not continuous:
+                self._add(self._results[command.command_id])
             accepted.append(command)
         if self._metrics is not None:
             self._metrics.accepted(len(accepted))
@@ -229,7 +158,7 @@ class BufferedJournal:
     ) -> None:
         if not changes:
             raise ValueError("empty transition batch")
-        # Every accepted command owns reserved T2/T3 capacity.
+        # 已接受的指令预留安全终态空间。
         if len({change[0] for change in changes}) != len(changes):
             raise ValueError("duplicate transition")
         for change in changes:
@@ -252,23 +181,36 @@ class BufferedJournal:
                 now if state in TERMINAL_STATES else None,
                 now,
                 previous.dispatched_at,
+                previous.response_at,
             )
-            self._add(PendingEvent(self._results[command_id]))
+            if state is CommandState.EXECUTING or state in TERMINAL_STATES:
+                self._notify(self._results[command_id])
             if state in TERMINAL_STATES:
+                key = (previous.command.caller_id, previous.command.request_id)
+                if key not in self._cycles or state is CommandState.UNKNOWN:
+                    self._add(self._results[command_id])
+                elif all(
+                    self._results[item].state in TERMINAL_STATES
+                    and item not in self._pending_counts
+                    for item in self._requests[key]
+                ):
+                    self._evictable_requests.append(key)
+                    self._trim()
                 if self._metrics is not None and outcome is not None:
                     self._metrics.completed(outcome.value)
                 self._reserved_total -= self._reserved.pop(command_id, 0)
 
-    def record_dispatch(self, command_id: str, instant: datetime) -> None:
+    def record_dispatch(
+        self, command_id: str, instant: datetime, response: datetime | None
+    ) -> None:
         current = self._results.get(command_id)
         if current and current.state is CommandState.EXECUTING and current.dispatched_at is None:
-            self._results[command_id] = replace(current, dispatched_at=instant)
+            self._results[command_id] = replace(
+                current, dispatched_at=instant, response_at=response
+            )
 
     def get_cached(self, command_id: str) -> CommandResult | None:
         return self._results.get(command_id)
-
-    def mark_cycle(self, caller: str, request: str) -> None:
-        self._cycles.add((caller, request))
 
     def is_cycle(self, caller: str, request: str) -> bool:
         return (caller, request) in self._cycles
@@ -282,30 +224,31 @@ class BufferedJournal:
         return tuple(self._results[item] for item in ids)
 
     async def wait_persisted(self, command_ids: Sequence[str]) -> None:
-        """Wait until all accepted T1 events have committed to SQLite."""
+        """等待非周期请求的安全占位提交。"""
         while any(self._pending_counts.get(command_id, 0) for command_id in command_ids):
             self.urgent.set()
             self._persisted.clear()
             await self._persisted.wait()
 
-    def snapshot(self, limit: int) -> tuple[dict[str, Any], ...]:
-        """Keep every T1 item of a submitted request in one SQLite transaction."""
-        return _encoded(self.pending_batch(limit))
-
-    def pending_batch(self, limit: int) -> tuple[PendingEvent, ...]:
+    def pending_batch(self, limit: int) -> tuple[CommandResult, ...]:
+        """不能拆开同一批请求的安全占位。"""
         iterator = iter(self._pending)
         batch = list(islice(iterator, limit))
-        if batch and (details := batch[-1].admission) is not None:
-            for event in iterator:
-                if event.admission is not details:
+        if batch and batch[-1].state is CommandState.ACCEPTED:
+            c = batch[-1].command
+            for item in iterator:
+                if item.state is not CommandState.ACCEPTED or (
+                    item.command.caller_id,
+                    item.command.request_id,
+                ) != (c.caller_id, c.request_id):
                     break
-                batch.append(event)
+                batch.append(item)
         return tuple(batch)
 
     def confirm(self, count: int) -> None:
         affected: set[tuple[str, str]] = set()
         for _ in range(count):
-            command_id = self._pending.popleft().result.command.command_id
+            command_id = self._pending.popleft().command.command_id
             self._pending_counts[command_id] -= 1
             if self._pending_counts[command_id] == 0:
                 del self._pending_counts[command_id]
@@ -321,6 +264,9 @@ class BufferedJournal:
                 for command_id in commands
             ):
                 self._evictable_requests.append(request_key)
+        self._trim()
+
+    def _trim(self) -> None:
         while len(self._results) > self._cache_limit and self._evictable_requests:
             request_key = self._evictable_requests.popleft()
             if request_key in self._cycles:
@@ -346,7 +292,7 @@ class BufferedJournal:
 
 
 class PersistenceWorker:
-    """Periodically flush immutable event batches via one SQLite writer."""
+    """单写线程提交当前安全状态，反复失败时关闭准入。"""
 
     def __init__(
         self,
@@ -380,11 +326,9 @@ class PersistenceWorker:
     def start(self) -> None:
         self._task = asyncio.create_task(self._run(), name="commander:persistence")
 
-    def _write(self, events: tuple[PendingEvent, ...]) -> None:
-        self._repository.append_events(_encoded(events))
-
     async def _run(self) -> None:
         loop = asyncio.get_running_loop()
+        failures = 0
         while not self._stopping or self._buffer.pending_count:
             if not self._buffer.pending_count:
                 self._buffer.wake.clear()
@@ -392,19 +336,23 @@ class PersistenceWorker:
                     await asyncio.wait_for(self._buffer.wake.wait(), timeout=self._interval)
                 continue
             if not self._stopping and self._buffer.pending_count < self._batch_size:
-                # Coalesce independent command events before one SQLite COMMIT.
-                # 固定合并窗口（新事件不重置计时，避免持续细流饿死落盘）；
+                # 短期合并终态写入。
+                # 固定合并窗口（新请求不重置计时，避免持续细流饿死落盘）；
                 # stop() 置位停机事件可立即中断窗口，无需等完整个 interval。
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._buffer.urgent.wait(), timeout=self._interval)
             self._buffer.urgent.clear()
             snapshot = self._buffer.pending_batch(self._batch_size)
             try:
-                await loop.run_in_executor(self._writer, partial(self._write, snapshot))
+                await loop.run_in_executor(self._writer, self._repository.save, snapshot)
             except Exception as exc:
                 self._failed = exc
-                await asyncio.sleep(self._interval)
+                failures += 1
+                if failures >= 10:
+                    raise
+                await asyncio.sleep(min(self._interval * 2 ** (failures - 1), 0.25))
                 continue
+            failures = 0
             self._failed = None
             self._buffer.confirm(len(snapshot))
 
@@ -415,10 +363,13 @@ class PersistenceWorker:
         if self._task is None:
             return True
         if self._task.done():
-            # 任务已异常退出：等待它只会抛 CancelledError；停机路径必须
-            # 如实返回 False，由服务映射 FAILED + __persistence_queue__。
+            # 任务可能已正常排空，异常或取消则必须
+            # 返回 False，由服务映射 FAILED + __persistence_queue__。
             if not self._task.cancelled():
                 exception = self._task.exception()
+                if exception is None:
+                    # 上次等待超时或取消后，后台任务可能已经正常完成排空。
+                    return not self._buffer.pending_count
                 if isinstance(exception, Exception):
                     self._failed = exception
             return False

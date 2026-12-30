@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import sqlite3
 import uuid
@@ -31,6 +32,7 @@ from configuration_service.infrastructure.persistence.backup import (
     _required_views,
 )
 from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
+from configuration_service.infrastructure.persistence.record_tasks import manage
 from configuration_service.infrastructure.persistence.resources import ResourceReader
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
@@ -133,6 +135,19 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         except sqlite3.Error as exc:
             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
         raise AssertionError("unreachable")
+
+    def RecordTasks(
+        self, request: config.RecordTaskRequest, context: grpc.ServicerContext
+    ) -> config.RecordTaskList:
+        self._require_admin(context)
+        root = os.getenv("WIND_HUB_RECORD_CATALOG")
+        if not root:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, "未配置运行记录目录")
+        try:
+            return self._query(lambda: manage(self._database, Path(str(root)), request), context)
+        except OSError:
+            context.abort(grpc.StatusCode.UNAVAILABLE, "运行记录目录不可用")
+            raise AssertionError("abort must terminate RPC") from None
 
     def GetViewSchema(
         self, request: config.GetViewSchemaRequest, context: grpc.ServicerContext
@@ -565,6 +580,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
                 "GetSourceResource",
                 "ListSourceResources",
                 "UpdateResources",
+                "RecordTasks",
                 "GetDatabaseInfo",
                 "CheckDatabase",
                 "ExportDatabase",

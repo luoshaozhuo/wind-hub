@@ -24,13 +24,18 @@ class HeldInput:
 
     def __init__(self):
         self.release = asyncio.Event()
-        self.arrivals = asyncio.Queue()
+        self.arrivals: asyncio.Queue[str] = asyncio.Queue()
+        self.queued: asyncio.Queue[str] = asyncio.Queue()
+        self.cancelled = asyncio.Event()
         self.calls = []
-        self.active = Counter()
-        self.peak = Counter()
+        self.active: Counter[str] = Counter()
+        self.peak: Counter[str] = Counter()
 
     def start(self):
         pass
+
+    async def get_execution(self, *, generation_id: str, request_id: str, timeout: float) -> str:
+        raise AssertionError("unexpected execution lookup")
 
     async def close(self):
         pass
@@ -73,8 +78,6 @@ async def station(monkeypatch, tmp_path):
         observability=GatewayObservability(window_seconds=60, interval_ms=1000),
     )
     peer = HeldInput()
-    peer.queued = asyncio.Queue()
-    peer.cancelled = asyncio.Event()
     original_slot = runtime.simulation_slot
 
     @asynccontextmanager
@@ -167,7 +170,8 @@ async def test_cancelled_rpc_retains_fence_until_submission_finishes(station, re
     )
     try:
         async with asyncio.timeout(2):
-            while not runtime._configuration_lock.locked() and not change.done():
+            guard = runtime._configuration_lock if reload_config else runtime._management_lock
+            while not guard.locked() and not change.done():
                 await asyncio.sleep(0)
         assert not change.done() and runtime.config is config
         queued = send(0, "Q")
@@ -264,3 +268,51 @@ async def test_runtime_shutdown_fences_queued_commands(station):
     finally:
         peer.release.set()
         await stopping
+
+
+async def test_busy_listener_does_not_hold_global_configuration_lock(station):
+    runtime, peer, send = station
+    peer.release.set()
+    async with runtime.instances["g0"].lock:
+        waiting = send(0)
+        assert await asyncio.wait_for(peer.queued.get(), 2) == "d0"
+        others = [send(i) for i in range(1, 10)]
+        done, _ = await asyncio.wait(others, timeout=0.5)
+        assert not waiting.done()
+        isolated = len(done)
+    assert all(await asyncio.gather(waiting, *others))
+    assert isolated == 9
+    assert len(set(peer.calls)) == len(peer.calls) == 10
+
+
+async def test_listener_stop_wait_is_local_and_old_input_is_fenced(station):
+    runtime, peer, send = station
+    peer.release.set()
+    async with runtime.instances["g0"].lock:
+        stopping = asyncio.create_task(runtime.stop_requested("g0", runtime.config.revision))
+        await asyncio.sleep(0)
+        assert not stopping.done()
+        stale = send(0)
+        others = [send(i) for i in range(1, 10)]
+        done, _ = await asyncio.wait(others, timeout=0.5)
+        assert not stale.done()
+        isolated = len(done)
+    await stopping
+    with pytest.raises(RuntimeError, match="inactive"):
+        await stale
+    assert all(await asyncio.gather(*others))
+    assert isolated == 9
+    assert len(set(peer.calls)) == len(peer.calls) == 9
+
+
+async def test_recovery_of_other_listener_while_first_is_busy(station):
+    runtime, _, _ = station
+    healthy = runtime.instances["g1"]
+    await healthy.protocol_server.stop()
+    assert not healthy.protocol_server.is_serving
+    async with runtime.instances["g0"].lock:
+        runtime._watchdog = asyncio.create_task(runtime._reconcile())
+        async with asyncio.timeout(3.5):
+            while not healthy.protocol_server.is_serving:
+                await asyncio.sleep(0.02)
+        assert healthy.lifecycle.status.restart_count == 1

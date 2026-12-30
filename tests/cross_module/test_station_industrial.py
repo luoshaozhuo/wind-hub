@@ -47,6 +47,7 @@ from sink_service.application.delivery_point import DeliveryPoint, target_value
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
 from sink_service.infrastructure.runtime_config import bind_projection, sink_plan
 from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
+from tests.support.gateway_writes import write_ids
 
 pytestmark = [
     pytest.mark.cross_module,
@@ -967,8 +968,8 @@ async def test_station_direct_protocol_frame(
         else:
             code = 3 if reply == "rejected" else 4
             assert result.message == f"Modbus exception code: {code}"
-        assert events == ["before", (runtime.write_events[0].event_id, point, -8000.0)]
-        assert len(runtime.write_events) == 1
+        assert events == ["before", (write_ids(runtime)[0], point, -8000.0)]
+        assert len(write_ids(runtime)) == 1
     finally:
         await session.close()
         await runtime.stop()

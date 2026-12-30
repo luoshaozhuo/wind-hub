@@ -280,7 +280,9 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             raise ValueError("device_id, point_id, expected_revision are required")
         if not item.HasField("value"):
             raise ValueError("value is required")
-        expires = item.expires_at.ToDatetime(tzinfo=UTC) if item.HasField("expires_at") else None
+        if not item.HasField("expires_at"):
+            raise ValueError("expires_at is required")
+        expires = item.expires_at.ToDatetime(tzinfo=UTC)
         return CommandSpec(
             device_id=item.device_id,
             point_id=item.point_id,

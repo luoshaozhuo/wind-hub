@@ -484,7 +484,8 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     sql = "SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"
     with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as baseline:
         triggers = baseline.execute(sql).fetchall()
-    assert len(triggers) == 64
+    assert len(triggers) == 62
+    assert all("serv_commander_nats_urls" not in name for name, _ in triggers)
     assert {"dependency_connect", "dependency_rebind", "infrastructure_bound", "server_bound"} <= {
         name for name, _ in triggers
     }

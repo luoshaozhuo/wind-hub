@@ -259,8 +259,8 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                     for t in collector.point_tables
                     if t.table_name == runtime_device.point_table_name
                 )
-                point = next(p for p in physical.points if p.point_name == point_id)
-                assert (point.business_point_name, point.business_unit) == (
+                mapped_point = next(p for p in physical.points if p.point_name == point_id)
+                assert (mapped_point.business_point_name, mapped_point.business_unit) == (
                     binding.business_point_id,
                     binding.unit,
                 )
@@ -610,8 +610,11 @@ def test_unpaired_scope_cannot_truncate_agc_measurements(tmp_path):
 @pytest.mark.parametrize("service", ["collector", "sink"])
 def test_functional_world_keeps_reliable_ack_evidence(service: str) -> None:
     overlay = Path(__file__).parents[1] / "support" / "functional.compose.yaml"
-    env = yaml.safe_load(overlay.read_text())["services"][service]["environment"]
-    assert env.get("WIND_HUB_TRACE_LOG_ACK") == "1"
+    env = yaml.safe_load(overlay.read_text())["services"][service].get("environment", {})
+    if service == "sink":
+        assert env.get("WIND_HUB_TRACE_LOG_ACK") == "1"
+    else:
+        assert "WIND_HUB_TRACE_LOG_ACK" not in env
 
 
 def test_clock_step_and_rate_are_separate(tmp_path: Path) -> None:
@@ -1007,7 +1010,7 @@ def test_missing_model_observation_is_local_to_one_command(tmp_path):
                     requested_value="1",
                     outcome="CONFIRMED_SUCCESS",
                 )
-                print("windhub.commander.audit", json.dumps(event).encode(), file=stream)
+                print(json.dumps(event), file=stream)
         print("ACTUAL ok ok APPLIED 3 generation", file=stream)
     missing, ok = audit(run, [log])
     assert missing["terminal"] == ok["terminal"] == "CONFIRMED_SUCCESS"

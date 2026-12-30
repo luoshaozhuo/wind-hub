@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request, Response
 
 from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound import artifacts
-from web_server.infrastructure.adapters.inbound.access import authorize
+from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.adapters.outbound.history import display_value, samples, scalar
 from web_server.infrastructure.adapters.outbound.rpc import (
@@ -293,3 +293,60 @@ def download(r: Request, key: str, farm_id: str) -> Response:
         media_type=mime,
         headers={"Content-Disposition": "attachment", "Cache-Control": "no-store"},
     )
+
+
+@router.get("/run-records")
+def run_records(
+    r: Request,
+    farm_id: str,
+    role: str,
+    from_us: int,
+    to_us: int,
+    record_id: str = "0",
+    limit: int = 50,
+) -> dict[str, Any]:
+    """历史按原布局还原，所有身份保持十进制字符串。"""
+    authorize(r, farm_id)
+    require(admin(r), Reason.FORBIDDEN)
+    require(1 <= limit <= 500 and 0 < to_us - from_us <= 3600000000 and record_id.isdecimal())
+    result = call(
+        binding(r, farm_id, "storage_service"),
+        "QueryRunRecords",
+        {
+            "farm_id": farm_id,
+            "role": role,
+            "from_us": from_us,
+            "to_us": to_us,
+            "record_id": record_id,
+            "limit": limit,
+        },
+    )
+    return {
+        "items": [json.loads(v) for v in result.records_json],
+        "written": str(result.written),
+        "discarded": str(result.discarded),
+    }
+
+
+@router.get("/run-records/tasks")
+def record_tasks(r: Request, farm_id: str) -> dict[str, Any]:
+    authorize(r, farm_id)
+    require(admin(r), Reason.FORBIDDEN)
+    return message(call(binding(r, farm_id, "configuration"), "RecordTasks", {"farm_id": farm_id}))
+
+
+@router.post("/run-records/tasks")
+def set_record_task(r: Request, body: dict[str, Any]) -> dict[str, Any]:
+    farm = body.get("farm_id")
+    require(isinstance(farm, str) and bool(farm))
+    authorize(r, str(farm))
+    require(admin(r), Reason.FORBIDDEN)
+    require(
+        set(body) == {"farm_id", "role", "expected_revision", "enabled", "store", "keep_days"}
+        and type(body["keep_days"]) is int
+        and 1 <= body["keep_days"] <= 36500
+        and type(body["enabled"]) is bool
+        and type(body["store"]) is bool
+        and bool(body["role"])
+    )
+    return message(call(binding(r, str(farm), "configuration"), "RecordTasks", body))

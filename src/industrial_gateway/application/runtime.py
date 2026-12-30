@@ -7,7 +7,6 @@ import json
 import logging
 import math
 import struct
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -60,15 +59,6 @@ class ApplicationResult:
     message: str = ""
 
 
-@dataclass(frozen=True, slots=True)
-class ProtocolWriteEvent:
-    event_id: str
-    gateway_id: str
-    variable_id: str
-    value: Scalar
-    observed_at: datetime
-
-
 @dataclass(slots=True)
 class GatewayInstance:
     config: ResolvedServerPort
@@ -104,8 +94,7 @@ class GatewayApplicationRuntime:
                 self.forwarders[server_id] = self._build_forwarder(
                     server_id, config, self._record_forward
                 )
-        self.write_events: deque[ProtocolWriteEvent] = deque(maxlen=1024)
-        # 管理操作串行化，单机启停先等待本机租约，再关闭全局配置入口。
+        # 管理操作串行化，单机启停仅占用本机租约和实例锁。
         self._management_lock = asyncio.Lock()
         self._configuration_lock = asyncio.Lock()
         self._device_inputs: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
@@ -126,12 +115,15 @@ class GatewayApplicationRuntime:
         """同设备先排队，接纳时与配置切换互斥，提交期间只持有设备及实例锁。"""
         device = instance.config.settings.device_id
         async with self._device_inputs.setdefault(device, asyncio.Lock()):
-            async with self._configuration_lock:
-                await instance.lock.acquire()
-            try:
-                yield not self._closing
-            finally:
-                instance.lock.release()
+            # 不持全局配置锁等单个监听器。配置切换按相反顺序收束实例，
+            # 因此遇到切换必须先释放实例锁，再等切换结束并重新核验。
+            while True:
+                async with instance.lock:
+                    if not self._configuration_lock.locked():
+                        yield not self._closing
+                        return
+                async with self._configuration_lock:
+                    pass
 
     async def _write_input(
         self,
@@ -285,15 +277,6 @@ class GatewayApplicationRuntime:
             # 同一任务可有多个写入点。保留请求标识，不在事件中暴露控制值。
             self.observability.event(
                 server_id, f"variable={json.dumps(variable_id)} protocol write event {event_id}"
-            )
-            self.write_events.append(
-                ProtocolWriteEvent(
-                    event_id=event_id,
-                    gateway_id=server_id,
-                    variable_id=variable_id,
-                    value=value,
-                    observed_at=datetime.now(UTC),
-                )
             )
             if not resolved.settings.control.enabled:
                 self.observability.event(
@@ -509,7 +492,7 @@ class GatewayApplicationRuntime:
                 raise ValueError("stale gateway revision")
             if server_id not in self.instances:
                 raise KeyError(server_id)
-            async with self.variable_leases.exclusive(server_id), self._configuration_lock:
+            async with self.variable_leases.exclusive(server_id):
                 yield
 
     async def start_requested(self, server_id: str, expected_revision: str) -> None:
@@ -567,29 +550,34 @@ class GatewayApplicationRuntime:
         self._watchdog = asyncio.create_task(self._reconcile())
 
     async def _reconcile(self) -> None:
-        try:
+        # 每个监听器至多一个恢复任务。单机停启或恢复挂起不阻塞其他实例的巡检。
+        pending: dict[str, asyncio.Task[None]] = {}
+        async with asyncio.TaskGroup() as group:
             while not self._closing:
                 await asyncio.sleep(2.0)
+                pending = {key: task for key, task in pending.items() if not task.done()}
                 for server_id, instance in tuple(self.instances.items()):
-                    if self.instances.get(server_id) is not instance:
-                        continue
-                    async with instance.lock:
-                        if (
-                            instance.lifecycle.status.actual is ActualState.RUNNING
-                            and instance.protocol_server is not None
-                            and not instance.protocol_server.is_serving
-                        ):
-                            instance.lifecycle.mark_failure(
-                                "Protocol listener stopped unexpectedly"
-                            )
-                        should_recover = instance.lifecycle.can_recover
-                    if should_recover and (self.instances.get(server_id) is instance):
-                        try:
-                            await self.start_server(server_id, recover=True)
-                        except Exception:
-                            logger.exception("Gateway recovery failed: %s", server_id)
-        except asyncio.CancelledError:
-            raise
+                    if server_id not in pending:
+                        pending[server_id] = group.create_task(
+                            self._check_listener(server_id, instance)
+                        )
+
+    async def _check_listener(self, server_id: str, instance: GatewayInstance) -> None:
+        try:
+            async with instance.lock:
+                if self._closing or self.instances.get(server_id) is not instance:
+                    return
+                if (
+                    instance.lifecycle.status.actual is ActualState.RUNNING
+                    and instance.protocol_server is not None
+                    and not instance.protocol_server.is_serving
+                ):
+                    instance.lifecycle.mark_failure("Protocol listener stopped unexpectedly")
+                if not instance.lifecycle.can_recover:
+                    return
+            await self.start_server(server_id, recover=True)
+        except Exception:
+            logger.exception("Gateway recovery failed: %s", server_id)
 
     async def start_server(self, server_id: str, *, recover: bool = False) -> None:
         """Start a single listener, serializing start/stop and enforcing release."""

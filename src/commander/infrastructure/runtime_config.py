@@ -1,7 +1,7 @@
 """Validate the typed Commander command-routing closure before admitting control.
 
 Configuration owns Task/Device/PointTable relationships. Commander remains the
-authority for fencing, execution, unknown results, and its durable audit journal.
+authority for fencing, execution, unknown results, and its safety state.
 No local YAML configuration or implicit network target is consulted here.
 """
 
@@ -40,7 +40,7 @@ class CommanderRoute:
 
 @dataclass(frozen=True, slots=True)
 class CommanderPlan:
-    """Complete service-level control and audit configuration."""
+    """Complete service-level control and safety configuration."""
 
     service_id: str
     farm_id: str

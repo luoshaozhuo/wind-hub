@@ -59,9 +59,7 @@ def compute(history: History, job: Job, revision: str, *, preview: bool) -> tupl
     else:
         facts = [Fact.from_event(binding.snapshot, e) for e in events]
     for fact in facts:
-        history.attach_control(
-            fact, revision, start, predecessor(rows, micros(fact.detail.summary.window.start))
-        )
+        history.attach_control(fact, revision, start, predecessor(rows, fact.start_us))
     return facts, gap
 
 

@@ -1,0 +1,95 @@
+# 与 compose.yaml 叠加，Configuration 及业务项目使用相同的宿主目录。
+# 目录仅允许服务 UID 写入。各服务单独挂载自身的交接卷。
+services:
+  configuration:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}:/run/record-status:ro
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records
+  storage:
+    environment:
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_KAFKA: ${WIND_HUB_RECORD_KAFKA:?}
+      WIND_HUB_RECORD_TDENGINE: ${WIND_HUB_RECORD_TDENGINE:?}
+      WIND_HUB_RECORD_KEY_ENERGY_MANAGER: ${WIND_HUB_RECORD_KEY_ENERGY_MANAGER:?}
+      WIND_HUB_RECORD_KEY_COMMANDER: ${WIND_HUB_RECORD_KEY_COMMANDER:?}
+      WIND_HUB_RECORD_KEY_DATA_GENERATOR: ${WIND_HUB_RECORD_KEY_DATA_GENERATOR:?}
+      WIND_HUB_RECORD_KEY_ENERGY_EVALUATOR: ${WIND_HUB_RECORD_KEY_ENERGY_EVALUATOR:?}
+      WIND_HUB_RECORD_KEY_SINK: ${WIND_HUB_RECORD_KEY_SINK:?}
+      WIND_HUB_RECORD_KEY_WEB_SERVER: ${WIND_HUB_RECORD_KEY_WEB_SERVER:?}
+    volumes:
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+  energy-manager:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_DIRECTORY: /app/record-buffer
+      WIND_HUB_RECORD_NATS: ${WIND_HUB_RECORD_NATS:?}
+      WIND_HUB_RECORD_KEY_ENERGY_MANAGER: ${WIND_HUB_RECORD_KEY_ENERGY_MANAGER:?}
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}/energy-manager:/run/record-status
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+      - ${WIND_HUB_RECORD_BUFFERS:?}/energy-manager:/app/record-buffer
+  commander:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_DIRECTORY: /app/record-buffer
+      WIND_HUB_RECORD_NATS: ${WIND_HUB_RECORD_NATS:?}
+      WIND_HUB_RECORD_KEY_COMMANDER: ${WIND_HUB_RECORD_KEY_COMMANDER:?}
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}/commander:/run/record-status
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+      - ${WIND_HUB_RECORD_BUFFERS:?}/commander:/app/record-buffer
+  data-generator:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_DIRECTORY: /app/record-buffer
+      WIND_HUB_RECORD_NATS: ${WIND_HUB_RECORD_NATS:?}
+      WIND_HUB_RECORD_KEY_DATA_GENERATOR: ${WIND_HUB_RECORD_KEY_DATA_GENERATOR:?}
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}/data-generator:/run/record-status
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+      - ${WIND_HUB_RECORD_BUFFERS:?}/data-generator:/app/record-buffer
+  energy-evaluator:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_DIRECTORY: /app/record-buffer
+      WIND_HUB_RECORD_NATS: ${WIND_HUB_RECORD_NATS:?}
+      WIND_HUB_RECORD_KEY_ENERGY_EVALUATOR: ${WIND_HUB_RECORD_KEY_ENERGY_EVALUATOR:?}
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}/energy-evaluator:/run/record-status
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+      - ${WIND_HUB_RECORD_BUFFERS:?}/energy-evaluator:/app/record-buffer
+  sink:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_DIRECTORY: /app/record-buffer
+      WIND_HUB_RECORD_KAFKA: ${WIND_HUB_RECORD_KAFKA:?}
+      WIND_HUB_RECORD_NATS: ${WIND_HUB_RECORD_NATS:?}
+      WIND_HUB_RECORD_KEY_ENERGY_MANAGER: ${WIND_HUB_RECORD_KEY_ENERGY_MANAGER:?}
+      WIND_HUB_RECORD_KEY_COMMANDER: ${WIND_HUB_RECORD_KEY_COMMANDER:?}
+      WIND_HUB_RECORD_KEY_DATA_GENERATOR: ${WIND_HUB_RECORD_KEY_DATA_GENERATOR:?}
+      WIND_HUB_RECORD_KEY_ENERGY_EVALUATOR: ${WIND_HUB_RECORD_KEY_ENERGY_EVALUATOR:?}
+      WIND_HUB_RECORD_KEY_SINK: ${WIND_HUB_RECORD_KEY_SINK:?}
+      WIND_HUB_RECORD_KEY_WEB_SERVER: ${WIND_HUB_RECORD_KEY_WEB_SERVER:?}
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}/sink:/run/record-status
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+      - ${WIND_HUB_RECORD_BUFFERS:?}/sink:/app/record-buffer
+  web-server:
+    environment:
+      WIND_HUB_RECORD_STATUS: /run/record-status
+      WIND_HUB_RECORD_CATALOG: /run/records
+      WIND_HUB_RECORD_DIRECTORY: /app/record-buffer
+      WIND_HUB_RECORD_NATS: ${WIND_HUB_RECORD_NATS:?}
+      WIND_HUB_RECORD_KEY_WEB_SERVER: ${WIND_HUB_RECORD_KEY_WEB_SERVER:?}
+    volumes:
+      - ${WIND_HUB_RECORD_STATUS_ROOT:?}/web-server:/run/record-status
+      - ${WIND_HUB_RECORD_ROOT:?}:/run/records:ro
+      - ${WIND_HUB_RECORD_BUFFERS:?}/web-server:/app/record-buffer

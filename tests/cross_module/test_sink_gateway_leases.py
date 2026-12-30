@@ -7,7 +7,8 @@ import multiprocessing
 from contextlib import suppress
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import NoReturn
+from typing import Any, NoReturn
+from unittest.mock import Mock
 
 import grpc
 import pytest
@@ -20,6 +21,7 @@ from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import 
 from industrial_gateway.infrastructure.observability import GatewayObservability
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
+from tests.support.gateway_writes import write_ids
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 
@@ -58,7 +60,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
     runtime = GatewayApplicationRuntime(
         config,
         build_listener=lambda *args: None,
-        build_forwarder=lambda *args: _Forwarder(),
+        build_forwarder=lambda *args: Mock(capture=_Forwarder().capture),
         observability=GatewayObservability(window_seconds=60, interval_ms=1000),
     )
     server = grpc.aio.server()
@@ -116,7 +118,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
                 snapshot = store.read("power")
                 assert snapshot.value == 42.5
 
-                options = {"metadata": metadata, "timeout": 5}
+                options: dict[str, Any] = {"metadata": metadata, "timeout": 5}
                 listed = await client.ListGateways(pb.ListGatewaysRequest(), **options)
                 detail = await client.GetGateway(common.ObjectId(id="g1"), **options)
                 assert list(listed.gateways) == [detail.gateway]
@@ -142,7 +144,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
                     assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
                 unchanged = await client.GetGateway(common.ObjectId(id="g1"), **options)
                 assert unchanged == detail
-                assert store.read("power") == snapshot and not runtime.write_events
+                assert store.read("power") == snapshot and not write_ids(runtime)
 
                 # 多点更新允许部分成功。并发读只校验同一变量的版本与时间戳。
                 query = pb.ReadVariablesRequest(gateway_id="g1", variable_ids=["power", "power"])
@@ -196,7 +198,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
                 await client.UpdateVariables(request, metadata=metadata, timeout=5)
             assert stale.value.code() == grpc.StatusCode.FAILED_PRECONDITION
         assert store.read("power") == snapshot
-        assert not runtime.write_events
+        assert not write_ids(runtime)
     finally:
         await server.stop(0)
 
@@ -231,7 +233,7 @@ def _gateway_child(pipe, token_env: str, revision: str) -> None:
             await runtime.start()
             await service_rpc.start()
             instance = runtime.instances["g1"]
-            assert instance.protocol_server.is_serving
+            assert instance.protocol_server is not None and instance.protocol_server.is_serving
             pipe.send((port, view.settings.listen_port))
             while True:
                 if not pipe.poll():
@@ -247,7 +249,7 @@ def _gateway_child(pipe, token_env: str, revision: str) -> None:
                     while not instance.protocol_server.is_serving:
                         await asyncio.sleep(0.05)
                 pipe.send(instance.lifecycle.status.restart_count)
-            assert not runtime.write_events
+            assert not write_ids(runtime)
         finally:
             await service_rpc.stop(0)
             await runtime.stop()

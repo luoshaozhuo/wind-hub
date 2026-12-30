@@ -1,1 +1,1 @@
-"""Commander infrastructure: SQLite journal, Core sessions and JetStream audit."""
+"""Commander 现场指令执行与设备保护。"""

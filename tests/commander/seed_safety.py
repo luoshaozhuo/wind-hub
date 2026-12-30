@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import NamedTuple
 from uuid import uuid4
 from weakref import WeakKeyDictionary
 
@@ -13,12 +14,12 @@ from commander.domain.command import (
     CommandSpec,
     CommandState,
 )
-from commander.infrastructure.persistence.event_repository import EventRepository
+from commander.infrastructure.persistence.safety_store import SafetyStore
 
-_BUFFERS: WeakKeyDictionary[EventRepository, BufferedJournal] = WeakKeyDictionary()
+_BUFFERS: WeakKeyDictionary[SafetyStore, BufferedJournal] = WeakKeyDictionary()
 
 
-def _buffer(repository: EventRepository) -> BufferedJournal:
+def _buffer(repository: SafetyStore) -> BufferedJournal:
     buffer = _BUFFERS.get(repository)
     if buffer is None:
         buffer = BufferedJournal(initial_sequence=repository.latest_receive_seq())
@@ -26,21 +27,19 @@ def _buffer(repository: EventRepository) -> BufferedJournal:
     return buffer
 
 
-def _flush(repository: EventRepository, buffer: BufferedJournal) -> None:
+def _flush(repository: SafetyStore, buffer: BufferedJournal) -> None:
     while buffer.pending_count:
-        events = buffer.snapshot(500)
-        repository.append_events(events)
+        events = buffer.pending_batch(500)
+        repository.save(events)
         buffer.confirm(len(events))
 
 
 def seed_accept(
-    repository: EventRepository,
+    repository: SafetyStore,
     specs: Sequence[CommandSpec],
     *,
     caller_id: str,
     request_id: str | None = None,
-    operator_id: str | None = None,
-    trace_id: str | None = None,
 ) -> tuple[AcceptedCommand, ...]:
     buffer = _buffer(repository)
     request_id = request_id or f"seed-{uuid4().hex}"
@@ -48,15 +47,13 @@ def seed_accept(
         specs,
         caller_id=caller_id,
         request_id=request_id,
-        operator_id=operator_id,
-        trace_id=trace_id,
     )
     _flush(repository, buffer)
     return commands
 
 
 def seed_transition(
-    repository: EventRepository,
+    repository: SafetyStore,
     command_id: str,
     state: CommandState,
     *,
@@ -73,3 +70,14 @@ def seed_transition(
         error_message=error_message,
     )
     _flush(repository, buffer)
+
+
+class Counts(NamedTuple):
+    accepted_total: int
+    terminal_counts: dict[str, int]
+
+
+def safety_counts(repo: SafetyStore) -> Counts:
+    """仅测试侧独立核验安全状态，生产巡检不做历史统计。"""
+    counts = dict(repo._db.execute("SELECT state,count(*) FROM safety GROUP BY state"))
+    return Counts(sum(counts.values()), {k: v for k, v in counts.items() if k != "ACCEPTED"})

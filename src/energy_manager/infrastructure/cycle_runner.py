@@ -7,7 +7,6 @@ validated. No cycle can initiate another cycle; stream publication is read-only.
 from __future__ import annotations
 
 import asyncio
-import math
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
@@ -16,6 +15,8 @@ from google.protobuf.message import Message
 
 from contracts import commander_pb2 as cmd
 from contracts import energy_manager_pb2 as em
+from core.application import records
+from core.configuration.run_records import identity
 from core.infrastructure.control_archive import ControlArchive
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 from energy_manager.application.dto.control_input import (
@@ -27,7 +28,11 @@ from energy_manager.application.services.control_engine import ControlEngine, En
 from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
-from energy_manager.application.use_cases.control_cycle import ChannelCycle, ControlCycleUseCase
+from energy_manager.application.use_cases.control_cycle import (
+    ChannelCycle,
+    ControlCycleResult,
+    ControlCycleUseCase,
+)
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
 from energy_manager.application.use_cases.internal_targets import InternalModeOptions
@@ -41,6 +46,66 @@ from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.control_timing import record_cycle
 from energy_manager.infrastructure.trials import TrialController
+
+
+def _capture_cycle(
+    result: ControlCycleResult[cmd.GetRequestResultResponse], start: int, elapsed: int
+) -> None:
+    def snapshot(receiver: records.Receiver) -> None:
+        offsets = []
+        roles = []
+        targets: dict[str, float] = {}
+        allocations: dict[str, dict[str, float]] = {}
+        mode = 0
+        state = []
+        signals = {s.definition.device_id: s.signals for ch in result.channels for s in ch.states}
+        for signals_row in (
+            result.farm_samples,
+            *(signals.get(d, {}) for d in receiver.devices),
+        ):
+            keys = sorted(signals_row)
+            roles.append(tuple(receiver.points.get(k) for k in keys))
+            offsets.append(
+                tuple(start - round(signals_row[k].source_timestamp * 1e6) for k in keys)
+            )
+        for ch in result.channels:
+            mode |= 1 << _MODES[ch.selected.mode]
+            targets[ch.channel] = ch.selected.input.value
+            if ch.calculation:
+                state.append(ch.calculation.target)
+            if ch.allocation:
+                allocations[ch.channel] = ch.allocation.plan.setpoints()
+        # 同一轮可收取上一槽回执。只能将本槽请求与本轮计算关联。
+        req = (
+            result.dispatched.request
+            if result.dispatched and result.dispatched.request.request_id == result.current_request
+            else None
+        )
+
+        def axis(name: str) -> tuple[float | None, ...]:
+            return tuple(allocations.get(name, {}).get(d) for d in receiver.devices)
+
+        receiver.submit(
+            start,
+            (
+                tuple(roles),
+                tuple(offsets),
+                targets.get("p"),
+                targets.get("q"),
+                mode,
+                tuple(state),
+                axis("p"),
+                axis("q"),
+                (req.submitted_ns // 1000 - start,) * len(req.command_devices)
+                if req and req.submitted_ns
+                else (),
+                (int(req.accepted),) * len(req.command_devices) if req else (),
+                elapsed,
+            ),
+            identity(result.current_request) if result.current_request else None,
+        )
+
+    records.capture(snapshot)
 
 
 class RunnerError(ValueError):
@@ -139,7 +204,6 @@ class EnergyCycleRunner:
         self._farm = farm_id
         self._farm_units = dict(farm_units or {})
         self._device_units = dict(device_units or {})
-        self._archived_samples: dict[tuple[str, str], Sample] = {}
         self._iteration_lock = asyncio.Lock()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -228,28 +292,6 @@ class EnergyCycleRunner:
 
     def _ingest_snapshot(self, readings: Mapping[tuple[str, str], Sample]) -> None:
         self._cycle.replace_snapshot(readings)
-        if self._archive:
-            revision = self._cycle.config_hash()
-            for key, sample in readings.items():
-                device, role = key
-                unit = self._device_units.get(key) if device else self._farm_units.get(role)
-                if unit is None or self._archived_samples.get(key) == sample:
-                    continue
-                if not math.isfinite(sample.source_timestamp) or not (
-                    0 < sample.source_timestamp < 9_223_372_036
-                ):
-                    continue
-                self._archive.offer(
-                    device=device or self._farm,
-                    stage="sample",
-                    signal=role,
-                    unit=unit,
-                    source_ns=round(sample.source_timestamp * 1_000_000_000),
-                    value=sample.value,
-                    revision=revision,
-                    quality=sample.quality,
-                )
-                self._archived_samples[key] = sample
 
     async def replace_generation(self, prepared: PreparedRuntime) -> None:
         """Atomically replace a validated generation at the control-loop boundary."""
@@ -278,13 +320,11 @@ class EnergyCycleRunner:
             self._axes = {(b.device_id, b.point_id): b.channel for b in self._commands}
             self._farm_units = prepared.farm_units()
             self._device_units = prepared.device_units()
-            self._archived_samples.clear()
 
     async def apply_global_hash(self, new_hash: str) -> None:
         """Repin unrelated global View changes without rebuilding control resources."""
         async with self._iteration_lock:
             self._cycle.apply_global_hash(new_hash, applied_at=time.time())
-            self._archived_samples.clear()
 
     async def start(self) -> None:
         if self._task is not None:
@@ -340,6 +380,7 @@ class EnergyCycleRunner:
                 if self._stop.is_set():
                     break
                 now_utc = time.time()
+                began = time.monotonic_ns()
                 result = await self._cycle.execute(
                     now_utc=now_utc,
                     now_monotonic=time.monotonic(),
@@ -347,6 +388,11 @@ class EnergyCycleRunner:
                     read_deadline=deadline,
                     inhibit_dispatch=unavailable or bool(trials and trials.blocked),
                 )
+                if deadline is not None and records.enabled():
+                    elapsed = (time.monotonic_ns() - began) // 1000
+                    start = round(now_utc * 1e6)
+
+                    _capture_cycle(result, start, elapsed)
                 now_utc = result.captured_at
                 if result.state_ns:
                     self._state_ns = result.state_ns
@@ -427,7 +473,7 @@ class EnergyCycleRunner:
         if self._archive and self._archive.timing_enabled and out.marks:
             record_cycle(self._archive, out, self._engine.observed_slots, self._state_ns)
         watching = self._watch.has_subscribers("energy_manager.device_control")
-        if not watching and not (self._archive and self._archive.timing_enabled):
+        if not watching:
             return
         if calculation is not None:
             packet = em.EnergyControlObservation(
@@ -497,33 +543,6 @@ class EnergyCycleRunner:
                     ),
                     unit="kW" if channel == "p" else "kvar",
                     now=now_utc,
-                )
-            if self._archive:
-                observation_time = packet.calculation.calculated_at.ToNanoseconds()
-                for item in (*packet.calculation.inputs, *packet.calculation.intermediate_values):
-                    wire_sample = item.sample
-                    kind = wire_sample.value.WhichOneof("kind")
-                    if kind and kind != "bytes_value" and wire_sample.HasField("source_timestamp"):
-                        self._archive.offer(
-                            device=self._farm,
-                            stage="compute",
-                            signal=f"{channel}.{item.name}",
-                            value=getattr(wire_sample.value, kind),
-                            unit=wire_sample.unit,
-                            source_ns=wire_sample.source_timestamp.ToNanoseconds(),
-                            revision=calculation.config_hash,
-                            cycle=calculation.cycle_id,
-                            quality="GOOD" if wire_sample.valid else "BAD",
-                        )
-                self._archive.offer(
-                    device=self._farm,
-                    stage="compute",
-                    signal=f"{channel}.target",
-                    value=calculation.target,
-                    source_ns=observation_time,
-                    unit="kW" if channel == "p" else "kvar",
-                    revision=calculation.config_hash,
-                    cycle=calculation.cycle_id,
                 )
             if channel == "p":
                 packet.calculation.p_ctrl_kw = calculation.target

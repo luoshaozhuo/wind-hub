@@ -167,6 +167,15 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         )
 
     # gRPC 处理器按 proto 大写名注册（snake_case 定义避免 N802 豁免）。
+    async def unsupported(self, request: object, context: Any) -> Any:
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, "unsupported test RPC")
+
+    SetTaskState = unsupported
+    GetTaskState = unsupported
+    ListDevices = unsupported
+    ListPoints = unsupported
+    SubmitCommands = unsupported
+    GetRequestResult = unsupported
     GetDevice = get_device
     SubmitCommand = submit_command
     GetCommandResult = get_command_result

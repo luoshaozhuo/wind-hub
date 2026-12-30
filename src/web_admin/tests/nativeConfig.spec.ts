@@ -445,7 +445,6 @@ describe('authorable native SQLite', () => {
       hostname: 'commander',
       port: '50052',
       sqlite_path: '/tmp/qa-commander.sqlite3',
-      audit_nats_servers: '["nats://nats:4222"]',
     })
     await write('task_commander', {
       id: 'qa_command',
@@ -460,7 +459,6 @@ describe('authorable native SQLite', () => {
       name: 'QA Generator',
       hostname: 'generator',
       port: '50061',
-      recording_directory: '/tmp/qa-recording',
     })
     await write('task_data_generator', {
       id: 'qa_generation',

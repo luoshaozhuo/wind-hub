@@ -181,27 +181,18 @@ CREATE TABLE serv_commander("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id)
 "sqlite_path" TEXT NOT NULL CHECK(sqlite_path IS NULL OR length(trim(sqlite_path))>0),
 "max_storage_bytes" INTEGER NOT NULL CHECK(max_storage_bytes>0),
 "reserved_storage_bytes" INTEGER NOT NULL CHECK(reserved_storage_bytes>=0),
-"retention_seconds" INTEGER NOT NULL CHECK(retention_seconds>0),
-"cleanup_interval_seconds" INTEGER NOT NULL CHECK(cleanup_interval_seconds>0),
-"storage_warning_ratio" REAL NOT NULL CHECK(storage_warning_ratio>0),
 "admission_stop_ratio" REAL NOT NULL CHECK(admission_stop_ratio>0),
 "accept_commit_timeout_ms" INTEGER NOT NULL CHECK(accept_commit_timeout_ms>0),
 "persistence_interval_ms" INTEGER NOT NULL CHECK(persistence_interval_ms>0),
 "persistence_batch_size" INTEGER NOT NULL CHECK(persistence_batch_size>0),
 "persistence_max_events" INTEGER NOT NULL CHECK(persistence_max_events>0),
-"audit_nats_servers" TEXT NOT NULL CHECK(CASE WHEN json_valid(audit_nats_servers) THEN json_type(audit_nats_servers)='array' AND json_array_length(audit_nats_servers)>0 ELSE 0 END),
-"audit_stream" TEXT NOT NULL CHECK(audit_stream IS NULL OR length(trim(audit_stream))>0),
-"audit_subject" TEXT NOT NULL CHECK(audit_subject IS NULL OR length(trim(audit_subject))>0),
-"audit_retry_base_ms" INTEGER NOT NULL CHECK(audit_retry_base_ms>0),
-"audit_retry_max_ms" INTEGER NOT NULL CHECK(audit_retry_max_ms>0),
 "queue_default_ms" INTEGER NOT NULL CHECK(queue_default_ms>0),
 "write_default_ms" INTEGER NOT NULL CHECK(write_default_ms>0),
 "connect_ms" INTEGER NOT NULL CHECK(connect_ms>0),
 "shutdown_grace_s" INTEGER NOT NULL CHECK(shutdown_grace_s>0),
 CHECK(max_pending_global>=max_pending_per_device),
 CHECK(reserved_storage_bytes<max_storage_bytes),
-CHECK(storage_warning_ratio<admission_stop_ratio AND admission_stop_ratio<=1),
-CHECK(audit_retry_max_ms>=audit_retry_base_ms)) STRICT;
+CHECK(admission_stop_ratio<=1)) STRICT;
 CREATE TABLE serv_configuration("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
 "name" TEXT NOT NULL CHECK(name IS NULL OR length(trim(name))>0),
 "hostname" TEXT NOT NULL CHECK(length(trim(hostname))>0),
@@ -233,14 +224,11 @@ CREATE TABLE serv_data_generator("id" TEXT PRIMARY KEY NOT NULL CHECK(length(tri
 "farm_id" TEXT NOT NULL REFERENCES dev_farm("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
 "output_max_inflight" INTEGER NOT NULL CHECK(output_max_inflight>0),
 "output_grpc_timeout_s" REAL NOT NULL CHECK(output_grpc_timeout_s>0),
-"buffer_max_batches" INTEGER NOT NULL CHECK(buffer_max_batches>0),
 "max_points_per_batch" INTEGER NOT NULL CHECK(max_points_per_batch>0),
 "replay_read_batch_size" INTEGER NOT NULL CHECK(replay_read_batch_size>0),
 "diagnose_max_concurrent" INTEGER NOT NULL CHECK(diagnose_max_concurrent>0),
 "diagnose_timeout_s" REAL NOT NULL CHECK(diagnose_timeout_s>0),
 "diagnose_permit_wait_s" REAL NOT NULL CHECK(diagnose_permit_wait_s>0),
-"recording_enabled" INTEGER NOT NULL DEFAULT 0 CHECK(recording_enabled IN (0,1)),
-"recording_directory" TEXT NOT NULL CHECK(recording_directory IS NULL OR length(trim(recording_directory))>0),
 "metrics_enabled" INTEGER NOT NULL DEFAULT 1 CHECK(metrics_enabled IN (0,1)),
 "metrics_sample_s" REAL NOT NULL CHECK(metrics_sample_s>0),
 "metrics_window_s" INTEGER NOT NULL CHECK(metrics_window_s>0),
@@ -541,15 +529,14 @@ CREATE TABLE inst_dependency (
  broker_id TEXT UNIQUE REFERENCES inst_broker(id) ON DELETE CASCADE,
  sink_id TEXT UNIQUE REFERENCES inst_sink(id) ON DELETE CASCADE,
  storage_id TEXT UNIQUE REFERENCES serv_storage(id) ON DELETE CASCADE,
- commander_id TEXT UNIQUE REFERENCES serv_commander(id) ON DELETE CASCADE,
- CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)+(commander_id IS NOT NULL)=1)
+ CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)=1)
 ) STRICT;
 CREATE VIEW infrastructure_endpoint AS
  SELECT i.id,i.kind,COALESCE(i.alias,s.address) AS host,i.port
  FROM inst_infrastructure i JOIN inst_server s ON s.id=i.server_id;
 CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
  SELECT CASE WHEN (SELECT kind FROM inst_infrastructure WHERE id=NEW.infrastructure_id)
-  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL OR NEW.commander_id IS NOT NULL THEN 'nats'
+  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL THEN 'nats'
    WHEN NEW.storage_id IS NOT NULL THEN 'tdengine'
    ELSE (SELECT target_type FROM inst_sink WHERE id=NEW.sink_id) END)
   THEN RAISE(ABORT,'incompatible infrastructure') END;
@@ -557,7 +544,6 @@ CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
  UPDATE inst_sink SET (hostname,ip,port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.sink_id;
  UPDATE inst_sink_ext_kafka SET bootstrap_servers=(SELECT json_array(host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE sink_id=NEW.sink_id;
  UPDATE serv_storage SET (tdengine_hostname,tdengine_ip,tdengine_port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.storage_id;
- UPDATE serv_commander SET audit_nats_servers=(SELECT json_array('nats://'||host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.commander_id;
 END;
 CREATE TRIGGER dependency_rebind BEFORE UPDATE ON inst_dependency BEGIN
  SELECT RAISE(ABORT,'replace dependency binding');
@@ -575,13 +561,11 @@ CREATE VIEW infrastructure_conflict AS
  LEFT JOIN inst_sink s ON s.id=d.sink_id
  LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=d.sink_id
  LEFT JOIN serv_storage t ON t.id=d.storage_id
- LEFT JOIN serv_commander c ON c.id=d.commander_id
  WHERE e.id IS NULL
  OR (d.broker_id IS NOT NULL AND (e.kind IS NOT 'nats' OR b.hostname IS NOT e.host OR b.port IS NOT e.port))
  OR (d.sink_id IS NOT NULL AND (s.target_type IS NOT e.kind OR s.hostname IS NOT e.host OR s.ip IS NOT NULL OR s.port IS NOT e.port
    OR (e.kind='kafka' AND json(k.bootstrap_servers) IS NOT json_array(e.host||':'||e.port))))
- OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port))
- OR (d.commander_id IS NOT NULL AND (e.kind IS NOT 'nats' OR json(c.audit_nats_servers) IS NOT json_array('nats://'||e.host||':'||e.port)));
+ OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port));
 CREATE TABLE serv_domain_policy(
  id TEXT PRIMARY KEY CHECK(length(trim(id))>0),
  farm_id TEXT NOT NULL REFERENCES dev_farm(id),
@@ -774,12 +758,6 @@ CREATE TRIGGER pt_point_ext_modbus_protect_update BEFORE UPDATE ON "pt_point_ext
 CREATE TRIGGER pt_point_ext_modbus_update_protocol_guard BEFORE UPDATE ON pt_point_ext_modbus WHEN NOT EXISTS(SELECT 1 FROM pt_point WHERE name=NEW.point_name AND set_id=NEW.point_set_id AND protocol='modbus') BEGIN SELECT RAISE(ABORT,'wrong extension protocol'); END;
 CREATE TRIGGER pt_point_update_guard BEFORE UPDATE OF name,set_id,protocol,raw_dtype,business_point_name,raw_unit,scale,offset,description ON pt_point BEGIN SELECT RAISE(ABORT,'Point immutable'); END;
 CREATE TRIGGER pt_table_protocol_guard BEFORE UPDATE OF protocol ON pt_table WHEN NEW.protocol<>OLD.protocol AND (EXISTS(SELECT 1 FROM pt_member WHERE table_name=OLD.name) OR EXISTS(SELECT 1 FROM dev_model WHERE point_table_name=OLD.name)) BEGIN SELECT RAISE(ABORT,'referenced PointTable protocol'); END;
-CREATE TRIGGER serv_commander_nats_urls_insert_guard BEFORE INSERT ON serv_commander
-WHEN EXISTS(SELECT 1 FROM json_each(NEW.audit_nats_servers) j WHERE j.type!='text' OR j.value NOT LIKE 'nats://%') OR (SELECT count(*) FROM json_each(NEW.audit_nats_servers))!=(SELECT count(DISTINCT value) FROM json_each(NEW.audit_nats_servers))
-BEGIN SELECT RAISE(ABORT, 'serv_commander: nats_urls'); END;
-CREATE TRIGGER serv_commander_nats_urls_update_guard BEFORE UPDATE ON serv_commander
-WHEN EXISTS(SELECT 1 FROM json_each(NEW.audit_nats_servers) j WHERE j.type!='text' OR j.value NOT LIKE 'nats://%') OR (SELECT count(*) FROM json_each(NEW.audit_nats_servers))!=(SELECT count(DISTINCT value) FROM json_each(NEW.audit_nats_servers))
-BEGIN SELECT RAISE(ABORT, 'serv_commander: nats_urls'); END;
 CREATE TRIGGER serv_storage_type_mapping_insert_guard BEFORE INSERT ON serv_storage
 WHEN EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.type!='text' OR NOT EXISTS(SELECT 1 FROM meta_datatype m WHERE m.dtype=j.key)) OR EXISTS(SELECT 1 FROM meta_datatype m WHERE NOT EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.key=m.dtype)) OR (SELECT count(*) FROM json_each(NEW.type_mapping))!=(SELECT count(DISTINCT key) FROM json_each(NEW.type_mapping))
 BEGIN SELECT RAISE(ABORT, 'serv_storage: type_mapping'); END;

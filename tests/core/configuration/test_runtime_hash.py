@@ -86,12 +86,15 @@ async def test_evaluator_binding_checks_flat_identity_options_and_configuration_
     ee.bind_host = "0.0.0.0"
     ee.port = 50090
     ee.options.queue_limit = 16
+    ee.options.storage_id = "storage-main"
     ee.options.result_path = "/var/lib/windhub/ee/result.sqlite3"
     environment = {
         f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN": f"test-{role}".ljust(40, "x")
         for role in ("QUERY", "CONFIG", "TASK", "DELETE")
     }
     environment["WIND_HUB_DEPLOYMENT_DOMAIN"] = "test"
+    environment["WIND_HUB_STORAGE_EE_TOKEN"] = "s" * 40
+    environment["WIND_HUB_ENERGY_EVALUATOR_REPLAY_TOKEN"] = "r" * 40
     service = {
         "environment": environment,
         "volumes": [{"type": "volume", "source": "test-ee", "target": "/var/lib/windhub/ee"}],

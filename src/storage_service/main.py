@@ -20,6 +20,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.infrastructure.record_runtime import background
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -44,6 +45,7 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import Meta
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
 from storage_service.infrastructure.adapters.outbound.trace_periods import Periods, resolve_periods
+from storage_service.infrastructure.run_records import consume
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from storage_service.infrastructure.service import StorageCommonService
 
@@ -363,6 +365,7 @@ async def serve() -> None:
             await backend.close()
 
 
+@background(consume)
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
     try:

@@ -70,6 +70,11 @@ class ConfigurationServiceStub:
                 request_serializer=contracts_dot_configuration__pb2.UpdateResourcesRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.UpdateResourcesResponse.FromString,
                 _registered_method=True)
+        self.RecordTasks = channel.unary_unary(
+                '/windhub.configuration.ConfigurationService/RecordTasks',
+                request_serializer=contracts_dot_configuration__pb2.RecordTaskRequest.SerializeToString,
+                response_deserializer=contracts_dot_configuration__pb2.RecordTaskList.FromString,
+                _registered_method=True)
         self.GetDatabaseInfo = channel.unary_unary(
                 '/windhub.configuration.ConfigurationService/GetDatabaseInfo',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
@@ -137,6 +142,12 @@ class ConfigurationServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def RecordTasks(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetDatabaseInfo(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -198,6 +209,11 @@ def add_ConfigurationServiceServicer_to_server(servicer, server):
                     servicer.UpdateResources,
                     request_deserializer=contracts_dot_configuration__pb2.UpdateResourcesRequest.FromString,
                     response_serializer=contracts_dot_configuration__pb2.UpdateResourcesResponse.SerializeToString,
+            ),
+            'RecordTasks': grpc.unary_unary_rpc_method_handler(
+                    servicer.RecordTasks,
+                    request_deserializer=contracts_dot_configuration__pb2.RecordTaskRequest.FromString,
+                    response_serializer=contracts_dot_configuration__pb2.RecordTaskList.SerializeToString,
             ),
             'GetDatabaseInfo': grpc.unary_unary_rpc_method_handler(
                     servicer.GetDatabaseInfo,
@@ -409,6 +425,33 @@ class ConfigurationService:
             '/windhub.configuration.ConfigurationService/UpdateResources',
             contracts_dot_configuration__pb2.UpdateResourcesRequest.SerializeToString,
             contracts_dot_configuration__pb2.UpdateResourcesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RecordTasks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.configuration.ConfigurationService/RecordTasks',
+            contracts_dot_configuration__pb2.RecordTaskRequest.SerializeToString,
+            contracts_dot_configuration__pb2.RecordTaskList.FromString,
             options,
             channel_credentials,
             insecure,

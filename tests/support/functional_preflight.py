@@ -9,9 +9,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import grpc
-import nats
-from nats.js.api import StorageType
-from nats.js.errors import NotFoundError
 
 from commander.infrastructure.runtime_config import CommanderPlan, commander_plan
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
@@ -108,30 +105,11 @@ async def prepare(
     root: Path,
     action: str,
     *,
-    nats_url: str = "nats://nats:4222",
     single: bool = False,
     matrix: bool = False,
     commander_endpoint: str = "commander:53052",
 ) -> None:
     plan = simulation_plan(root, single=single, matrix=matrix)
-    settings = dict(plan.settings)
-    if action == "audit":
-        stream, subject = settings["audit_stream"], settings["audit_subject"]
-        client = await nats.connect(nats_url, allow_reconnect=False)
-        try:
-            js = client.jetstream()
-            try:
-                info = await js.stream_info(stream)
-            except NotFoundError:
-                info = await js.add_stream(
-                    name=stream, subjects=[subject], storage=StorageType.FILE
-                )
-            if info.config.subjects != [subject] or info.config.storage != StorageType.FILE:
-                raise RuntimeError("incompatible audit stream")
-            print(stream, subject)
-        finally:
-            await client.close()
-        return
     token = os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"]
     metadata = (("authorization", "Bearer " + token),)
     running = action == "start"
@@ -161,7 +139,7 @@ async def prepare(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
-    parser.add_argument("action", choices=["audit", "start", "stop", "vendor-mount"])
+    parser.add_argument("action", choices=["start", "stop", "vendor-mount"])
     parser.add_argument("--mounted", type=Path)
     parser.add_argument("--matrix", action="store_true", help="只允许十机工业矩阵")
     options = parser.parse_args()

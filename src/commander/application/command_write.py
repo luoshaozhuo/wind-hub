@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from commander.application.control import CommandControl
 from commander.application.ports.write import (
     AuthorizedWriteSession,
+    ExpiredBeforeSendError,
     OperationCheck,
     SendDeniedError,
     WriteSession,
@@ -122,12 +123,9 @@ class CommandWriter:
     ) -> None:
         spec = command.spec
         await self.check_operation(spec, command.caller_id)
-        if (
-            not self._authorize(spec)
-            or budget.stopped
-            or self._clock() >= deadline
-            or (spec.expires_at is not None and spec.expires_at <= datetime.now(UTC))
-        ):
+        if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
+            raise ExpiredBeforeSendError("expired")
+        if not self._authorize(spec) or budget.stopped or self._clock() >= deadline:
             raise PermissionError("command no longer authorized")
 
     async def write_group(
@@ -160,7 +158,14 @@ class CommandWriter:
                 )
             ):
                 raise SerialWriteError(
-                    (), PermissionError("batch expired before handoff"), current_unconfirmed=False
+                    (),
+                    (
+                        ExpiredBeforeSendError("expired")
+                        if commands[0].spec.expires_at is not None
+                        and commands[0].spec.expires_at <= datetime.now(UTC)
+                        else PermissionError("batch expired before handoff")
+                    ),
+                    current_unconfirmed=False,
                 )
             budget.started = len(writes)
             results = await session.write_many(writes)
@@ -168,7 +173,13 @@ class CommandWriter:
             if len(results) == len(writes):
                 for command, write, result in zip(commands, writes, results, strict=True):
                     if result.point_id == write.point and result.dispatched_at:
-                        self._control.record_dispatch(command.command_id, result.dispatched_at)
+                        self._control.record_dispatch(
+                            command.command_id,
+                            result.dispatched_at,
+                            datetime.now(UTC)
+                            if result.outcome is not WriteOutcome.UNKNOWN
+                            else None,
+                        )
             return results
         for write, command in zip(writes, commands, strict=True):
             if budget.stopped or self._clock() >= write_deadline:
@@ -194,6 +205,8 @@ class CommandWriter:
             ) -> None:
                 try:
                     await self._before_send(item, budget, deadline)
+                except ExpiredBeforeSendError:
+                    raise
                 except PermissionError as exc:
                     raise SendDeniedError("permission revoked") from exc
 
@@ -229,7 +242,11 @@ class CommandWriter:
                 raise SerialWriteError(tuple(progress), exc, current_unconfirmed=True) from exc
             budget.check_return()
             if result.point_id == write.point and result.dispatched_at:
-                self._control.record_dispatch(command.command_id, result.dispatched_at)
+                self._control.record_dispatch(
+                    command.command_id,
+                    result.dispatched_at,
+                    datetime.now(UTC) if result.outcome is not WriteOutcome.UNKNOWN else None,
+                )
             progress.append(result)
             if result.outcome is WriteOutcome.UNKNOWN:
                 raise SerialWriteError(

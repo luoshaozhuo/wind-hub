@@ -421,6 +421,8 @@ def _truth(
                 continue
             record = json.loads(line)
             # 控制取证读取全部实际步。出口测试仅使用参与发布的样本。
+            if "probe" in record and record["probe"] != ("model" if execution else "delivery"):
+                continue
             if record.get("execution_only") and not execution:
                 continue
             if not filename_matches and record.get("generation_id") != generation_id:

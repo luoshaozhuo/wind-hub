@@ -305,7 +305,7 @@ def test_archived_control_requires_unique_evidence(
     task = cfg.EvaluationTask(id="t", rule_id="r")
     task.options.signal_bindings.add(device_id="d", role="target", unit="watt")
     snapshot = Snapshot(cfg.Basis(farm_id="f"), cfg.Rule(), task, "v1")
-    fact = Fact(snapshot, "trigger", pb.EventDetail())
+    fact = Fact(snapshot, "trigger", pb.EventDetail(), 500000)
     summary = fact.detail.summary
     summary.key.farm_id = "f"
     summary.target_scope = "DEVICE"

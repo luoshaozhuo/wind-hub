@@ -26,6 +26,7 @@ from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _ADMIN_METHODS = frozenset(
     {
+        "RecordTasks",
         "GetSourceResource",
         "ListSourceResources",
         "GetResource",
@@ -109,6 +110,17 @@ def _execute(method: str, request: Any, endpoint: str | None) -> None:
         _output(result)
     except (OSError, ValueError, grpc.RpcError) as exc:
         raise typer.BadParameter(str(exc)) from exc
+
+
+@configuration.command("records")
+def record_tasks(farm: str, settings: Path | None = None, endpoint: str | None = None) -> None:
+    """读取运行记录任务，或使用带 expected_revision 的 JSON 原子更新单个角色。"""
+    fields = _read_json(settings) if settings else {}
+    if fields.get("farm_id", farm) != farm:
+        raise typer.BadParameter("风场不匹配")
+    _execute(
+        "RecordTasks", _typed(config_pb.RecordTaskRequest, {**fields, "farm_id": farm}), endpoint
+    )
 
 
 @configuration.command("db-info")

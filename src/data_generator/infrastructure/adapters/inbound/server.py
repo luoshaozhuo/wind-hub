@@ -373,7 +373,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         deadlines = [
             v for k, v in context.invocation_metadata() if k.lower() == "x-windhub-expires-ns"
         ]
-        if (deadlines or caller == "gateway") and (
+        if (
             len(deadlines) != 1
             or not isinstance(deadlines[0], str)
             or not deadlines[0].isascii()
@@ -383,7 +383,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         ):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid execution deadline")
             raise RuntimeError("gRPC abort returned")
-        expires_ns = int(deadlines[0]) if deadlines else None
+        expires_ns = int(deadlines[0])
         fingerprint = hashlib.sha256(request.SerializeToString(deterministic=True)).digest()
         try:
             step = await self.runtime.update_inputs(

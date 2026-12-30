@@ -7,8 +7,9 @@ import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 from hashlib import sha256
 from math import isfinite
 from pathlib import Path
@@ -21,11 +22,34 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import energy_evaluator_config_pb2 as config
 from contracts import energy_evaluator_pb2 as rpc
+from core.application import records
+from core.configuration.run_records import identity
 from energy_evaluator.application.use_cases.results import VERDICTS
 from energy_evaluator.application.use_cases.results import ConflictError as ConflictError
 from energy_evaluator.domain.services.events import Event
 from energy_evaluator.domain.services.identity import CURRENCY_DIGITS as CURRENCY_DIGITS
 from energy_evaluator.domain.services.identity import digest as digest
+
+_PENDING: ContextVar[list[tuple[object, ...]] | None] = ContextVar("ee_record_rows", default=None)
+
+
+def _record(target: records.Receiver, row: tuple[object, ...]) -> None:
+    summary = json.loads(str(row[-1]))["detail"]["summary"]
+    metrics = summary.get("metrics", [])
+    device = str(row[4])
+    target.submit(
+        int(str(row[20])),
+        (
+            identity(row[13]),
+            row[11],
+            row[12],
+            target.devices.index(device) if device in target.devices else None,
+            metrics[0].get("value", 0.0) if metrics else None,
+            row[17],
+            {"PASS": 1, "FAIL": 2, "INCOMPLETE": 3}.get(str(row[15]), 0),
+        ),
+        identity(row[0]),
+    )
 
 
 def encode(message: Message) -> bytes:
@@ -93,6 +117,7 @@ class Fact:
     snapshot: Snapshot
     source_key: str
     detail: rpc.EventDetail
+    start_us: int
     members: tuple[tuple[str, str, str], ...] = ()
     intervals: tuple[tuple[int, int, int, float, float, str], ...] = ()
 
@@ -134,7 +159,9 @@ class Fact:
         if outcome.currency:
             detail.currency = outcome.currency
             detail.estimated_amount_decimal = outcome.estimated_amount_decimal
-        return cls(snapshot, event.source_key, detail, event.members, event.intervals)
+        return cls(
+            snapshot, event.source_key, detail, outcome.start_us, event.members, event.intervals
+        )
 
 
 def _layout(db: sqlite3.Connection) -> list[tuple[str, str]]:
@@ -215,11 +242,18 @@ class Ledger:
     def write(self) -> Iterator[sqlite3.Connection]:
         """覆盖、事件及修订在同一事务内提交。"""
         start = time.monotonic()
-        with self.lock, self.db:
-            entered = time.monotonic()
-            self.db.execute("BEGIN IMMEDIATE")
-            yield self.db
+        pending: list[tuple[object, ...]] = []
+        token = _PENDING.set(pending if records.enabled() else None)
+        try:
+            with self.lock, self.db:
+                entered = time.monotonic()
+                self.db.execute("BEGIN IMMEDIATE")
+                yield self.db
+        finally:
+            _PENDING.reset(token)
         end = time.monotonic()
+        for row in pending:
+            records.capture(partial(_record, row=row))
         if end - start >= 0.05:
             logging.getLogger(__name__).warning(
                 "EE slow write thread=%s wait_ms=%.3f transaction_ms=%.3f",
@@ -233,6 +267,10 @@ class Ledger:
         db.execute(
             "INSERT INTO ee_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", row
         )
+
+        pending = _PENDING.get()
+        if pending is not None:
+            pending.append(row)
 
     @staticmethod
     def prepare_result(

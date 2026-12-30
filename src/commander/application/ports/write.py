@@ -21,6 +21,10 @@ class SendDeniedError(PermissionError):
     """The final authorization check failed before any transport handoff."""
 
 
+class ExpiredBeforeSendError(SendDeniedError):
+    """本地最终检查确认指令已过期且未交给设备执行。"""
+
+
 class WriteSession(Protocol):
     """One device transport. Factory construction must not perform native I/O."""
 

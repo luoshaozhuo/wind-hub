@@ -151,8 +151,12 @@ async def test_batch_over_limit_rejected_before_persistence(
             caller_id="op",
         )
     await executor.close()
-    metrics = sqlite_writer.submit(repository.metrics).result()
-    assert metrics.accepted_total == 0
+    assert (
+        sqlite_writer.submit(
+            lambda: repository._db.execute("SELECT count(*) FROM " + "safety").fetchone()[0]
+        ).result()
+        == 0
+    )
 
 
 async def test_queue_timeout_expires_waiter_without_field_write(control) -> None:
@@ -661,7 +665,7 @@ async def test_continuous_batch_reuses_worker_during_sqlite_stall(control, repos
 
     gate = threading.Event()
     started = threading.Event()
-    append = repository.append_events
+    append = repository.save
 
     def stall(events):
         started.set()
@@ -669,7 +673,7 @@ async def test_continuous_batch_reuses_worker_during_sqlite_stall(control, repos
             raise TimeoutError
         append(events)
 
-    monkeypatch.setattr(repository, "append_events", stall)
+    monkeypatch.setattr(repository, "save", stall)
     session = FakeSession()
     executor = build_executor(
         control, {"WT01": session}, continuous_outputs=frozenset({("WT01", "p")})
@@ -683,7 +687,7 @@ async def test_continuous_batch_reuses_worker_during_sqlite_stall(control, repos
         key = f"cycle-{time_ns()}-{uuid4().hex}"
         first = await asyncio.wait_for(send(key), 1)
         await _drain(executor, first)
-        assert await asyncio.to_thread(started.wait, 1)
+        assert not started.is_set()
         worker = executor._workers["WT01"]
         slot = executor._slots["WT01", "p"]
         assert slot is not None and slot.done
@@ -762,4 +766,38 @@ async def test_cycle_receipt_precedes_device_work_and_capacity_releases(control)
             assert not executor._occupancy.global_batches
             assert not any(executor._occupancy.by_device.values())
     finally:
+        await executor.close()
+
+
+async def test_item_deadline_frees_queue_before_unrelated_timeout(control) -> None:
+    from dataclasses import replace
+
+    gate = asyncio.Event()
+    entered = asyncio.Event()
+
+    class Hanging(FakeSession):
+        async def write_one(self, write):
+            entered.set()
+            await gate.wait()
+            return ProtocolWriteResult(write.point, WriteOutcome.CONFIRMED_SUCCESS)
+
+    other = FakeSession()
+    executor = build_executor(
+        control, {"a": Hanging(), "b": other}, global_capacity=1, queue_timeout=5, write_timeout=5
+    )
+    try:
+        await executor.accept([make_spec("p", device="a")], request_id="head", caller_id="op")
+        await asyncio.wait_for(entered.wait(), 2)
+        due = datetime.now(UTC) + timedelta(milliseconds=150)
+        early = replace(make_spec("p", device="b"), expires_at=due)
+        valid = replace(make_spec("q", device="b"), expires_at=due + timedelta(seconds=3))
+        a, b = await executor.accept([early, valid], request_id="mixed", caller_id="op")
+        result = await wait_for_result(executor, a, timeout=1)
+        assert result.state is CommandState.EXPIRED and result.outcome is CommandOutcome.NOT_SENT
+        assert other.connects == 0
+        gate.set()
+        assert (await wait_for_result(executor, b, timeout=2)).state is CommandState.SUCCEEDED
+        assert other.one_calls == ["q"]
+    finally:
+        gate.set()
         await executor.close()

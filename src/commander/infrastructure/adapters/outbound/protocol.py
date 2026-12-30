@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from commander.application.ports.write import BeforeSend, WriteSession
+from commander.application.ports.write import BeforeSend, ExpiredBeforeSendError, WriteSession
 from commander.domain.command import AcceptedCommand
 from core.application.protocol_contract import (
     ProtocolCapability,
@@ -61,7 +61,7 @@ class ProtocolSession:
         if write.point != spec.point_id or write.before_execute is not None:
             raise ValueError("invalid prepared command point or callback")
         if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
-            return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "EXPIRED")
+            raise ExpiredBeforeSendError("command expired before transport")
         await before_send()
         if self._protocol == "iec104":
             write = replace(write, before_execute=before_send)

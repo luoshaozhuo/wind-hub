@@ -102,7 +102,7 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
                 "GetConfig",
                 "ReloadConfig",
                 "Watch",
-                *(["AppendControl"] if self._auth.producers else []),
+                "QueryRunRecords",
                 "QueryControl",
                 "QueryCoverage",
                 "QuerySamples",

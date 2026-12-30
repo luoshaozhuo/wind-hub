@@ -1,4 +1,4 @@
-"""十个服务的 90 项 RPC，固定方法路径、消息类型和流式方向。"""
+"""十个服务的 91 项 RPC，固定方法路径、消息类型和流式方向。"""
 
 from __future__ import annotations
 
@@ -64,6 +64,11 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
                 "UpdateResources",
                 "windhub.configuration.UpdateResourcesRequest",
                 "windhub.configuration.UpdateResourcesResponse",
+            ),
+            (
+                "RecordTasks",
+                "windhub.configuration.RecordTaskRequest",
+                "windhub.configuration.RecordTaskList",
             ),
             ("GetDatabaseInfo", "windhub.common.Empty", "windhub.configuration.DatabaseInfo"),
             (
@@ -180,7 +185,7 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
                 "windhub.storage.ExportReadRequest",
                 "windhub.storage.ExportBlock",
             ),
-            ("AppendControl", "windhub.storage.ControlBatch", "windhub.storage.ArchiveAck"),
+            ("QueryRunRecords", "windhub.storage.RunRecordQuery", "windhub.storage.RunRecordPage"),
             ("QueryControl", "windhub.storage.TraceQuery", "windhub.storage.TracePage"),
             ("QueryCoverage", "windhub.storage.TraceQuery", "windhub.storage.CoveragePage"),
             (
@@ -466,9 +471,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_90() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 90
-    assert len(_all_methods()) == 90
+def test_rpc_total_is_91() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 91
+    assert len(_all_methods()) == 91
 
 
 def test_data_generator_rpc_count_is_nine() -> None:

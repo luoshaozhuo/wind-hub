@@ -20,6 +20,7 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.control_archive import start_timing
 from core.infrastructure.process_gc import freeze_startup_objects
+from core.infrastructure.record_runtime import producing
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.history_buffer import Budget
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
@@ -780,6 +781,7 @@ def sink_worker_entry(
             raise RuntimeError("Sink worker activation was not durably authorized")
         if role == "reliable":
             with contextlib.ExitStack() as stack:
+                stack.enter_context(producing("sink", "reliable"))
                 hold_history_targets(stack, marker_paths)
                 deferred = asyncio.run(
                     _worker_loop(
@@ -790,11 +792,12 @@ def sink_worker_entry(
                     # 事件循环和原生任务均已结束，仍持有互斥锁。Main 必须再核实进程退出。
                     _send(connection, {"request_id": deferred, "ok": True})
             return
-        asyncio.run(
-            _worker_loop(
-                connection, role, config_bytes, config_hash, initially_stopped, marker_paths
+        with producing("sink", "realtime"):
+            asyncio.run(
+                _worker_loop(
+                    connection, role, config_bytes, config_hash, initially_stopped, marker_paths
+                )
             )
-        )
         # _worker_loop can return only after its finally block has safely
         # stopped all native I/O. A new Main can trust this durable receipt
         # only after both the former Main and this worker PID have terminated.

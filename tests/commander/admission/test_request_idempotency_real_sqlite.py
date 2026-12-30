@@ -1,6 +1,6 @@
 """请求级幂等契约（Commander v1_22 RR-01/RR-02）真实 SQLite 组件测试。
 
-全程真实 EventRepository（WAL/FULL、flock）+ PersistenceWorker +
+全程真实 SafetyStore（WAL/FULL、flock）+ PersistenceWorker +
 CommandControl 持久化门禁 + QueuedExecutor，仅现场协议侧使用受控
 FakeSession；不模拟数据库、不以 Mock 冒充崩溃/恢复行为。
 
@@ -29,15 +29,16 @@ from commander.application.control import CommandControl
 from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.queued_executor import QueuedExecutor
 from commander.domain.command import AcceptedCommand, CommandSpec
-from commander.infrastructure.persistence.event_repository import EventRepository
+from commander.infrastructure.persistence.safety_store import SafetyStore
 from tests.commander.component_helpers import FakeSession, build_executor, make_spec
+from tests.commander.seed_safety import safety_counts
 
 pytestmark = [pytest.mark.module]
 
 
 @dataclass
 class _IdemStack:
-    repository: EventRepository
+    repository: SafetyStore
     writer: ThreadPoolExecutor
     buffer: BufferedJournal
     worker: PersistenceWorker
@@ -49,9 +50,7 @@ class _IdemStack:
 @pytest.fixture
 async def idem_stack(tmp_path: Path) -> AsyncIterator[_IdemStack]:
     writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="src-idem-sqlite")
-    repository = writer.submit(
-        lambda: EventRepository(tmp_path / "idempotency.db", retention_seconds=1800)
-    ).result()
+    repository = writer.submit(lambda: SafetyStore(tmp_path / "idempotency.db")).result()
     buffer = BufferedJournal()
     worker = PersistenceWorker(buffer, repository, writer, interval=0.02, batch_size=500)
     worker.start()
@@ -91,7 +90,7 @@ async def test_same_caller_same_id_same_content_executes_once(idem_stack: _IdemS
     assert idem_stack.executor.pending_commands() == 0
     # 现场写入不重复。
     assert idem_stack.sessions["WT01"].one_calls == writes_after_first
-    metrics = idem_stack.writer.submit(idem_stack.repository.metrics).result()
+    metrics = idem_stack.writer.submit(safety_counts, idem_stack.repository).result()
     assert metrics.accepted_total == 1
 
 
@@ -205,7 +204,7 @@ async def test_concurrent_same_id_distinct_callers_both_admitted(
     )
     command_ids = {command.command_id for group in results for command in group}
     assert len(command_ids) == 2
-    metrics = idem_stack.writer.submit(idem_stack.repository.metrics).result()
+    metrics = idem_stack.writer.submit(safety_counts, idem_stack.repository).result()
     assert metrics.accepted_total == 2
 
 
@@ -234,15 +233,13 @@ async def test_persistence_outage_fails_admission_without_field_io(
 ) -> None:
     """语义⑦：SQLite 永久故障时门禁超时 fail-closed，无队列条目、零现场写入。"""
     writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="src-idem-outage")
-    repository = writer.submit(
-        lambda: EventRepository(tmp_path / "outage.db", retention_seconds=1800)
-    ).result()
-    original_append = repository.append_events
+    repository = writer.submit(lambda: SafetyStore(tmp_path / "outage.db")).result()
+    original_append = repository.save
 
     def faulting_append(events: object) -> None:
         raise sqlite3.OperationalError("simulated permanent SQLite outage")
 
-    object.__setattr__(repository, "append_events", faulting_append)
+    object.__setattr__(repository, "save", faulting_append)
     buffer = BufferedJournal()
     worker = PersistenceWorker(buffer, repository, writer, interval=0.02, batch_size=500)
     worker.start()
@@ -261,7 +258,7 @@ async def test_persistence_outage_fails_admission_without_field_io(
         # 内存保守终态：INTERRUPTED/NOT_SENT(PERSISTENCE_TIMEOUT)。
         cached = [
             buffer.get_cached(command_id)
-            for command_id in {event["command_id"] for event in buffer.snapshot(500)}
+            for command_id in {event.command.command_id for event in buffer.pending_batch(500)}
         ]
         assert len(cached) == 1 and cached[0] is not None
         assert cached[0].state.name == "INTERRUPTED"
@@ -269,7 +266,7 @@ async def test_persistence_outage_fails_admission_without_field_io(
         assert cached[0].outcome.name == "NOT_SENT"
         assert cached[0].error_code == "PERSISTENCE_TIMEOUT"
     finally:
-        object.__setattr__(repository, "append_events", original_append)
+        object.__setattr__(repository, "save", original_append)
         await executor.close()
         assert await worker.stop(timeout=10.0)
         writer.submit(repository.close).result()

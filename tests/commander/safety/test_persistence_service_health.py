@@ -1,18 +1,17 @@
 """服务级 write-behind 健康面：worker 异常退出 DEGRADED、排空超时如实报告。
 
-不依赖 Docker/真实 NATS：注入内存 AuditTransport 与明确的测试配置管理器，
+不依赖 Docker/真实 NATS：注入明确的测试配置管理器，
 不读取退役的 YAML 配置树。故障通过
-EventRepository 子类注入，不在运行时替换实例方法。
+SafetyStore 子类注入，不在运行时替换实例方法。
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Mapping
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
 
 import pytest
 
@@ -20,38 +19,26 @@ from commander.application.config_manager import CurrentCommanderConfigManager
 from commander.application.service_lifecycle import CommanderService, ServiceState
 from commander.application.settings import ServiceSettings
 from commander.domain.command import CommandSpec
-from commander.infrastructure.persistence.event_repository import EventRepository, RepositoryError
+from commander.infrastructure.persistence.safety_store import RepositoryError, SafetyStore
 from core.application.protocol_registry import ProtocolRegistry
 
 pytestmark = pytest.mark.module
 
 
-class _MemoryTransport:
-    def __init__(self) -> None:
-        self.published: list[Mapping[str, Any]] = []
-        self.closed = False
+class _AppendFailsRepository(SafetyStore):
+    """save 永久失败：模拟长期 SQLite 不可用。"""
 
-    async def publish(self, event: Mapping[str, Any]) -> None:
-        self.published.append(event)
-
-    async def close(self) -> None:
-        self.closed = True
-
-
-class _AppendFailsRepository(EventRepository):
-    """append_events 永久失败：模拟长期 SQLite 不可用。"""
-
-    def append_events(self, events) -> None:
+    def save(self, events) -> None:
         raise RepositoryError("simulated permanent SQLite outage")
 
 
-class _AppendKillsWorkerRepository(EventRepository):
-    """append_events 抛出 BaseException 级 CancelledError：杀死 worker 任务。
+class _AppendKillsWorkerRepository(SafetyStore):
+    """save 抛出 BaseException 级 CancelledError：杀死 worker 任务。
 
     PersistenceWorker._run 只捕获 Exception；任务死亡必须被看门狗看见。
     """
 
-    def append_events(self, events) -> None:
+    def save(self, events) -> None:
         raise asyncio.CancelledError("simulated unexpected worker exit")
 
 
@@ -87,7 +74,7 @@ class _FixedConfigManager:
 
 
 def _service(
-    tmp_path: Path, *, journal_cls: type[EventRepository] = EventRepository, grace: float = 1.0
+    tmp_path: Path, *, journal_cls: type[SafetyStore] = SafetyStore, grace: float = 1.0
 ) -> CommanderService:
     db_path = tmp_path / "state" / "commander.db"
     settings = ServiceSettings(
@@ -104,13 +91,6 @@ def _service(
         max_storage_bytes=64 * 1024**3,
         reserved_storage_bytes=64 * 1024**2,
         admission_stop_ratio=0.9,
-        retention_seconds=1800,
-        cleanup_interval_seconds=3600.0,
-        audit_stream="S",
-        audit_subject="sub",
-        nats_servers=("nats://127.0.0.1:1",),
-        audit_retry_base=0.01,
-        audit_retry_max=0.05,
         shutdown_grace_seconds=grace,
         persistence_interval_seconds=0.02,
         persistence_batch_size=500,
@@ -121,7 +101,6 @@ def _service(
 
     return CommanderService(
         protocol_registry=ProtocolRegistry(),
-        audit_transport=_MemoryTransport(),
         configuration_manager=manager,
         journal_factory=lambda settings: journal_cls(settings.sqlite_path),
     )
@@ -130,7 +109,7 @@ def _service(
 async def _shutdown_leaked_resources(service: CommanderService) -> None:
     # FAILED 早退路径按设计把进程交还给外部监督者重启；测试内显式回收线程/连接。
     # 先结束本测试实例的后台协程，避免其在事件循环关闭后访问已关闭的日志。
-    for worker in (service._persistence, service._audit):  # noqa: SLF001
+    for worker in (service._persistence,):  # noqa: SLF001
         if worker is None:
             continue
         task = worker._task  # noqa: SLF001
@@ -208,7 +187,9 @@ async def test_cold_native_route_without_gateway(tmp_path: Path) -> None:
     """本地受理不依赖任何仿真服务，修订错误必须拒绝。"""
     service = _service(tmp_path)
     manager = service._injected_configuration_manager
-    manager.snapshot.site.devices["WT01"] = SimpleNamespace(enabled=True)
+    devices = manager.snapshot.site.devices
+    assert isinstance(devices, dict)
+    devices["WT01"] = SimpleNamespace(enabled=True)
     await service.start()
     try:
         assert service.health().ready

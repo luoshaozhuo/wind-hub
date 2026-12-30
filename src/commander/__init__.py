@@ -1,1 +1,1 @@
-"""Commander: durable control commands, protocol execution and audit delivery."""
+"""Commander 现场指令执行与设备保护。"""

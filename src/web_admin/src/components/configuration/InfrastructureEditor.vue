@@ -71,7 +71,6 @@ function destinations(d: Dependency) {
 const label = (id: string) =>
   id
     .replace('broker:', '消息代理 · ')
-    .replace('commander:', '指令审计 · ')
     .replace('sink:', '分发目标 · ')
     .replace('storage:', '历史存储 · ')
 async function apply(change: Change, question?: string) {

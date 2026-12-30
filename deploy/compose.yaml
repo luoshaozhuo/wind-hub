@@ -94,6 +94,8 @@ services:
     command: ["serve", "collector"]
     environment:
       <<: *business-env
+      WIND_HUB_TRACE_QUEUE_SECONDS: ${WIND_HUB_TRACE_QUEUE_SECONDS:-900}
+      WIND_HUB_TRACE_QUEUE_LIMIT: ${WIND_HUB_TRACE_QUEUE_LIMIT:-100000}
       WIND_HUB_TRACE_NATS: ${WIND_HUB_TRACE_NATS-}
       WIND_HUB_TIMING_COLLECTOR_KEY: ${WIND_HUB_TIMING_COLLECTOR_KEY-}
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
@@ -143,8 +145,6 @@ services:
       WIND_HUB_TRACE_KAFKA: ${WIND_HUB_TRACE_KAFKA-}
       SERVICE_ID: ${STORAGE_ID:-storage-main}
       WIND_HUB_STORAGE_CLI_TOKEN: ${WIND_HUB_STORAGE_CLI_TOKEN-}
-      WIND_HUB_STORAGE_EM_TOKEN: ${WIND_HUB_STORAGE_EM_TOKEN-}
-      WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN-}
       WIND_HUB_TRACE_EM_ID: ${WIND_HUB_TRACE_EM_ID-}
       WIND_HUB_TRACE_FARM_ID: ${WIND_HUB_TRACE_FARM_ID-}
       WIND_HUB_STORAGE_EE_FARM_ID: ${WIND_HUB_STORAGE_EE_FARM_ID-}
@@ -163,6 +163,8 @@ services:
     command: ["serve", "commander"]
     environment:
       <<: *business-env
+      WIND_HUB_TRACE_QUEUE_SECONDS: ${WIND_HUB_TRACE_QUEUE_SECONDS:-900}
+      WIND_HUB_TRACE_QUEUE_LIMIT: ${WIND_HUB_TRACE_QUEUE_LIMIT:-100000}
       WIND_HUB_TRACE_NATS: ${WIND_HUB_TRACE_NATS-}
       WIND_HUB_TIMING_COMMANDER_KEY: ${WIND_HUB_TIMING_COMMANDER_KEY-}
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
@@ -171,8 +173,6 @@ services:
       WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
       WIND_HUB_COMMANDER_TASK_TOKEN: ${WIND_HUB_COMMANDER_TASK_TOKEN-}
       WIND_HUB_COMMANDER_OPERATOR_TOKEN: ${WIND_HUB_COMMANDER_OPERATOR_TOKEN-}
-      WIND_HUB_TRACE_ENDPOINT: ${WIND_HUB_TRACE_ENDPOINT-}
-      WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN-}
       WIND_HUB_COMMANDER_SINK_IDS: ${WIND_HUB_COMMANDER_SINK_IDS-}
       WIND_HUB_COMMANDER_REDIS_PASSWORD: ${WIND_HUB_COMMANDER_REDIS_PASSWORD-}
       WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
@@ -199,8 +199,6 @@ services:
       WIND_HUB_EM_REDIS_PASSWORD: ${WIND_HUB_EM_REDIS_PASSWORD-}
       WIND_HUB_ENERGY_MANAGER_TRIAL_TOKEN: ${WIND_HUB_ENERGY_MANAGER_TRIAL_TOKEN-}
       WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN: ${WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN:?}
-      WIND_HUB_TRACE_ENDPOINT: ${WIND_HUB_TRACE_ENDPOINT-}
-      WIND_HUB_STORAGE_EM_TOKEN: ${WIND_HUB_STORAGE_EM_TOKEN-}
       WIND_HUB_ENERGY_MANAGER_DATA_DIR: /app/data/energy-manager
     networks: [windhub]
     volumes:
@@ -237,6 +235,8 @@ services:
     command: ["serve", "gateway"]
     environment:
       <<: *business-env
+      WIND_HUB_TRACE_QUEUE_SECONDS: ${WIND_HUB_TRACE_QUEUE_SECONDS:-900}
+      WIND_HUB_TRACE_QUEUE_LIMIT: ${WIND_HUB_TRACE_QUEUE_LIMIT:-100000}
       WIND_HUB_TRACE_NATS: ${WIND_HUB_TRACE_NATS-}
       WIND_HUB_TIMING_GATEWAY_KEY: ${WIND_HUB_TIMING_GATEWAY_KEY-}
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
@@ -249,6 +249,8 @@ services:
       windhub: {}
       plant_control:
         ipv4_address: ${G1_PLANT_IP-}
+    volumes:
+      - gateway-g1-data:/app/data/gateway
     restart: unless-stopped
 
   gateway-g2:
@@ -258,6 +260,8 @@ services:
     command: ["serve", "gateway"]
     environment:
       <<: *business-env
+      WIND_HUB_TRACE_QUEUE_SECONDS: ${WIND_HUB_TRACE_QUEUE_SECONDS:-900}
+      WIND_HUB_TRACE_QUEUE_LIMIT: ${WIND_HUB_TRACE_QUEUE_LIMIT:-100000}
       WIND_HUB_TRACE_NATS: ${WIND_HUB_TRACE_NATS-}
       WIND_HUB_TIMING_GATEWAY_KEY: ${WIND_HUB_TIMING_GATEWAY_KEY-}
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
@@ -271,6 +275,8 @@ services:
       windhub: {}
       device_field:
         ipv4_address: ${G2_DEVICE_IP-}
+    volumes:
+      - gateway-g2-data:/app/data/gateway
     restart: unless-stopped
 
   data-generator:
@@ -280,6 +286,8 @@ services:
     command: ["serve", "data-generator"]
     environment:
       <<: *business-env
+      WIND_HUB_TRACE_QUEUE_SECONDS: ${WIND_HUB_TRACE_QUEUE_SECONDS:-900}
+      WIND_HUB_TRACE_QUEUE_LIMIT: ${WIND_HUB_TRACE_QUEUE_LIMIT:-100000}
       WIND_HUB_TRACE_NATS: ${WIND_HUB_TRACE_NATS-}
       WIND_HUB_TIMING_GENERATOR_KEY: ${WIND_HUB_TIMING_GENERATOR_KEY-}
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
@@ -380,5 +388,7 @@ volumes:
   commander-data:
   storage-data:
   generator-data:
+  gateway-g1-data:
+  gateway-g2-data:
   energy-evaluator-data:
   energy-manager-data:

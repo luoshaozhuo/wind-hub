@@ -3997,6 +3997,176 @@
         "summary": "Roles"
       }
     },
+    "/api/run-records": {
+      "get": {
+        "description": "\u5386\u53f2\u6309\u539f\u5e03\u5c40\u8fd8\u539f\uff0c\u6240\u6709\u8eab\u4efd\u4fdd\u6301\u5341\u8fdb\u5236\u5b57\u7b26\u4e32\u3002",
+        "operationId": "run_records_api_run_records_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "title": "Role",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_us",
+            "required": true,
+            "schema": {
+              "title": "From Us",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_us",
+            "required": true,
+            "schema": {
+              "title": "To Us",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_id",
+            "required": false,
+            "schema": {
+              "default": "0",
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Records Api Run Records Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Records"
+      }
+    },
+    "/api/run-records/tasks": {
+      "get": {
+        "operationId": "record_tasks_api_run_records_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Record Tasks Api Run Records Tasks Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Tasks"
+      },
+      "post": {
+        "operationId": "set_record_task_api_run_records_tasks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Record Task Api Run Records Tasks Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Record Task"
+      }
+    },
     "/api/samples": {
       "get": {
         "operationId": "query_api_samples_get",

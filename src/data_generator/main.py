@@ -21,6 +21,7 @@ from core.application.runtime_reload import (
 )
 from core.infrastructure.control_archive import start_timing, timing_sink
 from core.infrastructure.process_gc import freeze_startup_objects
+from core.infrastructure.record_runtime import producing
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -37,7 +38,6 @@ from data_generator.infrastructure.adapters.inbound.service import (
 )
 from data_generator.infrastructure.adapters.outbound.csv_history import CsvHistoryReader
 from data_generator.infrastructure.adapters.outbound.gateway import GatewayWriter
-from data_generator.infrastructure.adapters.outbound.recording import JsonlRecordWriter
 from data_generator.infrastructure.runtime_config import (
     generator_plan,
     generator_shared_domain,
@@ -111,7 +111,6 @@ async def serve() -> None:
     runtime = Runtime(
         settings,
         writer,
-        recorder=JsonlRecordWriter(),
         history_reader=CsvHistoryReader(),
         observe_input=observe,
     )
@@ -179,6 +178,7 @@ async def serve() -> None:
                 await archive.close()
 
 
+@producing("data-generator")
 def main() -> int:
     freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)

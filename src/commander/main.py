@@ -21,7 +21,6 @@ from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,
 )
 from commander.infrastructure.adapters.outbound.operations import load_operations
-from commander.infrastructure.control_archive import start_archive
 from commander.infrastructure.runtime_config import commander_plan
 from contracts import commander_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -30,7 +29,9 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.infrastructure.control_archive import start_timing
 from core.infrastructure.process_gc import freeze_startup_objects
+from core.infrastructure.record_runtime import producing
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -68,23 +69,11 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     return result
 
 
-async def _shutdown(
-    service: CommanderService, archive: asyncio.Task[None] | None, finish: asyncio.Event
-) -> None:
-    """先结算命令，归档最后一次事务。未证明释放时以失败退出。"""
-    try:
-        unresolved = await service.stop()
-        if unresolved:
-            raise RuntimeError(
-                f"Commander has unresolved in-flight device I/O: {sorted(unresolved)}"
-            )
-    finally:
-        if archive is not None:
-            finish.set()
-            try:
-                await asyncio.wait_for(archive, timeout=8.0)
-            except TimeoutError as exc:
-                raise RuntimeError("Commander final archive did not drain") from exc
+async def _shutdown(service: CommanderService) -> None:
+    """收束原生 I/O 与安全状态。"""
+    unresolved = await service.stop()
+    if unresolved:
+        raise RuntimeError(f"Commander has unresolved in-flight device I/O: {sorted(unresolved)}")
 
 
 async def serve() -> None:
@@ -147,26 +136,28 @@ async def serve() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, stop.set)
+    trace = start_timing("COMMANDER")
     service_started = False
     grpc_started = False
-    finish_archive = asyncio.Event()
-    archive: asyncio.Task[None] | None = None
     try:
         await service.start()
         service_started = True
-        if os.getenv("WIND_HUB_STORAGE_COMMANDER_TOKEN"):
-            archive = await start_archive(plan, common_service.runtime_instance_id, finish_archive)
         await server.start()
         grpc_started = True
-        _LOG.info("Commander started with durable journal: %s", bootstrap.service_id)
+        _LOG.info("Commander started: %s", bootstrap.service_id)
         await stop.wait()
     finally:
         if grpc_started:
             await server.stop(grace=5)
-        if service_started:
-            await _shutdown(service, archive, finish_archive)
+        try:
+            if service_started:
+                await _shutdown(service)
+        finally:
+            if trace:
+                await trace.close()
 
 
+@producing("commander")
 def main() -> int:
     freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)

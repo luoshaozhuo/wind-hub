@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import time
 from collections import deque
 from datetime import UTC, datetime
@@ -107,7 +106,6 @@ class CollectorPublisher:
             max_samples_per_batch=max_samples_per_batch,
             max_batch_bytes=max_batch_bytes,
         )
-        self._trace_ack = os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1"
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
         self._enqueue_timeout_s = enqueue_timeout_s
@@ -395,7 +393,7 @@ class CollectorPublisher:
             started = time.monotonic()
             stream = connection.jetstream()
             sent_ns = time.time_ns()
-            receipt = await stream.publish(
+            await stream.publish(
                 subject,
                 payload,
                 timeout=2,
@@ -403,14 +401,6 @@ class CollectorPublisher:
             )
             # 统一主题的实时消费者也使用此次调用，不能用 PubAck 时间代替 T05。
             self._mark_publish(batch, sent_ns)
-            if self._trace_ack:
-                logger.info(
-                    "Collector PubAck batch=%s stream=%s seq=%s duplicate=%s",
-                    batch.batch_id,
-                    getattr(receipt, "stream", None),
-                    getattr(receipt, "seq", None),
-                    getattr(receipt, "duplicate", None),
-                )
             if self._telemetry is not None:
                 elapsed = (time.monotonic() - started) * 1000
                 self._telemetry.observe_milliseconds("collector.publisher.puback_ms", elapsed)

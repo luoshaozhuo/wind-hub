@@ -710,7 +710,6 @@ class CommanderClient:
                     self.manual.acknowledge(request_key, manual.receipt)
                 if self.archive and self.archive.timing_enabled:
                     for child, channel, ident in zip(request.commands, channels, ids, strict=True):
-                        _, unit, _ = plan.points[child.device_id, channel]
                         self.archive.timing(
                             device=child.device_id,
                             signal="binding",
@@ -720,20 +719,6 @@ class CommanderClient:
                             request=request_key,
                             command=ident,
                             detail={"channel": channel},
-                        )
-                        self.archive.offer(
-                            device=child.device_id,
-                            stage="output",
-                            signal=child.point_id,
-                            value=child.value.double_value,
-                            source_ns=submitted_ns,
-                            unit=unit,
-                            revision=joint.config_hash,
-                            cycle=tracked.cycle_for(channel),
-                            request=request_key,
-                            command=ident,
-                            trial=trial.trial_id if trial else "",
-                            round_no=trial.round_index if trial else 0,
                         )
             else:
                 if not periodic:

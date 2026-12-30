@@ -1,4 +1,4 @@
-"""独立诊断传输。连接代次拥有自己的队列，发布前的失败不产生补发责任。"""
+"""独立诊断传输。仅在优雅关闭时移交未确认的追溯消息。"""
 
 from __future__ import annotations
 
@@ -9,9 +9,12 @@ import json
 import logging
 import os
 import re
+import tempfile
 import time
 from collections import Counter, deque
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -93,6 +96,7 @@ class Mark:
     command: str
     detail: dict[str, Any]
     received: int
+    wire: bytes | None = None
 
 
 class TimingPublisher:
@@ -107,6 +111,13 @@ class TimingPublisher:
         self.confirmed = 0
         self.loss: Counter[str] = Counter()
         self._client: Client | None = None
+        self._path: Path | None = None
+        self._age_ns = 0
+        self._held: Mark | None = None
+        self._ready = asyncio.Event()
+        self._read_failed = False
+        self.restored = 0
+        self.saved = 0
         self._queue: asyncio.Queue[Mark] = asyncio.Queue(1024)
         self._recent: deque[Mark] = deque(maxlen=256)
         self._closing = False
@@ -123,10 +134,22 @@ class TimingPublisher:
         try:
             component(self.farm)
             self._key = timing_key(self.role)
+            if self.role in {"COMMANDER", "GENERATOR", "GATEWAY", "COLLECTOR"}:
+                service = component(os.getenv("SERVICE_ID", self.role.lower()))
+                scope = {"GENERATOR": "data-generator"}.get(self.role, self.role.lower())
+                root = Path(os.getenv("WIND_HUB_TRACE_DIRECTORY", f"/app/data/{scope}"))
+                limit = int(os.getenv("WIND_HUB_TRACE_QUEUE_LIMIT", "100000"))
+                seconds = int(os.getenv("WIND_HUB_TRACE_QUEUE_SECONDS", "900"))
+                if limit < 1 or seconds < 1 or not root.is_absolute():
+                    raise ValueError("invalid trace queue settings")
+                self._path = root / f"{self.farm}.{self.role}.{service}.pending"
+                self._age_ns = seconds * 1_000_000_000
+                self._queue = asyncio.Queue(limit)
         except ValueError:
             _LOG.warning("Timing disabled: invalid scope or credential role=%s", self.role)
             return False
         self._closing = False
+        self._ready.clear()
         self._task = asyncio.create_task(self._run(url), name="timing-publisher")
         return True
 
@@ -179,6 +202,10 @@ class TimingPublisher:
         self._enqueue(start)
 
     def _enqueue(self, item: Mark) -> None:
+        if self._path and self._queue.full():
+            self._queue.get_nowait()
+            self._queue.task_done()
+            self.loss["evicted"] += 1
         try:
             self._queue.put_nowait(item)
         except asyncio.QueueFull:
@@ -197,6 +224,8 @@ class TimingPublisher:
         self._until = 0
 
     def _encode(self, item: Mark) -> tuple[str, bytes]:
+        if item.wire is not None:
+            return f"wh.trace.{self.farm}.{self.role.lower()}.{component(item.device)}", item.wire
         revision, detail = item.revision, item.detail
         # 配置列只容纳完整摘要，带类型前缀的原始身份随诊断明细一起签名。
         if self.role in {"COLLECTOR", "SINK"} and re.fullmatch("(dev|pt)_[0-9a-f]{64}", revision):
@@ -235,7 +264,82 @@ class TimingPublisher:
         self.sequence = n
         return topic, hmac.digest(self._key, data, "sha256") + data
 
+    def _restore(self, path: Path) -> deque[Mark]:
+        """仅接收同角色、同风场、签名有效的原始追溯报文。"""
+        items: deque[Mark] = deque(maxlen=self._queue.maxsize)
+        if not path.exists():
+            return items
+        with path.open("rb") as stream:
+            while header := stream.read(2):
+                size = int.from_bytes(header, "big")
+                if len(header) != 2 or not 32 < size <= 8192:
+                    raise ValueError("invalid trace frame")
+                data = stream.read(size)
+                if len(data) != size:
+                    raise ValueError("incomplete trace frame")
+                row = decode(data, self.farm, {self.role: self._key})
+                if len(items) == items.maxlen:
+                    self.loss["evicted"] += 1
+                items.append(
+                    Mark(
+                        row.device_id,
+                        row.signal_id,
+                        row.source_ns,
+                        row.config_hash,
+                        row.cycle_id,
+                        row.request_id,
+                        row.command_id,
+                        {},
+                        time.time_ns(),
+                        data,
+                    )
+                )
+        return items
+
+    def _unconfirmed(self) -> Iterator[Mark]:
+        if self._held is not None:
+            yield self._held
+            self._held = None
+            self._queue.task_done()
+        while not self._queue.empty():
+            yield self._queue.get_nowait()
+            self._queue.task_done()
+
+    def _save(self, path: Path, marks: list[Mark]) -> None:
+        """发送任务退出后独占队列，临时文件完整落盘后原子替换。"""
+        if not marks:
+            path.unlink(missing_ok=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            tmp = Path(stream.name)
+            try:
+                now = time.time_ns()
+                for mark in marks:
+                    if now - mark.received >= self._age_ns:
+                        self.loss["expired"] += 1
+                        continue
+                    try:
+                        _, data = self._encode(mark)
+                    except (ValueError, TypeError, OverflowError, RecursionError):
+                        self.loss["encoding"] += 1
+                        continue
+                    stream.write(len(data).to_bytes(2, "big") + data)
+                    self.saved += 1
+                stream.flush()
+                os.fsync(stream.fileno())
+                stream.close()
+                if self.saved:
+                    tmp.replace(path)
+                else:
+                    path.unlink(missing_ok=True)
+            finally:
+                tmp.unlink(missing_ok=True)
+
     async def _send(self, js: JetStreamContext, item: Mark) -> None:
+        if self._path and time.time_ns() - item.received >= self._age_ns:
+            self.loss["expired"] += 1
+            return
         try:
             topic, data = self._encode(item)
         except (ValueError, TypeError, OverflowError, RecursionError):
@@ -243,23 +347,46 @@ class TimingPublisher:
             return
         try:
             async with asyncio.timeout(0.25):
-                ack = await js.publish(topic, data, timeout=0.2, stream=stream_name(self.farm))
+                ack = await js.publish(
+                    topic,
+                    data,
+                    timeout=0.2,
+                    stream=stream_name(self.farm),
+                    headers={"Nats-Msg-Id": hashlib.sha256(data).hexdigest()}
+                    if self._path
+                    else None,
+                )
                 if ack.stream != stream_name(self.farm):
                     raise ValueError("unexpected timing stream")
         except (Exception, asyncio.CancelledError):
-            self.loss["unconfirmed"] += 1
+            if self._path:
+                self._held = replace(item, wire=data)
+                self.loss["publish_errors"] += 1
+            else:
+                self.loss["unconfirmed"] += 1
             raise
         self.confirmed += 1
 
     async def _run(self, url: str) -> None:
-        self._held: Mark | None = None
         try:
-            await self._publish_loop(url)
+            if self._path:
+                restored = await asyncio.to_thread(self._restore, self._path)
+                self.restored = len(restored)
+                if restored:
+                    incoming = self._queue
+                    self._queue = asyncio.Queue(incoming.maxsize)
+                    for item in restored:
+                        self._enqueue(item)
+                    while not incoming.empty():
+                        self._enqueue(incoming.get_nowait())
+                        incoming.task_done()
+        except Exception:
+            self._read_failed = True
+            self.loss["restore_errors"] += 1
+            _LOG.exception("Trace restore failed, preserving source role=%s", self.role)
         finally:
-            if self._held is not None:
-                self.loss["shutdown"] += 1
-                self._queue.task_done()
-                self._held = None
+            self._ready.set()
+        await self._publish_loop(url)
 
     async def _publish_loop(self, url: str) -> None:
         while True:
@@ -280,7 +407,8 @@ class TimingPublisher:
                 while client.is_connected:
                     try:
                         if self._held is None:
-                            self._held = await asyncio.wait_for(self._queue.get(), timeout=0.25)
+                            async with asyncio.timeout(0.25):
+                                self._held = await self._queue.get()
                     except TimeoutError:
                         continue
                     if not client.is_connected:
@@ -289,7 +417,8 @@ class TimingPublisher:
                     try:
                         await self._send(js, item)
                     finally:
-                        self._queue.task_done()
+                        if self._held is None:
+                            self._queue.task_done()
             except Exception:
                 self.loss["connection_errors"] += 1
             finally:
@@ -307,6 +436,13 @@ class TimingPublisher:
         if self._task is None:
             return
         self._closing = True
+        if self._path:
+            try:
+                await asyncio.wait_for(self._ready.wait(), timeout=0.35)
+            except TimeoutError:
+                self._read_failed = True
+                self.loss["restore_errors"] += 1
+                _LOG.warning("Timing restore timed out role=%s", self.role)
         for mark, timer in self._pending.values():
             timer.cancel()
             self._enqueue(mark)
@@ -315,10 +451,29 @@ class TimingPublisher:
             await asyncio.wait_for(self._queue.join(), timeout=0.35)
         except TimeoutError:
             self.loss["drain_errors"] += 1
-        self._discard("shutdown")
         self._task.cancel()
-        await asyncio.wait({self._task}, timeout=0.35)
+        _, pending = await asyncio.wait({self._task}, timeout=0.35)
+        if pending:
+            self.loss["shutdown_errors"] += 1
+            _LOG.error("Unsettled timing publisher role=%s", self.role)
+            return
         self._task = None
+        if self._path and not self._read_failed:
+            try:
+                await asyncio.to_thread(self._save, self._path, list(self._unconfirmed()))
+            except Exception:
+                self.loss["save_errors"] += 1
+                self.saved = 0
+                _LOG.exception("Trace handoff failed role=%s", self.role)
+        if self._held:
+            self.loss["shutdown"] += 1
+            self._held = None
+            self._queue.task_done()
+        self._discard("shutdown")
+        if self._path:
+            _LOG.info(
+                "Timing handoff role=%s restored=%d saved=%d", self.role, self.restored, self.saved
+            )
         _LOG.info(
             "Timing final role=%s instance=%s attempted=%d confirmed=%d dropped=%d counters=%s",
             self.role,

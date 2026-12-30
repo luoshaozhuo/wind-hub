@@ -281,7 +281,9 @@ async def test_close_with_hung_fifo_head_terminalizes_all_queued_followers(
         [make_spec("head")], request_id=f"req-f1-{uuid4().hex}", caller_id="op"
     )
     await asyncio.wait_for(session.hang_started.wait(), timeout=2.0)
-    followers = []
+    from commander.domain.command import AcceptedCommand
+
+    followers: list[AcceptedCommand] = []
     for point in ("f1", "f2"):
         followers += await executor.accept(
             [make_spec(point)], request_id=f"req-f1-{uuid4().hex}", caller_id="op"
@@ -306,14 +308,9 @@ async def test_close_with_hung_fifo_head_terminalizes_all_queued_followers(
     assert session.open  # 未安全收敛的 I/O 不释放会话所有权
     # 落盘后终态事件不重复：每个 follower 恰好一条 COMPLETED。
     await flush_buffer(buffer, persistence)
-    events = sqlite_writer.submit(repository.pending_events, 1000).result()
-    completed = [
-        e
-        for e in events
-        if e.get("event_type") == "COMPLETED"
-        and e.get("command_id") in {c.command_id for c in followers}
-    ]
-    assert len(completed) == len(followers)
+    for follower in followers:
+        saved = sqlite_writer.submit(repository.get, follower.command_id).result()
+        assert saved.state is CommandState.INTERRUPTED and saved.outcome is CommandOutcome.NOT_SENT
     session.resume.set()
 
 
@@ -447,7 +444,7 @@ async def test_isolate_without_local_session_fails_closed_and_keeps_block(contro
     settled_before = set(executor._evidence.settled)  # noqa: SLF001
     # 并发解除与重复解除：全部返回 False，且无任何副作用。
     results = await asyncio.gather(executor.isolate_device("WT01"), executor.isolate_device("WT01"))
-    assert results == [False, False]
+    assert list(results) == [False, False]
     assert await executor.isolate_device("WT01") is False
     assert executor.blocked_devices() == frozenset({"WT01"})
     assert dict(executor._permits.retained) == retained_before  # noqa: SLF001
@@ -502,7 +499,7 @@ async def test_isolate_session_close_failure_keeps_block_and_allows_retry(contro
     # 并发解除共用同一隔离任务；失败后清理句柄，恢复 close 后可成功重试。
     session._close_error = None  # noqa: SLF001
     results = await asyncio.gather(executor.isolate_device("WT01"), executor.isolate_device("WT01"))
-    assert results == [True, True]
+    assert list(results) == [True, True]
     assert session.closes == 2  # 首次失败 + 重试成功（并发共享同一次重试）
     assert executor.blocked_devices() == frozenset()
     await executor.close(grace_seconds=1.0)
@@ -512,7 +509,7 @@ async def test_isolate_session_close_failure_keeps_block_and_allows_retry(contro
 async def test_resident_write_timeout_does_not_hold_healthy_device(control, late_error):
     entered = asyncio.Event()
     release = asyncio.Event()
-    owners = {}
+    owners: dict[str, asyncio.Task[object]] = {}
 
     class Recording(FakeSession):
         def __init__(self, device):
@@ -542,7 +539,8 @@ async def test_resident_write_timeout_does_not_hold_healthy_device(control, late
         await asyncio.wait_for(entered.wait(), 2)
         async with asyncio.timeout(2):
             results = [await executor.wait(c.command_id) for c in batch]
-            assert [r.outcome for r in results] == [
+            assert all(r is not None for r in results)
+            assert [r.outcome for r in results if r is not None] == [
                 CommandOutcome.CONFIRMED_SUCCESS,
                 CommandOutcome.UNKNOWN,
                 CommandOutcome.NOT_SENT,
@@ -552,7 +550,8 @@ async def test_resident_write_timeout_does_not_hold_healthy_device(control, late
                 (other,) = await executor.accept(
                     [make_spec("p", device="fast")], caller_id="op", request_id=f"fast-{i}"
                 )
-                assert (await executor.wait(other.command_id)).state is CommandState.SUCCEEDED
+                other_result = await executor.wait(other.command_id)
+                assert other_result and other_result.state is CommandState.SUCCEEDED
             assert not owners["slow"].done() and not sessions["slow"].closes
             assert not await executor.isolate_device("slow")
             release.set()

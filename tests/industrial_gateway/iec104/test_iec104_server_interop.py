@@ -19,6 +19,7 @@ import industrial_gateway.infrastructure.adapters.inbound.iec104.server as iec10
 from industrial_gateway.application.variable_store import VariableStore
 from industrial_gateway.infrastructure.adapters.inbound.iec104.server import DeviceIEC104Server
 from tests.industrial_gateway.protocol_helpers import StubVariable, WriteCapture, free_port
+from tests.support.gateway_writes import write_ids
 
 pytestmark = pytest.mark.module
 
@@ -529,7 +530,7 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
             assert call is not None
             command = call.args[0]
             assert command.value == value and command.point_id == "p"
-            assert command.request_id == runtime.write_events[index].event_id
+            assert command.request_id == write_ids(runtime)[index]
             assert applied.await_count == int(confirmation == "act_term")
         if mode == "select_execute":
 
@@ -538,7 +539,7 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
 
             with pytest.raises(PermissionError):
                 await driver.write_one(ProtocolWrite("p", 600.0, before_execute=revoke))
-            assert len(runtime.write_events) == 3
+            assert len(write_ids(runtime)) == 3
             assert not driver.is_open()
     finally:
         await driver.close()

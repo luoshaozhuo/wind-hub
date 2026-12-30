@@ -32,17 +32,15 @@ def test_catch_up_preserves_each_step_without_replaying_outputs() -> None:
     engine.advance.side_effect = lambda dt, i: {("WTG01", "P"): i}
     coordinator.physical = engine
     installed: list[int] = []
-    observed: list[tuple[int, int]] = []
     values, last = coordinator.advance(
         step=12,
         skipped=2,
         interval=0.05,
         seed=0,
         install_inputs=installed.append,
-        record_intermediate=lambda i, out: observed.append((i, int(out["WTG01", "P"]))),
     )
     assert installed == [10, 11, 12]
-    assert observed == [(10, 10), (11, 11)]
+    assert [call.args[1] for call in engine.advance.call_args_list] == [10, 11, 12]
     assert last == 12 and values == {("WTG01", "P"): 12}
 
 

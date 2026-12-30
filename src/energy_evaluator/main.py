@@ -12,6 +12,7 @@ import grpc
 
 from contracts import common_pb2_grpc, configuration_pb2, energy_evaluator_pb2_grpc
 from core.infrastructure.common_runtime import ProcessIdentity
+from core.infrastructure.record_runtime import producing
 from core.infrastructure.rpc_auth import ScopedBearerInterceptor, load_role_tokens, method_scopes
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
 from energy_evaluator.application.use_cases.access import Grant
@@ -125,6 +126,7 @@ async def serve() -> None:
             await monitor
 
 
+@producing("energy-evaluator")
 def main() -> int:
     try:
         asyncio.run(serve())

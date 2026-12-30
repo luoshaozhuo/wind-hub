@@ -20,6 +20,7 @@ from core.application.runtime_reload import (
     RuntimeReloadManager,
 )
 from core.infrastructure.process_gc import freeze_startup_objects
+from core.infrastructure.record_runtime import background
 from core.infrastructure.rpc_auth import (
     ScopedBearerInterceptor,
     load_role_tokens,
@@ -30,6 +31,7 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
+from sink_service.infrastructure.record_bridge import bridge
 from sink_service.infrastructure.runtime import SinkRuntime
 from sink_service.infrastructure.runtime_config import sink_plan
 from sink_service.infrastructure.service import (
@@ -181,6 +183,7 @@ async def serve() -> None:
             await asyncio.wait({timing}, timeout=0.1)
 
 
+@background(bridge)
 def main() -> int:
     freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)

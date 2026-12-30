@@ -109,10 +109,6 @@ def test_extension_round_trips() -> None:
             storage_rpc,
             "StorageService",
             {
-                "AppendControl": (
-                    storage.ControlBatch(records=[record]),
-                    storage.ArchiveAck(item_status=["stored"]),
-                ),
                 "QueryControl": (trace, storage.TracePage(records=[record], next_cursor="next")),
                 "QueryCoverage": (
                     trace,
@@ -178,21 +174,3 @@ def test_runtime_dto_presence_and_wire_tags() -> None:
     assert not restored.HasField("energy_evaluator")
     assert restored.energy_manager.TRIAL_PLANS_FIELD_NUMBER == 9
     assert restored.policies[0].WhichOneof("spec") == "signal_spec"
-
-
-@pytest.mark.asyncio
-async def test_empty_control_batch_is_rejected_before_writing() -> None:
-    from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
-
-    server = grpc.aio.server()
-    storage_rpc.add_StorageServiceServicer_to_server(object.__new__(StorageServicer), server)
-    port = server.add_insecure_port("127.0.0.1:0")
-    await server.start()
-    try:
-        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            client = storage_rpc.StorageServiceStub(channel)
-            with pytest.raises(grpc.aio.AioRpcError) as rejected:
-                await client.AppendControl(storage.ControlBatch(), timeout=3)
-            assert rejected.value.code() == grpc.StatusCode.INVALID_ARGUMENT
-    finally:
-        await server.stop(0)

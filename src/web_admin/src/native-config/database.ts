@@ -298,7 +298,6 @@ function copyFarmSettings(db: Database, source: string, id: string) {
   copy('serv_storage_farm', 'farm_id=?1')
   if (hasInventory(db)) {
     copy('inst_server_farm', 'farm_id=?1')
-    copy('inst_dependency', `commander_id IN (${owned('serv_commander')})`, ['commander_id'])
   }
   for (const type of ['mode', 'policy', 'device', 'point'])
     copy('serv_energy_manager_' + type, `service_id IN (${owned('serv_energy_manager')})`, [
@@ -1257,7 +1256,7 @@ export type ProjectChange = {
   key: Fields
   values?: Fields
 }
-const dependencyKeys = ['broker_id', 'sink_id', 'storage_id', 'commander_id']
+const dependencyKeys = ['broker_id', 'sink_id', 'storage_id']
 function model(db: Database, kind: string) {
   const name = copyOrder.find((t) => t === kind)
   if (!name || readonlyTables.has(name as Table)) throw Error('不允许修改该资源。')

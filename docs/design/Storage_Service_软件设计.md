@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">20261229 · Storage Service 软件设计</p>
+<p class="subtitle">20261230 · Storage Service 软件设计</p>
 
 <style>
 body {
@@ -640,7 +640,7 @@ Farm/对象授权、Bearer、SQL 标识符白名单、秘密不回显。
 
 六项 UR 与第2章四项 UC、11 个细化 SC、第10章原 TC 及异常分支双向追溯。
 
-**控制执行与验证边界。** Commander 归档仅接收 dispatch 阶段。业务操作证据由业务模块持有。保留历史数据和原始采样，归档不可凭指令值生成测量值。
+**控制执行与验证边界。** Commander 时标经 JetStream、Sink 和 Kafka 到达存储端，不开放 Commander 直写身份。业务操作证据由业务模块持有。保留历史数据和原始采样，归档不可凭指令值生成测量值。
 
 # 2. 用例视图
 
@@ -1342,7 +1342,6 @@ message ExportBlock {
 }
 service StorageService {
   rpc ReadExport(ExportReadRequest) returns (stream ExportBlock);
-  rpc AppendControl(ControlBatch) returns (ArchiveAck);
   rpc QueryControl(TraceQuery) returns (TracePage);
   rpc QueryCoverage(TraceQuery) returns (CoveragePage);
   rpc QuerySamples(QuerySamplesRequest) returns (QuerySamplesResponse);
@@ -1484,7 +1483,6 @@ service StorageService {
 | RPC | 请求与响应 | 业务规则与副作用 |
 |---|---|---|
 | `ReadExport` | ExportReadRequest → 流式 ExportBlock | 仅授权成功导出，禁止读取备份 |
-| `AppendControl` | ControlBatch → ArchiveAck | 记录级幂等，逐项返回结果 |
 | `QueryControl` | TraceQuery → TracePage | 按条件关联阶段并返回真实缺口 |
 | `QueryCoverage` | TraceQuery → CoveragePage | 按版本和设备测点分别返回覆盖 |
 | `QuerySamples` | `QuerySamplesRequest` → `QuerySamplesResponse` | 授权历史 Schema、质量/NULL、类型正确 |
@@ -1672,7 +1670,6 @@ Kafka Lag、Consumer ACK、TDengine 成功/失败行数、点/s、宽表行/s、
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
 
-**控制证据归档。** 采集和独立反馈来自现有 Kafka 样本。EM 在周期外异步追加输入快照、中间量与输出，Commander 从已落盘命令事件异步追加实际发送及反馈关联。AppendControl 仅接受授权生产方自身阶段，每批同源同实例最多 512 项，每项独立回执，失败仅重试可重试项。队列满记首尾缺口，禁止等待归档而阻塞控制，禁止用重试归档触发现场重发。查询方无追加权限。
 
 TDengine 控制库采用纳秒精度，按风场、设备、生产实例和阶段派生子表，写入时间键为该子表单写者顺序分配的归档时刻，重复时递增一纳秒，禁止替代原始时标。超级表结构如下。
 
@@ -1983,3 +1980,21 @@ STO-UR06-E01、STO-UR06-E02 由 STO-UC-04 的 TC-04 逐项注入并恢复，核�
 ## 附录 AR242 冷启恢复与物理核对
 
 Kafka 连通性故障和超时允许按配置封顶退避，失败客户端必须关闭，撤销旧分区所有权，再以原组和原主题接续。恢复期间限制查询并允许停机。鉴权、偏移断层及配置错误不得以重置位点修复。三等级逐一从冻结点表与等级计算物理表、列、单位和质量位置，原始值保留协议字节。缺测不得填零或沿用旧数值。
+
+## 实时职责与验收边界（2026 年 12 月 30 日冻结）
+
+本轮冻结于 2026 年 12 月 30 日。Commander 执行现场控制，Industrial Gateway 转换协议和转发，Collector 采集、标记质量并按原交付契约发布，Data Generator 仅提供调试和验收用模拟设备。四者均不维护本地业务历史，Commander 和模拟源可提交可选运行记录。业务证据由测试端按请求身份、设备、控制轴和实际时标独立关联。运行日志、故障计数与健康状态只服务于当前运行。其他模块不接收被取消的职责。
+
+生产控制周期仍为 200 ms，实时输入有效期仍为 500 ms。场景 B 由 EM 直接调用 Commander。现场发帧期限、协议应答和模拟器安装期限独立判定。协议未携带绝对时间时，不推造上游时间戳，不延长现有期限。断线只重建连接，不重发未知或过期控制。
+
+## 运行记录职责与验收
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
+
+| Input | Output |
+|---|---|
+| Kafka 批次、历史布局和配置、目标映射 | TDengine 记录、提交位点、丢弃计数及还原结果 |
+
+独立消费组关闭自动提交。落库开启时整批成功后提交，失败不越过未完成位点。关闭时继续消费、计数并提交。时间和记录 ID 复合主键去重。查询逐行按原映射还原，不产生新记录。
+
+每风场每任务使用独立数据库 wr_风场UTF8十六进制_模块号_任务号，表名 records。按任务更新 KEEP，在首次写入时生效。Kafka 单次拉取至多 128 条消息，按分区逐批处理，整轮成功后提交位点。交付失败不得越过失败位点。历史查询随结果返回设备顺序与字典，禁止按当前任务重解码。

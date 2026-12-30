@@ -81,7 +81,6 @@ class ForwardRecord:
     gateway_id: str
     device_id: str
     point_id: str
-    value: Scalar
     revision: str
     captured_at: datetime
     state: ForwardState
@@ -206,7 +205,6 @@ class CommandForwarder:
                 gateway_id=gateway_id,
                 device_id=device_id,
                 point_id=point_id,
-                value=value,
                 revision=revision,
                 captured_at=event.captured_at,
                 state=state,
@@ -296,7 +294,6 @@ class CommandForwarder:
                 gateway_id=event.gateway_id,
                 device_id=event.device_id,
                 point_id=event.point_id,
-                value=event.value,
                 revision=event.revision,
                 captured_at=event.captured_at,
                 state=ForwardState.VALIDATING,
@@ -328,7 +325,6 @@ class CommandForwarder:
                 gateway_id=event.gateway_id,
                 device_id=event.device_id,
                 point_id=event.point_id,
-                value=event.value,
                 revision=event.revision,
                 captured_at=event.captured_at,
                 state=ForwardState.SUBMITTING,
@@ -384,7 +380,6 @@ class CommandForwarder:
                 gateway_id=record.gateway_id,
                 device_id=record.device_id,
                 point_id=record.point_id,
-                value=record.value,
                 revision=record.revision,
                 captured_at=record.captured_at,
                 state=state,

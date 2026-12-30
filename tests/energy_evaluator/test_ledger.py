@@ -41,7 +41,7 @@ def _exercise_replacement(tmp_path: Path, *, concurrent: bool) -> None:
     s.window.start.FromMilliseconds(1)
     s.window.end.FromMilliseconds(10)
     s.metrics.add(name="time", reason="timeout", threshold=0).observed_at.FromMilliseconds(10)
-    fact = Fact(snap, "trigger", detail)
+    fact = Fact(snap, "trigger", detail, 1000)
     import sqlite3
 
     def insert(ledger):

@@ -39,6 +39,7 @@ class ConfigurationServiceStub:
     GetSourceResource: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.GetSourceResourceRequest, _configuration_pb2.SourceResourceResponse]
     ListSourceResources: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.ListSourceResourcesRequest, _configuration_pb2.ListSourceResourcesResponse]
     UpdateResources: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.UpdateResourcesRequest, _configuration_pb2.UpdateResourcesResponse]
+    RecordTasks: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.RecordTaskRequest, _configuration_pb2.RecordTaskList]
     GetDatabaseInfo: _grpc.UnaryUnaryMultiCallable[_common_pb2.Empty, _configuration_pb2.DatabaseInfo]
     CheckDatabase: _grpc.UnaryUnaryMultiCallable[_common_pb2.Empty, _configuration_pb2.DatabaseCheckResult]
     ExportDatabase: _grpc.UnaryStreamMultiCallable[_common_pb2.Empty, _configuration_pb2.DatabaseChunk]
@@ -54,6 +55,7 @@ class ConfigurationServiceAsyncStub(ConfigurationServiceStub):
     GetSourceResource: _aio.UnaryUnaryMultiCallable[_configuration_pb2.GetSourceResourceRequest, _configuration_pb2.SourceResourceResponse]  # type: ignore[assignment]
     ListSourceResources: _aio.UnaryUnaryMultiCallable[_configuration_pb2.ListSourceResourcesRequest, _configuration_pb2.ListSourceResourcesResponse]  # type: ignore[assignment]
     UpdateResources: _aio.UnaryUnaryMultiCallable[_configuration_pb2.UpdateResourcesRequest, _configuration_pb2.UpdateResourcesResponse]  # type: ignore[assignment]
+    RecordTasks: _aio.UnaryUnaryMultiCallable[_configuration_pb2.RecordTaskRequest, _configuration_pb2.RecordTaskList]  # type: ignore[assignment]
     GetDatabaseInfo: _aio.UnaryUnaryMultiCallable[_common_pb2.Empty, _configuration_pb2.DatabaseInfo]  # type: ignore[assignment]
     CheckDatabase: _aio.UnaryUnaryMultiCallable[_common_pb2.Empty, _configuration_pb2.DatabaseCheckResult]  # type: ignore[assignment]
     ExportDatabase: _aio.UnaryStreamMultiCallable[_common_pb2.Empty, _configuration_pb2.DatabaseChunk]  # type: ignore[assignment]
@@ -108,6 +110,13 @@ class ConfigurationServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _configuration_pb2.UpdateResourcesRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_configuration_pb2.UpdateResourcesResponse, _abc.Awaitable[_configuration_pb2.UpdateResourcesResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def RecordTasks(
+        self,
+        request: _configuration_pb2.RecordTaskRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_configuration_pb2.RecordTaskList, _abc.Awaitable[_configuration_pb2.RecordTaskList]]: ...
 
     @_abc_1.abstractmethod
     def GetDatabaseInfo(

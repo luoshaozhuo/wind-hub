@@ -27,11 +27,8 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
     required_settings = {
         "output_max_inflight",
         "output_grpc_timeout_s",
-        "buffer_max_batches",
         "max_points_per_batch",
         "replay_read_batch_size",
-        "recording_enabled",
-        "recording_directory",
     }
     if not required_settings.issubset(settings):
         raise ValueError("Data Generator service settings are incomplete")

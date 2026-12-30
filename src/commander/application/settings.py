@@ -21,13 +21,6 @@ class ServiceSettings:
     max_storage_bytes: int
     reserved_storage_bytes: int
     admission_stop_ratio: float
-    retention_seconds: int
-    cleanup_interval_seconds: float
-    audit_stream: str
-    audit_subject: str
-    nats_servers: tuple[str, ...]
-    audit_retry_base: float
-    audit_retry_max: float
     shutdown_grace_seconds: float
     persistence_interval_seconds: float = 0.05
     persistence_batch_size: int = 500

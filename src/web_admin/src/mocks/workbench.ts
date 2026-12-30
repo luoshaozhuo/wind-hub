@@ -1,3 +1,4 @@
+import { recordHandlers } from './runRecords'
 import { analysisHandlers } from './analysisJobs'
 import { energyControlHandlers } from './energyControl'
 import { observationHandler } from './observations'
@@ -510,6 +511,7 @@ export const workbenchHandlers = [
   ...eventHandlers(energyForFarm),
   ...evaluationHandlers(knownFarm, configDigest),
   observationHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
+  ...recordHandlers,
   historyHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),

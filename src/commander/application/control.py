@@ -56,18 +56,14 @@ class CommandControl:
         caller_id: str,
         request_id: str,
         continuous: bool = False,
-        operator_id: str | None = None,
-        trace_id: str | None = None,
     ) -> tuple[AcceptedCommand, ...]:
         accepted = self._buffer.accept(
             commands,
             caller_id=caller_id,
             request_id=request_id,
-            operator_id=operator_id,
-            trace_id=trace_id,
+            continuous=continuous,
         )
         if continuous:
-            self._buffer.mark_cycle(caller_id, request_id)
             return accepted
         # An acknowledged control must have a durable request identity before
         # any caller can schedule physical I/O.
@@ -99,8 +95,10 @@ class CommandControl:
     async def executing(self, command_id: str) -> None:
         self._buffer.transition(command_id, CommandState.EXECUTING)
 
-    def record_dispatch(self, command_id: str, instant: datetime) -> None:
-        self._buffer.record_dispatch(command_id, instant)
+    def record_dispatch(
+        self, command_id: str, instant: datetime, response: datetime | None
+    ) -> None:
+        self._buffer.record_dispatch(command_id, instant, response)
 
     async def executing_many(self, command_ids: Sequence[str]) -> None:
         self._buffer.transition_many(

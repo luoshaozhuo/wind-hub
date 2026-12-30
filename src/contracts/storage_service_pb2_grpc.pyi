@@ -32,7 +32,7 @@ class StorageServiceStub:
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> StorageServiceAsyncStub: ...
     ReadExport: _grpc.UnaryStreamMultiCallable[_storage_service_pb2.ExportReadRequest, _storage_service_pb2.ExportBlock]
-    AppendControl: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.ControlBatch, _storage_service_pb2.ArchiveAck]
+    QueryRunRecords: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.RunRecordQuery, _storage_service_pb2.RunRecordPage]
     QueryControl: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.TracePage]
     QueryCoverage: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.CoveragePage]
     QuerySamples: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.QuerySamplesRequest, _storage_service_pb2.QuerySamplesResponse]
@@ -49,7 +49,7 @@ class StorageServiceStub:
 class StorageServiceAsyncStub(StorageServiceStub):
     def __init__(self, channel: _aio.Channel) -> None: ...
     ReadExport: _aio.UnaryStreamMultiCallable[_storage_service_pb2.ExportReadRequest, _storage_service_pb2.ExportBlock]  # type: ignore[assignment]
-    AppendControl: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.ControlBatch, _storage_service_pb2.ArchiveAck]  # type: ignore[assignment]
+    QueryRunRecords: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.RunRecordQuery, _storage_service_pb2.RunRecordPage]  # type: ignore[assignment]
     QueryControl: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.TracePage]  # type: ignore[assignment]
     QueryCoverage: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.CoveragePage]  # type: ignore[assignment]
     QuerySamples: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.QuerySamplesRequest, _storage_service_pb2.QuerySamplesResponse]  # type: ignore[assignment]
@@ -71,11 +71,11 @@ class StorageServiceServicer(metaclass=_abc_1.ABCMeta):
     ) -> _typing.Union[_abc.Iterator[_storage_service_pb2.ExportBlock], _abc.AsyncIterator[_storage_service_pb2.ExportBlock]]: ...
 
     @_abc_1.abstractmethod
-    def AppendControl(
+    def QueryRunRecords(
         self,
-        request: _storage_service_pb2.ControlBatch,
+        request: _storage_service_pb2.RunRecordQuery,
         context: _ServicerContext,
-    ) -> _typing.Union[_storage_service_pb2.ArchiveAck, _abc.Awaitable[_storage_service_pb2.ArchiveAck]]: ...
+    ) -> _typing.Union[_storage_service_pb2.RunRecordPage, _abc.Awaitable[_storage_service_pb2.RunRecordPage]]: ...
 
     @_abc_1.abstractmethod
     def QueryControl(

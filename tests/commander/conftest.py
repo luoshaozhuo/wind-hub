@@ -2,8 +2,8 @@
 
 write-behind 架构下装配与生产一致：
   BufferedJournal（loop 内内存状态）→ PersistenceWorker（周期/阈值批量
-  落盘）→ EventRepository（唯一 writer 线程归属的真实 SQLite WAL/FULL）。
-内存状态由 CommandControl 读写；worker 把不可变事件快照单事务幂等落盘。
+  落盘）→ SafetyStore（唯一 writer 线程归属的真实 SQLite WAL/FULL）。
+内存状态由 CommandControl 读写；worker 把安全状态单事务幂等落盘。
 
 另含 v1_10 §14.2 场景/专题 Marker 的集中补标：规则按下表显式匹配测试
 函数名关键词（与根 conftest 按路径补层级/协议 marker 的惯例一致），
@@ -22,20 +22,18 @@ import pytest
 
 from commander.application.control import CommandControl
 from commander.application.persistence import BufferedJournal, PersistenceWorker
-from commander.infrastructure.persistence.event_repository import EventRepository
+from commander.infrastructure.persistence.safety_store import SafetyStore
 
 # 专题 marker 的文件名归属（不含目录前缀与 .py 后缀）。
 _RELIABILITY_FILES = {
     "test_command_state",
     "test_queued_executor",
-    "test_event_repository",
+    "test_safety_store",
     "test_sqlite_writer_concurrency",
-    "test_audit_delivery",
+    "test_cleanup_and_shutdown",
     "test_persistence_service_health",
     "test_hot_reload",
     "test_sqlite",
-    "test_nats_jetstream_real",
-    "test_audit_shutdown_real",
     "test_modbus_real_link",
     "test_service_e2e_real_stack",
     "test_lifecycle",
@@ -208,9 +206,9 @@ def sqlite_writer() -> Iterator[ThreadPoolExecutor]:
 
 
 @pytest.fixture
-def repository(tmp_path: Path, sqlite_writer: ThreadPoolExecutor) -> Iterator[EventRepository]:
+def repository(tmp_path: Path, sqlite_writer: ThreadPoolExecutor) -> Iterator[SafetyStore]:
     # 连接必须在其归属线程（writer）内创建。
-    repo = sqlite_writer.submit(lambda: EventRepository(tmp_path / "commander.db")).result()
+    repo = sqlite_writer.submit(lambda: SafetyStore(tmp_path / "commander.db")).result()
     try:
         yield repo
     finally:
@@ -224,7 +222,7 @@ def buffer() -> BufferedJournal:
 
 @pytest.fixture
 async def persistence(
-    buffer: BufferedJournal, repository: EventRepository, sqlite_writer: ThreadPoolExecutor
+    buffer: BufferedJournal, repository: SafetyStore, sqlite_writer: ThreadPoolExecutor
 ) -> AsyncIterator[PersistenceWorker]:
     """生产同模型的后台落盘 worker；拆卸时有界排空剩余内存事件。"""
     worker = PersistenceWorker(buffer, repository, sqlite_writer, interval=0.02, batch_size=500)
@@ -238,7 +236,7 @@ async def persistence(
 
 @pytest.fixture
 def control(
-    repository: EventRepository,
+    repository: SafetyStore,
     sqlite_writer: ThreadPoolExecutor,
     buffer: BufferedJournal,
     persistence: PersistenceWorker,

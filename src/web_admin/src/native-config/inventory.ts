@@ -53,12 +53,11 @@ export function readInventory(db: Database): Inventory | undefined {
   const dependencies = data(`WITH targets(source,id,kind,farm) AS (
  SELECT 'broker',broker_id,'nats',farm_id FROM serv_collector
  UNION SELECT 'broker',broker_id,'nats',farm_id FROM serv_sink
- UNION SELECT 'commander',id,'nats',farm_id FROM serv_commander
  UNION SELECT 'storage',storage_id,'tdengine',farm_id FROM serv_storage_farm
  UNION SELECT 'sink',i.id,i.target_type,s.farm_id FROM inst_sink i JOIN task_delivery t ON t.sink_id=i.id JOIN serv_sink s ON s.id=t.sink_service_id WHERE i.target_type IN ('redis','kafka')
  UNION SELECT 'sink',s.kafka_sink_id,'kafka',f.farm_id FROM serv_storage s JOIN serv_storage_farm f ON f.storage_id=s.id
  ) SELECT t.source||':'||t.id,t.kind,t.farm,d.infrastructure_id FROM targets t LEFT JOIN inst_dependency d ON
- (t.source='broker' AND t.id=d.broker_id) OR (t.source='commander' AND t.id=d.commander_id) OR (t.source='storage' AND t.id=d.storage_id) OR (t.source='sink' AND t.id=d.sink_id)
+ (t.source='broker' AND t.id=d.broker_id) OR (t.source='storage' AND t.id=d.storage_id) OR (t.source='sink' AND t.id=d.sink_id)
  WHERE t.id IS NOT NULL ORDER BY 1`).map(([id, kind, farm, target]) => ({
     id: String(id),
     kind: kind as Kind,
@@ -153,7 +152,6 @@ export function changeInventory(db: Database, farm: string, change: Change) {
         broker: 'broker_id',
         sink: 'sink_id',
         storage: 'storage_id',
-        commander: 'commander_id',
       }[type]
       if (!column) throw Error('未知的依赖类型。')
       db.run(`DELETE FROM inst_dependency WHERE ${column}=?`, [parts.join(':')])

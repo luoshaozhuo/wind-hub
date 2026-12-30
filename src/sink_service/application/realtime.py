@@ -505,7 +505,7 @@ class RealtimeEngine:
                         )
                         if not keys:
                             return ()
-                        if len(keys) > _BATCH_SIZE:
+                        if len(keys) > limit:
                             keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
                     now = datetime.now(UTC)
                     tick = monotonic()

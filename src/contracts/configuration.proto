@@ -585,6 +585,28 @@ message GetViewSchemaResponse {
   repeated ViewSchema views = 1;
 }
 
+message RecordTaskRequest {
+  string farm_id = 1;
+  string role = 2;
+  optional bool enabled = 3;
+  optional bool store = 4;
+  optional uint32 keep_days = 5;
+  optional uint32 queue_limit = 6;
+  optional uint32 capacity_bytes = 7;
+  optional uint32 ttl_seconds = 8;
+  map<string,uint32> axes = 9;
+  string expected_revision = 10;
+}
+message RecordTask {
+  RecordTaskRequest settings = 1;
+  int32 schema_id = 2;
+  int64 config_id = 3;
+  repeated string devices = 4;
+  repeated string fields = 5;
+  repeated string points = 6;
+  repeated string status_json = 7;
+}
+message RecordTaskList { repeated RecordTask tasks = 1; string revision = 2; }
 service ConfigurationService {
   rpc GetViewSchema(GetViewSchemaRequest) returns (GetViewSchemaResponse);
   rpc GetServiceRuntimeConfig(GetServiceRuntimeConfigRequest) returns (ServiceRuntimeConfigResponse);
@@ -593,6 +615,7 @@ service ConfigurationService {
   rpc GetSourceResource(GetSourceResourceRequest) returns (SourceResourceResponse);
   rpc ListSourceResources(ListSourceResourcesRequest) returns (ListSourceResourcesResponse);
   rpc UpdateResources(UpdateResourcesRequest) returns (UpdateResourcesResponse);
+  rpc RecordTasks(RecordTaskRequest) returns (RecordTaskList);
   rpc GetDatabaseInfo(windhub.common.Empty) returns (DatabaseInfo);
   rpc CheckDatabase(windhub.common.Empty) returns (DatabaseCheckResult);
   rpc ExportDatabase(windhub.common.Empty) returns (stream DatabaseChunk);

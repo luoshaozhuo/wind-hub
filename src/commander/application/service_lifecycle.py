@@ -13,7 +13,6 @@ from enum import StrEnum
 from functools import partial
 from uuid import uuid4
 
-from commander.application.audit import AuditDelivery, AuditTransport
 from commander.application.config_manager import (
     CurrentCommanderConfigManager,
     ReloadReport,
@@ -25,7 +24,7 @@ from commander.application.ports.journal import JournalMetrics, JournalPort
 from commander.application.ports.write import OperationCheck, WriteSession
 from commander.application.queued_executor import QueuedExecutor
 from commander.application.settings import ServiceSettings
-from commander.domain.command import CommandSpec
+from commander.domain.command import CommandResult, CommandSpec
 from core.application.protocol_registry import ProtocolRegistry
 
 logger = logging.getLogger(__name__)
@@ -50,15 +49,8 @@ class RuntimeHealth:
     restart_required: bool
     pending_commands: int
     inflight_io: int
-    audit_published: int
-    audit_failures: int
     repository_used_bytes: int
-    audit_pending_count: int
-    audit_oldest_age_ms: float
-    control_accepted_total: int
-    control_terminal_counts: tuple[tuple[str, int], ...]
     persistence_operational: bool
-    audit_operational: bool
     journal_operational: bool
     dispatcher_operational: bool
 
@@ -84,21 +76,20 @@ class CommanderService:
         self,
         *,
         protocol_registry: ProtocolRegistry,
-        audit_transport: AuditTransport,
         journal_factory: Callable[[ServiceSettings], JournalPort],
         operation_check: OperationCheck | None = None,
+        observe: Callable[[CommandResult], None] | None = None,
         session_factory: Callable[[str], WriteSession] | None = None,
         configuration_manager: CurrentCommanderConfigManager,
     ) -> None:
         self._desired: set[str] = set()
         self._running_devices: set[str] = set()
         self._registry = protocol_registry
-        self._audit_transport = audit_transport
         self._injected_configuration_manager = configuration_manager
         self._journal_factory = journal_factory
+        self._observe = observe
         self._operation_check = operation_check
         self._session_factory = session_factory
-        self._audit: AuditDelivery | None = None
         self._state = ServiceState.STOPPED
         self._started_at: datetime | None = None
         self._journal: JournalPort | None = None
@@ -114,7 +105,6 @@ class CommanderService:
         self._restart_required = False
         self.target_revision = ""
         self.active_revision = ""
-        self._cleanup_interval = 60.0
         self._storage_admission_limit = 0.0
         self._shutdown_grace = 10.0
         self._lifecycle_lock = asyncio.Lock()
@@ -204,10 +194,10 @@ class CommanderService:
             )
             initial_sequence = await loop.run_in_executor(writer, journal.latest_receive_seq)
             buffer = BufferedJournal(
-                task_ids={device: task for task, (device, _, _) in manager.task_routes().items()},
                 initial_sequence=initial_sequence,
                 maximum_events=settings.persistence_max_events,
                 metrics=self._metrics,
+                observe=self._observe,
             )
             persistence = PersistenceWorker(
                 buffer,
@@ -255,18 +245,9 @@ class CommanderService:
                 max_request_id_bytes=settings.max_request_id_bytes,
                 initially_blocked=recovered_devices,
             )
-            audit = AuditDelivery(
-                journal,
-                self._audit_transport,
-                writer,
-                retry_base=settings.audit_retry_base,
-                retry_max=settings.audit_retry_max,
-            )
             persistence.start()
             self._buffer = buffer
             self._persistence = persistence
-            audit.start()
-            self._audit = audit
             self._journal = journal
             self._control = control
             self._executor = executor
@@ -280,7 +261,6 @@ class CommanderService:
             executor.set_storage_admission(
                 self._journal_stats.used_bytes < self._storage_admission_limit
             )
-            self._cleanup_interval = settings.cleanup_interval_seconds
             self._shutdown_grace = settings.shutdown_grace_seconds
             # Recovered UNKNOWN commands may have reached the field. Refuse
             # fresh writes to those devices until isolation is explicitly resolved.
@@ -300,13 +280,6 @@ class CommanderService:
             if self._persistence is not None:
                 await self._persistence.stop(timeout=5.0)
                 self._persistence = None
-            if self._audit is not None:
-                stopped = await self._audit.stop()
-                if not stopped:
-                    # An in-flight publisher still owns the repository.
-                    raise RuntimeError("startup failed with active audit publisher") from None
-                self._audit = None
-                await self._audit_transport.close()
             if journal is not None:
                 await loop.run_in_executor(writer, journal.close)
             if self._writer is not None:
@@ -372,17 +345,25 @@ class CommanderService:
                 request_id,
                 revision,
             )
-            try:
-                changed = await asyncio.shield(pending)
-            except asyncio.CancelledError:
-                changed = await pending
-                if changed:
+
+            async def finish() -> None:
+                if await pending:
                     self._apply_intent(task_id, device, running)
+                if device not in self._running_devices:
+                    await executor.drain_task(device)
+
+            # SQLite 事务已提交到写线程。保持生命周期锁，直到意图与运行态同步并收束队列。
+            transition = asyncio.create_task(finish())
+            try:
+                await asyncio.shield(transition)
+            except asyncio.CancelledError:
+                while not transition.done():
+                    try:
+                        await asyncio.shield(transition)
+                    except asyncio.CancelledError:
+                        continue
+                transition.result()
                 raise
-            if changed:
-                self._apply_intent(task_id, device, running)
-            if device not in self._running_devices:
-                await executor.drain_task(device)
 
     def _apply_intent(self, task_id: str, device: str, running: bool) -> None:
         if running:
@@ -422,7 +403,6 @@ class CommanderService:
             )
         )
         operational = self._executor is not None and self._executor.operational
-        audit_operational = self._audit is not None and self._audit.healthy
         journal_operational = self._journal is not None and self._journal.operational
         stats = self._journal_stats if journal_operational else None
         return RuntimeHealth(
@@ -433,7 +413,6 @@ class CommanderService:
                 and operational
                 and self._executor is not None
                 and self._executor.accepting_commands
-                and audit_operational
                 and journal_operational
                 and (
                     self._persistence is not None
@@ -447,38 +426,19 @@ class CommanderService:
             restart_required=self._restart_required,
             pending_commands=self._executor.pending_commands() if self._executor else 0,
             inflight_io=self._executor.in_flight_native() if self._executor else 0,
-            audit_published=self._audit.published if self._audit else 0,
-            audit_failures=self._audit.failures if self._audit else 0,
             repository_used_bytes=stats.used_bytes if stats else 0,
-            audit_pending_count=(stats.pending_events if stats else 0)
-            + (self._buffer.pending_count if self._buffer else 0),
-            audit_oldest_age_ms=stats.oldest_pending_age_ms if stats else 0.0,
-            control_accepted_total=stats.accepted_total if stats else 0,
-            control_terminal_counts=stats.terminal_counts if stats else (),
             persistence_operational=(
                 self._persistence is not None
                 and self._persistence.operational
                 and self._persistence.failure is None
             ),
-            audit_operational=audit_operational,
             journal_operational=journal_operational,
             dispatcher_operational=operational,
         )
 
     async def _run_watchdog(self, interval: float) -> None:
-        elapsed = 0.0
         while self._state in (ServiceState.READY, ServiceState.DEGRADED):
             await asyncio.sleep(interval)
-            elapsed += interval
-            if elapsed >= self._cleanup_interval and self._journal is not None:
-                elapsed = 0.0
-                try:
-                    if self._writer is not None:
-                        await asyncio.get_running_loop().run_in_executor(
-                            self._writer, self._journal.cleanup
-                        )
-                except Exception:
-                    logger.exception("commander journal cleanup failed")
             if self._journal is not None and self._writer is not None:
                 try:
                     self._journal_stats = await asyncio.get_running_loop().run_in_executor(
@@ -510,10 +470,7 @@ class CommanderService:
             if self._journal is not None and not self._journal.operational:
                 self._state = ServiceState.DEGRADED
                 logger.error("Commander SQLite journal unavailable")
-            if self._audit is None or not self._audit.operational:
-                self._state = ServiceState.DEGRADED
-                logger.error("Commander audit delivery unhealthy or retrying")
-            elif (
+            if (
                 blocked
                 or not self._executor.accepting_commands
                 or (
@@ -552,17 +509,6 @@ class CommanderService:
                 self._state = ServiceState.FAILED
                 return frozenset({"__persistence_queue__"})
             self._persistence = None
-        if self._audit is not None:
-            audit_settled = await self._audit.stop(timeout=self._shutdown_grace)
-            if not audit_settled:
-                self._state = ServiceState.FAILED
-                return frozenset({"__audit_publisher__"})
-            self._audit = None
-        try:
-            await self._audit_transport.close()
-        except Exception:
-            self._state = ServiceState.FAILED
-            return frozenset({"__audit_connection__"})
         if self._journal is not None and self._writer is not None:
             await asyncio.get_running_loop().run_in_executor(self._writer, self._journal.close)
             self._journal = None

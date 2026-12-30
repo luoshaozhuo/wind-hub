@@ -25,15 +25,14 @@ CREATE TABLE inst_dependency (
  broker_id TEXT UNIQUE REFERENCES inst_broker(id) ON DELETE CASCADE,
  sink_id TEXT UNIQUE REFERENCES inst_sink(id) ON DELETE CASCADE,
  storage_id TEXT UNIQUE REFERENCES serv_storage(id) ON DELETE CASCADE,
- commander_id TEXT UNIQUE REFERENCES serv_commander(id) ON DELETE CASCADE,
- CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)+(commander_id IS NOT NULL)=1)
+ CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)=1)
 ) STRICT;
 CREATE VIEW infrastructure_endpoint AS
  SELECT i.id,i.kind,COALESCE(i.alias,s.address) AS host,i.port
  FROM inst_infrastructure i JOIN inst_server s ON s.id=i.server_id;
 CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
  SELECT CASE WHEN (SELECT kind FROM inst_infrastructure WHERE id=NEW.infrastructure_id)
-  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL OR NEW.commander_id IS NOT NULL THEN 'nats'
+  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL THEN 'nats'
    WHEN NEW.storage_id IS NOT NULL THEN 'tdengine'
    ELSE (SELECT target_type FROM inst_sink WHERE id=NEW.sink_id) END)
   THEN RAISE(ABORT,'incompatible infrastructure') END;
@@ -41,7 +40,6 @@ CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
  UPDATE inst_sink SET (hostname,ip,port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.sink_id;
  UPDATE inst_sink_ext_kafka SET bootstrap_servers=(SELECT json_array(host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE sink_id=NEW.sink_id;
  UPDATE serv_storage SET (tdengine_hostname,tdengine_ip,tdengine_port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.storage_id;
- UPDATE serv_commander SET audit_nats_servers=(SELECT json_array('nats://'||host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.commander_id;
 END;
 CREATE TRIGGER dependency_rebind BEFORE UPDATE ON inst_dependency BEGIN
  SELECT RAISE(ABORT,'replace dependency binding');
@@ -59,10 +57,8 @@ CREATE VIEW infrastructure_conflict AS
  LEFT JOIN inst_sink s ON s.id=d.sink_id
  LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=d.sink_id
  LEFT JOIN serv_storage t ON t.id=d.storage_id
- LEFT JOIN serv_commander c ON c.id=d.commander_id
  WHERE e.id IS NULL
  OR (d.broker_id IS NOT NULL AND (e.kind IS NOT 'nats' OR b.hostname IS NOT e.host OR b.port IS NOT e.port))
  OR (d.sink_id IS NOT NULL AND (s.target_type IS NOT e.kind OR s.hostname IS NOT e.host OR s.ip IS NOT NULL OR s.port IS NOT e.port
    OR (e.kind='kafka' AND json(k.bootstrap_servers) IS NOT json_array(e.host||':'||e.port))))
- OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port))
- OR (d.commander_id IS NOT NULL AND (e.kind IS NOT 'nats' OR json(c.audit_nats_servers) IS NOT json_array('nats://'||e.host||':'||e.port)));
+ OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port));

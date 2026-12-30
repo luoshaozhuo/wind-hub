@@ -25,6 +25,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
+from core.configuration.record_catalog import Catalog
 from core.domain.kafka_wire import WideDataLevel
 from storage_service.application.config import CallerPermission, StorageConfig
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
@@ -54,6 +55,7 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import (
 )
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
+from storage_service.infrastructure.run_records import METRICS, Tables
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 
 T = TypeVar("T")
@@ -103,23 +105,6 @@ class AuthorizationPolicy:
                     permissions=["storage.read"],
                     wind_farms=[farm],
                 )
-            )
-        self.producers: dict[str, frozenset[str]] = {}
-        for name, stages in (
-            ("EM", frozenset({"sample", "compute", "output"})),
-            ("COMMANDER", frozenset({"dispatch"})),
-        ):
-            key = f"WIND_HUB_STORAGE_{name}_TOKEN"
-            if not os.environ.get(key):
-                continue
-            scope = os.environ.get("WIND_HUB_TRACE_FARM_ID", "")
-            if not scope or scope == "*" or scope not in config.allowed_wind_farms:
-                raise ValueError("missing control archive farm")
-            if any(c.token_env == key for c in self._callers):
-                raise ValueError("archive identity cannot share another role")
-            self.producers[key] = stages
-            self._callers.append(
-                CallerPermission(token_env=key, permissions=["storage.trace"], wind_farms=[scope])
             )
         self._farms = frozenset(config.allowed_wind_farms)
         self._allow_unauthenticated_status = config.grpc.allow_unauthenticated_status
@@ -510,23 +495,35 @@ class StorageServicer(rpc.StorageServiceServicer):
             await context.abort(grpc.StatusCode.UNAVAILABLE, "export read failed")
 
     @guarded
-    async def AppendControl(
-        self, request: pb.ControlBatch, context: grpc.aio.ServicerContext[Any, Any]
-    ) -> pb.ArchiveAck:
-        """Only explicitly provisioned producers may write their own stages."""
-        if not 1 <= len(request.records) <= 512:
-            raise ValueError("invalid control batch size")
-        first = request.records[0]
-        owner = self._auth.require(context, permission="storage.trace", farm=first.farm_id)
-        stages = self._auth.producers.get(owner)
-        if not stages or any(
-            r.farm_id != first.farm_id
-            or r.instance_id != first.instance_id
-            or r.stage not in stages
-            for r in request.records
-        ):
-            raise AuthorizationError("invalid control producer scope")
-        return await self._backend.run_trace(self.trace.append, request)
+    async def QueryRunRecords(
+        self, request: pb.RunRecordQuery, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> pb.RunRecordPage:
+        """仅授权风场内的用户可按任务查询，禁止跨场回退。"""
+        self._auth.require(context, permission="storage.read", farm=request.farm_id)
+
+        def read() -> pb.RunRecordPage:
+            root = Path(os.environ["WIND_HUB_RECORD_CATALOG"])
+            catalog = Catalog.load(root)
+            task = next((t for t in catalog.tasks if t.role == request.role), None)
+            if catalog.farm != request.farm_id or task is None:
+                raise ValueError("记录身份无效")
+            table = Tables(root, catalog)
+            try:
+                rows = table.query(
+                    task, request.from_us, request.to_us, request.record_id, request.limit or 50
+                )
+                page = pb.RunRecordPage(written=METRICS["written"], discarded=METRICS["discarded"])
+                for row in rows:
+                    page.records_json.append(
+                        json.dumps(row, separators=(",", ":"), allow_nan=False)
+                    )
+                    if page.ByteSize() > 3000000:
+                        raise ValueError("请缩小查询范围")
+                return page
+            finally:
+                table.close()
+
+        return await asyncio.to_thread(read)
 
     @guarded
     async def QueryControl(

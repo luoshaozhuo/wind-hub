@@ -11,11 +11,13 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from contracts.scalar_codec import decode_scalar
+from core.application import records
+from core.configuration.run_records import identity
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.delivery_point import DeliveryPoint
@@ -142,27 +144,29 @@ class _SerializedTarget:
             self._waiting.pop(result, None)
 
     async def _flush_latest(self) -> None:
-        samples: list[DeliveryPoint] = []
         parts: list[tuple[asyncio.Future[BatchOutcome], int, int]] = []
-        for future, prepare in tuple(self._waiting.items()):
-            del self._waiting[future]
-            start = len(samples)
-            try:
-                batch = prepare(_BATCH_SIZE - start)
-            except Exception as exc:
-                future.set_exception(exc)
-                continue
-            if not batch:
-                future.set_result(BatchOutcome((), ()))
-                continue
-            samples.extend(batch)
-            parts.append((future, start, len(samples)))
-            if len(samples) == _BATCH_SIZE:
-                break
-        if not parts:
-            return
+
+        def collect() -> tuple[DeliveryPoint, ...]:
+            samples: list[DeliveryPoint] = []
+            for future, prepare in tuple(self._waiting.items()):
+                del self._waiting[future]
+                start = len(samples)
+                try:
+                    batch = prepare(_BATCH_SIZE - start)
+                except Exception as exc:
+                    future.set_exception(exc)
+                    continue
+                if not batch:
+                    future.set_result(BatchOutcome((), ()))
+                    continue
+                samples.extend(batch)
+                parts.append((future, start, len(samples)))
+                if len(samples) == _BATCH_SIZE:
+                    break
+            return tuple(samples)
+
         try:
-            outcome = await self._write_locked(tuple(samples))
+            outcome = await self._write_locked(collect)
         except BaseException:
             for future, _, _ in parts:
                 future.set_result(BatchOutcome((), (), "TARGET_IO_UNSETTLED", native_unknown=True))
@@ -172,24 +176,56 @@ class _SerializedTarget:
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         async with self._lock:
-            return await self._write_locked(samples)
+            return await self._write_locked(lambda: samples)
 
-    async def _write_locked(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+    async def _write_locked(self, collect: Callable[[], tuple[DeliveryPoint, ...]]) -> BatchOutcome:
         pending = self._unsettled
         if pending is not None:
             if not pending.done():
+                collect()
                 return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
             self._unsettled = None
             # The previous UNKNOWN is not counted as a confirmed output.
             with contextlib.suppress(Exception, asyncio.CancelledError):
                 pending.result()
 
+        started = False
+        abandoned = False
+
+        async def submit() -> BatchOutcome:
+            nonlocal started
+            # 配额可能比目标锁更晚取得。超时或取消后禁止迟到提交。
+            if abandoned:
+                return BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
+            samples = collect()
+            if not samples:
+                return BatchOutcome((), ())
+            started = True
+            if not records.enabled():
+                return await self._writer.write_batch(samples)
+            begin = time.monotonic_ns()
+            at = time.time_ns() // 1000
+            outcome = await self._writer.write_batch(samples)
+            records.capture(
+                lambda target: target.submit(
+                    at,
+                    (
+                        identity(samples[0].collector_id, 31),
+                        identity(self._sink_id, 31),
+                        len(samples),
+                        int(not outcome.error),
+                        (time.monotonic_ns() - begin) // 1000,
+                    ),
+                )
+            )
+            return outcome
+
         async def write() -> BatchOutcome:
             if self._quota is None:
-                return await self._writer.write_batch(samples)
+                return await submit()
             return await self._quota.run(
                 self._sink_id,
-                lambda: self._writer.write_batch(samples),
+                submit,
                 fence_unknown=self._writer.fence_unknown
                 if isinstance(self._writer, RedisOutput)
                 else None,
@@ -199,12 +235,22 @@ class _SerializedTarget:
         try:
             return await asyncio.wait_for(asyncio.shield(operation), timeout=self._budget)
         except TimeoutError:
-            # Keep the real native operation and its ownership until it settles.
+            if not started:
+                abandoned = True
+                # 仅为等待者分配逐项失败结果，不再发起写入。
+                collect()
+                operation.cancel()
+                await asyncio.gather(operation, return_exceptions=True)
+                return BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
             self._unsettled = operation
-            return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
+            return BatchOutcome((), (), "TARGET_IO_UNSETTLED", native_unknown=True)
         except asyncio.CancelledError:
-            # The adapter may still be settling native I/O during shutdown.
-            self._unsettled = operation
+            if started:
+                self._unsettled = operation
+            else:
+                abandoned = True
+                operation.cancel()
+                await asyncio.gather(operation, return_exceptions=True)
             raise
 
 

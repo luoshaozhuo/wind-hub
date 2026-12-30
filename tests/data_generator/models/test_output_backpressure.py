@@ -23,9 +23,15 @@ async def test_next_period_does_not_overwrite_input_waiting_for_slow_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     scene = _turbine_scenario(make_params, make_weather_config)
+    from dataclasses import replace
+
+    from data_generator.domain.model import OutputMapping, OutputTarget
+
+    device, point = next(iter(scene.points))
+    scene = replace(scene, mappings=(OutputMapping(device, point, OutputTarget("g", point)),))
     scene.source["interval_seconds"] = 0.05
     settings = CurrentGeneratorSettings(
-        {"buffer": {"max_batches": 128}, "output": {"grpc_timeout_seconds": 3.0}},
+        {"output": {"grpc_timeout_seconds": 3.0}},
         {scene.scenario_id: scene},
         "r",
         None,
@@ -38,7 +44,7 @@ async def test_next_period_does_not_overwrite_input_waiting_for_slow_output(
     release = asyncio.Event()
 
     async def slow_output(
-        g: GenerationState, batch: DataBatch, values: dict[tuple[str, str], Scalar]
+        g: GenerationState, batch: DataBatch, values: dict[tuple[str, str], Scalar], route: object
     ) -> str:
         entered.set()
         await release.wait()

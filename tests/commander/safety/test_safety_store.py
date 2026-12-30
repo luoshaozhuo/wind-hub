@@ -1,4 +1,4 @@
-"""EventRepository 组件测试：真实 SQLite（WAL/FULL），不模拟数据库。"""
+"""SafetyStore 组件测试：真实 SQLite（WAL/FULL），不模拟数据库。"""
 
 from __future__ import annotations
 
@@ -19,13 +19,13 @@ from commander.domain.command import (
     CommandState,
     CommandStateError,
 )
-from commander.infrastructure.persistence.event_repository import (
-    EventRepository,
+from commander.infrastructure.persistence.safety_store import (
     RepositoryError,
+    SafetyStore,
 )
 from core.domain.sample_value import WritableScalar
 
-from ..seed_events import seed_accept, seed_transition
+from ..seed_safety import seed_accept, seed_transition
 
 pytestmark = pytest.mark.module
 
@@ -42,19 +42,17 @@ def _must(result: CommandResult | None) -> CommandResult:
 
 
 @pytest.fixture
-def repo(tmp_path: Path) -> Iterator[EventRepository]:
-    repository = EventRepository(tmp_path / "commander.db", retention_seconds=1800)
+def repo(tmp_path: Path) -> Iterator[SafetyStore]:
+    repository = SafetyStore(tmp_path / "commander.db")
     yield repository
     repository.close()
 
 
-def test_accept_persists_batch_with_shared_request_and_ordered_seq(repo: EventRepository) -> None:
+def test_accept_persists_batch_with_shared_request_and_ordered_seq(repo: SafetyStore) -> None:
     accepted = seed_accept(
         repo,
         [_spec(point="a"), _spec(point="b")],
         caller_id="operator-1",
-        operator_id="human",
-        trace_id="trace-1",
     )
     assert len(accepted) == 2
     assert accepted[0].request_id == accepted[1].request_id
@@ -70,14 +68,14 @@ def test_accept_persists_batch_with_shared_request_and_ordered_seq(repo: EventRe
     assert got.completed_at is None
 
 
-def test_rejects_empty_batch_and_blank_caller(repo: EventRepository) -> None:
+def test_rejects_empty_batch_and_blank_caller(repo: SafetyStore) -> None:
     with pytest.raises(ValueError):
         seed_accept(repo, [], caller_id="x")
     with pytest.raises(ValueError):
         seed_accept(repo, [_spec()], caller_id=" ")
 
 
-def test_full_lifecycle_events_and_terminal_once(repo: EventRepository) -> None:
+def test_full_lifecycle_events_and_terminal_once(repo: SafetyStore) -> None:
     command = seed_accept(repo, [_spec()], caller_id="op")[0]
     seed_transition(repo, command.command_id, CommandState.CONNECTING)
     seed_transition(repo, command.command_id, CommandState.EXECUTING)
@@ -101,7 +99,7 @@ def test_full_lifecycle_events_and_terminal_once(repo: EventRepository) -> None:
         )
 
 
-def test_illegal_transition_rolls_back_and_keeps_repository_usable(repo: EventRepository) -> None:
+def test_illegal_transition_rolls_back_and_keeps_repository_usable(repo: SafetyStore) -> None:
     command = seed_accept(repo, [_spec()], caller_id="op")[0]
     with pytest.raises(CommandStateError):
         seed_transition(
@@ -113,11 +111,11 @@ def test_illegal_transition_rolls_back_and_keeps_repository_usable(repo: EventRe
     # 领域校验发生在 INSERT 之前；非法转移后仓储继续可用。
     assert repo.operational
     seed_transition(repo, command.command_id, CommandState.CONNECTING)
-    assert _must(repo.get(command.command_id)).state is CommandState.CONNECTING
+    assert _must(repo.get(command.command_id)).state is CommandState.ACCEPTED
 
 
 def test_recover_all_unfinished_commands_are_conservatively_unknown(
-    repo: EventRepository,
+    repo: SafetyStore,
 ) -> None:
     """v1_22 §9.5：所有无 COMPLETED 的受理一律 UNKNOWN/UNKNOWN，绝不判 NOT_SENT。
 
@@ -161,13 +159,13 @@ def test_recover_all_unfinished_commands_are_conservatively_unknown(
 
 def test_recovery_survives_process_restart_with_real_reopen(tmp_path: Path) -> None:
     db = tmp_path / "commander.db"
-    first = EventRepository(db)
+    first = SafetyStore(db)
     command = seed_accept(first, [_spec()], caller_id="op")[0]
     seed_transition(first, command.command_id, CommandState.CONNECTING)
     seed_transition(first, command.command_id, CommandState.EXECUTING)
     first.close()
 
-    second = EventRepository(db)
+    second = SafetyStore(db)
     try:
         recovered = second.recover()
         assert recovered == (command.command_id,)
@@ -178,7 +176,7 @@ def test_recovery_survives_process_restart_with_real_reopen(tmp_path: Path) -> N
         second.close()
 
 
-def test_each_submission_creates_fresh_request_per_rr02(repo: EventRepository) -> None:
+def test_each_submission_creates_fresh_request_per_rr02(repo: SafetyStore) -> None:
     """RR-02（v1_68 裁定语义）：显式提交新 request_id 即独立控制请求，重新准入、审计并执行。
 
     服务端幂等身份是 (caller_id, request_id, 规范化内容指纹)；同身份重试的幂等
@@ -204,122 +202,23 @@ def test_each_submission_creates_fresh_request_per_rr02(repo: EventRepository) -
     assert "idempotency_key" not in inspect.signature(BufferedJournal.accept).parameters
 
 
-def _append_event(
-    *,
-    event_id: str,
-    command_id: str,
-    receive_seq: int,
-    event_type: str = "ACCEPTED",
-    state: str = "ACCEPTED",
-) -> dict[str, object]:
-    fields: dict[str, object] = {
-        "event_id": event_id,
-        "command_id": command_id,
-        "event_type": event_type,
-        "occurred_at": "2026-11-01T00:00:00+00:00",
-        "state": state,
-    }
-    if event_type == "ACCEPTED":
-        fields.update(
-            request_id=f"req-{command_id}",
-            caller_id="op",
-            device_id="WT01",
-            point_id="p",
-            requested_value="1.0",
-            config_reference="ref",
-            receive_seq=receive_seq,
-        )
-    return fields
-
-
-def test_append_events_upserts_receive_seq_on_fresh_database(tmp_path: Path) -> None:
-    """write-behind 首写全新库：receive_seq 行必须被创建，重启后序号不得归零。"""
-    db = tmp_path / "wb.db"
-    first = EventRepository(db)
+def test_sequence_survives_reopen(tmp_path: Path) -> None:
+    path = tmp_path / "safe.db"
+    first = SafetyStore(path)
     try:
-        first.append_events(
-            [
-                _append_event(event_id="e1", command_id="c1", receive_seq=1),
-                _append_event(event_id="e3", command_id="c3", receive_seq=3),
-            ]
-        )
-        assert first.latest_receive_seq() == 3
+        seed_accept(first, [_spec(), _spec(point="q")], caller_id="op")
     finally:
         first.close()
-
-    second = EventRepository(db)
+    second = SafetyStore(path)
     try:
-        # 重开库（模拟进程重启）：BufferedJournal 的 initial_sequence 必须从 3 续接。
-        assert second.latest_receive_seq() == 3
-        # worker 重试/乱序批次不得让高水位回退。
-        second.append_events([_append_event(event_id="e2", command_id="c2", receive_seq=2)])
-        assert second.latest_receive_seq() == 3
-        second.append_events([_append_event(event_id="e4", command_id="c4", receive_seq=4)])
-        assert second.latest_receive_seq() == 4
+        assert second.latest_receive_seq() == 2
+        assert seed_accept(second, [_spec()], caller_id="op")[0].receive_seq == 3
     finally:
         second.close()
 
 
-def test_outbox_pending_mark_and_failure_attempts(repo: EventRepository) -> None:
-    command = seed_accept(repo, [_spec()], caller_id="op")[0]
-    seed_transition(repo, command.command_id, CommandState.CONNECTING)
-    pending = repo.pending_events(100)
-    assert [event["event_type"] for event in pending] == ["ACCEPTED", "CONNECTING"]
-    assert all(event["publish_state"] == "PENDING" for event in pending)
-    accepted_event = pending[0]
-    assert accepted_event["event_id"]
-    assert "publish_state" in accepted_event  # 发箱前由 publisher 剥离
-    repo.record_publish_failure(accepted_event["event_id"])
-    repo.record_publish_failure(accepted_event["event_id"])
-    still_pending = repo.pending_events(100)
-    assert still_pending[0]["attempts"] == 2
-    repo.mark_published(accepted_event["event_id"])
-    remaining = repo.pending_events(100)
-    assert [event["event_id"] for event in remaining] == [pending[1]["event_id"]]
-    # 幂等标记。
-    repo.mark_published(accepted_event["event_id"])
-
-
-def test_cleanup_keeps_unpublished_or_unfinished_requests(tmp_path: Path) -> None:
-    repo = EventRepository(tmp_path / "c.db", retention_seconds=0)
-    try:
-        old = seed_accept(repo, [_spec(point="old")], caller_id="op")[0]
-        seed_transition(repo, old.command_id, CommandState.CONNECTING)
-        seed_transition(repo, old.command_id, CommandState.EXECUTING)
-        seed_transition(
-            repo,
-            old.command_id,
-            CommandState.SUCCEEDED,
-            outcome=CommandOutcome.CONFIRMED_SUCCESS,
-        )
-        # 终态但审计未发布：不得清理。
-        unpublished = seed_accept(repo, [_spec(point="unpub")], caller_id="op")[0]
-        seed_transition(repo, unpublished.command_id, CommandState.CONNECTING)
-        seed_transition(repo, unpublished.command_id, CommandState.EXECUTING)
-        seed_transition(
-            repo,
-            unpublished.command_id,
-            CommandState.FAILED,
-            outcome=CommandOutcome.CONFIRMED_FAILURE,
-        )
-        # 未完成：不得清理。
-        pending = seed_accept(repo, [_spec(point="pending")], caller_id="op")[0]
-        time.sleep(0.01)
-        for event in repo.pending_events(100):
-            if event["command_id"] == old.command_id:
-                repo.mark_published(event["event_id"])
-        # old 请求所有事件（含 COMPLETED）都已发布。
-        deleted = repo.cleanup()
-        assert deleted == 1
-        assert repo.get(old.command_id) is None
-        assert repo.get(unpublished.command_id) is not None
-        assert repo.get(pending.command_id) is not None
-    finally:
-        repo.close()
-
-
 def test_buffered_admission_reserves_terminal_event_capacity() -> None:
-    buffer = BufferedJournal(maximum_events=4)
+    buffer = BufferedJournal(maximum_events=2)
     buffer.accept([_spec()], caller_id="operator", request_id="req-capacity-1")
     with pytest.raises(OverflowError, match="persistence queue full"):
         buffer.accept([_spec()], caller_id="operator", request_id="req-capacity-2")
@@ -327,17 +226,17 @@ def test_buffered_admission_reserves_terminal_event_capacity() -> None:
 
 def test_flock_rejects_second_process_owner(tmp_path: Path) -> None:
     db = tmp_path / "locked.db"
-    first = EventRepository(db)
+    first = SafetyStore(db)
     try:
         with pytest.raises(RepositoryError, match="owned by another process"):
-            EventRepository(db)
+            SafetyStore(db)
     finally:
         first.close()
 
 
 def test_pragmas_and_schema_on_real_database_file(tmp_path: Path) -> None:
     db = tmp_path / "p.db"
-    repository = EventRepository(db)
+    repository = SafetyStore(db)
     try:
         raw = sqlite3.connect(db)
         try:
@@ -346,7 +245,7 @@ def test_pragmas_and_schema_on_real_database_file(tmp_path: Path) -> None:
             names = {
                 row[0] for row in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
-            assert {"command_events", "repository_meta"} <= names
+            assert {"safety", "repository_meta", "command_task", "task_receipt"} == names
             assert "idempotency_keys" not in names
         finally:
             raw.close()
@@ -354,7 +253,7 @@ def test_pragmas_and_schema_on_real_database_file(tmp_path: Path) -> None:
         repository.close()
 
 
-def test_metrics_report_accepted_and_terminal_counts(repo: EventRepository) -> None:
+def test_metrics_report_accepted_and_terminal_counts(repo: SafetyStore) -> None:
     first = seed_accept(repo, [_spec()], caller_id="op")[0]
     seed_transition(repo, first.command_id, CommandState.CONNECTING)
     seed_transition(repo, first.command_id, CommandState.EXECUTING)
@@ -366,9 +265,9 @@ def test_metrics_report_accepted_and_terminal_counts(repo: EventRepository) -> N
     )
     seed_accept(repo, [_spec(point="b")], caller_id="op")
     metrics = repo.metrics()
-    assert metrics.accepted_total == 2
-    assert dict(metrics.terminal_counts).get("SUCCEEDED") == 1
-    assert metrics.pending_events >= 3
+    assert repo._db.execute(
+        "SELECT state,count(*) FROM safety GROUP BY state ORDER BY state"
+    ).fetchall() == [("ACCEPTED", 1), ("SUCCEEDED", 1)]
     assert metrics.used_bytes > 0
 
 
@@ -377,9 +276,7 @@ async def test_command_control_maps_service_boundaries(
 ) -> None:
     from commander.application.persistence import BufferedJournal, PersistenceWorker
 
-    repo = sqlite_writer.submit(
-        lambda: EventRepository(tmp_path / "ctrl.db", retention_seconds=1800)
-    ).result()
+    repo = sqlite_writer.submit(lambda: SafetyStore(tmp_path / "ctrl.db")).result()
     buffer = BufferedJournal()
     worker = PersistenceWorker(buffer, repo, sqlite_writer, interval=0.02, batch_size=500)
     worker.start()
@@ -422,9 +319,7 @@ async def test_control_accept_times_out_fail_closed_when_writer_blocked(
 
     from commander.application.persistence import BufferedJournal
 
-    repo = sqlite_writer.submit(
-        lambda: EventRepository(tmp_path / "cancel.db", retention_seconds=1800)
-    ).result()
+    repo = sqlite_writer.submit(lambda: SafetyStore(tmp_path / "cancel.db")).result()
     release = threading.Event()
     sqlite_writer.submit(lambda: release.wait(2.0))  # 占住唯一 writer 线程
     buffer = BufferedJournal()
@@ -436,7 +331,7 @@ async def test_control_accept_times_out_fail_closed_when_writer_blocked(
         elapsed = time.perf_counter() - started
         assert 0.3 <= elapsed < 1.0
         # 保守终态已写入内存缓冲（writer 恢复后随 worker 落盘）。
-        pending_ids = {event["command_id"] for event in buffer.snapshot(500)}
+        pending_ids = {event.command.command_id for event in buffer.pending_batch(500)}
         cached = [buffer.get_cached(cid) for cid in pending_ids]
         assert len(cached) == 1
         assert cached[0] is not None
@@ -456,23 +351,42 @@ def test_dispatch_evidence_preserves_first_native_write_across_restart(tmp_path:
     (command,) = buffer.accept([_spec()], caller_id="op", request_id="req")
     key = command.command_id
     instant = command.received_at + timedelta(microseconds=1)
-    buffer.record_dispatch(key, command.received_at)
+    buffer.record_dispatch(key, command.received_at, None)
     assert _must(buffer.get_cached(key)).dispatched_at is None
     buffer.transition(key, CommandState.CONNECTING)
     buffer.transition(key, CommandState.EXECUTING)
-    buffer.record_dispatch(key, instant)
-    buffer.record_dispatch(key, instant + timedelta(seconds=1))
+    buffer.record_dispatch(key, instant, None)
+    buffer.record_dispatch(key, instant + timedelta(seconds=1), None)
     buffer.transition(key, CommandState.UNKNOWN, outcome=CommandOutcome.UNKNOWN)
     assert _must(buffer.get_cached(key)).dispatched_at == instant
-    repository = EventRepository(path, retention_seconds=1800)
+    repository = SafetyStore(path)
     try:
-        repository.append_events(buffer.snapshot(500))
+        repository.save(buffer.pending_batch(500))
     finally:
         repository.close()
-    reopened = EventRepository(path, retention_seconds=1800)
+    reopened = SafetyStore(path)
     try:
         result = _must(reopened.get(key))
         assert result.state is CommandState.UNKNOWN
         assert result.dispatched_at == instant
     finally:
         reopened.close()
+
+
+def test_only_complete_expired_groups_can_be_reused(repo: SafetyStore) -> None:
+    a, b = seed_accept(repo, [_spec(), _spec(point="q")], caller_id="op")
+    seed_transition(repo, a.command_id, CommandState.EXECUTING)
+    seed_transition(
+        repo, a.command_id, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS
+    )
+    repo._db.execute("UPDATE safety SET until_ms=0")
+    seed_accept(repo, [_spec()], caller_id="op")
+    assert len(repo.get_request(a.request_id, "op")) == 2
+    repo.recover()
+    assert repo.unknown_commands_for_device(b.spec.device_id)
+    assert len(repo.get_request(a.request_id, "op")) == 2
+    ids = repo.unknown_commands_for_device(b.spec.device_id)
+    repo.commit_settlement(b.spec.device_id, ids)
+    repo._db.execute("UPDATE safety SET until_ms=0")
+    seed_accept(repo, [_spec()], caller_id="op")
+    assert not repo.get_request(a.request_id, "op")

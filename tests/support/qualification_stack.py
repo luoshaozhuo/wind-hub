@@ -23,12 +23,11 @@ from unittest.mock import patch
 
 import grpc
 import pytest
-from nats.errors import NoServersError
 
 from contracts import common_pb2 as common
 from contracts import configuration_pb2_grpc as rpc
 from tests.cross_module.build_candidate import build
-from tests.support.functional_preflight import prepare as audit
+from tests.support.functional_preflight import prepare as prepare_tasks
 from tests.support.functional_worlds import prepare
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -147,13 +146,18 @@ def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, A
         spec = config["services"][name]
         for key in ("depends_on", "profiles", "container_name"):
             spec.pop(key, None)
-        if role == "generator":
-            spec["volumes"].append(
-                {
-                    "type": "bind",
-                    "source": str(recordings),
-                    "target": "/app/data/data-generator/recordings",
-                }
+        if role in {"generator", "commander"}:
+            spec["entrypoint"] = ["python", "/observe_runtime.py"]
+            spec.setdefault("volumes", []).extend(
+                [
+                    {"type": "bind", "source": str(recordings), "target": "/observations"},
+                    {
+                        "type": "bind",
+                        "source": str(Path(__file__).with_name("observe_runtime.py").resolve()),
+                        "target": "/observe_runtime.py",
+                        "read_only": True,
+                    },
+                ]
             )
         port = INFRA[role] if role in INFRA else SERVICES[role][1]
         if role != "kafka":
@@ -515,24 +519,6 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                 os.environ[prefix + "TDENGINE_BASIC"] = base64.b64encode(b"root:taosdata").decode()
                 prepare_broker(entries["kafka"]["container"])
                 asyncio.run(prepare_streams(os.environ[prefix + "NATS_URL"]))
-                if "commander" in roles:
-                    deadline = time.monotonic() + 45
-                    while True:
-                        try:
-                            asyncio.run(
-                                audit(
-                                    world,
-                                    "audit",
-                                    nats_url=os.environ[prefix + "NATS_URL"],
-                                    single=profile == "energy_manager_loop",
-                                    matrix=profile == "control_matrix",
-                                )
-                            )
-                            break
-                        except (OSError, TimeoutError, NoServersError):
-                            if time.monotonic() >= deadline:
-                                raise
-                            time.sleep(1)
         for role in roles - set(INFRA) - {"quality_source"}:
             with grpc.insecure_channel(entries[role]["endpoint"]) as channel:
                 grpc.channel_ready_future(channel).result(timeout=65)
@@ -557,7 +543,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                 os.environ[prefix + key] = env["WIND_HUB_" + key]
             os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"] = env["WIND_HUB_COMMANDER_TASK_TOKEN"]
             asyncio.run(
-                audit(
+                prepare_tasks(
                     world, "start", single=True, commander_endpoint=entries["commander"]["endpoint"]
                 )
             )
@@ -568,7 +554,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
             if profile in CONTROL:
                 os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"] = env["WIND_HUB_COMMANDER_TASK_TOKEN"]
                 asyncio.run(
-                    audit(
+                    prepare_tasks(
                         world,
                         "start",
                         commander_endpoint=entries["commander"]["endpoint"],

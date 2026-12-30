@@ -466,3 +466,43 @@ async def test_cancelled_redis_reply_cannot_confirm_next_conflict(
         result = await chain.writer.write_batch((conflict,))
         assert not result.delivered and result.permanent == (0,)
         assert await chain.value() == item.value
+
+
+async def test_quota_delay_refreshes_sample_without_extending_expiry(redis_service: str) -> None:
+    """配额等待超过旧样本有效期时，以取得配额时的最新值及原绝对过期时间落库。"""
+    async with _Chain(redis_service) as chain:
+        quota = OutputQuota(
+            global_capacity=1, sink_capacities={"redis": 1}, endpoints={"redis": "r"}
+        )
+        target = _SerializedTarget(chain.writer, timeout_ms=500, quota=quota, sink_id="redis")
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def occupy() -> None:
+            entered.set()
+            await release.wait()
+
+        holding = asyncio.create_task(quota.run("redis", occupy))
+        await entered.wait()
+        sample = _sample(sample_time=datetime.now(UTC), max_staleness_ms=500)
+        writing = asyncio.create_task(target.write_latest(lambda limit: (sample,)))
+        try:
+            async with asyncio.timeout(1):
+                while not target._lock.locked():
+                    await asyncio.sleep(0)
+            await asyncio.sleep(0.55)
+            assert await chain.value() is None
+            sample = _sample(
+                sample_time=datetime.now(UTC), sample_id="s2", value=2.0, max_staleness_ms=500
+            )
+            await asyncio.sleep(0.1)
+        finally:
+            release.set()
+            await holding
+            outcome = await writing
+        assert await chain.value() == 2.0
+        assert outcome.delivered == (0,)
+        assert 0 < await chain.reader.pttl(chain.key()) <= 410
+        await asyncio.sleep(0.45)
+        assert await chain.value() is None
+        await quota.require_safe_shutdown()

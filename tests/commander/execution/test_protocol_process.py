@@ -9,6 +9,7 @@ import struct
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from typing import Any
 
 import grpc
 import pytest
@@ -19,7 +20,7 @@ from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.queued_executor import QueuedExecutor
 from commander.domain.command import CommandState
 from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
-from commander.infrastructure.persistence.event_repository import EventRepository, RepositoryError
+from commander.infrastructure.persistence.safety_store import RepositoryError, SafetyStore
 from contracts import commander_pb2_grpc as rpc
 from tests.commander.component_helpers import make_spec, prepare_write, wait_for_result
 from tests.core.protocol.conftest import iec104_driver, modbus_driver
@@ -52,6 +53,7 @@ def _peer_process(protocol, pipe, entered, release):
             return result
 
     async def run():
+        server: Any
         if protocol == "modbus":
             server = MeteredModbus(port=free_port())
             port = server.port
@@ -60,7 +62,7 @@ def _peer_process(protocol, pipe, entered, release):
 
             from tests.fixtures.servers.iec104_control_server import IEC104ControlServer
 
-            class Witness(deque):
+            class Witness(deque[Any]):
                 def append(self, record):
                     super().append(record)
                     entered.set()
@@ -149,6 +151,7 @@ async def _peer(protocol, *, blocked=False):
 
 
 async def _native(protocol, port):
+    driver: Any
     if protocol == "ads":
         from core.application.settings import ADSLocalConfig
         from core.domain import ConnectionEndpoint
@@ -189,7 +192,7 @@ async def test_native_write_order_and_request_replay(control, protocol):
                 request = {"caller_id": "operator", "request_id": f"wire-{index}"}
                 (command,) = await executor.accept([spec], **request)
                 result = await wait_for_result(executor, command, timeout=10)
-                assert result.state is CommandState.SUCCEEDED, (
+                assert result and result.state is CommandState.SUCCEEDED, (
                     protocol,
                     index,
                     result.error_code,
@@ -220,6 +223,7 @@ def _writer_process(
         driver = native if protocol != "modbus" else modbus_driver(port, timeout=10)
         if cut is None:
             return driver
+        assert driver is not None
         native_write = driver.write_one
 
         async def interrupted(write):
@@ -235,7 +239,7 @@ def _writer_process(
                 await asyncio.Event().wait()
             return result
 
-        driver.write_one = interrupted
+        vars(driver)["write_one"] = interrupted
         return driver
 
     native = None
@@ -250,7 +254,7 @@ def _writer_process(
         loop.add_signal_handler(signal.SIGTERM, stop.set)
         with ThreadPoolExecutor(max_workers=1) as writer:
             try:
-                journal = await loop.run_in_executor(writer, EventRepository, path)
+                journal = await loop.run_in_executor(writer, SafetyStore, path)
             except RepositoryError as exc:
                 assert "owned by another process" in str(exc)
                 pipe.send("excluded")
@@ -379,7 +383,7 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
             try:
                 async with asyncio.timeout(4):
                     while not db.execute(
-                        "SELECT 1 FROM command_events WHERE command_id=? AND event_kind='ACCEPTED'",
+                        "SELECT 1 FROM safety WHERE id=?",
                         (identity,),
                     ).fetchone():
                         await asyncio.sleep(0.02)
@@ -388,11 +392,12 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
             writer.kill()
             await asyncio.to_thread(writer.join, 5)
             assert writer.exitcode == -signal.SIGKILL
-            journal = EventRepository(path)
+            journal = SafetyStore(path)
             try:
                 assert journal.recover() == (identity,)
                 assert journal.recovery_blocked_devices() == frozenset({"WT01"})
-                assert journal.get(identity).state is CommandState.UNKNOWN
+                saved = journal.get(identity)
+                assert saved and saved.state is CommandState.UNKNOWN
                 release.set()
                 if protocol == "modbus":
                     observer = modbus_driver(port)
@@ -406,7 +411,8 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
                     finally:
                         await observer.close()
                 assert journal.recover() == ()
-                assert journal.get(identity).state is CommandState.UNKNOWN
+                saved = journal.get(identity)
+                assert saved and saved.state is CommandState.UNKNOWN
                 assert not journal.has_settlement(identity)
                 assert await read() == expected
             finally:
@@ -474,7 +480,7 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
             device_models={"model": SimpleNamespace(point_table_id="table")},
             point_tables={"table": SimpleNamespace(protocol=SimpleNamespace(name="MODBUS"))},
         )
-        service = SimpleNamespace(
+        service: Any = SimpleNamespace(
             executor=executor,
             control=control,
             metrics=CommandMetrics(),
@@ -532,7 +538,7 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
             record = await _terminal(forwarder, "wire-1", timeout=6)
             assert record.state is ForwardState.ACCEPTED and record.command_id
             result = await asyncio.wait_for(executor.wait(record.command_id), 8)
-            assert result.state is CommandState.SUCCEEDED
+            assert result and result.state is CommandState.SUCCEEDED
             assert result.command.spec.config_reference == revision
             assert (await forwarder.get_command_result(record.command_id)).state == "SUCCEEDED"
             assert (await driver.read_one("command")).value == 23

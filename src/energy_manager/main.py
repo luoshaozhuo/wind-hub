@@ -8,11 +8,13 @@ import logging
 import grpc
 
 from core.infrastructure.process_gc import freeze_startup_objects
+from core.infrastructure.record_runtime import producing
 from energy_manager.bootstrap import serve
 
 _LOG = logging.getLogger(__name__)
 
 
+@producing("energy-manager")
 def main() -> int:
     freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)

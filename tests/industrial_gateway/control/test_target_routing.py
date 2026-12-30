@@ -155,7 +155,7 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
         observability=Observability(),
     )
     await callbacks["write"]("ctrlActPow", 450.0)
-    assert captured == [runtime.write_events[-1].event_id]
+    assert len(captured) == 1 and captured[0]
     assert writes == [("g1", f'variable="ctrlActPow" protocol write event {captured[0]}')]
     assert runtime.instances["g1"].config.protocol == "modbus"
     assert observed == [(target_device_id, "active_power_setpoint", 450000.0)]

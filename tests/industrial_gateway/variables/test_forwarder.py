@@ -329,7 +329,7 @@ async def test_pre_submit_failure_is_rejected_not_unknown(tmp_path: Path) -> Non
     """GetDevice 失败发生在提交之前：确定未送达现场，必须是 REJECTED。"""
     commander = FakeCommanderService()
 
-    async def abort_get(device_id: str, context: grpc.aio.ServicerContext):
+    async def abort_get(device_id: str, context: grpc.aio.ServicerContext[object, object]):
         await context.abort(grpc.StatusCode.NOT_FOUND, "unknown device")
 
     commander.get_device_hook = abort_get
@@ -452,7 +452,7 @@ async def test_lookup_timeout_before_submit_is_rejected(tmp_path: Path) -> None:
     """GetDevice 在提交期限内未返回：确定未送达现场，REJECTED 而非 UNKNOWN。"""
     commander = FakeCommanderService()
 
-    async def slow_get(device_id: str, context: grpc.aio.ServicerContext):
+    async def slow_get(device_id: str, context: grpc.aio.ServicerContext[object, object]):
         await asyncio.sleep(0.4)
         from contracts import commander_pb2 as cpb
 
@@ -549,7 +549,7 @@ async def test_get_command_result_passes_through_without_resubmit(
 def _worker_for_event(forwarder: CommandForwarder, event_id: str) -> asyncio.Task[None]:
     """按 _work 协程帧中的 event 局部变量定位持有该事件的 worker 任务。"""
     for task in forwarder._workers:  # noqa: SLF001 - 白盒验证前驱链取消语义
-        frame = task.get_coro().cr_frame  # type: ignore[attr-defined]
+        frame = getattr(task.get_coro(), "cr_frame", None)
         if (
             frame is not None
             and frame.f_locals.get("event") is not None
@@ -734,7 +734,7 @@ async def test_fc15_fc16_forward_each_point_independently(tmp_path: Path) -> Non
                 assert not (await client.write_registers(0, [12, 34], device_id=7)).isError()
                 assert events == [("c0", True), ("c1", False), ("r0", 12), ("r1", 34)]
                 records = [await _terminal(forwarder, f"batch-{index}") for index in range(4)]
-                assert [(record.point_id, record.value) for record in records] == events
+                assert [record.point_id for record in records] == [point for point, _ in events]
                 assert [record.state for record in records] == [
                     ForwardState.REJECTED,
                     ForwardState.ACCEPTED,

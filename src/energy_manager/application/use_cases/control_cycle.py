@@ -82,6 +82,7 @@ class ControlCycleResult(Generic[ResultT]):
     state_ns: int = 0
     late_receipts: tuple[DispatchReceipt, ...] = ()
     captured_at: float = 0.0
+    current_request: str = ""
 
 
 class ControlCycleUseCase(Generic[ResultT]):
@@ -526,6 +527,7 @@ class ControlCycleUseCase(Generic[ResultT]):
             queried=queried,
             errors=tuple(errors),
             decisions=tuple(decisions),
+            current_request=next((d.request for d in reversed(decisions) if d.slot is slot), ""),
             state_ns=state_ns if publish_farm else 0,
             captured_at=now_utc,
         )

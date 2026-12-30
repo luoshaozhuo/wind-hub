@@ -29,6 +29,7 @@ from commander.application.device_queue import (
 from commander.application.io_ownership import Permits, Sessions, confirm_remote
 from commander.application.ports.write import (
     AuthorizedWriteSession,
+    ExpiredBeforeSendError,
     OperationCheck,
     ReplySession,
     SessionFactory,
@@ -347,38 +348,48 @@ class QueuedExecutor:
             if continuous:
                 for bucket in groups.values():
                     bucket.clear()
+            deadlines: dict[float, list[str]] = defaultdict(list)
+            base = loop.time()
+            wall = datetime.now(UTC)
             for command, write in zip(accepted, writes, strict=True):
                 spec = command.spec
                 replaceable = spec.device_id in replaceable_devices
                 key = (spec.device_id, spec.point_id)
+                deadline = started + self._queue_timeout
+                if spec.expires_at is not None:
+                    deadline = min(deadline, base + (spec.expires_at - wall).total_seconds())
+                deadlines[deadline].append(command.command_id)
                 cached = self._slots.get(key) if continuous else None
                 if cached is not None and cached.done and cached.gate_acquired and replaceable:
                     entry = cached
-                    entry.reset(command, write, started + self._queue_timeout)
+                    entry.reset(command, write, deadline)
                 else:
-                    entry = QueueEntry(
-                        command, write, started + self._queue_timeout, replaceable=replaceable
-                    )
+                    entry = QueueEntry(command, write, deadline, replaceable=replaceable)
                     if continuous and replaceable:
                         self._slots[key] = entry
                 self._entries[command.command_id] = entry
                 self._queues[command.spec.device_id].append(entry)
                 self._occupancy.add(command)
-            # 整批共用截止时刻，只保留身份，避免定时器持有设备和写入对象。
-            ids = tuple(c.command_id for c in accepted)
-
-            def expire_batch() -> None:
-                self._timers.discard(timer)
-                for ident in ids:
-                    current = self._entries.get(ident)
-                    if current is not None and not current.gate_acquired and not current.done:
-                        self._schedule_expiry(current)
-
-            timer = loop.call_at(started + self._queue_timeout, expire_batch)
-            self._timers.add(timer)
+            for due, identities in deadlines.items():
+                self._schedule_deadline(loop, due, identities)
             for device_id in groups:
                 self._ensure_worker(device_id)
             return accepted
+
+    def _schedule_deadline(
+        self, loop: asyncio.AbstractEventLoop, due: float, identities: list[str]
+    ) -> None:
+        """同截止时刻只用一个定时器，混合批次逐项释放未发请求。"""
+
+        def expire_batch() -> None:
+            self._timers.discard(timer)
+            for ident in identities:
+                current = self._entries.get(ident)
+                if current is not None and not current.gate_acquired and not current.done:
+                    self._schedule_expiry(current)
+
+        timer = loop.call_at(due, expire_batch)
+        self._timers.add(timer)
 
     async def _terminate_queued(self, entry: QueueEntry, state: CommandState, code: str) -> None:
         if entry.done or entry.terminal_in_queue:
@@ -408,6 +419,11 @@ class QueuedExecutor:
         self._deadline_tasks.add(task)
         task.add_done_callback(self._deadline_tasks.discard)
 
+    async def _expire_unsent(self, entry: QueueEntry) -> None:
+        expiry = entry.command.spec.expires_at
+        code = "EXPIRED" if expiry is not None and expiry <= datetime.now(UTC) else "QUEUE_TIMEOUT"
+        await self._terminate_queued(entry, CommandState.EXPIRED, code)
+
     async def _expire_queued(self, entry: QueueEntry, ident: str) -> None:
         if entry.command.command_id != ident:
             return
@@ -422,7 +438,7 @@ class QueuedExecutor:
                 or state.state is not CommandState.ACCEPTED
             ):
                 return
-            await self._terminate_queued(entry, CommandState.EXPIRED, "QUEUE_TIMEOUT")
+            await self._expire_unsent(entry)
         except Exception as exc:
             self._fail_waiters(exc)
 
@@ -629,7 +645,7 @@ class QueuedExecutor:
             await self._terminate_queued(entry, CommandState.INTERRUPTED, "CONFIG_RELOADING")
             return False
         if queued and entry.deadline <= time.monotonic():
-            await self._terminate_queued(entry, CommandState.EXPIRED, "QUEUE_TIMEOUT")
+            await self._expire_unsent(entry)
             return False
         if not self._authorize(entry.command.spec):
             await self._terminate_queued(
@@ -653,7 +669,7 @@ class QueuedExecutor:
         # Only the FIFO head competes for a global connection/write permit.
         if not await self._permits.acquire(entry):
             if not entry.terminal_in_queue:
-                await self._terminate_queued(entry, CommandState.EXPIRED, "QUEUE_TIMEOUT")
+                await self._expire_unsent(entry)
             return
 
         # A global permit ends queue waiting; subsequent connect is not queue time.
@@ -760,6 +776,7 @@ class QueuedExecutor:
                                 tuple(item.command.command_id for item in group),
                                 exc.results,
                                 "TASK_STOPPED",
+                                expired_unsent=isinstance(exc.cause, ExpiredBeforeSendError),
                                 unsettled=False,
                                 current_unconfirmed=False,
                                 started_count=budget.started,

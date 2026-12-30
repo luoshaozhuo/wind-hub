@@ -267,15 +267,12 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
         "示例指令服务",
         50052,
         sqlite_path="/tmp/windhub-demo/commander.sqlite3",
-        audit_nats_servers='["nats://nats.example.invalid:4222"]',
     )
     service(
         "serv_data_generator",
         "demo_generator",
         "示例数据发生器",
         50061,
-        recording_directory="/tmp/windhub-demo/recordings",
-        recording_enabled=0,
     )
     for index, (category, device) in enumerate(first_devices.items()):
         gateway = f"demo_gateway_{category}"

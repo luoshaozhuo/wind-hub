@@ -38,7 +38,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_late_native_write_after_kill_cannot_be_replayed",
         "tests/data_generator/models/test_late_command_process.py"
         "::test_commander_kill_before_physical_step",
-        "tests/commander/audit/test_persistence_service_health.py"
+        "tests/commander/safety/test_persistence_service_health.py"
         "::test_cold_native_route_without_gateway",
     ),
     "CLI-TC-04": (
@@ -366,6 +366,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/e2e/test_runtime_reload.py::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
+        "tests/e2e/test_storage_levels.py" "::test_three_levels_share_physical_sample_times",
         "tests/e2e/test_storage_levels.py"
         "::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]",
         "tests/e2e/test_storage_levels.py"
@@ -574,6 +575,37 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-01]",
     ),
     "R-5": (
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_cancelled_redis_reply_cannot_confirm_next_conflict",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_invalidations_expire_value_but_keep_order_across_writers",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_missing_cannot_inherit_a_different_point_table",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_missing_retains_measurement_and_fences_delayed_recovery",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_mixed_batch_fences_only_affected_point",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_nonfinite_value_rejects_entire_redis_batch[-inf]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_nonfinite_value_rejects_entire_redis_batch[inf]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_nonfinite_value_rejects_entire_redis_batch[nan]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_null_with_good_flag_cannot_be_a_valid_measurement",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_quality_fence_expires_without_duplicate_renewal",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_quota_delay_refreshes_sample_without_extending_expiry",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_payload_preserves_scalar[-9223372036854775808]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_payload_preserves_scalar[1.2e-25]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_payload_preserves_scalar[18446744073709551615]",
+        "tests/sink_service/redis/test_redis_ttl.py" "::test_redis_payload_preserves_scalar[True]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_payload_preserves_scalar[\\u98ce\\u673a\\n\\u6d4b\\u70b9]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_staleness_window_sets_absolute_expiry_and_the_key_expires",
         "tests/sink_service/redis/test_redis_ttl.py"

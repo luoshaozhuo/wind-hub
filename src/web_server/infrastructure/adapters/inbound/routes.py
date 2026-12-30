@@ -1,11 +1,13 @@
 """HTTP 操作防重及审计。"""
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
 import secrets
 import sqlite3
+import time
 from collections.abc import Callable, Coroutine
 from contextlib import suppress
 from typing import Any
@@ -15,6 +17,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
+from core.application import records
+from core.configuration.run_records import identity
 from web_server.application.use_cases.operations import begin_operation
 from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.persistence.operations import replay, reserve
@@ -54,6 +58,8 @@ async def bounded_body(r: Request) -> bytes:
 
 
 def audit(r: Request, result: str) -> None:
+    started = time.time_ns() // 1000
+    began = time.monotonic_ns()
     append_audit(
         r.app.state.db,
         result,
@@ -64,6 +70,21 @@ def audit(r: Request, result: str) -> None:
         path=r.url.path,
         source=r.client.host if r.client else "",
     )
+
+    if records.enabled():
+        records.capture(
+            lambda target: target.submit(
+                started,
+                (
+                    identity(r.state.actor),
+                    identity(r.method, 31),
+                    identity(r.url.path),
+                    hashlib.sha256(str(r.state.op).encode()).digest(),
+                    identity(result, 8),
+                    (time.monotonic_ns() - began) // 1000,
+                ),
+            )
+        )
 
 
 def begin(r: Request, body: bytes) -> Response | None:

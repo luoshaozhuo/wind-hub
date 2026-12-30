@@ -28,10 +28,11 @@ it('原生配置库 预览模板和正式设计的全部 SQL 一致', () => {
       .replace(/[ \t]+$/gm, '')
       .trim(),
   )
+  expect(ddl).not.toContain('serv_commander_nats_urls_')
   for (const [kind, count] of [
     ['TABLE', 60],
     ['VIEW', 30],
-    ['TRIGGER', 64],
+    ['TRIGGER', 62],
   ] as const)
     expect(ddl.match(new RegExp('CREATE ' + kind + ' ', 'gi'))).toHaveLength(count)
 })

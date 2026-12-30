@@ -23,6 +23,7 @@ def serial_terminal_changes(
     unsettled: bool,
     current_unconfirmed: bool = True,
     started_count: int | None = None,
+    expired_unsent: bool = False,
 ) -> tuple[tuple[str, CommandState, CommandOutcome, str | None], ...]:
     changes: list[tuple[str, CommandState, CommandOutcome, str | None]] = []
     for index, member in enumerate(group):
@@ -64,6 +65,8 @@ def serial_terminal_changes(
                 CommandOutcome.NOT_SENT,
                 "BATCH_ABORTED_NOT_SENT",
             )
+        if expired_unsent and outcome is CommandOutcome.NOT_SENT:
+            state, code = CommandState.EXPIRED, "EXPIRED_BEFORE_WRITE"
         changes.append((member, state, outcome, code))
     return tuple(changes)
 

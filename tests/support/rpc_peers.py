@@ -20,6 +20,7 @@ class RuntimeConfigurationPeer(configuration_pb2_grpc.ConfigurationServiceServic
     """仅允许测试对端提供运行配置，可按需提供数据库信息。"""
 
     GetDatabaseInfo = inactive_rpc
+    RecordTasks = inactive_rpc
     GetViewSchema = inactive_rpc
     CheckDatabase = inactive_rpc
     ExportDatabase = inactive_stream

@@ -21,7 +21,7 @@ from commander.application.service_lifecycle import CommanderService
 from commander.domain.command import AcceptedCommand, CommandSpec
 from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
 from commander.infrastructure.adapters.outbound.protocol import ProtocolSession
-from commander.infrastructure.persistence.event_repository import EventRepository
+from commander.infrastructure.persistence.safety_store import SafetyStore
 from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_rpc
 from core.domain import ConnectionEndpoint
@@ -58,7 +58,7 @@ def _command(command_id: str, *, ttl_seconds: float = 5.0) -> AcceptedCommand:
 async def _dispatcher(path: Path, target: int, *, write_timeout: float = 15, pause=None):
     loop = asyncio.get_running_loop()
     with ThreadPoolExecutor(max_workers=1) as writer:
-        journal = await loop.run_in_executor(writer, EventRepository, path)
+        journal = await loop.run_in_executor(writer, SafetyStore, path)
         await loop.run_in_executor(writer, journal.recover)
         blocked = await loop.run_in_executor(writer, journal.recovery_blocked_devices)
         sequence = await loop.run_in_executor(writer, journal.latest_receive_seq)
@@ -148,7 +148,7 @@ def _session(device, port, pause):
             pause.set()
             await asyncio.Event().wait()
 
-        driver.write_one = blocked
+        vars(driver)["write_one"] = blocked
     return ProtocolSession(device, driver, protocol="modbus")
 
 

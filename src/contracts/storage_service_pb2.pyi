@@ -1173,3 +1173,63 @@ class ExportBlock(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___ExportBlock: _TypeAlias = ExportBlock  # noqa: Y015
+
+@_typing.final
+class RunRecordQuery(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    ROLE_FIELD_NUMBER: _builtins.int
+    FROM_US_FIELD_NUMBER: _builtins.int
+    TO_US_FIELD_NUMBER: _builtins.int
+    RECORD_ID_FIELD_NUMBER: _builtins.int
+    LIMIT_FIELD_NUMBER: _builtins.int
+    farm_id: _builtins.str
+    role: _builtins.str
+    from_us: _builtins.int
+    to_us: _builtins.int
+    record_id: _builtins.int
+    limit: _builtins.int
+    def __init__(
+        self,
+        *,
+        farm_id: _builtins.str = ...,
+        role: _builtins.str = ...,
+        from_us: _builtins.int = ...,
+        to_us: _builtins.int = ...,
+        record_id: _builtins.int = ...,
+        limit: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["farm_id", b"farm_id", "from_us", b"from_us", "limit", b"limit", "record_id", b"record_id", "role", b"role", "to_us", b"to_us"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RunRecordQuery: _TypeAlias = RunRecordQuery  # noqa: Y015
+
+@_typing.final
+class RunRecordPage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    RECORDS_JSON_FIELD_NUMBER: _builtins.int
+    WRITTEN_FIELD_NUMBER: _builtins.int
+    DISCARDED_FIELD_NUMBER: _builtins.int
+    written: _builtins.int
+    discarded: _builtins.int
+    @_builtins.property
+    def records_json(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        records_json: _abc.Iterable[_builtins.str] | None = ...,
+        written: _builtins.int = ...,
+        discarded: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["discarded", b"discarded", "records_json", b"records_json", "written", b"written"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RunRecordPage: _TypeAlias = RunRecordPage  # noqa: Y015

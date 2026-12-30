@@ -36,6 +36,9 @@ def _runtime() -> tuple[CurrentReliableDeliveryRuntime, _Adapter, _Client]:
     adapter = _Adapter()
     client = _Client()
     runtime._stop = asyncio.Event()
+    runtime._wake = asyncio.Event()
+    runtime.buffer = Mock()
+    runtime.buffer.budget.drain_ms = 1000
     runtime._task = None
     runtime._adapter = cast(Any, adapter)
     runtime._client = cast(Any, client)

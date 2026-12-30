@@ -39,10 +39,10 @@ class StorageServiceStub:
                 request_serializer=contracts_dot_storage__service__pb2.ExportReadRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.ExportBlock.FromString,
                 _registered_method=True)
-        self.AppendControl = channel.unary_unary(
-                '/windhub.storage.StorageService/AppendControl',
-                request_serializer=contracts_dot_storage__service__pb2.ControlBatch.SerializeToString,
-                response_deserializer=contracts_dot_storage__service__pb2.ArchiveAck.FromString,
+        self.QueryRunRecords = channel.unary_unary(
+                '/windhub.storage.StorageService/QueryRunRecords',
+                request_serializer=contracts_dot_storage__service__pb2.RunRecordQuery.SerializeToString,
+                response_deserializer=contracts_dot_storage__service__pb2.RunRecordPage.FromString,
                 _registered_method=True)
         self.QueryControl = channel.unary_unary(
                 '/windhub.storage.StorageService/QueryControl',
@@ -110,7 +110,7 @@ class StorageServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def AppendControl(self, request, context):
+    def QueryRunRecords(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -190,10 +190,10 @@ def add_StorageServiceServicer_to_server(servicer, server):
                     request_deserializer=contracts_dot_storage__service__pb2.ExportReadRequest.FromString,
                     response_serializer=contracts_dot_storage__service__pb2.ExportBlock.SerializeToString,
             ),
-            'AppendControl': grpc.unary_unary_rpc_method_handler(
-                    servicer.AppendControl,
-                    request_deserializer=contracts_dot_storage__service__pb2.ControlBatch.FromString,
-                    response_serializer=contracts_dot_storage__service__pb2.ArchiveAck.SerializeToString,
+            'QueryRunRecords': grpc.unary_unary_rpc_method_handler(
+                    servicer.QueryRunRecords,
+                    request_deserializer=contracts_dot_storage__service__pb2.RunRecordQuery.FromString,
+                    response_serializer=contracts_dot_storage__service__pb2.RunRecordPage.SerializeToString,
             ),
             'QueryControl': grpc.unary_unary_rpc_method_handler(
                     servicer.QueryControl,
@@ -289,7 +289,7 @@ class StorageService:
             _registered_method=True)
 
     @staticmethod
-    def AppendControl(request,
+    def QueryRunRecords(request,
             target,
             options=(),
             channel_credentials=None,
@@ -302,9 +302,9 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.StorageService/AppendControl',
-            contracts_dot_storage__service__pb2.ControlBatch.SerializeToString,
-            contracts_dot_storage__service__pb2.ArchiveAck.FromString,
+            '/windhub.storage.StorageService/QueryRunRecords',
+            contracts_dot_storage__service__pb2.RunRecordQuery.SerializeToString,
+            contracts_dot_storage__service__pb2.RunRecordPage.FromString,
             options,
             channel_credentials,
             insecure,

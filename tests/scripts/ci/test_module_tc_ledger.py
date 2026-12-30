@@ -247,20 +247,20 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_reliable_30_devices_load_has_no_silent_loss",
         ),
     },
-    # --- commander：CMD-TC-01 生命周期与在途责任；TC-02 安全受理执行审计；
+    # --- commander：CMD-TC-01 生命周期与在途责任；TC-02 安全受理、执行与时标；
     # TC-03 查询设备/变量/命令状态；TC-04 安全更新配置确认生效 ---
     "commander": {
         "CMD-TC-01": (
-            "tests/commander/audit/test_event_repository.py"
+            "tests/commander/safety/test_safety_store.py"
             "::test_recover_all_unfinished_commands_are_conservatively_unknown",
-            "tests/commander/audit/test_event_repository.py"
+            "tests/commander/safety/test_safety_store.py"
             "::test_recovery_survives_process_restart_with_real_reopen",
-            "tests/commander/audit/test_persistence_service_health.py"
+            "tests/commander/safety/test_persistence_service_health.py"
             "::test_stop_reports_persistence_queue_when_drain_times_out",
             "tests/commander/execution/test_r1f1_control_safety.py"
             "::test_close_during_durable_admission_terminalizes_accepted_commands",
-            "tests/commander/audit/test_recovery_repository.py"
-            "::test_unknown_retained_until_settlement_and_audit",
+            "tests/commander/safety/test_recovery_repository.py"
+            "::test_unknown_retained_until_settlement_and_reopen",
             "tests/commander/execution/test_gateway_simulation_session.py"
             "::test_kill_during_gateway_write_and_reconcile[False]",
         ),
@@ -273,10 +273,10 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_fifo_order_within_one_device_and_parallel_devices",
             "tests/commander/execution/test_queued_executor.py"
             "::test_write_timeout_marks_unknown_blocks_device_and_retains_permit",
-            "tests/commander/audit/test_sqlite_writer_concurrency.py"
+            "tests/commander/safety/test_sqlite_writer_concurrency.py"
             "::test_memory_t2_is_recorded_before_any_native_write",
-            "tests/commander/audit/test_audit_delivery.py"
-            "::test_publishes_in_event_seq_order_and_marks_outbox",
+            "tests/commander/execution/test_queued_executor.py"
+            "::test_item_deadline_frees_queue_before_unrelated_timeout",
         ),
         "CMD-TC-03": (
             "tests/commander/execution/test_unknown_settlement.py"
@@ -565,7 +565,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "TC-07": (
             "tests/energy_evaluator/test_crash.py::test_transaction_exit[before]",
             "tests/energy_evaluator/test_crash.py::test_transaction_exit[after]",
-            "tests/energy_evaluator/test_storage_scan.py::test_storage_outage_then_recovery_replay_and_steps",
+            "tests/energy_evaluator/test_storage_scan.py::test_storage_outage_then_recovery_replay_and_steps[False]",
+            "tests/energy_evaluator/test_storage_scan.py::test_storage_outage_then_recovery_replay_and_steps[True]",
             "tests/energy_evaluator/test_storage_scan.py::test_cross_minute_confirmation_keeps_prior_clock",
         ),
         "TC-08": (
@@ -839,19 +840,19 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/execution/test_protocol_process.py",
             "tests/data_generator/models/test_late_command_process.py",
             "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
-            "tests/commander/audit/test_event_repository.py",
-            "tests/commander/audit/test_persistence_service_health.py",
+            "tests/commander/safety/test_safety_store.py",
+            "tests/commander/safety/test_persistence_service_health.py",
             "tests/commander/execution/test_r1f1_control_safety.py",
-            "tests/commander/audit/test_recovery_repository.py",
+            "tests/commander/safety/test_recovery_repository.py",
             "tests/commander/execution/test_gateway_simulation_session.py",
         ),
         "CMD-TC-02": (
             "tests/commander/execution/test_protocol_process.py",
-            "tests/commander/audit/test_real_jetstream.py",
+            "tests/cross_module/test_trace_handoff.py",
             "tests/commander/admission/test_request_idempotency_real_sqlite.py",
             "tests/commander/execution/test_queued_executor.py",
-            "tests/commander/audit/test_sqlite_writer_concurrency.py",
-            "tests/commander/audit/test_audit_delivery.py",
+            "tests/commander/safety/test_sqlite_writer_concurrency.py",
+            "tests/commander/safety/test_cleanup_and_shutdown.py",
         ),
         "CMD-TC-03": (
             "tests/commander/execution/test_cli_receipt.py",
@@ -1083,7 +1084,12 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         (
             "energy_evaluator",
             "TC-07",
-            "tests/energy_evaluator/test_storage_scan.py::test_stopped_task_rejects_stale_scan",
+            "tests/energy_evaluator/test_storage_scan.py::test_stopped_task_rejects_stale_scan[False]",
+        ),
+        (
+            "energy_evaluator",
+            "TC-07",
+            "tests/energy_evaluator/test_storage_scan.py::test_stopped_task_rejects_stale_scan[True]",
         ),
         (
             "commander",

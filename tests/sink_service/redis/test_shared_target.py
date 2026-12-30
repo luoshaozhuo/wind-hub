@@ -5,6 +5,7 @@ import asyncio
 import pytest
 
 from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.output_quota import OutputQuota
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisBatchOutcome
 from sink_service.infrastructure.realtime_runtime import _SerializedTarget
@@ -77,3 +78,78 @@ async def test_shared_redis_batch_limit_and_cancel() -> None:
             await cancelled
     await asyncio.gather(*(send(n) for n in (13, 20, 15, 16, 2, 4, 3, 760)))
     assert writer.calls == [500, 333]
+
+
+async def test_shared_timeout_is_unknown_and_blocks_following_write() -> None:
+    release = asyncio.Event()
+
+    class Slow(Writer):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            self.calls.append(len(samples))
+            await release.wait()
+            indexes = tuple(range(len(samples)))
+            return BatchOutcome(indexes, indexes)
+
+    writer = Slow()
+    target = _SerializedTarget(writer, timeout_ms=1)
+
+    async def submit() -> BatchOutcome:
+        return await target.write_latest(lambda limit: (_point("p", "a"),))
+
+    try:
+        first, second = await asyncio.gather(submit(), submit())
+        assert writer.calls == [2]
+        assert not first.settled and not second.settled
+        assert first.native_unknown and second.native_unknown
+        blocked = await submit()
+        assert not blocked.delivered and not blocked.settled and not blocked.native_unknown
+        assert writer.calls == [2]
+    finally:
+        release.set()
+        if target._unsettled is not None:
+            await target._unsettled
+    assert (await submit()).delivered == (0,)
+    assert writer.calls == [2, 1]
+    await target.close()
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+async def test_quota_wait_uses_latest_and_timeout_never_submits(timeout: bool) -> None:
+    """待配额期间只用最新样本。未获配额的超时批不得在返回后启动写入。"""
+    quota = OutputQuota(global_capacity=1, sink_capacities={"redis": 1}, endpoints={"redis": "r"})
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    observed: list[str] = []
+
+    async def occupy() -> None:
+        entered.set()
+        await release.wait()
+
+    class Capture(Writer):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            observed.extend(sample.sample_id for sample in samples)
+            return BatchOutcome((0,), (0,))
+
+    target = _SerializedTarget(Capture(), timeout_ms=100, quota=quota, sink_id="redis")
+    holding = asyncio.create_task(quota.run("redis", occupy))
+    await entered.wait()
+    latest = _point("p", "old")
+    delivery = asyncio.create_task(target.write_latest(lambda limit: (latest,)))
+    try:
+        async with asyncio.timeout(1):
+            while not target._lock.locked():
+                await asyncio.sleep(0)
+        await asyncio.sleep(0.02)
+        latest = _point("p", "new")
+        if timeout:
+            result = await delivery
+            assert result.error and not result.settled
+    finally:
+        release.set()
+        await holding
+        result = await delivery
+        await target.close()
+    assert observed == ([] if timeout else [latest.sample_id])
+    assert not result.native_unknown
+    assert result.delivered == (() if timeout else (0,))
+    await quota.require_safe_shutdown()

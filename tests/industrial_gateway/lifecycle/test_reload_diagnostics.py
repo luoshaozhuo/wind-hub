@@ -20,6 +20,7 @@ from industrial_gateway.infrastructure.adapters.inbound.grpc.service import Gate
 from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import RegisterMapping
 from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
 from industrial_gateway.infrastructure.observability import GatewayObservability
+from tests.support.gateway_writes import write_ids
 from tests.support.process import free_port
 
 pytestmark = [
@@ -73,11 +74,14 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
     )
     server = grpc.aio.server()
     rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(runtime), server)
+    from unittest.mock import Mock
+
+    endpoint_runtime: Any = runtime
     common_rpc.add_CommonServiceServicer_to_server(
-        GatewayCommonService(runtime, None, "gateway"), server
+        GatewayCommonService(endpoint_runtime, Mock(), "gateway"), server
     )
     endpoint = f"127.0.0.1:{server.add_insecure_port('127.0.0.1:0')}"
-    options = {"metadata": (("authorization", f"Bearer {token}"),), "timeout": 5}
+    options: dict[str, Any] = {"metadata": (("authorization", f"Bearer {token}"),), "timeout": 5}
     await server.start()
     try:
         async with grpc.aio.insecure_channel(endpoint) as channel:
@@ -100,8 +104,8 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
                 assert not (await modbus.write_register(0, 42, device_id=7)).isError()
             finally:
                 modbus.close()
-            history = tuple(runtime.write_events)
-            assert [(event.variable_id, event.value) for event in history] == [("power", 42)]
+            history = tuple(write_ids(runtime))
+            assert len(history) == 1 and first.store.read("power").value == 42
             snapshot = first.store.read("power")
             report = await diagnostic.Diagnose(common.DiagnoseRequest(target_id="g1"), **options)
             assert report.overall_status == "UNKNOWN"
@@ -111,10 +115,10 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
                 ("control", "NOT_SUPPORTED"),
             ]
             assert {e.name: e.value for e in report.stages[1].evidence}["g1.listener"] == "true"
-            assert first.store.read("power") == snapshot and tuple(runtime.write_events) == history
+            assert first.store.read("power") == snapshot and tuple(write_ids(runtime)) == history
             stopped = await client.StopGateway(operation, **options)
             assert stopped.accepted and stopped.actual_state == "STOPPED"
-            assert not first.protocol_server.is_serving
+            assert first.protocol_server is not None and not first.protocol_server.is_serving
             replacement = _view(free_port())
             replacement.settings.read_stale_after_ms = 5000
             candidate = SimpleNamespace(
@@ -133,7 +137,7 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
             with pytest.raises(grpc.aio.AioRpcError) as stale:
                 await client.StartGateway(operation, **options)
             assert stale.value.code() == grpc.StatusCode.ABORTED
-            assert current.read("power") == snapshot and tuple(runtime.write_events) == history
+            assert current.read("power") == snapshot and tuple(write_ids(runtime)) == history
             # 连续换代，包括回到原先的监听端口。旧租约不得因配置回退而复活。
             retired = [leases["g1"]]
             ports = (port, replacement.settings.listen_port, port)
@@ -169,7 +173,7 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
                 assert runtime.instances["g1"].store.read("power") == retained
                 await runtime.update_variables("g2", [("power", generation)], leases["g2"], "user")
                 assert second.store.read("power").value == generation
-                assert tuple(runtime.write_events) == history
+                assert tuple(write_ids(runtime)) == history
     finally:
         await server.stop(0)
         await runtime.stop()

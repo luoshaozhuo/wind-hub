@@ -33,6 +33,7 @@ CONFIGURATION_METHODS = frozenset(
         "GetSourceResource",
         "ListSourceResources",
         "UpdateResources",
+        "RecordTasks",
         "GetDatabaseInfo",
         "CheckDatabase",
         "ExportDatabase",
@@ -79,7 +80,7 @@ ENERGY_EVALUATOR_METHODS = frozenset(
 STORAGE_METHODS = frozenset(
     {
         "ReadExport",
-        "AppendControl",
+        "QueryRunRecords",
         "QueryControl",
         "QueryCoverage",
         "QuerySamples",

@@ -250,7 +250,7 @@ class Scan:
                 fact,
                 self.revision,
                 start,
-                predecessor(rows, micros(fact.detail.summary.window.start)),
+                predecessor(rows, fact.start_us),
             )
         evidence = hashlib.sha256(json.dumps(rows, sort_keys=True).encode())
         for fact in report.facts:

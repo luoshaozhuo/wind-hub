@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -70,9 +71,12 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
     monkeypatch.setenv("CLI_TEST_TOKEN", token)
     monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps({"cmd": target}))
 
+    expiry = datetime.now(UTC) + timedelta(seconds=30)
+
     async def submit(name: str, code: int) -> None:
         command = {
             "deviceId": name,
+            "expiresAt": expiry.isoformat(),
             "pointId": "setpoint",
             "expectedRevision": "ref-abc",
             "value": {"doubleValue": 12.5},
@@ -100,6 +104,15 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
                 expected_revision="ref-abc",
                 value=common.ScalarValue(double_value=12.5),
             )
+            with pytest.raises(grpc.RpcError) as missing:
+                await client.SubmitCommands(
+                    cmd.SubmitCommandsRequest(request_id="no-expiry", commands=[plain]),
+                    metadata=metadata,
+                    timeout=3,
+                )
+            assert missing.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            assert not await control.get_request("no-expiry", "operator")
+            plain.expires_at.FromDatetime(expiry)
             protected = cmd.CommandItem(operation_id="op-v1")
             protected.MergeFrom(plain)
             with pytest.raises(grpc.RpcError) as denied:
@@ -150,7 +163,7 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
             (lost,) = await control.get_request("lost", "operator")
             final = await asyncio.wait_for(executor.wait(lost.command.command_id), timeout=3)
             assert final is not None and final.state.value == "SUCCEEDED"
-            assert arrivals == ["policy", "ok", "reject", "unknown", "lost"]
+            assert arrivals == ["no-expiry", "policy", "ok", "reject", "unknown", "lost"]
             assert all(s.one_calls == ["setpoint"] and not s.many_calls for s in sessions.values())
     finally:
         await server.stop(0)

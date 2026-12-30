@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -34,6 +36,7 @@ from industrial_gateway.infrastructure.config.schema import (
 )
 from industrial_gateway.infrastructure.runtime import _make_listener
 from tests.industrial_gateway.protocol_helpers import WriteCapture, free_port
+from tests.support.gateway_writes import write_ids
 
 pytestmark = pytest.mark.module
 
@@ -86,7 +89,7 @@ class _Env:
 
 
 @pytest.fixture
-async def env() -> _Env:
+async def env() -> AsyncIterator[_Env]:
     instance = _Env()
     await instance.start()
     try:
@@ -101,8 +104,8 @@ async def _connect(env: _Env) -> AsyncModbusTcpClient:
     return client
 
 
-def _check(response: object) -> object:
-    assert not response.isError(), response  # type: ignore[attr-defined]
+def _check(response: Any) -> Any:
+    assert not response.isError(), response
     return response
 
 
@@ -352,6 +355,7 @@ async def test_stall_rejects_existing_and_pending_tcp_writes_before_watchdog_res
     runtime = _control_runtime(port)
     await runtime.start()
     instance = runtime.instances["g1"]
+    assert instance.protocol_server is not None
     address = ("127.0.0.1", port)
     request = bytes.fromhex("0040 0000 0009 07 10 0004 0001 02 002a")
     try:
@@ -376,17 +380,19 @@ async def test_stall_rejects_existing_and_pending_tcp_writes_before_watchdog_res
                     except ConnectionResetError:
                         continue
                     assert received == b""
-        assert not runtime.write_events
+        assert not write_ids(runtime)
         assert instance.store.read("status_word").value is None
-        runtime.forwarders["g1"].capture.assert_not_called()
+        capture = runtime.forwarders["g1"].capture
+        assert isinstance(capture, Mock)
+        capture.assert_not_called()
         client = AsyncModbusTcpClient("127.0.0.1", port=port, timeout=1, retries=0)
         try:
             assert await client.connect()
             for _ in range(2):
                 _check(await client.write_registers(4, [42], device_id=UNIT))
             assert instance.store.read("status_word").value == 42
-            assert len(runtime.write_events) == 2
-            assert runtime.forwarders["g1"].capture.call_count == 2
+            assert len(write_ids(runtime)) == 2
+            assert capture.call_count == 2
         finally:
             client.close()
     finally:
@@ -406,7 +412,7 @@ async def test_stall_fences_write_waiting_for_lock_and_stop_prevents_restart() -
             assert not task.done()
             time.sleep(0.35)
         assert await task == ExcCodes.DEVICE_FAILURE
-        assert not runtime.write_events
+        assert not write_ids(runtime)
         await runtime.stop_server("g1")
         await asyncio.sleep(2.1)
         assert not listener.is_serving
@@ -467,7 +473,7 @@ async def test_expired_write_with_healthy_heartbeat(delay: str) -> None:
             async with asyncio.timeout(1):
                 for _ in range(1 if delay == "fragment" else 2):
                     assert await reader.readexactly(9) == bytes.fromhex("0040 0000 0003 07 90 04")
-            assert not runtime.write_events
+            assert not write_ids(runtime)
             assert instance.store.read("status_word").value is None
             capture = runtime.forwarders["g1"].capture
             assert isinstance(capture, Mock)

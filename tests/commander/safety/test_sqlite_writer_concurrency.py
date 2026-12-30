@@ -1,6 +1,6 @@
 """write-behind 专项：内存状态原子性、后台落盘、故障注入、停机与恢复不变量。
 
-所有用例使用真实 EventRepository（归属唯一单线程池）+ PersistenceWorker
+所有用例使用真实 SafetyStore（归属唯一单线程池）+ PersistenceWorker
 + 受控伪现场会话。核心不变量：
 
   T1/T2/T3 在事件循环线程的内存状态中同步生效；SQLite 只经后台 worker
@@ -34,7 +34,7 @@ from commander.domain.command import (
     CommandSpec,
     CommandState,
 )
-from commander.infrastructure.persistence.event_repository import EventRepository, RepositoryError
+from commander.infrastructure.persistence.safety_store import SafetyStore
 from core.application.protocol_contract import (
     ProtocolCapability,
     ProtocolWrite,
@@ -47,9 +47,10 @@ from tests.commander.component_helpers import (
     make_spec,
     wait_for_result,
 )
+from tests.commander.seed_safety import safety_counts
 
 from ..conftest import flush_buffer
-from ..seed_events import seed_accept, seed_transition
+from ..seed_safety import seed_accept, seed_transition
 
 pytestmark = pytest.mark.module
 
@@ -63,14 +64,14 @@ TERMINAL = {
 }
 
 
-def repository_path(repo: EventRepository) -> Path:
+def repository_path(repo: SafetyStore) -> Path:
     return repo._path
 
 
 async def _durable_state(
     buffer: BufferedJournal,
     persistence: PersistenceWorker,
-    repo: EventRepository,
+    repo: SafetyStore,
     writer: ThreadPoolExecutor,
     command_id: str,
 ) -> CommandState:
@@ -120,19 +121,19 @@ async def test_concurrent_accepts_across_devices_all_durable_and_settled(
 
     total = devices * per_device
     await flush_buffer(buffer, persistence)
-    metrics = sqlite_writer.submit(repository.metrics).result()
+    metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == total
     assert dict(metrics.terminal_counts).get("SUCCEEDED") == total
     assert executor.pending_commands() == 0
 
 
-def _fail_append_for(repo: EventRepository, *, fail_calls: int | None = None) -> dict[str, Any]:
-    """故障闸：默认持续失败；fail_calls=N 时仅前 N 次 append_events 抛 sqlite3.Error。
+def _fail_append_for(repo: SafetyStore, *, fail_calls: int | None = None) -> dict[str, Any]:
+    """故障闸：默认持续失败；fail_calls=N 时仅前 N 次 save 抛 sqlite3.Error。
 
     state["restore"]() 立即恢复。模拟 SQLite 暂时/长期不可用（事务级故障），
     worker 必须保留快照、重试、恢复后幂等落盘。
     """
-    original = repo.append_events
+    original = repo.save
     state: dict[str, Any] = {
         "calls": 0,
         "failed_batches": 0,
@@ -140,7 +141,7 @@ def _fail_append_for(repo: EventRepository, *, fail_calls: int | None = None) ->
         "fail_calls": fail_calls,
     }
 
-    def fault(events) -> None:  # 签名经 append_events 赋值点校验
+    def fault(events) -> None:  # 签名经 save 赋值点校验
         state["calls"] += 1
         if state["failing"]:
             if state["fail_calls"] is not None and state["calls"] > state["fail_calls"]:
@@ -155,7 +156,7 @@ def _fail_append_for(repo: EventRepository, *, fail_calls: int | None = None) ->
 
     state["restore"] = restore
     # 运行时替换实例方法（测试故障注入），绕过 mypy 对类方法赋值的静态限制。
-    object.__setattr__(repo, "append_events", fault)
+    object.__setattr__(repo, "save", fault)
     return state
 
 
@@ -218,18 +219,17 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
     await flush_buffer(buffer, persistence)
     assert fault["failing"] is False
     assert fault["failed_batches"] == 5
-    metrics = sqlite_writer.submit(repository.metrics).result()
+    metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == 2
     assert dict(metrics.terminal_counts).get("SUCCEEDED") == 2
     assert persistence.failure is None
     rows = sqlite_writer.submit(
         lambda: repository._db.execute(
-            "SELECT COUNT(*), COUNT(DISTINCT json_extract(CAST(payload AS TEXT),'$.event_id')) "
-            "FROM command_events"
+            "SELECT COUNT(*), COUNT(DISTINCT id) " "FROM safety"
         ).fetchone()
     ).result()
-    # 4（首命令含 CONNECTING）+ 3（会话复用，无 CONNECTING），event_id 全唯一。
-    assert rows == (7, 7)
+    # 两条命令各一条安全状态。
+    assert rows == (2, 2)
 
 
 def test_buffer_transition_batch_atomic_when_one_member_illegal(buffer) -> None:
@@ -255,32 +255,24 @@ def test_buffer_transition_batch_atomic_when_one_member_illegal(buffer) -> None:
     # 整批回滚：p1 停在 CONNECTING（无 T2），p2 停在 ACCEPTED；无事件追加。
     assert buffer.get_cached(accepted[0].command_id).state is CommandState.CONNECTING
     assert buffer.get_cached(accepted[1].command_id).state is CommandState.ACCEPTED
-    assert buffer.pending_count == pending_before + 1
+    assert buffer.pending_count == pending_before
 
 
-def test_repository_append_events_atomic_rollback_on_invalid_event(
+def test_repository_save_atomic_rollback_on_invalid_event(
     repository, sqlite_writer, buffer
 ) -> None:
     """Write-behind batch rolls back completely if a later event violates SQLite schema."""
     accepted = buffer.accept(
         [make_spec("p1"), make_spec("p2")], request_id=f"req-swc-{uuid4().hex}", caller_id="op"
     )
-    sqlite_writer.submit(repository.append_events, buffer.snapshot(100)).result()
-    valid = {
-        "event_id": "valid-connecting-event",
-        "command_id": accepted[0].command_id,
-        "event_type": "CONNECTING",
-        "occurred_at": accepted[0].received_at.isoformat(),
-        "state": CommandState.CONNECTING.value,
-    }
-    invalid = {
-        **valid,
-        "event_id": "invalid-event-type",
-        "event_type": "NOT_AN_EVENT",
-        "command_id": accepted[1].command_id,
-    }
-    with pytest.raises(RepositoryError):
-        sqlite_writer.submit(repository.append_events, (valid, invalid)).result()
+    sqlite_writer.submit(repository.save, buffer.pending_batch(100)).result()
+    from dataclasses import replace
+
+    a, b = buffer.pending_batch(100)
+    valid = replace(a, state=CommandState.INTERRUPTED, outcome=CommandOutcome.NOT_SENT)
+    invalid = replace(b, state=CommandState.CONNECTING)
+    with pytest.raises(ValueError, match="invalid safety state"):
+        sqlite_writer.submit(repository.save, (valid, invalid)).result()
     first = sqlite_writer.submit(repository.get, accepted[0].command_id).result()
     second = sqlite_writer.submit(repository.get, accepted[1].command_id).result()
     assert first is not None and first.state is CommandState.ACCEPTED
@@ -394,15 +386,13 @@ async def test_persistent_sqlite_outage_rejects_admission_without_field_io(
         await executor.close()
     # 恢复 SQLite：滞留的 T1 + 保守终态事件幂等落盘。
     await flush_buffer(buffer, persistence)
-    metrics = sqlite_writer.submit(repository.metrics).result()
+    metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == 2
     terminal = dict(metrics.terminal_counts)
     assert terminal.get("INTERRUPTED") == 2
     rows = sqlite_writer.submit(
         lambda: repository._db.execute(
-            "SELECT DISTINCT json_extract(CAST(payload AS TEXT),'$.outcome'), "
-            "json_extract(CAST(payload AS TEXT),'$.error_code') FROM command_events "
-            "WHERE state='INTERRUPTED'"
+            "SELECT DISTINCT outcome,code FROM safety " "WHERE state='INTERRUPTED'"
         ).fetchall()
     ).result()
     assert rows == [("NOT_SENT", "PERSISTENCE_TIMEOUT")]
@@ -476,7 +466,7 @@ async def test_close_settles_memory_terminals_then_drain_makes_them_durable(
         memory = buffer.get_cached(command.command_id)
         assert memory is not None and memory.state in TERMINAL
     await flush_buffer(buffer, persistence)
-    metrics = sqlite_writer.submit(repository.metrics).result()
+    metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == 8
     assert sum(dict(metrics.terminal_counts).values()) == 8
 
@@ -566,7 +556,7 @@ async def test_terminal_outcome_mapping_consistent_for_all_settlement_paths(
     blocked = await executor.close(grace_seconds=3.0)
     assert blocked == frozenset()
     await flush_buffer(buffer, persistence)
-    counts = dict(sqlite_writer.submit(repository.metrics).result().terminal_counts)
+    counts = dict(sqlite_writer.submit(safety_counts, repository).result().terminal_counts)
     assert counts.get("EXPIRED") == 1
     assert counts.get("SUCCEEDED") == 1
 
@@ -916,7 +906,7 @@ async def test_serial_batch_returned_unknown_outcome_suffix_is_not_sent(
         await executor.close()
 
 
-def _seed_durable_chain(repo: EventRepository, *, executing: bool) -> str:
+def _seed_durable_chain(repo: SafetyStore, *, executing: bool) -> str:
     accepted = seed_accept(
         repo, [make_spec("p1")], request_id=f"req-swc-{uuid4().hex}", caller_id="op"
     )
@@ -927,7 +917,7 @@ def _seed_durable_chain(repo: EventRepository, *, executing: bool) -> str:
     return command_id
 
 
-def _seed_accepted_only(repo: EventRepository) -> str:
+def _seed_accepted_only(repo: SafetyStore) -> str:
     return seed_accept(
         repo, [make_spec("p2")], request_id=f"req-swc-{uuid4().hex}", caller_id="op"
     )[0].command_id
@@ -943,18 +933,18 @@ async def test_recover_without_t2_evidence_is_conservatively_unknown(
     （recover 只写终态事件）。
     """
     db_path = tmp_path / "recover.db"
-    repo = sqlite_writer.submit(lambda: EventRepository(db_path)).result()
+    repo = sqlite_writer.submit(lambda: SafetyStore(db_path)).result()
     executing_id = sqlite_writer.submit(lambda: _seed_durable_chain(repo, executing=True)).result()
     accepted_id = sqlite_writer.submit(lambda: _seed_accepted_only(repo)).result()
     try:
         rows = sqlite_writer.submit(
-            lambda: repo._db.execute("SELECT COUNT(*) FROM command_events").fetchone()
+            lambda: repo._db.execute("SELECT COUNT(*) FROM safety").fetchone()
         ).result()
-        assert rows[0] == 4  # ACCEPTED+CONNECTING+EXECUTING 与单 ACCEPTED
+        assert rows[0] == 2  # 每个身份只占一行
     finally:
         sqlite_writer.submit(repo.close).result()
 
-    reopen = sqlite_writer.submit(lambda: EventRepository(db_path)).result()
+    reopen = sqlite_writer.submit(lambda: SafetyStore(db_path)).result()
     try:
         recovered = set(sqlite_writer.submit(reopen.recover).result())
         assert recovered == {executing_id, accepted_id}
@@ -979,14 +969,14 @@ async def test_crash_before_flush_loses_volatile_events_without_replay(
     重开库为空、recover 无裁决、现场从未被写入。
     """
     db_path = tmp_path / "crash.db"
-    repo = sqlite_writer.submit(lambda: EventRepository(db_path)).result()
+    repo = sqlite_writer.submit(lambda: SafetyStore(db_path)).result()
     buffer = BufferedJournal()
 
     # 强制写入失败，避免依赖合并周期和调度时序。
     def stalled(events):
         raise OSError("storage unavailable")
 
-    monkeypatch.setattr(repo, "append_events", stalled)
+    monkeypatch.setattr(repo, "save", stalled)
     worker = PersistenceWorker(buffer, repo, sqlite_writer, interval=60.0, batch_size=500)
     worker.start()
     physical: list[str] = []
@@ -1016,10 +1006,10 @@ async def test_crash_before_flush_loses_volatile_events_without_replay(
         sqlite_writer.submit(repo.close).result()
 
     # 重启：库里无该命令；recover 返回空；现场未被任何人重发。
-    reopen = sqlite_writer.submit(lambda: EventRepository(db_path)).result()
+    reopen = sqlite_writer.submit(lambda: SafetyStore(db_path)).result()
     try:
         assert sqlite_writer.submit(reopen.recover).result() == ()
-        assert sqlite_writer.submit(reopen.metrics).result().accepted_total == 0
+        assert sqlite_writer.submit(safety_counts, reopen).result().accepted_total == 0
     finally:
         sqlite_writer.submit(reopen.close).result()
     assert physical == []
@@ -1045,10 +1035,10 @@ async def test_persistent_sqlite_outage_fails_admission_closed_without_field_io(
 ) -> None:
     """SQLite 长期不可用：持久化门禁超时拒新准入，零现场写入，内存严格有界。
 
-    v1_22 RR-01/§9.5.1：T1 COMMIT 先于 accepted=true。append_events 永久
+    v1_22 RR-01/§9.5.1：T1 COMMIT 先于 accepted=true。save 永久
     失败时所有受理在 accept_timeout 处失败、不注册设备队列；保守 INTERRUPTED
     终态事件滞留内存，worker 失败对外可见，不存在无界积压。纯缓冲容量
-    OverflowError 路径由 test_event_repository 容量用例独立覆盖。
+    OverflowError 路径由 test_safety_store 容量用例独立覆盖。
     """
     fault = _fail_append_for(repository)  # 不恢复：长期不可用
     tiny = BufferedJournal(maximum_events=8)  # 极小容量，暴露任何无界增长
@@ -1095,13 +1085,13 @@ async def test_batch_threshold_flushes_back_to_back_without_interval_wait(
 ) -> None:
     """达到批量阈值后连续排空：首批之后不得再等一个 interval 才发第二批。"""
     flushed: list[int] = []
-    original = repository.append_events
+    original = repository.save
 
     def counting(events) -> None:
         flushed.append(len(events))
         original(events)
 
-    repository.append_events = counting
+    repository.save = counting
     buffer = BufferedJournal()
     worker = PersistenceWorker(buffer, repository, sqlite_writer, interval=0.2, batch_size=4)
     worker.start()
@@ -1121,7 +1111,7 @@ async def test_batch_threshold_flushes_back_to_back_without_interval_wait(
         assert time.monotonic() - started < 0.15
         assert flushed == [4, 4]
     finally:
-        repository.append_events = original
+        repository.save = original
         assert await worker.stop(timeout=5.0)
 
 
@@ -1157,47 +1147,18 @@ async def test_stop_interrupts_coalescing_window_without_waiting_interval(
     assert buffer.pending_count == 0
 
 
-def test_stable_lifecycle_events_are_encoded_only_on_flush(monkeypatch) -> None:
-    import json
-
-    import commander.application.persistence as journal
-
-    first = BufferedJournal()
-    restarted = BufferedJournal()
-    specs = [make_spec("p"), make_spec("q")]
-    original = journal.request_fingerprint
-    calls = []
-
-    def digest(items):
-        calls.append(tuple(items))
-        return original(items)
-
-    def unexpected_random():
-        raise AssertionError("per-event random identity")
-
-    monkeypatch.setattr(journal, "request_fingerprint", digest)
-    monkeypatch.setattr(journal, "uuid4", unexpected_random)
-    accepted = first.accept(specs, request_id="same", caller_id="test")
-    other = restarted.accept(specs, request_id="same", caller_id="test")
-    assert {c.command_id for c in accepted}.isdisjoint(c.command_id for c in other)
-    assert all(len(c.command_id) == 32 for c in accepted)
-    for command in accepted:
-        first.transition(command.command_id, CommandState.EXECUTING)
-        first.transition(
-            command.command_id, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS
+def test_only_safety_reservation_and_terminal_are_written() -> None:
+    buffer = BufferedJournal()
+    cmds = buffer.accept([make_spec("p"), make_spec("q")], caller_id="op", request_id="group")
+    for c in cmds:
+        buffer.transition(c.command_id, CommandState.CONNECTING)
+        buffer.transition(c.command_id, CommandState.EXECUTING)
+        buffer.transition(
+            c.command_id, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS
         )
-    assert not calls
-    batch = first.snapshot(1)
-    assert calls == [tuple(specs)]
-    assert len(batch) == 2
-    assert [json.loads(row["detail_json"])["request_index"] for row in batch] == [0, 1]
-    assert batch == first.snapshot(1)
-    first.confirm(2)
-    events = batch + first.snapshot(10)
-    assert len({row["event_id"] for row in events}) == len(events) == 6
-    for row in events:
-        assert row["event_id"] == f"{row['command_id']}:{row['event_type']}"
-    assert [row["state"] for row in events[2:]] == ["EXECUTING", "SUCCEEDED"] * 2
+    assert [r.command for r in buffer.pending_batch(1)] == list(cmds)
+    buffer.confirm(2)
+    assert [r.state for r in buffer.pending_batch(10)] == [CommandState.SUCCEEDED] * 2
 
 
 def test_receipt_sequence_exhaustion_rejects_entire_batch() -> None:

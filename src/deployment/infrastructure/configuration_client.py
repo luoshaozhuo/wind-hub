@@ -12,7 +12,6 @@ from contracts import common_pb2 as common_pb
 from contracts import configuration_pb2 as configuration_pb
 from contracts import configuration_pb2_grpc as configuration_rpc
 from core.infrastructure.runtime_config import validate_runtime_binding
-from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _ROLES: dict[str, configuration_pb.ServiceType.ValueType] = {
     "collector": configuration_pb.SERVICE_COLLECTOR,
@@ -145,23 +144,6 @@ def _verify_dependencies(
             raise ValueError("missing or ambiguous EM delivery")
     if response.HasField("commander") and active and not env.get("WIND_HUB_COMMANDER_SINK_IDS"):
         raise ValueError("missing Commander Sink linkage")
-    for role in ("EM", "COMMANDER"):
-        if not response.HasField("energy_manager" if role == "EM" else "commander"):
-            continue
-        token = env.get(f"WIND_HUB_STORAGE_{role}_TOKEN")
-        endpoint = env.get("WIND_HUB_TRACE_ENDPOINT")
-        if endpoint or token:
-            if not isinstance(endpoint, str):
-                raise ValueError("missing trace endpoint")
-            validate_service_endpoint(endpoint)
-            if not isinstance(token, str) or len(token) < 32 or not token.isascii() or " " in token:
-                raise ValueError("incomplete trace producer binding")
-    if (
-        response.HasField("storage")
-        and any(env.get(f"WIND_HUB_STORAGE_{role}_TOKEN") for role in ("EM", "COMMANDER"))
-        and env.get("WIND_HUB_TRACE_FARM_ID") not in {f.farm_id for f in response.storage.farms}
-    ):
-        raise ValueError("trace farm outside Storage scope")
 
 
 def _check_evaluator(

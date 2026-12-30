@@ -142,11 +142,6 @@ def bind(
     else:
         targets = json.loads((world / "dcems-scope.json").read_bytes())["targets"]
     with closing(sqlite3.connect(f"file:{world}/configuration.sqlite3?mode=ro", uri=True)) as db:
-        if profile == "control_safety":
-            ((stream, subject),) = db.execute(
-                "SELECT DISTINCT audit_stream,audit_subject FROM serv_commander WHERE enabled"
-            )
-            data["nats"].update(command_stream=stream, command_subject=subject)
         task_ids = dict(
             db.execute(
                 "SELECT device_id,id FROM task_gateway WHERE gateway_id='gateway-g1' AND enabled=1"

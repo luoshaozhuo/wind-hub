@@ -70,7 +70,6 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
         response = effective_status(self._manager, status)
         dependencies = (
             ("journal", health.journal_operational),
-            ("audit", health.audit_operational),
             ("dispatcher", health.dispatcher_operational),
             ("persistence", health.persistence_operational),
         )
@@ -110,7 +109,7 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
             ],
             features=[
                 "watch:service.status",
-                "durable-command-journal",
+                "device-safety-state",
                 "unknown-result-fencing",
                 "current-configuration",
                 "device-protocol-routing",
@@ -188,7 +187,6 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
         health = self._authorization.service.health()
         stages = (
             ("command_journal", health.journal_operational),
-            ("audit_publisher", health.audit_operational),
             ("control_dispatcher", health.dispatcher_operational),
             ("persistence", health.persistence_operational),
         )

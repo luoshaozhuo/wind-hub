@@ -163,6 +163,7 @@ def _session(
                     "StartReplay": "replay",
                     "QueryCoverage": "query",
                     "QueryControl": "query",
+                    "QueryRunRecords": "query",
                     "ReloadConfig": "config",
                 }.get(name)
                 if name == "GetConfig" and info.process_role == "energy_evaluator":

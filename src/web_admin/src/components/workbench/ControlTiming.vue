@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RunRecords from './RunRecords.vue'
 import ControlJourney from './ControlJourney.vue'
 import { observe, topics } from '../../api/observations'
 import { computed, ref, watch, shallowRef } from 'vue'
@@ -214,6 +215,7 @@ const option = computed<EChartsOption>(() => {
     compact
   >
     <div class="trace-controls">
+      <RunRecords :farm="farm" />
       <el-select v-model="device" aria-label="时序设备" style="width: 160px"
         ><el-option v-for="id in devices" :key="id" :value="id" :label="id"
       /></el-select>

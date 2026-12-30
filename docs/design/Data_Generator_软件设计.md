@@ -1,6 +1,6 @@
 <h1 class="title">Data Generator 软件设计</h1>
 
-<p class="subtitle">20261227 · Data Generator 软件设计</p>
+<p class="subtitle">20261230 · Data Generator 软件设计</p>
 
 <style>
 body {
@@ -387,10 +387,10 @@ flowchart TD
 
 #### 1.1.1.3 业务规则
 
-**业务边界：** 通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生可审计的物理模型数据并接收经 G2 写入的仿真 INPUT。
+**业务边界：** 通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生实时模型数据并接收经 G2 写入的仿真 INPUT。
 
 
-**业务约束：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、Recording/回放。
+**业务约束：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、外部数据回放。
 
 
 <p class="table-caption">表 1-3 UR-01 业务规则</p>
@@ -514,7 +514,7 @@ $$
 
 ### 1.1.3 UR-03 虚拟设备数据输出
 
-**Recording 收敛约束：** 收到 Generation STOP 或取消后，必须等待已开始的 JSONL 文件追加真实结束；未完成时 Generation 保持 `STOPPING`，不得提前释放同一 Generation 的输出所有权。协程取消不等于底层文件 I/O 结束；文件写入失败必须保留错误证据。
+**停止约束。** 停止模型，撤销待发快照，收束在途操作，确认租约释放或保持隔离。不得恢复上一轮计算。
 
 #### 1.1.3.1 基本信息与触发方式
 
@@ -1653,7 +1653,7 @@ flowchart TB
 |---|---|---|---|
 | Server Task | ServiceHost | Server Listener、在途 RPC | 停止准入、在途请求收敛 |
 | Source Task | RuntimeCoordinator | 模型/历史 Reader、时间游标 | 完成、主动停止或异常 |
-| Output Task | RuntimeCoordinator | 有界输出队列、gRPC Channel、在途写入 | 不再受理并处理/明确终结在途 |
+| Output Task | RuntimeCoordinator | 逐设备最新快照槽、gRPC Channel、在途写入 | 不再受理并处理/明确终结在途 |
 | Diagnose Tasks | DiagnoseService | 临时读取与测试连接 | 截止时间或全部检查结束且资源安全 |
 | Metrics Sampler | MetricsService | 定时 Task、固定窗口缓存 | 服务停止 |
 | Config Activation | ConfigManager | 目标闭包、已激活代际与受影响源 | 校验失败保留旧代际，安全热更新或重启后收敛 |
@@ -1682,7 +1682,7 @@ $$
 | 资源 | 界限 | 达上限行为 |
 |---|---|---|
 | 活动数据源 | 同设备同时仅 1 个活动来源 | 拒绝第二来源启动，报告配置冲突 |
-| 生成/重放数据缓冲 | 由服务配置 `buffer.max_batches`、`max_points_per_batch` 限制 | 暂停上游推进；超时按失败处理 |
+| 模拟输出 | 每设备一个在途、一个最新待发 | 按设备覆盖并计数，保留单次 RPC 点数上限 |
 | Gateway 在途 RPC | `output.max_inflight`，首版每 Gateway 默认 1，总量有界 | 仅阻塞相应 Gateway；全局上限用尽时暂停来源，禁止同目标无序覆盖 |
 | 历史读取批量 | `replay.read_batch_size` 上限 | 分批流式读取 |
 | 诊断并发 | `diagnose.max_concurrent` | 明确拒绝超量请求 |
@@ -1728,7 +1728,6 @@ src/data_generator/
 │   │   ├── gateway_rpc.py
 │   │   ├── history.py
 │   │   ├── output.py
-│   │   └── recording.py
 │   ├── __init__.py
 │   ├── models.py
 │   ├── output_coordinator.py
@@ -1766,7 +1765,6 @@ src/data_generator/
 │   │   │   ├── csv_history.py
 │   │   │   ├── gateway.py
 │   │   │   ├── gateway_rpc.py
-│   │   │   └── recording.py
 │   │   └── __init__.py
 │   ├── __init__.py
 │   ├── gateway_auth.py
@@ -1792,7 +1790,7 @@ flowchart TB
 
 模型算法属于 Application 的 model 子包，领域类型归 Domain，外部 Adapter 归 Infrastructure。Application 负责 Generation、时间步和批次，不直接依赖 Protobuf 或 Gateway Stub；输出 Port 唯一位于 `application/ports/output.py`。历史 Reader、随机源和物理模型各自实现明确职责，不建立第二输出协调路径。
 
-**仿真执行的输入边界**：DataGeneratorService.UpdateVariables 接受 `generation_id,device_id,request_id,values[]` 的可写模型 INPUT 变更并执行整批原子、请求幂等语义。G2 按设备协议帧创建本地输入请求。测试直接注入只用于场景条件，不作为控制通过证据。对于模型已受理但尚未越过 `effective_step` 的响应只能报告已接受，不得伪报最终执行。Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commander 审计隔离。
+**仿真执行的输入边界**：DataGeneratorService.UpdateVariables 接受 `generation_id,device_id,request_id,values[]` 的可写模型 INPUT 变更并执行整批原子、请求幂等语义。G2 按设备协议帧创建本地输入请求。测试直接注入只用于场景条件，不作为控制通过证据。对于模型已受理但尚未越过 `effective_step` 的响应只能报告已接受，不得伪报最终执行。Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commander 短期查询隔离。
 
 
 ## 5.2 分层职责及对应测试
@@ -2253,7 +2251,7 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 | 升压站与场站 | 同步提供并网点有功、无功、电压、电流、频率，注明测量方向和来源。允许独立施加频率及电压扰动 |
 | 故障与竞争 | 支持固定、阶跃、斜坡、周期、随机和事件序列，覆盖重叠动作、撤控、断线、冻结、过期及单点坏质量 |
 
-经 G2 提供 IEC104 或 Modbus TCP 软件对端。保存场景输入、预定与实际发布时刻、设备身份及恢复结果。分别运行外部目标和内部测量触发。调试数据只要求变化合理，控制复算、单位、执行、时序、重复和归档仍独立核查。
+经 G2 提供 IEC104 或 Modbus TCP 软件对端。由外部测试程序保存场景输入、预定与实际发布时刻、设备身份及恢复结果。分别运行外部目标和内部测量触发。调试数据只要求变化合理，控制复算、单位、执行、时序、重复和归档仍独立核查。
 
 ## 8.1 随机数据模型
 
@@ -2934,7 +2932,7 @@ $S_b>0$、$H>0$、$f_0>0$；$\Delta P$ 必须由外部发电—负荷失衡明�
 
 本节 PPC 为 **Data Generator 内部的虚拟设备响应模型**，只根据已授权的模拟场景和输入计算可观测的功率设定/测量响应，用于测试信号与物理约束，不充当 DCEMS、EnergyManager 或 Commander 的实际控制决策模块。真实控制指令必须沿 G1→Commander→G2→Data Generator 的冻结接口进入，虚拟 PPC 不可反向绕过该链路下发工业设备控制，也不得以内部设定值代替外部闭环执行反馈。
 
-**适用边界**：有限容量与爬坡率下的 AGC 有功分配、AVC 无功/电压模式、按死区和下垂的快速频率响应。不模拟完整厂商 AGC/AVC 策略和复杂调度优化。PPC 是独立模拟设备，不能替代 Commander 审计和权限控制。
+**适用边界**：有限容量与爬坡率下的 AGC 有功分配、AVC 无功/电压模式、按死区和下垂的快速频率响应。不模拟完整厂商 AGC/AVC 策略和复杂调度优化。PPC 是独立模拟设备，不能替代 Commander 短期查询和权限控制。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -3368,9 +3366,9 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 ### 8.7.2 Task 和数据/控制处理
 
-每个 Task 继承 Data Generator Service 的 Farm；设备和模型实例必须同 Farm，enabled=false 不运行新的物理步进任务，但保留必要运行管理入口和 Recording 原有完整性。
+每个 Task 继承 Data Generator Service 的 Farm；设备和模型实例必须同 Farm，enabled=false 不运行新的物理步进任务，但保留必要运行管理入口。
 
-每个场景记录模型类型、参数、确定性随机种子、运行时步长、设备标识和时间；源真值 Recording 保存生成顺序、produced_at、device_id、point_id、source_time、value 等已定义字段，不凭空增加新字段。控制 INPUT 只有在合法命令路由与模型边界允许时生效，accepted/effective_step 不是已执行证明，需按请求 ID 查询 PENDING/APPLIED/UNKNOWN 及实际物理输出。风机有功/无功、光伏、SOC、网频等物理量使用清楚的单位/符号，模型级约束错误时整个输入事务拒绝，不使模型处于半更新状态。
+每个场景记录模型类型、参数、确定性随机种子、运行时步长、设备标识和时间；外部测试观察器可采集生成顺序、produced_at、device_id、point_id、source_time、value 等已定义字段，不凭空增加新字段。控制 INPUT 只有在合法命令路由与模型边界允许时生效，accepted/effective_step 不是已执行证明，需按请求 ID 查询 PENDING/APPLIED/UNKNOWN 及实际物理输出。风机有功/无功、光伏、SOC、网频等物理量使用清楚的单位/符号，模型级约束错误时整个输入事务拒绝，不使模型处于半更新状态。
 
 物理模型测点的 PointTable 仍是唯一点定义。可在 `task_data_generator.model_parameters.point_models` 中按点名声明可选的 `variable_id` 和 `derived`（gain、offset、amplitude、period_seconds、phase）；前者将现有协议点映射到真实模型变量，后者从每台独立模型的已计算输出导出确定性浮点传感通道。不允许用该投影伪造另一台独立风机，也不能绕过 PointTable、数据类型、模型绑定或实际 G2 协议链路。G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立变量空间时，场景的 `variable_mapping_policy=point_name` 可按原点名映射，避免大规模实例重复维护冗长的逐点字典。此配置仅在隔离容量工况使用，正式配置不得被测试过程自动修改。
 
@@ -3413,7 +3411,7 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | 输出 | RPC 延迟（秒） | 每次 gRPC 完成/超时 | 窗口 P50/P95/P99 |
 | 资源 | 缓冲深度、最大容量、内存、CPU | 周期采样 | Gauge |
 | 诊断 | 诊断总数、失败数、无目标数 | Diagnose 终结 | 累计计数 |
-| Recording | JSONL 写入结果、未落盘数与文件 I/O 收敛耗时 | 追加/停止时 | 累计、状态和耗时 |
+| 模拟快照 | 覆盖数、关闭周期数与目标交付结果 | 推进和发送时 | 计数 |
 | 时间一致性 | 仿真与真实时钟偏差及调度周期 | 每生成/重放周期 | Gauge 与窗口分布 |
 | 运行 | 服务启动时间、配置版本、最后错误 | 生命周期/异常 | 状态/有限标签 |
 
@@ -3436,7 +3434,7 @@ Data Generator 通过运行环境变量或受控密钥文件取得 Gateway 的�
 
 ### 8.8.4 故障与运行状态约束
 
-Config 冷启动不可用则进程不 READY；运行中断联时保留已生效业务配置。业务资源实际故障按必须依赖判断 DEGRADED/FAILED；服务期望 disabled 时保留 Common 并停止新业务 Task。禁止用本地配置缓存重新生成持久业务参数。专业可靠数据、模型执行、控制审计在容器退出和重启前后遵循各自一致性与幂等规则。
+Config 冷启动不可用则进程不 READY；运行中断联时保留已生效业务配置。业务资源实际故障按必须依赖判断 DEGRADED/FAILED；服务期望 disabled 时保留 Common 并停止新业务 Task。禁止用本地配置缓存重新生成持久业务参数。可靠交付、模型初始化和追溯时标分别遵循各自的重启边界。
 
 **试验数据边界。** 生成场景与 EM 的主动试验独立编号。仅经模拟设备和正常采集路径形成反馈，生成器不得写入试验、评价或告警台账。验证停场景、重启及测点断流时，观测方记录真实缺口且不将模型时间当作现场发令时刻。
 
@@ -3449,7 +3447,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 | 启动与就绪 | 核对场景、设备实例、时间基准、G2 和工业装置点表。 |
 | 正常运行 | 以真实执行步记录命令身份和方向，按 100 ms 半开窗口关联全部原始步。 |
 | 依赖异常与恢复 | 连接失败时标记对应输入失效，恢复后从当前步发布。 |
-| 过载与限流 | 限制待发遥测，旧步不突发补发，执行证据缺失单列。 |
+| 过载与限流 | 限制待发遥测，设备待发槽仅保留最新完整快照，旧步不补发，执行证据缺失单列。 |
 | 停止与中断 | 停止接纳写入，收束在途步骤，记录最后完整步和未完成请求。 |
 | 重启与重放 | 重启标记新运行区间，不复用上次锁存指令或伪造连续步。 |
 | 配置切换 | 场景切换分隔设备和时间线，禁止跨场景拼接命令。 |
@@ -3624,10 +3622,6 @@ DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检
 
 **独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
 
-## 附录 AR112 控制链路追溯与安全边界
-
-按原请求、代次、实际生效步关联设定和回执。G01～G04 分别为网关收到、校验完成、模型收到及应用，G05～G09 为响应起点、首次采集、EM 采用、进入允许范围和稳定。没有物理时间证明的步号不转换为墙钟。后五项由遥测和评价规则离线判断。
-
 ## 附录 AR132 双场联验与可靠交付
 
 双场联验使用同一物理电厂拓扑。三台协议风机均参加 GRID_SIM01 汇集，接受外部设定的风机使用本地控制模式。两场独占不同上层控制源。按模型步、设备和代次核对并网点、风光储实际功率及保护状态。风况正常而持续零功率时保留故障、转速、转矩、桨距和并网证据，不清除锁存，不修改保护阈值。
@@ -3637,3 +3631,25 @@ DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检
 ## 附录 AR242 场站计划与外生输入
 
 电网模型的计划频率、电压为初始来源。经授权、原子校验且在有效期内安装的同名外生量逐字段优先，保持到该字段再次安装或本代结束。未覆盖字段与上游调度装置继续按计划运行。每次扰动须有独立恢复输入，拒绝、过期或未安装不得改变来源。控制取证包含实际补算步，出口核对只计真实发布。
+
+## 实时职责与验收边界（2026 年 12 月 30 日冻结）
+
+每次启动使用新代标识，初始化模型并独占目标。输入按运行代、调用方和请求身份匹配，校验指纹、值域与截止时刻。入口和安装均不得接受过期输入。内存上限每代 10000 个身份，终态至少保留 60 秒并覆盖有效期，未决身份不淘汰。没有可回收项时明确拒绝。跨代请求不能修改新模型，停机不续算。模拟场景的外部 CSV 源按独立输入规则读取，不保存运行产生的控制历史或模型轨迹。
+
+模型单线程不可重入，推进与网络交付解耦。每个设备最多一个在途完整快照和一个可覆盖的待发快照。模型每次生成新快照即替换未发旧值并计数。设备独立串行发送，保持原生在途上限和目标租约。发送恢复时只选最新可用步，跳过关闭周期，不补发。停止和租约丢失后禁止启动后批，旧任务收束前不复用目标。发送失败、快照被覆盖、安装结果与独立反馈分别统计。
+
+控制链路时标由 Commander、Industrial Gateway、Data Generator、Collector 发送至 JetStream。四个模块不建立业务审计账本。各自使用独立角色凭据和有界内存，业务线程不等待消息确认。每个实例的追溯等待窗由 `WIND_HUB_TRACE_QUEUE_SECONDS` 设置，默认 900 s（15 分钟）。另由 `WIND_HUB_TRACE_QUEUE_LIMIT` 设置待发条数上限，默认 100000，先触及任一边界即淘汰最旧待发项并计数。另允许一个在途项，配对和事件触发采样各最多 256 条。有效缓存时长取决于实际速率。条数上限不表示必能容纳15 分钟峰值流量。
+
+优雅关闭时仅将尚未确认的时标写入服务数据卷，按风场、角色和服务标识隔离，使用临时文件及原子替换。恢复时先校验原签名、作用域和载荷，再按原身份续发。停机时间不计入新运行的等待窗。确认丢失可能产生重复，按原证据标识去重。损坏、凭据不匹配或不可写时报告异常，禁止当作发送成功。非正常退出可能丢失内存记录。仅时标允许续发，控制命令、模型状态、模拟遥测和业务审计均不得经此通路恢复。
+
+## 运行记录职责与验收
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
+
+| Input | Output |
+|---|---|
+| step:q、model_us:q、installed:I[]、input_points:I[]、inputs:d[] | output_points:I[]、outputs:d[]、state:B、elapsed_us:I |
+
+每步产生快照，生成、覆盖、网关接收分开标识。只保留最新待发输出，切换代次隔离旧输入，历史记录不得反向喂入模型。
+
+输出按设备分组，记录设备下标、点位下标及对应数值。输入安装成功另记状态 5，保留实际安装步、设备和原始输入。状态 1 至 4 分别表示生成、待发覆盖、Gateway 接收、发送失败。记录故障不得阻止模型推进。

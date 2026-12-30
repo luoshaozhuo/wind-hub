@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">20261229 · Configuration Service 软件设计</p>
+<p class="subtitle">20261230 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -2614,7 +2614,7 @@ erDiagram
 | `inst_infrastructure` | `id, server_id, kind, port, managed, alias` | 必须属于一台服务器，主机端口唯一。受管实例仅允许落在受管主机。连接名称仅供随部署服务使用 |
 | `inst_dependency` | `infrastructure_id` 及四种目标外键 | 每条绑定恰有一个目标，单一目标最多绑定一个实例，多个目标可共用同一实例 |
 
-`infrastructure_endpoint` 优先使用容器连接名称，否则使用服务器地址。绑定时在同一事务更新 NATS 消息代理、Commander 审计地址、Kafka 或 Redis 分发目标、Storage 的 TDengine 连接参数。单实例绑定产生单个 Kafka 引导地址或 NATS 审计地址。未绑定的原有多地址配置保持原样。网关与 Modbus 输出沿用协议任务配置。
+`infrastructure_endpoint` 优先使用容器连接名称，否则使用服务器地址。绑定时在同一事务更新 NATS 消息代理、Kafka 或 Redis 分发目标、Storage 的 TDengine 连接参数。单实例绑定产生单个 Kafka 引导地址或 NATS 审计地址。未绑定的原有多地址配置保持原样。网关与 Modbus 输出沿用协议任务配置。
 
 `infrastructure_conflict` 检查运行字段与绑定的一致性。管理权限、Ping、SSH 和 TCP 探测不参与模块配置哈希。端点修改通过原有服务配置字段生效。基础设施不授予受管权限，编辑、保存、推送与部署分别执行。
 
@@ -3043,27 +3043,18 @@ CREATE TABLE serv_commander("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id)
 "sqlite_path" TEXT NOT NULL CHECK(sqlite_path IS NULL OR length(trim(sqlite_path))>0),
 "max_storage_bytes" INTEGER NOT NULL CHECK(max_storage_bytes>0),
 "reserved_storage_bytes" INTEGER NOT NULL CHECK(reserved_storage_bytes>=0),
-"retention_seconds" INTEGER NOT NULL CHECK(retention_seconds>0),
-"cleanup_interval_seconds" INTEGER NOT NULL CHECK(cleanup_interval_seconds>0),
-"storage_warning_ratio" REAL NOT NULL CHECK(storage_warning_ratio>0),
 "admission_stop_ratio" REAL NOT NULL CHECK(admission_stop_ratio>0),
 "accept_commit_timeout_ms" INTEGER NOT NULL CHECK(accept_commit_timeout_ms>0),
 "persistence_interval_ms" INTEGER NOT NULL CHECK(persistence_interval_ms>0),
 "persistence_batch_size" INTEGER NOT NULL CHECK(persistence_batch_size>0),
 "persistence_max_events" INTEGER NOT NULL CHECK(persistence_max_events>0),
-"audit_nats_servers" TEXT NOT NULL CHECK(CASE WHEN json_valid(audit_nats_servers) THEN json_type(audit_nats_servers)='array' AND json_array_length(audit_nats_servers)>0 ELSE 0 END),
-"audit_stream" TEXT NOT NULL CHECK(audit_stream IS NULL OR length(trim(audit_stream))>0),
-"audit_subject" TEXT NOT NULL CHECK(audit_subject IS NULL OR length(trim(audit_subject))>0),
-"audit_retry_base_ms" INTEGER NOT NULL CHECK(audit_retry_base_ms>0),
-"audit_retry_max_ms" INTEGER NOT NULL CHECK(audit_retry_max_ms>0),
 "queue_default_ms" INTEGER NOT NULL CHECK(queue_default_ms>0),
 "write_default_ms" INTEGER NOT NULL CHECK(write_default_ms>0),
 "connect_ms" INTEGER NOT NULL CHECK(connect_ms>0),
 "shutdown_grace_s" INTEGER NOT NULL CHECK(shutdown_grace_s>0),
 CHECK(max_pending_global>=max_pending_per_device),
 CHECK(reserved_storage_bytes<max_storage_bytes),
-CHECK(storage_warning_ratio<admission_stop_ratio AND admission_stop_ratio<=1),
-CHECK(audit_retry_max_ms>=audit_retry_base_ms)) STRICT;
+CHECK(admission_stop_ratio<=1)) STRICT;
 CREATE TABLE serv_configuration("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
 "name" TEXT NOT NULL CHECK(name IS NULL OR length(trim(name))>0),
 "hostname" TEXT NOT NULL CHECK(length(trim(hostname))>0),
@@ -3095,14 +3086,11 @@ CREATE TABLE serv_data_generator("id" TEXT PRIMARY KEY NOT NULL CHECK(length(tri
 "farm_id" TEXT NOT NULL REFERENCES dev_farm("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
 "output_max_inflight" INTEGER NOT NULL CHECK(output_max_inflight>0),
 "output_grpc_timeout_s" REAL NOT NULL CHECK(output_grpc_timeout_s>0),
-"buffer_max_batches" INTEGER NOT NULL CHECK(buffer_max_batches>0),
 "max_points_per_batch" INTEGER NOT NULL CHECK(max_points_per_batch>0),
 "replay_read_batch_size" INTEGER NOT NULL CHECK(replay_read_batch_size>0),
 "diagnose_max_concurrent" INTEGER NOT NULL CHECK(diagnose_max_concurrent>0),
 "diagnose_timeout_s" REAL NOT NULL CHECK(diagnose_timeout_s>0),
 "diagnose_permit_wait_s" REAL NOT NULL CHECK(diagnose_permit_wait_s>0),
-"recording_enabled" INTEGER NOT NULL DEFAULT 0 CHECK(recording_enabled IN (0,1)),
-"recording_directory" TEXT NOT NULL CHECK(recording_directory IS NULL OR length(trim(recording_directory))>0),
 "metrics_enabled" INTEGER NOT NULL DEFAULT 1 CHECK(metrics_enabled IN (0,1)),
 "metrics_sample_s" REAL NOT NULL CHECK(metrics_sample_s>0),
 "metrics_window_s" INTEGER NOT NULL CHECK(metrics_window_s>0),
@@ -3403,15 +3391,14 @@ CREATE TABLE inst_dependency (
  broker_id TEXT UNIQUE REFERENCES inst_broker(id) ON DELETE CASCADE,
  sink_id TEXT UNIQUE REFERENCES inst_sink(id) ON DELETE CASCADE,
  storage_id TEXT UNIQUE REFERENCES serv_storage(id) ON DELETE CASCADE,
- commander_id TEXT UNIQUE REFERENCES serv_commander(id) ON DELETE CASCADE,
- CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)+(commander_id IS NOT NULL)=1)
+ CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)=1)
 ) STRICT;
 CREATE VIEW infrastructure_endpoint AS
  SELECT i.id,i.kind,COALESCE(i.alias,s.address) AS host,i.port
  FROM inst_infrastructure i JOIN inst_server s ON s.id=i.server_id;
 CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
  SELECT CASE WHEN (SELECT kind FROM inst_infrastructure WHERE id=NEW.infrastructure_id)
-  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL OR NEW.commander_id IS NOT NULL THEN 'nats'
+  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL THEN 'nats'
    WHEN NEW.storage_id IS NOT NULL THEN 'tdengine'
    ELSE (SELECT target_type FROM inst_sink WHERE id=NEW.sink_id) END)
   THEN RAISE(ABORT,'incompatible infrastructure') END;
@@ -3419,7 +3406,6 @@ CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
  UPDATE inst_sink SET (hostname,ip,port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.sink_id;
  UPDATE inst_sink_ext_kafka SET bootstrap_servers=(SELECT json_array(host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE sink_id=NEW.sink_id;
  UPDATE serv_storage SET (tdengine_hostname,tdengine_ip,tdengine_port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.storage_id;
- UPDATE serv_commander SET audit_nats_servers=(SELECT json_array('nats://'||host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.commander_id;
 END;
 CREATE TRIGGER dependency_rebind BEFORE UPDATE ON inst_dependency BEGIN
  SELECT RAISE(ABORT,'replace dependency binding');
@@ -3437,13 +3423,11 @@ CREATE VIEW infrastructure_conflict AS
  LEFT JOIN inst_sink s ON s.id=d.sink_id
  LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=d.sink_id
  LEFT JOIN serv_storage t ON t.id=d.storage_id
- LEFT JOIN serv_commander c ON c.id=d.commander_id
  WHERE e.id IS NULL
  OR (d.broker_id IS NOT NULL AND (e.kind IS NOT 'nats' OR b.hostname IS NOT e.host OR b.port IS NOT e.port))
  OR (d.sink_id IS NOT NULL AND (s.target_type IS NOT e.kind OR s.hostname IS NOT e.host OR s.ip IS NOT NULL OR s.port IS NOT e.port
    OR (e.kind='kafka' AND json(k.bootstrap_servers) IS NOT json_array(e.host||':'||e.port))))
- OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port))
- OR (d.commander_id IS NOT NULL AND (e.kind IS NOT 'nats' OR json(c.audit_nats_servers) IS NOT json_array('nats://'||e.host||':'||e.port)));
+ OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port));
 CREATE TABLE serv_domain_policy(
  id TEXT PRIMARY KEY CHECK(length(trim(id))>0),
  farm_id TEXT NOT NULL REFERENCES dev_farm(id),
@@ -3636,12 +3620,6 @@ CREATE TRIGGER pt_point_ext_modbus_protect_update BEFORE UPDATE ON "pt_point_ext
 CREATE TRIGGER pt_point_ext_modbus_update_protocol_guard BEFORE UPDATE ON pt_point_ext_modbus WHEN NOT EXISTS(SELECT 1 FROM pt_point WHERE name=NEW.point_name AND set_id=NEW.point_set_id AND protocol='modbus') BEGIN SELECT RAISE(ABORT,'wrong extension protocol'); END;
 CREATE TRIGGER pt_point_update_guard BEFORE UPDATE OF name,set_id,protocol,raw_dtype,business_point_name,raw_unit,scale,offset,description ON pt_point BEGIN SELECT RAISE(ABORT,'Point immutable'); END;
 CREATE TRIGGER pt_table_protocol_guard BEFORE UPDATE OF protocol ON pt_table WHEN NEW.protocol<>OLD.protocol AND (EXISTS(SELECT 1 FROM pt_member WHERE table_name=OLD.name) OR EXISTS(SELECT 1 FROM dev_model WHERE point_table_name=OLD.name)) BEGIN SELECT RAISE(ABORT,'referenced PointTable protocol'); END;
-CREATE TRIGGER serv_commander_nats_urls_insert_guard BEFORE INSERT ON serv_commander
-WHEN EXISTS(SELECT 1 FROM json_each(NEW.audit_nats_servers) j WHERE j.type!='text' OR j.value NOT LIKE 'nats://%') OR (SELECT count(*) FROM json_each(NEW.audit_nats_servers))!=(SELECT count(DISTINCT value) FROM json_each(NEW.audit_nats_servers))
-BEGIN SELECT RAISE(ABORT, 'serv_commander: nats_urls'); END;
-CREATE TRIGGER serv_commander_nats_urls_update_guard BEFORE UPDATE ON serv_commander
-WHEN EXISTS(SELECT 1 FROM json_each(NEW.audit_nats_servers) j WHERE j.type!='text' OR j.value NOT LIKE 'nats://%') OR (SELECT count(*) FROM json_each(NEW.audit_nats_servers))!=(SELECT count(DISTINCT value) FROM json_each(NEW.audit_nats_servers))
-BEGIN SELECT RAISE(ABORT, 'serv_commander: nats_urls'); END;
 CREATE TRIGGER serv_storage_type_mapping_insert_guard BEFORE INSERT ON serv_storage
 WHEN EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.type!='text' OR NOT EXISTS(SELECT 1 FROM meta_datatype m WHERE m.dtype=j.key)) OR EXISTS(SELECT 1 FROM meta_datatype m WHERE NOT EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.key=m.dtype)) OR (SELECT count(*) FROM json_each(NEW.type_mapping))!=(SELECT count(DISTINCT key) FROM json_each(NEW.type_mapping))
 BEGIN SELECT RAISE(ABORT, 'serv_storage: type_mapping'); END;
@@ -4205,19 +4183,11 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `sqlite_path` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `max_storage_bytes` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
 | `reserved_storage_bytes` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `retention_seconds` | `INTEGER` | 是 | — | `—` | 以秒为单位的配置参数 |
-| `cleanup_interval_seconds` | `INTEGER` | 是 | — | `—` | 以秒为单位的配置参数 |
-| `storage_warning_ratio` | `REAL` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `admission_stop_ratio` | `REAL` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `accept_commit_timeout_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `persistence_interval_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `persistence_batch_size` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `persistence_max_events` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `audit_nats_servers` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `audit_stream` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `audit_subject` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `audit_retry_base_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
-| `audit_retry_max_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `queue_default_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `write_default_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `connect_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
@@ -4261,14 +4231,11 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `farm_id` | `TEXT` | 是 | FK | `—` | 所属风场 |
 | `output_max_inflight` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `output_grpc_timeout_s` | `REAL` | 是 | — | `—` | 以秒为单位的配置参数 |
-| `buffer_max_batches` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `max_points_per_batch` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
 | `replay_read_batch_size` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `diagnose_max_concurrent` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `diagnose_timeout_s` | `REAL` | 是 | — | `—` | 以秒为单位的配置参数 |
 | `diagnose_permit_wait_s` | `REAL` | 是 | — | `—` | 以秒为单位的配置参数 |
-| `recording_enabled` | `INTEGER` | 是 | — | `0` | 业务配置字段，具体合法范围见 DDL |
-| `recording_directory` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `metrics_enabled` | `INTEGER` | 是 | — | `1` | 业务配置字段，具体合法范围见 DDL |
 | `metrics_sample_s` | `REAL` | 是 | — | `—` | 以秒为单位的配置参数 |
 | `metrics_window_s` | `INTEGER` | 是 | — | `—` | 以秒为单位的配置参数 |
@@ -4902,3 +4869,19 @@ CFG-UR01-E04 由 CFG-UC-01 的 TC-01 注入主机名冲突和 DNS 中断，确�
 ## 附录 AR242 控制配置预检
 
 给同一 Commander 的单请求累计启用写点，逐服务核对 max_batch_size。等待额度的单位为批，均为正整数，全局不少于单设备。一个双通道请求只占一个等待批次。场站装配、配置服务与运行时采用同一计数方式，不得用待处理点数代替批次。
+
+## 实时职责与验收边界（2026 年 12 月 30 日冻结）
+
+Commander 不配置审计消息地址、发布重试或历史清理。保留安全库路径、容量、事务超时及设备执行限制。模拟器不配置输出积压批数、录制开关或录制目录。既有用户库仅离线备份后迁移。
+
+## 运行记录职责与验收
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
+
+| Input | Output |
+|---|---|
+| 模块字段、维度上界、任务参数、风场、设备排列、测点、构建及算法配置 | 不可变布局、实例映射、任务及 Kafka 到 TDengine 映射 |
+
+发布前校验名称唯一、整数范围、维度乘积和位图后的最大长度。布局与配置分别按内容生成标识，碰撞拒绝。历史资源至少保留至最后关联记录到期。
+
+在配置管理锁内读取 SQLite 一致快照。每个发布目录绑定一个风场，设备按启用实例 ID 排序，测点字典覆盖业务点、协议点、模型输入和信号角色。配置摘要包含全局配置、设备顺序、字典和轴映射。每次业务配置变更后须重新发布对应任务。任务目录是独立的持久化配置，须与配置库共同备份，禁止删除仍有数据引用的历史文件。

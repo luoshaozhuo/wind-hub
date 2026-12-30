@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from commander.domain.command import CommandResult
 
@@ -12,10 +12,6 @@ from commander.domain.command import CommandResult
 @dataclass(frozen=True, slots=True)
 class JournalMetrics:
     used_bytes: int
-    accepted_total: int
-    pending_events: int
-    oldest_pending_age_ms: float
-    terminal_counts: tuple[tuple[str, int], ...]
 
 
 class JournalPort(Protocol):
@@ -50,15 +46,7 @@ class JournalPort(Protocol):
 
     def recovery_blocked_devices(self) -> frozenset[str]: ...
 
-    def append_events(self, events: Sequence[dict[str, Any]]) -> None: ...
-
-    def pending_events(self, limit: int = 100) -> tuple[dict[str, Any], ...]: ...
-
-    def mark_published(self, event_id: str) -> None: ...
-
-    def record_publish_failure(self, event_id: str) -> None: ...
-
-    def cleanup(self, limit: int = 100) -> int: ...
+    def save(self, results: Sequence[CommandResult]) -> None: ...
 
     def unknown_commands_for_device(self, device_id: str) -> tuple[str, ...]: ...
 

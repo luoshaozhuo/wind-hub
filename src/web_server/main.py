@@ -7,9 +7,11 @@ from pathlib import Path
 
 import uvicorn
 
+from core.infrastructure.record_runtime import producing
 from web_server.bootstrap import create_app
 
 
+@producing("web-server")
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
