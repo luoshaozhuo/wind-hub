@@ -801,3 +801,35 @@ async def test_item_deadline_frees_queue_before_unrelated_timeout(control) -> No
     finally:
         gate.set()
         await executor.close()
+
+
+async def test_slow_active_power_reply_never_releases_expired_reactive_write(control):
+    """同设备 P 应答跨期后拒发旧 Q，下一周期的两个轴仍可写。"""
+    from dataclasses import replace
+    from time import time_ns
+
+    session = FakeSession(write_delay=0.35)
+    executor = build_executor(
+        control,
+        {"wt": session},
+        continuous_outputs=frozenset({("wt", "p"), ("wt", "q")}),
+        write_timeout=1,
+    )
+
+    async def cycle(seconds: float) -> list[CommandResult]:
+        expiry = datetime.now(UTC) + timedelta(seconds=seconds)
+        commands = await executor.accept(
+            [replace(make_spec(p, device="wt"), expires_at=expiry) for p in ("p", "q")],
+            caller_id="energy_manager",
+            request_id=f"cycle-{time_ns()}-{uuid4().hex}",
+        )
+        return await _drain(executor, commands)
+
+    try:
+        p, q = await cycle(0.2)
+        assert p.state is CommandState.SUCCEEDED and q.state is CommandState.EXPIRED
+        assert session.one_calls == ["p"]
+        assert all(result.state is CommandState.SUCCEEDED for result in await cycle(2))
+        assert session.one_calls == ["p", "p", "q"]
+    finally:
+        await executor.close()
