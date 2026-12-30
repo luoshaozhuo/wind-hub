@@ -111,6 +111,31 @@ def _record(row: tuple[Any, ...]) -> pb.ControlRecord:
     return record
 
 
+class _SequenceWindow:
+    """仅跳过独占写入期间可证明未落库的序号，窗口之外保守回查。"""
+
+    __slots__ = ("floor", "seen")
+    _WIDTH = 65_536
+
+    def __init__(self, floor: int) -> None:
+        self.floor = floor
+        self.seen = 0
+
+    def requires_lookup(self, number: int) -> bool:
+        index = number - self.floor - 1
+        return index < 0 or (index < self._WIDTH and bool((self.seen >> index) & 1))
+
+    def observe(self, numbers: list[int]) -> None:
+        # 大跳号也只移动固定宽度，避免按外部序号分配内存。
+        shift = max(numbers) - self.floor - self._WIDTH
+        if shift > 0:
+            self.seen >>= min(shift, self._WIDTH)
+            self.floor += shift
+        for number in numbers:
+            if number > self.floor:
+                self.seen |= 1 << (number - self.floor - 1)
+
+
 class ControlTrace:
     """所有写操作在后端工作线程内串行，超时调用仍持有写锁直到退出。"""
 
@@ -130,7 +155,7 @@ class ControlTrace:
         self._secret = secret
         self._lock = threading.Lock()
         self._last = -1
-        self._sequences: dict[tuple[str, str], int] = {}
+        self._sequences: dict[tuple[str, str], _SequenceWindow] = {}
 
     def _open(self, db: Any) -> None:
         if self._last >= 0:
@@ -170,26 +195,31 @@ class ControlTrace:
                 timing = all(
                     row.stage.endswith("_timing") for row in batch.records[offset : offset + 128]
                 )
-                confirmed: dict[tuple[str, str], int] = {}
+                confirmed: dict[tuple[str, str], _SequenceWindow] = {}
                 for identity, entries in groups.items():
                     farm, instance = identity
                     lease.remaining()
                     scope = f"farm_id={_literal(farm)} AND instance_id={_literal(instance)}"
                     # 同一服务独占写入。先撤销水位，部分写入或未知结果后必须从库重建。
-                    ceiling = self._sequences.pop(identity, None)
-                    if not timing:
-                        ceiling = 2**63 - 1
-                    if ceiling is None:
-                        maxima = list(
-                            db.query(f"SELECT MAX(seq) FROM {self._stable} WHERE {scope}")
-                        )
-                        ceiling = int(maxima[0][0] or 0) if maxima else 0
-                    numbers = sequences[identity]
+                    window = self._sequences.pop(identity, None)
+                    lookup = entries
                     if timing:
-                        confirmed[identity] = max(ceiling, max(numbers))
+                        if window is None:
+                            maxima = list(
+                                db.query(f"SELECT MAX(seq) FROM {self._stable} WHERE {scope}")
+                            )
+                            window = _SequenceWindow(int(maxima[0][0] or 0) if maxima else 0)
+                        numbers = sequences[identity]
+                        lookup = [
+                            entry
+                            for number, entry in zip(numbers, entries, strict=True)
+                            if window.requires_lookup(number)
+                        ]
+                        window.observe(numbers)
+                        confirmed[identity] = window
                     known: dict[str, str] = {}
-                    if min(numbers) <= ceiling:
-                        keys = ",".join(_literal(entry[1]) for entry in entries)
+                    if lookup:
+                        keys = ",".join(_literal(entry[1]) for entry in lookup)
                         known = dict(
                             db.query(
                                 f"SELECT evidence_id,digest FROM {self._stable} "

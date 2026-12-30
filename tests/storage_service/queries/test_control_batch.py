@@ -250,3 +250,20 @@ def test_timing_watermark_skips_only_fresh_and_rechecks_unknown() -> None:
     assert list(trace.append(db, Mock(), page(3, 3)).item_status) == ["duplicate"]
     assert list(trace.append(db, Mock(), page(3, 4)).item_status) == ["conflict"]
     assert db.query.call_count == 5
+
+
+def test_interleaved_timing_pages_recheck_replays_and_evicted_numbers() -> None:
+    """分区乱序不重复扫描，滑窗边界和大跳号仍须判重。"""
+    trace = ControlTrace("timing", "30d", b"test")
+    db = Mock()
+    known: dict[str, str] = {}
+    db.query.side_effect = lambda sql: [(k, v) for k, v in known.items() if k in sql]
+    db.execute.return_value = 1
+    for seq in (3, 1, 2, 65537, 2, 1, 2**63 - 1, 3):
+        item = record(seq, seq)
+        item.stage = "em_timing"
+        batch = pb.ControlBatch(records=[item])
+        expected = "duplicate" if item.evidence_id in known else "stored"
+        assert list(trace.append(db, Mock(), batch).item_status) == [expected]
+        known[item.evidence_id] = sha256(item.SerializeToString(deterministic=True)).hexdigest()
+    assert sum("evidence_id IN" in c.args[0] for c in db.query.call_args_list) == 3
