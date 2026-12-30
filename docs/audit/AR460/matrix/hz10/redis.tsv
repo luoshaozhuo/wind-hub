@@ -1,0 +1,6 @@
+observation	ms	count	p50	p95	p99	max
+independent	read	335	4.428578	5.287202	7.844332	48.557516
+independent	clock_lower	335	-4.352889	-3.953239	-3.79727	-3.739352
+independent	clock_upper	335	3.555427	4.032824	6.296069	47.760568
+independent	sample_publish	3372	12.998	20.601	24.02	92.546
+independent	sample_read_end	3372	54.26968	153.287215	155.99435	253.762185

@@ -1,0 +1,2 @@
+pages 6640 reservations 6640 without_page 0 no_reservation 0 expired 0 overwritten 0
+b3 [('INSTALLED', 6000)]

@@ -1,0 +1,9 @@
+pages 52999 reservations 52999 without_page 0 no_reservation 0 expired 0 overwritten 100
+b3 [('INSTALLED', 6000)]
+b4 [('INSTALLED', 6000)]
+C1 [('INSTALLED', 6000)]
+D1 [('INSTALLED', 5989), ('OVERWRITTEN', 10)]
+D2 [('INSTALLED', 5990)]
+C2 [('INSTALLED', 5970), ('OVERWRITTEN', 10)]
+B2 [('INSTALLED', 5960), ('OVERWRITTEN', 20)]
+A2 [('INSTALLED', 5910), ('OVERWRITTEN', 50)]

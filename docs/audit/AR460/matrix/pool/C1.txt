@@ -1,0 +1,9 @@
+commander requests 6640 responses 6640 unpaired 0
+gateway-g2 requests 6640 responses 6640 unpaired 0
+request difference 0
+Counter({'ACCEPTED': 6640, 'EXECUTING': 6640, 'SUCCEEDED': 6640})
+Counter({'plans': 6000, 'SUCCEEDED': 6000, 'sent': 6000, 'installed': 6000, 'strict': 6000, 'cross': 1})
+wire_ms 6000 7.703862 38.425893 72.028413 121.900115
+admit_send_ms 6000 6.813727 37.090388 70.889143 123.802487
+dg_ms 6000 31.595725 39.572672 42.702305 87.090384
+feedback_ms 6000 56.469 93.439 153.29 162.098

@@ -1,0 +1,9 @@
+commander requests 6628 responses 6628 unpaired 0
+gateway-g2 requests 6628 responses 6628 unpaired 0
+request difference 0
+Counter({'ACCEPTED': 6628, 'EXECUTING': 6628, 'SUCCEEDED': 6628})
+Counter({'plans': 5988, 'SUCCEEDED': 5988, 'sent': 5988, 'installed': 5988, 'strict': 5954, 'cross': 61, 'miss': 34})
+wire_ms 5988 7.526799 59.361907 122.833995 165.615556
+admit_send_ms 5988 6.202727 56.486629 121.596327 168.14927
+dg_ms 5988 32.160271 39.912861 43.335633 68.474168
+feedback_ms 5954 57.753 114.17 156.42 183.178

@@ -1,0 +1,25 @@
+observed late_send 0
+observed expired 0
+observed unknown 0
+observed missing_page 0
+accepted 6000
+ack 6000
+good 6000
+installed 6000
+installed_hit 5986
+installed_miss 14
+missing 0
+nominal 6000
+ok 6000
+planned 6000
+stable 50
+stable_ok 50
+strict 5986
+max_ms admit_send 78.584286
+max_ms dg 48.600724
+max_ms first 165.284
+max_ms gap 268.56
+max_ms lag 26.293
+max_ms send_g2 0.015875
+max_ms wire 77.387576
+lagstop 1798643663504531140 ['46827', '54813', '50246'] 0

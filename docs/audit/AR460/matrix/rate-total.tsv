@@ -1,0 +1,3 @@
+Hz	publish_rounds	write_attempted	write_delivered	read_rounds	nil_rounds	nil_points	max_read_ms
+5	3000	2250000	2250000	3000	0	0	24.454237
+10	6000	4449350	4445350	3000	29	16250	912.153468

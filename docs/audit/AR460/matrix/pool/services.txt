@@ -1,0 +1,17 @@
+lagstop [('control_trace', 1094566), ('wh.records.simulation.commander', 0), ('wh.records.simulation.data-generator', 53411), ('wh.records.simulation.energy-evaluator', 0), ('wh.records.simulation.energy-manager', 0), ('wh.records.simulation.sink', 0), ('wh.records.simulation.web-server', 0), ('windhub-history', 179748)]
+restartlag [('control_trace', 1093414), ('wh.records.simulation.commander', 0), ('wh.records.simulation.data-generator', 45769), ('wh.records.simulation.energy-evaluator', 0), ('wh.records.simulation.energy-manager', 0), ('wh.records.simulation.sink', 0), ('wh.records.simulation.web-server', 0), ('windhub-history', 174245)]
+lastlag [('control_trace', 1093414), ('wh.records.simulation.commander', 0), ('wh.records.simulation.data-generator', 40325), ('wh.records.simulation.energy-evaluator', 0), ('wh.records.simulation.energy-manager', 0), ('wh.records.simulation.sink', 0), ('wh.records.simulation.web-server', 0), ('windhub-history', 174092)]
+partition reports write_ms 51 89.61 6373.29 8642.91 8642.91
+partition reports commit_ms 51 13.2 1195.92 16745.35 16745.35
+Heartbeat session expired 24
+Timing consumer unavailable 5
+IllegalGenerationError 0
+Traceback (most recent call last) 0
+b3 trace lag first,last 0 22246
+b4 trace lag first,last 133926 164468
+C1 trace lag first,last 258502 289478
+D1 trace lag first,last 353510 433030
+D2 trace lag first,last 498982 570630
+C2 trace lag first,last 635174 698694
+B2 trace lag first,last 761382 823590
+A2 trace lag first,last 902470 1001926

@@ -1,0 +1,24 @@
+observed late_send 0
+observed expired 0
+observed unknown 0
+observed missing_page 0
+accepted 6000
+ack 6000
+good 12000
+installed 6000
+installed_hit 6000
+missing 0
+nominal 6000
+ok 12000
+planned 6000
+stable 170
+stable_ok 170
+strict 6000
+max_ms admit_send 65.946648
+max_ms dg 49.768076
+max_ms first 188.782
+max_ms gap 150.738
+max_ms lag 53.901
+max_ms send_g2 0.035611
+max_ms wire 72.991764
+lagstop 1798643462613398262 ['55051', '83374', '57286'] 65784
