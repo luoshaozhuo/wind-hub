@@ -126,7 +126,9 @@ class WideIngestionService:
             f"{record.topic}:{record.partition}:{record.offset}"
         )
 
-    async def _resolve(self, source: KafkaRecord) -> _Validated:
+    async def _resolve(
+        self, source: KafkaRecord, bindings: dict[WideIdentity, tuple[WideSchema, str]]
+    ) -> _Validated:
         parsed = OrderedRecord.decode(source.value)
         identity = parsed.identity
         if identity.wind_farm_id not in self._allowed_wind_farms:
@@ -134,11 +136,24 @@ class WideIngestionService:
         key = f"{identity.wind_farm_id}:{identity.device_id}".encode()
         if source.key != key:
             raise ValueError("Kafka device key differs from immutable routing identity")
+        resolved = bindings.get(identity)
+        if resolved is None:
+            resolved = await self._load_binding(identity, bindings)
+            bindings[identity] = resolved
+        schema, device_type = resolved
+        row = WideRecord.from_ordered(parsed, schema.point_ids)
+        bind_wide_row(row, schema)
+        return _Validated(source, parsed.record_id, row, schema, device_type)
+
+    async def _load_binding(
+        self, identity: WideIdentity, bindings: dict[WideIdentity, tuple[WideSchema, str]]
+    ) -> tuple[WideSchema, str]:
         try:
             schema = await self._resolver.resolve_wide_schema(
                 identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
             )
         except ConfigHistoryUnavailableError:
+            bindings.clear()
             # Only current Configuration can supply a new immutable binding.
             # No guessed schema or latest-version fallback is permitted.
             if self._refresh_semantics is None or not await self._refresh_semantics():
@@ -146,11 +161,7 @@ class WideIngestionService:
             schema = await self._resolver.resolve_wide_schema(
                 identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
             )
-        row = WideRecord.from_ordered(parsed, schema.point_ids)
-        bind_wide_row(row, schema)
-        return _Validated(
-            source, parsed.record_id, row, schema, self._resolver.wide_device_type(identity)
-        )
+        return schema, self._resolver.wide_device_type(identity)
 
     async def _flush(
         self,
@@ -269,6 +280,7 @@ class WideIngestionService:
         records: Sequence[KafkaRecord],
     ) -> IngestResult:
         pending: list[_Validated] = []
+        bindings: dict[WideIdentity, tuple[WideSchema, str]] = {}
         pending_bytes = 0
         pending_physical_bytes = 0
         accepted = 0
@@ -288,13 +300,14 @@ class WideIngestionService:
             ):
                 accepted += await self._flush(pending, offsets=offsets, generation=generation)
                 pending.clear()
+                bindings.clear()
                 pending_bytes = 0
                 pending_physical_bytes = 0
             offsets.observe(generation=generation, offset=source.offset)
             if len(source.value) > self._max_bytes:
                 self._block(source, "KAFKA_WIDE_RECORD_EXCEEDS_BATCH_BUDGET")
             try:
-                validated = await self._resolve(source)
+                validated = await self._resolve(source, bindings)
             except (ConfigHistoryUnavailableError, ValueError, TypeError, KeyError) as exc:
                 if pending:
                     accepted += await self._flush(pending, offsets=offsets, generation=generation)
@@ -309,6 +322,7 @@ class WideIngestionService:
             if pending and pending_physical_bytes + row_bytes > self._max_bytes:
                 accepted += await self._flush(pending, offsets=offsets, generation=generation)
                 pending.clear()
+                bindings.clear()
                 pending_bytes = 0
                 pending_physical_bytes = 0
             pending.append(validated)

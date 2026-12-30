@@ -739,7 +739,7 @@ async def test_slow_page_yields_before_flush_without_committing(
     observed = []
     resolve = service._resolve
 
-    async def delayed(source):
+    async def delayed(source, bindings):
         if source.offset == 0:
             asyncio.get_running_loop().call_soon(
                 lambda: observed.append(
@@ -747,7 +747,7 @@ async def test_slow_page_yields_before_flush_without_committing(
                 )
             )
         time.sleep(0.001)
-        return await resolve(source)
+        return await resolve(source, bindings)
 
     monkeypatch.setattr(service, "_resolve", delayed)
     result = await service.process(generation=4, offsets=offsets, records=rows)
@@ -755,3 +755,19 @@ async def test_slow_page_yields_before_flush_without_committing(
     assert len(observed) == 1
     assert 0 <= observed[0][0] < len(rows) - 1
     assert observed[0][1] == 0
+
+
+@pytest.mark.asyncio
+async def test_binding_reuse_stops_at_flush_and_rechecks_next_page() -> None:
+    """同身份批内一次解析。下一页撤销绑定后不得命中上一批。"""
+    service, _, _, _ = _service()
+    offsets = PartitionOffsets(partition=2, generation=4, next_commit_offset=0)
+    rows = [_record(i, value=i) for i in range(128)]
+    await service.process(generation=4, offsets=offsets, records=rows)
+    resolver = service._resolver
+    assert resolver.resolve_wide_schema.await_count == 1
+    assert resolver.wide_device_type.call_count == 1
+    resolver.resolve_wide_schema.side_effect = ValueError("revoked")
+    with pytest.raises(IngestionBlockedError):
+        await service.process(generation=4, offsets=offsets, records=[_record(128, value=2)])
+    assert offsets.next_commit_offset == 128
