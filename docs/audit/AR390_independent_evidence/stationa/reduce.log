@@ -1,0 +1,6 @@
+Counter({('main', 'SUCCEEDED', 'UNPROVEN', False): 5808, ('warmup', 'SUCCEEDED', 'UNPROVEN', False): 20}) events 5828 joined 0
+Counter({('main', 1): 5808, ('warmup', 1): 20}) remaining 0
+Counter({('main', 'SUCCEEDED', 'APPLIED', True): 5658, ('main', 'SUCCEEDED', 'APPLIED', False): 115, ('main', 'SUCCEEDED', 'OVERWRITTEN', True): 32, ('warmup', 'SUCCEEDED', 'APPLIED', True): 20, ('main', 'SUCCEEDED', 'OVERWRITTEN', False): 3}) events 5828 joined 5828
+stationa Counter({('main', 'linked'): 5274, ('main', 'no_independent_match'): 499, ('main', 'execution_OVERWRITTEN'): 35, ('warmup', 'linked'): 20})
+Counter({'G': 347, 'I': 149, 'C': 35, 'H': 3, 'no_install': 0, 'expired_at_install': 0, 'no_output_link': 0, 'step_diff': 0}) stubs {'data-generator': 1, 'gateway-g2': 1} emits 16415 missing_steps 3
+stationa {'linked_version': 5704, 'encoded': 3001, 'different': 3, 'permit': 5808, 'plan': 5808} previous_unfinished 0 precomputed 680

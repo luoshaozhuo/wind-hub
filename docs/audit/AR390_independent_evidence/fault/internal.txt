@@ -1,0 +1,1 @@
+fault {'slots': 550, 'want': 11000, 'accepted': 9420, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 471, 'gap': 1580, 'expired': 0, 'decision-SUBMITTING,REJECTED': 1, 'decision-NO_VALID_CANDIDATE': 78, 'wall_only': 0}

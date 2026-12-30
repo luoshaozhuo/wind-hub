@@ -1,0 +1,2 @@
+AR390 longb | generation from start | t0 = anchor + 6 s | 600 s prefix [0,3000) slots, 60000 planned | 5400 s [0,27000) slots, 540000 planned | EM due mapped by clock | strict whole capture, including adjacent writes | first slot index 0 | no stitching
+2026-12-30T11:58:15+08:00

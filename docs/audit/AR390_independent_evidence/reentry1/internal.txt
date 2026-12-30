@@ -1,0 +1,1 @@
+reentry1 {'slots': 90, 'want': 1740, 'accepted': 1740, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 90, 'gap': 0, 'expired': 0, 'wall_only': 0}

@@ -1,0 +1,17 @@
+blocked1 38998 17 1 0 0 0 0 {'version': 5398, 'encoded': 5101, 'no_batch_total': 0}
+blocked2 39542 17 1 0 0 0 0 {'version': 5400, 'encoded': 5191, 'no_batch_total': 0}
+blocked3 38947 17 1 0 0 0 0 {'miss': 19, 'no_batch': 10, 'before_commit': 9, 'version': 5364, 'encoded': 1468, 'no_batch_total': 36}
+capacity 62441 17 1 0 0 7 1792 {}
+cold1 39253 17 1 0 0 0 0 {'version': 6000, 'encoded': 5717, 'no_batch_total': 0}
+cold2 38692 17 1 0 0 0 0 {'version': 6000, 'encoded': 5744, 'no_batch_total': 0}
+cold3 39066 17 1 0 0 0 0 {'miss': 13, 'empty': 9, 'before_commit': 4, 'version': 6000, 'encoded': 1899, 'no_batch_total': 0}
+fault 61319 17 1 0 0 1 256 {'version': 9380, 'encoded': 8768, 'no_batch_total': 40}
+healthy1 39287 17 1 0 0 0 0 {'version': 6000, 'encoded': 5661, 'no_batch_total': 0}
+healthy2 38709 17 1 0 0 0 0 {'miss': 10, 'before_commit': 10, 'version': 6000, 'encoded': 5718, 'no_batch_total': 0}
+healthy3 38828 17 1 0 0 0 0 {'miss': 26, 'no_batch': 20, 'before_commit': 6, 'version': 5980, 'encoded': 5742, 'no_batch_total': 20}
+longb 1960712 17 1 0 0 2073 530688 {'miss': 12010, 'empty': 5406, 'before_commit': 5384, 'no_batch': 3327, 'version': 531244, 'encoded': 58647, 'no_batch_total': 8708}
+reentry1 19482 17 1 0 0 0 0 {'version': 1740, 'encoded': 205, 'no_batch_total': 0}
+reentry2 19448 17 1 0 0 0 0 {'version': 1740, 'encoded': 20, 'no_batch_total': 0}
+reentry3 19057 17 1 0 0 0 0 {'version': 1740, 'encoded': 47, 'no_batch_total': 0}
+stationa 278970 17 1 0 0 0 0 {'miss': 499, 'empty': 372, 'before_commit': 127, 'version': 5704, 'encoded': 3001, 'no_batch_total': 0}
+stepb 19060 10 1 0 0 0 0 {'version': 1800, 'encoded': 1777, 'no_batch_total': 0}

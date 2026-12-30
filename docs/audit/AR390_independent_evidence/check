@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+sha256sum --quiet -c SHA256SUMS
+sha256sum --quiet -c pre-registered
+cmp strict.py ../AR350_independent_evidence/strict.py
+cmp axis360.py ../AR360_independent_evidence/axis360.py
+(cd ../../..; sha256sum --quiet -c docs/audit/AR390_independent_evidence/manifest; sha256sum --quiet -c docs/audit/AR390_independent_evidence/locked)
+cat longb/context.gz.part* | gzip -t
+python3 native.py | diff - native.tsv
+python3 redis_a.py | diff - stationa/redis.txt
+python3 review.py | diff - review.txt
+python3 summary.py | diff - summary.txt
+python3 check.py

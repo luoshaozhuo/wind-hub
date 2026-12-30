@@ -1,0 +1,1404 @@
+@ 1798610766984316720 20832555008 25429293 93977428 16 70702512 69073757
+ar390stationa-collector-1 21.56% 53.81MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.74% 45.69MiB / 768MiB 45
+ar390stationa-commander-1 1.11% 48.58MiB / 768MiB 23
+ar390stationa-data-generator-1 22.60% 54.64MiB / 768MiB 21
+ar390stationa-gateway-g2-1 40.03% 89.06MiB / 768MiB 41
+ar390stationa-sink-1 100.20% 221.4MiB / 768MiB 79
+ar390stationa-storage-1 18.96% 70.89MiB / 768MiB 26
+ar390stationa-gateway-g1-1 6.85% 56.07MiB / 768MiB 21
+ar390stationa-redis-1 4.75% 10.38MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 9.32% 45.84MiB / 768MiB 10
+ar390stationa-kafka-1 22.28% 440.4MiB / 768MiB 115
+ar390stationa-tdengine-1 82.30% 345.8MiB / 2GiB 274
+ar390v2-dc-ems-server-1 26.25% 429.1MiB / 123.4GiB 100
+ar390v2-dc-ems-db-1 2.87% 682.9MiB / 123.4GiB 22
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 0 0
+CONTROL_TRACE_simulation 115 52158
+timing_kafka explicit 83 32 52043
+WH_DLQ 0 0
+WH_HISTORY 7092 7092
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 4 7030
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 30 7048
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 7044
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 7044
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 4 7025
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 4 7029
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 7043
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 30 7048
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 7041
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 4 7024
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 7042
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 4 7029
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 4 7028
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 3 7047
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 3 7045
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 4 7026
+@ 1798610796512859352 20653412352 25429150 93664064 16 70702512 69073757
+ar390stationa-collector-1 22.99% 54.28MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.60% 47.43MiB / 768MiB 45
+ar390stationa-commander-1 1.46% 51.3MiB / 768MiB 23
+ar390stationa-data-generator-1 24.82% 57.16MiB / 768MiB 21
+ar390stationa-gateway-g2-1 44.72% 92.13MiB / 768MiB 41
+ar390stationa-sink-1 100.60% 224.2MiB / 768MiB 82
+ar390stationa-storage-1 16.37% 71.3MiB / 768MiB 26
+ar390stationa-gateway-g1-1 16.66% 57.83MiB / 768MiB 21
+ar390stationa-redis-1 8.25% 10.59MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.62% 53.67MiB / 768MiB 10
+ar390stationa-kafka-1 17.86% 445.3MiB / 768MiB 115
+ar390stationa-tdengine-1 117.44% 411.7MiB / 2GiB 274
+ar390v2-dc-ems-server-1 5.07% 571.3MiB / 123.4GiB 135
+ar390v2-dc-ems-db-1 3.14% 676.9MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 460 460
+CONTROL_TRACE_simulation 34 90592
+timing_kafka explicit 18 16 90558
+WH_DLQ 0 0
+WH_HISTORY 12107 12107
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 2 12079
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 10 12097
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 2 12076
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 12059
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 12057
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 3 12061
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 2 12075
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 30 12063
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 12056
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 3 12056
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 12057
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 2 12078
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 3 12060
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 2 12079
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 3 12060
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 12058
+@ 1798610826056294147 20367638528 25429147 93406624 16 70702512 69073757
+ar390stationa-collector-1 20.19% 54.91MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.52% 46.95MiB / 768MiB 45
+ar390stationa-commander-1 5.54% 53.45MiB / 768MiB 23
+ar390stationa-data-generator-1 22.91% 60.83MiB / 768MiB 21
+ar390stationa-gateway-g2-1 43.83% 92.62MiB / 768MiB 41
+ar390stationa-sink-1 103.13% 224.9MiB / 768MiB 88
+ar390stationa-storage-1 11.66% 71.85MiB / 768MiB 26
+ar390stationa-gateway-g1-1 12.58% 59.72MiB / 768MiB 21
+ar390stationa-redis-1 9.82% 10.5MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.19% 49.97MiB / 768MiB 10
+ar390stationa-kafka-1 9.82% 449.4MiB / 768MiB 117
+ar390stationa-tdengine-1 114.13% 534.8MiB / 2GiB 275
+ar390v2-dc-ems-server-1 6.98% 733.3MiB / 123.4GiB 148
+ar390v2-dc-ems-db-1 0.10% 677MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 790 790
+CONTROL_TRACE_simulation 100 128404
+timing_kafka explicit 85 15 128304
+WH_DLQ 0 0
+WH_HISTORY 17139 17139
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 1 5 17043
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 60 17044
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 1 4 17057
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 1 4 17057
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 1 3 17072
+wh_853883d6908e2326b7538b49142e946c107c explicit 1 5 17042
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 1 4 17056
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 40 17078
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 5 17038
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 5 17054
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 1 4 17039
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 1 4 17059
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 1 4 17058
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 1 4 17060
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 1 3 17075
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 1 4 17056
+@ 1798610856601893657 20085096448 25429137 93355040 16 70702512 69073757
+ar390stationa-collector-1 23.61% 56.8MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.58% 47.72MiB / 768MiB 45
+ar390stationa-commander-1 7.24% 54.34MiB / 768MiB 23
+ar390stationa-data-generator-1 26.74% 63.79MiB / 768MiB 21
+ar390stationa-gateway-g2-1 48.69% 95.25MiB / 768MiB 41
+ar390stationa-sink-1 99.92% 227MiB / 768MiB 93
+ar390stationa-storage-1 7.77% 75.91MiB / 768MiB 26
+ar390stationa-gateway-g1-1 11.21% 60.84MiB / 768MiB 21
+ar390stationa-redis-1 9.86% 10.55MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 11.71% 41.93MiB / 768MiB 10
+ar390stationa-kafka-1 6.83% 451.8MiB / 768MiB 114
+ar390stationa-tdengine-1 79.10% 601.1MiB / 2GiB 276
+ar390v2-dc-ems-server-1 4.58% 758.2MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.09% 677.4MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 4000 4000
+CONTROL_TRACE_simulation 43 175171
+timing_kafka explicit 11 32 175128
+WH_DLQ 0 0
+WH_HISTORY 22324 22324
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 1 2 22279
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 10 10 22297
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 22276
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 22276
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 22274
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 3 22278
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 22275
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 10 20 22280
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 22273
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 3 22273
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 22274
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 3 22278
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 3 22277
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 1 2 22279
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 3 22277
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 22275
+@ 1798610886135388442 19886972928 25429136 93159396 16 70702512 69073757
+ar390stationa-collector-1 20.90% 56.98MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.59% 48.42MiB / 768MiB 45
+ar390stationa-commander-1 4.34% 55.95MiB / 768MiB 23
+ar390stationa-data-generator-1 25.19% 66.79MiB / 768MiB 21
+ar390stationa-gateway-g2-1 46.99% 96.4MiB / 768MiB 41
+ar390stationa-sink-1 100.36% 226.3MiB / 768MiB 93
+ar390stationa-storage-1 9.67% 77.96MiB / 768MiB 26
+ar390stationa-gateway-g1-1 10.37% 61.33MiB / 768MiB 21
+ar390stationa-redis-1 8.88% 10.93MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 10.97% 47.64MiB / 768MiB 16
+ar390stationa-kafka-1 7.37% 456.6MiB / 768MiB 114
+ar390stationa-tdengine-1 104.54% 645.3MiB / 2GiB 276
+ar390v2-dc-ems-server-1 4.10% 835.8MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.08% 677.6MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 4390 4390
+CONTROL_TRACE_simulation 30 213095
+timing_kafka explicit 21 9 213065
+WH_DLQ 0 0
+WH_HISTORY 27339 27339
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 3 27294
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 30 27295
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 27291
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 27291
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 27289
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 3 27293
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 27290
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 30 27295
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 27288
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 3 27288
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 27289
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 3 27293
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 3 27292
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 3 27294
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 3 27292
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 27290
+@ 1798610916660993778 19667578880 25429135 93140268 16 70702512 69073757
+ar390stationa-collector-1 20.54% 58.6MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.74% 48.05MiB / 768MiB 45
+ar390stationa-commander-1 7.23% 54.25MiB / 768MiB 23
+ar390stationa-data-generator-1 24.05% 67.34MiB / 768MiB 21
+ar390stationa-gateway-g2-1 46.01% 93.12MiB / 768MiB 41
+ar390stationa-sink-1 102.08% 228.1MiB / 768MiB 93
+ar390stationa-storage-1 10.71% 77.95MiB / 768MiB 26
+ar390stationa-gateway-g1-1 11.83% 61.65MiB / 768MiB 21
+ar390stationa-redis-1 10.06% 11.27MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 12.23% 50.29MiB / 768MiB 16
+ar390stationa-kafka-1 7.33% 459MiB / 768MiB 114
+ar390stationa-tdengine-1 113.21% 692.2MiB / 2GiB 276
+ar390v2-dc-ems-server-1 4.59% 835.9MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.63% 677.7MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 4840 4840
+CONTROL_TRACE_simulation 41 252415
+timing_kafka explicit 31 10 252374
+WH_DLQ 0 0
+WH_HISTORY 32531 32531
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 1 2 32496
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 28 32482
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 1 2 32493
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 1 2 32493
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 1 4 32457
+wh_853883d6908e2326b7538b49142e946c107c explicit 1 4 32461
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 1 1 32493
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 28 32482
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 1 2 32490
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 1 2 32490
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 1 4 32457
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 1 4 32461
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 1 4 32460
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 1 2 32496
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 1 4 32460
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 1 4 32458
+@ 1798610946177073887 19373727744 25429129 93036592 16 70702512 69073757
+ar390stationa-collector-1 20.12% 58.13MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.65% 49.13MiB / 768MiB 45
+ar390stationa-commander-1 8.11% 54.87MiB / 768MiB 23
+ar390stationa-data-generator-1 25.09% 70.08MiB / 768MiB 21
+ar390stationa-gateway-g2-1 45.60% 96.57MiB / 768MiB 41
+ar390stationa-sink-1 100.28% 227.3MiB / 768MiB 93
+ar390stationa-storage-1 7.25% 77.08MiB / 768MiB 26
+ar390stationa-gateway-g1-1 11.35% 61.78MiB / 768MiB 21
+ar390stationa-redis-1 8.90% 11.57MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 10.68% 53.21MiB / 768MiB 16
+ar390stationa-kafka-1 7.51% 459.5MiB / 768MiB 114
+ar390stationa-tdengine-1 94.03% 724.4MiB / 2GiB 278
+ar390v2-dc-ems-server-1 15.76% 849.8MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.06% 678MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 5290 5290
+CONTROL_TRACE_simulation 16 290542
+timing_kafka explicit 1 16 290526
+WH_DLQ 0 0
+WH_HISTORY 37540 37540
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 1 37528
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 20 37512
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 1 37525
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 1 37525
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 1 1 37523
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 1 37527
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 1 1 37524
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 9 37530
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 1 37522
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 1 37522
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 1 1 37523
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 1 37527
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 1 37526
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 1 37528
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 1 37526
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 1 1 37524
+@ 1798610976711034620 19100381184 25429126 93075244 16 70702512 69073757
+ar390stationa-collector-1 20.85% 59.3MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.73% 48.46MiB / 768MiB 45
+ar390stationa-commander-1 6.80% 55.38MiB / 768MiB 23
+ar390stationa-data-generator-1 25.09% 71.63MiB / 768MiB 21
+ar390stationa-gateway-g2-1 46.02% 97.89MiB / 768MiB 41
+ar390stationa-sink-1 99.92% 228.6MiB / 768MiB 93
+ar390stationa-storage-1 7.45% 77.9MiB / 768MiB 26
+ar390stationa-gateway-g1-1 12.34% 62.54MiB / 768MiB 21
+ar390stationa-redis-1 9.27% 10.78MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 10.74% 55.16MiB / 768MiB 16
+ar390stationa-kafka-1 14.97% 459.7MiB / 768MiB 114
+ar390stationa-tdengine-1 103.77% 750.6MiB / 2GiB 278
+ar390v2-dc-ems-server-1 4.39% 833.4MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.04% 678.2MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 5860 5860
+CONTROL_TRACE_simulation 8 330152
+timing_kafka explicit 6 5 330144
+WH_DLQ 0 0
+WH_HISTORY 42741 42741
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 2 42713
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 20 42714
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 2 42710
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 2 42710
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 1 42725
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 2 42712
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 2 42709
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 20 42714
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 1 42724
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 1 42708
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 2 42708
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 2 42712
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 1 42712
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 2 42713
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 2 42711
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 2 42709
+@ 1798611006244042867 18904178688 25429125 92978780 16 70702512 69073757
+ar390stationa-collector-1 24.99% 59.77MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.69% 48.63MiB / 768MiB 45
+ar390stationa-commander-1 7.99% 55.46MiB / 768MiB 23
+ar390stationa-data-generator-1 27.22% 73.68MiB / 768MiB 21
+ar390stationa-gateway-g2-1 53.15% 98.98MiB / 768MiB 41
+ar390stationa-sink-1 101.99% 227.8MiB / 768MiB 94
+ar390stationa-storage-1 8.55% 78.97MiB / 768MiB 26
+ar390stationa-gateway-g1-1 13.02% 61.52MiB / 768MiB 21
+ar390stationa-redis-1 9.72% 11.77MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 11.17% 58.15MiB / 768MiB 16
+ar390stationa-kafka-1 7.08% 460.4MiB / 768MiB 114
+ar390stationa-tdengine-1 105.59% 737MiB / 2GiB 278
+ar390v2-dc-ems-server-1 4.11% 905.4MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.05% 678.3MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 6310 6310
+CONTROL_TRACE_simulation 0 368135
+timing_kafka explicit 0 0 368135
+WH_DLQ 0 0
+WH_HISTORY 47756 47756
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 4 47694
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 50 47678
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 5 47674
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 4 47691
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 47706
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 4 47693
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 4 47690
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 50 47678
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 4 47688
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 4 47688
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 4 47689
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 4 47693
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 4 47692
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 5 47677
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 4 47692
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 5 47673
+@ 1798611036769463496 18626080768 25429121 92974632 16 70702512 69073757
+ar390stationa-collector-1 25.39% 61.43MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.70% 49.05MiB / 768MiB 45
+ar390stationa-commander-1 3.09% 55.39MiB / 768MiB 23
+ar390stationa-data-generator-1 26.04% 75.23MiB / 768MiB 21
+ar390stationa-gateway-g2-1 48.75% 98.53MiB / 768MiB 41
+ar390stationa-sink-1 102.34% 229.2MiB / 768MiB 94
+ar390stationa-storage-1 7.75% 77.34MiB / 768MiB 26
+ar390stationa-gateway-g1-1 9.56% 62.37MiB / 768MiB 21
+ar390stationa-redis-1 8.91% 10.63MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 11.59% 72.19MiB / 768MiB 16
+ar390stationa-kafka-1 6.39% 461.2MiB / 768MiB 114
+ar390stationa-tdengine-1 150.31% 781.5MiB / 2GiB 278
+ar390v2-dc-ems-server-1 4.01% 907.9MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.05% 678.9MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 6730 6730
+CONTROL_TRACE_simulation 86 407498
+timing_kafka explicit 83 5 407412
+WH_DLQ 0 0
+WH_HISTORY 52958 52958
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 3 52913
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 9 30 52898
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 52910
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 52910
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 52908
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 5 52878
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 52909
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 9 40 52881
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 52907
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 3 52907
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 52908
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 5 52878
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 6 52860
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 3 52913
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 6 52860
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 52909
+@ 1798611066293619038 18437582848 25429120 92967296 16 70702512 69073757
+ar390stationa-collector-1 24.82% 62.63MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.78% 48.6MiB / 768MiB 45
+ar390stationa-commander-1 3.42% 56.31MiB / 768MiB 23
+ar390stationa-data-generator-1 24.38% 75.52MiB / 768MiB 21
+ar390stationa-gateway-g2-1 48.12% 99.3MiB / 768MiB 41
+ar390stationa-sink-1 99.61% 227.5MiB / 768MiB 94
+ar390stationa-storage-1 8.45% 77.62MiB / 768MiB 26
+ar390stationa-gateway-g1-1 18.87% 63.25MiB / 768MiB 21
+ar390stationa-redis-1 8.58% 10.29MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 10.52% 59.39MiB / 768MiB 16
+ar390stationa-kafka-1 6.65% 460.4MiB / 768MiB 114
+ar390stationa-tdengine-1 146.48% 815.3MiB / 2GiB 278
+ar390v2-dc-ems-server-1 3.99% 875.2MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.12% 679.5MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 7450 7450
+CONTROL_TRACE_simulation 44 446263
+timing_kafka explicit 12 32 446219
+WH_DLQ 0 0
+WH_HISTORY 57973 57973
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 4 57911
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 9 31 57912
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 4 57908
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 4 57908
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 4 57906
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 4 57910
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 4 57907
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 9 21 57929
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 4 57905
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 4 57905
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 4 57906
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 4 57910
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 4 57909
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 4 57911
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 4 57909
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 4 57907
+@ 1798611096829139314 18182516736 25429120 92952152 16 70702512 69073757
+ar390stationa-collector-1 23.83% 64.27MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.63% 49.41MiB / 768MiB 45
+ar390stationa-commander-1 7.40% 57.31MiB / 768MiB 23
+ar390stationa-data-generator-1 27.57% 76.29MiB / 768MiB 21
+ar390stationa-gateway-g2-1 49.58% 100.5MiB / 768MiB 41
+ar390stationa-sink-1 100.46% 229.8MiB / 768MiB 94
+ar390stationa-storage-1 8.14% 75.93MiB / 768MiB 26
+ar390stationa-gateway-g1-1 22.45% 61.51MiB / 768MiB 21
+ar390stationa-redis-1 10.02% 10.83MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.85% 70.15MiB / 768MiB 16
+ar390stationa-kafka-1 6.58% 460.7MiB / 768MiB 114
+ar390stationa-tdengine-1 143.95% 827.9MiB / 2GiB 278
+ar390v2-dc-ems-server-1 4.21% 881.6MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.12% 680.5MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 7864 7864
+CONTROL_TRACE_simulation 21 485461
+timing_kafka explicit 4 17 485440
+WH_DLQ 0 0
+WH_HISTORY 63158 63158
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 3 63113
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 20 63131
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 2 63127
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 2 63127
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 2 63125
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 2 63129
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 2 63126
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 20 63131
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 2 63124
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 2 63124
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 2 63125
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 2 63129
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 2 63128
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 2 63130
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 2 63128
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 2 63126
+@ 1798611126344893051 17931341824 25429117 92917860 16 70702512 69073757
+ar390stationa-collector-1 22.01% 63.52MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 3.23% 48.75MiB / 768MiB 45
+ar390stationa-commander-1 51.93% 59.34MiB / 768MiB 23
+ar390stationa-data-generator-1 34.33% 77.16MiB / 768MiB 21
+ar390stationa-gateway-g2-1 65.54% 100.4MiB / 768MiB 41
+ar390stationa-sink-1 103.61% 230.8MiB / 768MiB 94
+ar390stationa-storage-1 9.35% 78.52MiB / 768MiB 26
+ar390stationa-gateway-g1-1 19.41% 63.44MiB / 768MiB 21
+ar390stationa-redis-1 9.25% 11.13MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 16.70% 80.82MiB / 768MiB 16
+ar390stationa-kafka-1 7.55% 461MiB / 768MiB 114
+ar390stationa-tdengine-1 148.09% 833.4MiB / 2GiB 279
+ar390v2-dc-ems-server-1 6.05% 874.1MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.07% 679.7MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 11051 11051
+CONTROL_TRACE_simulation 3196 530904
+timing_kafka explicit 3169 32 527708
+WH_DLQ 0 0
+WH_HISTORY 68190 68190
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 4 68128
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 6 64 68078
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 4 68125
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 6 68091
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 4 68123
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 4 68127
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 4 68124
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 6 54 68095
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 68139
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 4 68122
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 4 68123
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 4 68127
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 4 68126
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 4 68128
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 4 68126
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 4 68124
+@ 1798611156888107576 17719906304 25429109 92943704 16 70702512 69073757
+ar390stationa-collector-1 22.73% 64.82MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 2.64% 48.82MiB / 768MiB 45
+ar390stationa-commander-1 10.03% 58.61MiB / 768MiB 23
+ar390stationa-data-generator-1 26.58% 78.16MiB / 768MiB 21
+ar390stationa-gateway-g2-1 48.63% 101.9MiB / 768MiB 41
+ar390stationa-sink-1 100.59% 231.2MiB / 768MiB 95
+ar390stationa-storage-1 6.13% 78.49MiB / 768MiB 26
+ar390stationa-gateway-g1-1 11.59% 63.08MiB / 768MiB 21
+ar390stationa-redis-1 8.91% 11.04MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 10.96% 70.77MiB / 768MiB 16
+ar390stationa-kafka-1 6.38% 461.5MiB / 768MiB 114
+ar390stationa-tdengine-1 89.57% 890.4MiB / 2GiB 279
+ar390v2-dc-ems-server-1 4.00% 874.5MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 1.08% 680.4MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 14494 14494
+CONTROL_TRACE_simulation 63 578267
+timing_kafka explicit 31 32 578204
+WH_DLQ 0 0
+WH_HISTORY 73375 73375
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 1 1 73347
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 10 9 73349
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 1 1 73344
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 1 1 73344
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 1 1 73342
+wh_853883d6908e2326b7538b49142e946c107c explicit 1 1 73346
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 1 1 73343
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 10 9 73349
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 1 1 73341
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 1 1 73341
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 1 1 73342
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 1 1 73346
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 1 1 73345
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 1 1 73347
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 1 1 73345
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 1 1 73343
+@ 1798611186424299477 17452388352 25429107 92894684 16 70702512 69073757
+ar390stationa-collector-1 21.50% 66.16MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 3.32% 49.22MiB / 768MiB 45
+ar390stationa-commander-1 4.55% 58.29MiB / 768MiB 23
+ar390stationa-data-generator-1 26.07% 78.62MiB / 768MiB 21
+ar390stationa-gateway-g2-1 46.13% 102.7MiB / 768MiB 41
+ar390stationa-sink-1 99.88% 230.5MiB / 768MiB 95
+ar390stationa-storage-1 10.00% 76.98MiB / 768MiB 26
+ar390stationa-gateway-g1-1 9.22% 62.81MiB / 768MiB 21
+ar390stationa-redis-1 6.91% 10.46MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.49% 76.52MiB / 768MiB 16
+ar390stationa-kafka-1 7.69% 461.6MiB / 768MiB 114
+ar390stationa-tdengine-1 140.22% 873MiB / 2GiB 279
+ar390v2-dc-ems-server-1 3.97% 865.6MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 1.35% 680.8MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 14824 14824
+CONTROL_TRACE_simulation 47 615999
+timing_kafka explicit 18 32 615952
+WH_DLQ 0 0
+WH_HISTORY 78390 78390
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 1 78379
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 20 78363
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 1 78376
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 1 78376
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 1 78374
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 1 78378
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 1 78375
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 20 78363
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 1 78373
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 1 78373
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 1 78374
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 1 78378
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 1 78377
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 1 78379
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 1 78377
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 1 78375
+@ 1798611216955261487 17254420480 25429106 92915208 16 70702512 69073757
+ar390stationa-collector-1 22.85% 66.12MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 3.11% 49.81MiB / 768MiB 45
+ar390stationa-commander-1 10.62% 59.09MiB / 768MiB 23
+ar390stationa-data-generator-1 27.62% 78.07MiB / 768MiB 21
+ar390stationa-gateway-g2-1 50.04% 101.1MiB / 768MiB 41
+ar390stationa-sink-1 102.44% 231.8MiB / 768MiB 95
+ar390stationa-storage-1 10.31% 76.72MiB / 768MiB 26
+ar390stationa-gateway-g1-1 11.32% 63.79MiB / 768MiB 21
+ar390stationa-redis-1 10.32% 12.62MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.83% 68.67MiB / 768MiB 16
+ar390stationa-kafka-1 7.29% 463.1MiB / 768MiB 114
+ar390stationa-tdengine-1 143.50% 874MiB / 2GiB 279
+ar390v2-dc-ems-server-1 4.26% 865.5MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.06% 680.7MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 15214 15214
+CONTROL_TRACE_simulation 23 655223
+timing_kafka explicit 17 6 655200
+WH_DLQ 0 0
+WH_HISTORY 83576 83576
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 2 83547
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 14 83554
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 1 83561
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 1 83561
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 1 83559
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 1 83563
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 1 83560
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 14 83554
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 2 83558
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 2 83558
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 1 83559
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 1 83563
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 1 83562
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 2 83547
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 2 83545
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 2 83543
+@ 1798611246468925107 16992808960 25429105 92921560 16 70702512 69073757
+ar390stationa-collector-1 25.86% 67.45MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.54% 49.14MiB / 768MiB 45
+ar390stationa-commander-1 14.57% 59.51MiB / 768MiB 23
+ar390stationa-data-generator-1 28.99% 79.1MiB / 768MiB 21
+ar390stationa-gateway-g2-1 53.09% 103.7MiB / 768MiB 41
+ar390stationa-sink-1 102.58% 232.1MiB / 768MiB 96
+ar390stationa-storage-1 9.06% 78.23MiB / 768MiB 26
+ar390stationa-gateway-g1-1 10.38% 62.62MiB / 768MiB 21
+ar390stationa-redis-1 9.86% 10.95MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 12.10% 70.15MiB / 768MiB 16
+ar390stationa-kafka-1 7.83% 463.2MiB / 768MiB 114
+ar390stationa-tdengine-1 143.79% 874.5MiB / 2GiB 279
+ar390v2-dc-ems-server-1 4.10% 865.6MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 2.99% 680.9MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 15694 15694
+CONTROL_TRACE_simulation 129 693233
+timing_kafka explicit 100 32 693104
+WH_DLQ 0 0
+WH_HISTORY 88607 88607
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 5 88528
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 10 50 88512
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 5 88525
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 5 88525
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 5 88523
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 5 88527
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 5 88524
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 10 50 88512
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 4 88539
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 4 88539
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 5 88523
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 5 88527
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 5 88526
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 5 88528
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 5 88526
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 5 88524
+@ 1798611276006718438 16803627008 25429104 92990324 16 70702512 69073757
+ar390stationa-collector-1 21.94% 68.62MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 3.25% 49.2MiB / 768MiB 45
+ar390stationa-commander-1 4.65% 58.24MiB / 768MiB 23
+ar390stationa-data-generator-1 24.94% 78.92MiB / 768MiB 21
+ar390stationa-gateway-g2-1 44.00% 103.2MiB / 768MiB 41
+ar390stationa-sink-1 100.24% 232.5MiB / 768MiB 96
+ar390stationa-storage-1 9.79% 78.57MiB / 768MiB 26
+ar390stationa-gateway-g1-1 10.13% 62.44MiB / 768MiB 21
+ar390stationa-redis-1 9.73% 11.2MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.32% 71.16MiB / 768MiB 16
+ar390stationa-kafka-1 7.43% 462.7MiB / 768MiB 114
+ar390stationa-tdengine-1 142.77% 876.5MiB / 2GiB 280
+ar390v2-dc-ems-server-1 4.01% 865.9MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 11.82% 681.6MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 16084 16084
+CONTROL_TRACE_simulation 5 731272
+timing_kafka explicit 0 5 731267
+WH_DLQ 0 0
+WH_HISTORY 93622 93622
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 3 93577
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 29 93579
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 93574
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 93574
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 93572
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 3 93576
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 93573
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 40 93561
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 93571
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 3 93571
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 93572
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 3 93576
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 3 93575
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 3 93577
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 3 93575
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 93573
+@ 1798611306546094640 16520609792 25429100 92912772 16 70702512 69073757
+ar390stationa-collector-1 22.69% 69.29MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 2.92% 50.48MiB / 768MiB 45
+ar390stationa-commander-1 5.29% 57.66MiB / 768MiB 23
+ar390stationa-data-generator-1 21.04% 79.21MiB / 768MiB 21
+ar390stationa-gateway-g2-1 45.77% 104.2MiB / 768MiB 41
+ar390stationa-sink-1 102.48% 232.6MiB / 768MiB 96
+ar390stationa-storage-1 6.66% 78.72MiB / 768MiB 26
+ar390stationa-gateway-g1-1 10.52% 63.31MiB / 768MiB 21
+ar390stationa-redis-1 9.75% 11.14MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 9.93% 65.58MiB / 768MiB 16
+ar390stationa-kafka-1 6.68% 463.5MiB / 768MiB 114
+ar390stationa-tdengine-1 106.90% 887.8MiB / 2GiB 280
+ar390v2-dc-ems-server-1 8.15% 854.7MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 2.94% 681.8MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 16534 16534
+CONTROL_TRACE_simulation 89 770588
+timing_kafka explicit 83 6 770499
+WH_DLQ 0 0
+WH_HISTORY 98824 98824
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 3 98779
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 9 21 98780
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 98776
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 3 98776
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 3 98774
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 3 98778
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 98775
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 10 20 98780
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 3 98773
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 3 98773
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 98774
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 3 98778
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 3 98777
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 3 98779
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 3 98777
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 98775
+@ 1798611336096341327 16275828736 25429099 93026928 16 70702512 69073757
+ar390stationa-collector-1 22.83% 71.4MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 0.97% 52.59MiB / 768MiB 45
+ar390stationa-commander-1 5.74% 58.93MiB / 768MiB 23
+ar390stationa-data-generator-1 24.95% 79.58MiB / 768MiB 21
+ar390stationa-gateway-g2-1 46.53% 102.5MiB / 768MiB 41
+ar390stationa-sink-1 100.33% 233.6MiB / 768MiB 97
+ar390stationa-storage-1 6.03% 79.43MiB / 768MiB 26
+ar390stationa-gateway-g1-1 15.97% 63.19MiB / 768MiB 21
+ar390stationa-redis-1 10.00% 11.04MiB / 768MiB 7
+ar390stationa-configuration-1 0.02% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.58% 65.74MiB / 768MiB 16
+ar390stationa-kafka-1 12.87% 463.2MiB / 768MiB 114
+ar390stationa-tdengine-1 118.43% 883MiB / 2GiB 280
+ar390v2-dc-ems-server-1 4.30% 855.5MiB / 123.4GiB 175
+ar390v2-dc-ems-db-1 2.93% 681.7MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 16924 16924
+CONTROL_TRACE_simulation 53 808448
+timing_kafka explicit 21 32 808395
+WH_DLQ 0 0
+WH_HISTORY 103839 103839
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 1 1 103811
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 10 10 103812
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 1 1 103808
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 1 1 103808
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 1 1 103806
+wh_853883d6908e2326b7538b49142e946c107c explicit 1 1 103810
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 1 1 103807
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 10 10 103812
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 1 1 103805
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 1 1 103805
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 1 1 103806
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 1 1 103810
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 1 1 103809
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 1 1 103811
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 1 1 103809
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 1 1 103807
+@ 1798611366626636672 16084631552 25429098 92914012 16 70702512 69073757
+ar390stationa-collector-1 24.13% 70.06MiB / 768MiB 21
+ar390stationa-energy-evaluator-1 1.69% 49.66MiB / 768MiB 45
+ar390stationa-commander-1 4.88% 58.64MiB / 768MiB 23
+ar390stationa-data-generator-1 26.23% 79.87MiB / 768MiB 21
+ar390stationa-gateway-g2-1 46.17% 104.9MiB / 768MiB 41
+ar390stationa-sink-1 100.89% 234.5MiB / 768MiB 97
+ar390stationa-storage-1 3.69% 80.48MiB / 768MiB 26
+ar390stationa-gateway-g1-1 16.83% 63.73MiB / 768MiB 21
+ar390stationa-redis-1 9.47% 11.2MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.09% 72.55MiB / 768MiB 16
+ar390stationa-kafka-1 6.58% 462.6MiB / 768MiB 114
+ar390stationa-tdengine-1 91.09% 883.8MiB / 2GiB 280
+ar390v2-dc-ems-server-1 3.74% 857.8MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.13% 679.1MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false running
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17404 17404
+CONTROL_TRACE_simulation 8 847696
+timing_kafka explicit 2 7 847688
+WH_DLQ 0 0
+WH_HISTORY 109024 109024
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 3 108979
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 20 108997
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 3 108976
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 2 108993
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 2 108991
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 2 108995
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 3 108975
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 20 108997
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 2 108990
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 2 108990
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 3 108974
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 2 108995
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 2 108994
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 3 108979
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 2 108994
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 3 108975
+@ 1798611396155823244 15818072064 25429054 91861636 16 70702512 69073757
+ar390stationa-collector-1 0.00% 0B / 0B 0
+ar390stationa-energy-evaluator-1 3.15% 49.49MiB / 768MiB 45
+ar390stationa-commander-1 7.28% 58.91MiB / 768MiB 23
+ar390stationa-data-generator-1 29.63% 79.2MiB / 768MiB 21
+ar390stationa-gateway-g2-1 39.95% 82.78MiB / 768MiB 21
+ar390stationa-sink-1 19.75% 231.1MiB / 768MiB 97
+ar390stationa-storage-1 6.39% 80.93MiB / 768MiB 26
+ar390stationa-gateway-g1-1 2.14% 62.44MiB / 768MiB 21
+ar390stationa-redis-1 0.40% 8.703MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 7.79% 82.4MiB / 768MiB 16
+ar390stationa-kafka-1 5.51% 460.8MiB / 768MiB 116
+ar390stationa-tdengine-1 117.58% 875MiB / 2GiB 280
+ar390v2-dc-ems-server-1 4.51% 849.5MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 4.45% 679.2MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false exited
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17494 17494
+CONTROL_TRACE_simulation 11 875100
+timing_kafka explicit 0 11 875089
+WH_DLQ 0 0
+WH_HISTORY 112067 112067
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 0 112057
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 0 112067
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 0 112054
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 0 112054
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 0 112052
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 0 112056
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 0 112053
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 0 112067
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 0 112051
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 0 112051
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 0 112052
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 0 112056
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 0 112055
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 0 112057
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 0 112055
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 0 112053
+@ 1798611426682148037 15650414592 25429152 90809988 16 70702512 69073757
+ar390stationa-collector-1 0.00% 0B / 0B 0
+ar390stationa-energy-evaluator-1 3.42% 49.79MiB / 768MiB 45
+ar390stationa-commander-1 4.96% 58.87MiB / 768MiB 23
+ar390stationa-data-generator-1 28.98% 80.5MiB / 768MiB 21
+ar390stationa-gateway-g2-1 34.10% 83.36MiB / 768MiB 21
+ar390stationa-sink-1 18.86% 216.4MiB / 768MiB 96
+ar390stationa-storage-1 6.90% 75.09MiB / 768MiB 26
+ar390stationa-gateway-g1-1 1.03% 62.52MiB / 768MiB 21
+ar390stationa-redis-1 0.36% 8.242MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.84% 56.86MiB / 768MiB 16
+ar390stationa-kafka-1 2.84% 459.8MiB / 768MiB 114
+ar390stationa-tdengine-1 131.94% 877.8MiB / 2GiB 280
+ar390v2-dc-ems-server-1 4.41% 850.7MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 4.38% 680.2MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false exited
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17494 17494
+CONTROL_TRACE_simulation 0 887320
+timing_kafka explicit 0 0 887320
+WH_DLQ 0 0
+WH_HISTORY 112067 112067
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 0 112057
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 0 112067
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 0 112054
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 0 112054
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 0 112052
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 0 112056
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 0 112053
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 0 112067
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 0 112051
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 0 112051
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 0 112052
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 0 112056
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 0 112055
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 0 112057
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 0 112055
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 0 112053
+@ 1798611456241567289 15004176384 25429148 90930620 16 70702512 69073757
+ar390stationa-collector-1 0.00% 0B / 0B 0
+ar390stationa-energy-evaluator-1 2.04% 50.11MiB / 768MiB 45
+ar390stationa-commander-1 5.97% 58.62MiB / 768MiB 23
+ar390stationa-data-generator-1 28.03% 80.87MiB / 768MiB 21
+ar390stationa-gateway-g2-1 30.07% 83.66MiB / 768MiB 21
+ar390stationa-sink-1 16.75% 216.6MiB / 768MiB 96
+ar390stationa-storage-1 7.08% 75.64MiB / 768MiB 26
+ar390stationa-gateway-g1-1 0.61% 62.5MiB / 768MiB 21
+ar390stationa-redis-1 0.38% 8.242MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.27MiB / 768MiB 21
+ar390stationa-nats-1 10.32% 57.41MiB / 768MiB 16
+ar390stationa-kafka-1 2.72% 459.9MiB / 768MiB 116
+ar390stationa-tdengine-1 107.64% 857.5MiB / 2GiB 280
+ar390v2-dc-ems-server-1 3.92% 851MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 3.41% 679.7MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false exited
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17494 17494
+CONTROL_TRACE_simulation 11 899140
+timing_kafka explicit 0 11 899129
+WH_DLQ 0 0
+WH_HISTORY 112067 112067
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 0 112057
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 0 112067
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 0 112054
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 0 112054
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 0 112052
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 0 112056
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 0 112053
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 0 112067
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 0 112051
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 0 112051
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 0 112052
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 0 112056
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 0 112055
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 0 112057
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 0 112055
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 0 112053
+@ 1798611486774288290 14320156672 25429149 90948108 16 70702512 69073757
+ar390stationa-collector-1 0.00% 0B / 0B 0
+ar390stationa-energy-evaluator-1 2.73% 51.64MiB / 768MiB 45
+ar390stationa-commander-1 6.92% 58.62MiB / 768MiB 23
+ar390stationa-data-generator-1 26.87% 81.02MiB / 768MiB 21
+ar390stationa-gateway-g2-1 30.96% 84.48MiB / 768MiB 21
+ar390stationa-sink-1 15.29% 215.5MiB / 768MiB 96
+ar390stationa-storage-1 5.56% 79.11MiB / 768MiB 26
+ar390stationa-gateway-g1-1 0.87% 63.14MiB / 768MiB 21
+ar390stationa-redis-1 0.37% 8.242MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 10.00% 55.05MiB / 768MiB 16
+ar390stationa-kafka-1 2.53% 460.1MiB / 768MiB 114
+ar390stationa-tdengine-1 88.69% 862.1MiB / 2GiB 280
+ar390v2-dc-ems-server-1 3.80% 852.6MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 3.91% 679.8MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false exited
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17494 17494
+CONTROL_TRACE_simulation 0 911306
+timing_kafka explicit 0 0 911306
+WH_DLQ 0 0
+WH_HISTORY 112067 112067
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 0 112057
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 0 112067
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 0 112054
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 0 112054
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 0 112052
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 0 112056
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 0 112053
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 0 112067
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 0 112051
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 0 112051
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 0 112052
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 0 112056
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 0 112055
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 0 112057
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 0 112055
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 0 112053
+@ 1798611516330512040 13675008000 25429149 90926316 16 70702512 69073757
+ar390stationa-collector-1 0.00% 0B / 0B 0
+ar390stationa-energy-evaluator-1 3.51% 50.73MiB / 768MiB 45
+ar390stationa-commander-1 7.96% 58.62MiB / 768MiB 23
+ar390stationa-data-generator-1 29.29% 81.07MiB / 768MiB 21
+ar390stationa-gateway-g2-1 39.09% 84.43MiB / 768MiB 21
+ar390stationa-sink-1 18.84% 217.1MiB / 768MiB 96
+ar390stationa-storage-1 8.00% 78.2MiB / 768MiB 26
+ar390stationa-gateway-g1-1 0.55% 62.87MiB / 768MiB 21
+ar390stationa-redis-1 0.28% 8.242MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 11.43% 48.4MiB / 768MiB 16
+ar390stationa-kafka-1 3.04% 460.6MiB / 768MiB 114
+ar390stationa-tdengine-1 147.61% 858.1MiB / 2GiB 280
+ar390v2-dc-ems-server-1 4.23% 851.5MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 2.11% 679.8MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false exited
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17494 17494
+CONTROL_TRACE_simulation 2 923182
+timing_kafka explicit 2 1 923180
+WH_DLQ 0 0
+WH_HISTORY 112067 112067
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 0 112057
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 0 112067
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 0 112054
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 0 112054
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 0 112052
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 0 112056
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 0 112053
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 0 112067
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 0 112051
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 0 112051
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 0 112052
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 0 112056
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 0 112055
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 0 112057
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 0 112055
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 0 112053
+@ 1798611546015054102 13034016768 25429149 90954052 16 70702512 69073757
+ar390stationa-collector-1 0.00% 0B / 0B 0
+ar390stationa-energy-evaluator-1 1.28% 51.07MiB / 768MiB 45
+ar390stationa-commander-1 7.37% 58.62MiB / 768MiB 23
+ar390stationa-data-generator-1 30.92% 81.18MiB / 768MiB 21
+ar390stationa-gateway-g2-1 38.44% 82.27MiB / 768MiB 21
+ar390stationa-sink-1 18.78% 217.1MiB / 768MiB 96
+ar390stationa-storage-1 5.86% 79.5MiB / 768MiB 26
+ar390stationa-gateway-g1-1 0.73% 62.38MiB / 768MiB 21
+ar390stationa-redis-1 0.34% 8.492MiB / 768MiB 7
+ar390stationa-configuration-1 0.03% 31.28MiB / 768MiB 21
+ar390stationa-nats-1 6.95% 49.22MiB / 768MiB 16
+ar390stationa-kafka-1 3.06% 460.8MiB / 768MiB 114
+ar390stationa-tdengine-1 134.57% 900.1MiB / 2GiB 280
+ar390v2-dc-ems-server-1 4.60% 851.6MiB / 123.4GiB 173
+ar390v2-dc-ems-db-1 0.07% 679.8MiB / 123.4GiB 20
+/ar390stationa-collector-1 0 false exited
+/ar390stationa-energy-evaluator-1 0 false running
+/ar390stationa-commander-1 0 false running
+/ar390stationa-data-generator-1 0 false running
+/ar390stationa-gateway-g2-1 0 false running
+/ar390stationa-sink-1 0 false running
+/ar390stationa-storage-1 0 false running
+/ar390stationa-gateway-g1-1 0 false running
+/ar390stationa-redis-1 0 false running
+/ar390stationa-configuration-1 0 false running
+/ar390stationa-nats-1 0 false running
+/ar390stationa-kafka-1 0 false running
+/ar390stationa-tdengine-1 0 false running
+/ar390v2-dc-ems-server-1 0 false running
+/ar390v2-dc-ems-db-1 0 false running
+COMMAND_AUDIT 17494 17494
+CONTROL_TRACE_simulation 4 935145
+timing_kafka explicit 2 3 935141
+WH_DLQ 0 0
+WH_HISTORY 112067 112067
+wh_0141d36238f52f5113b5fc04901a535d541e explicit 0 0 112057
+wh_264ee34bcdec362e7fa9f0771c39e02f6e92 explicit 0 0 112067
+wh_360cd8e465ad448bf72cb7fa0d9613bd13bf explicit 0 0 112054
+wh_4503236dde893ac351009d97f2cc81fb8b1e explicit 0 0 112054
+wh_705c110a0511c673417a0127ea757c7b1c2c explicit 0 0 112052
+wh_853883d6908e2326b7538b49142e946c107c explicit 0 0 112056
+wh_91ccdac28145cc94e6f100ac4fc2c51a0c5e explicit 0 0 112053
+wh_a7f8819c4d3bc3fc3725a60077a240853ac0 explicit 0 0 112067
+wh_a94022aa4f8890dd7f97675ec36c108f8691 explicit 0 0 112051
+wh_b4c31400f4a58c38b4da17cfb5ba34a55c99 explicit 0 0 112051
+wh_da7a1361b33cb6f0d1342fc4e54cacc22342 explicit 0 0 112052
+wh_e9c0f309e960dd21f149eb000b51b89e0826 explicit 0 0 112056
+wh_eea21526c0727a19fe3caee2cf903342cbb6 explicit 0 0 112055
+wh_effd7e341b4e567102e36395b3fa0b74c521 explicit 0 0 112057
+wh_f3d780ee8ed8cd99df50a948e6971a79472b explicit 0 0 112055
+wh_fd9977e9c0a7d9cc3f39788a0286d19b8791 explicit 0 0 112053

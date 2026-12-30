@@ -1,0 +1,2 @@
+5725 unique G2 pairs including 20 warmup, 5 NOT_SENT
+stationa Counter({('main', 'linked'): 5259, ('main', 'no_independent_match'): 380, ('main', 'execution_OVERWRITTEN'): 66, ('warmup', 'linked'): 20, ('main', 'no_wire'): 5})
