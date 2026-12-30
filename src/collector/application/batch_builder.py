@@ -56,17 +56,19 @@ class BatchBuilder:
         max_staleness_ms: int,
         max_samples_per_batch: int,
         max_batch_bytes: int,
+        confirmed_tasks: frozenset[str] | None = None,
     ) -> None:
         if delivery not in {"realtime", "reliable"}:
             raise ValueError("unsupported delivery mode")
         if max_samples_per_batch <= 0 or max_batch_bytes <= 0:
             raise ValueError("batch limits must be positive")
-        if delivery == "realtime" and max_staleness_ms <= 0:
+        if (delivery == "realtime" or confirmed_tasks is not None) and max_staleness_ms <= 0:
             raise ValueError("realtime max_staleness_ms must be positive")
         self._site_id = validate_subject_token(site_id)
         self._columns = lru_cache(maxsize=256)(_columns)
         self.collector_id = validate_subject_token(collector_id)
         self._delivery = delivery
+        self._confirmed_tasks = confirmed_tasks
         self._staleness = max_staleness_ms
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
@@ -76,7 +78,9 @@ class BatchBuilder:
     ) -> None:
         if max_samples_per_batch <= 0 or max_batch_bytes <= 0:
             raise ValueError("batch limits must be positive")
-        if self._delivery == "realtime" and max_staleness_ms <= 0:
+        if (
+            self._delivery == "realtime" or self._confirmed_tasks is not None
+        ) and max_staleness_ms <= 0:
             raise ValueError("realtime staleness must be positive")
         self._staleness = max_staleness_ms
         self._max_samples = max_samples_per_batch
@@ -86,6 +90,12 @@ class BatchBuilder:
     def update_site(self, site_id: str) -> None:
         self._site_id = validate_subject_token(site_id)
         self._columns.cache_clear()
+
+    def requires_ack(self, task_id: str) -> bool:
+        """打包有效期、诊断和发送使用相同的任务确认属性。"""
+        if self._confirmed_tasks is not None:
+            return task_id in self._confirmed_tasks
+        return self._delivery == "reliable"
 
     def pack(
         self,
@@ -150,7 +160,7 @@ class BatchBuilder:
                 device_id,
                 sample_time,
                 min(t or sample_time for t in received),
-                self._staleness if self._delivery == "realtime" else None,
+                None if self.requires_ack(task_id) else self._staleness,
                 payload,
             )
         ]

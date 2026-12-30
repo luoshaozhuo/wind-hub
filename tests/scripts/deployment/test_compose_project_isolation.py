@@ -56,12 +56,15 @@ def test_evaluator_profile_requires_explicit_selection(tmp_path: Path) -> None:
     assert "energy-evaluator" not in plan(settings)["services"]
     assert "energy-evaluator" in plan(replace(settings, enable_evaluator=True))["services"]
     source = config.ServiceRuntimeConfigResponse()
+    source.energy_evaluator.options.storage_id = "storage-main"
     source.energy_evaluator.options.result_path = "/var/lib/windhub/ee/results.db"
     env = {
         f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN": str(i) * 32
         for i, role in enumerate(["QUERY", "CONFIG", "TASK", "DELETE"])
     }
     env["WIND_HUB_DEPLOYMENT_DOMAIN"] = "test"
+    env["WIND_HUB_STORAGE_EE_TOKEN"] = "4" * 32
+    env["WIND_HUB_ENERGY_EVALUATOR_REPLAY_TOKEN"] = "5" * 32
     service = {
         "environment": env,
         "volumes": [{"type": "volume", "target": "/var/lib/windhub/ee", "source": "data"}],

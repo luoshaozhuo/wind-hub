@@ -191,6 +191,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         site_id=config.farm.farm_id,
         collector_id=config.service.service_id,
         delivery="reliable",
+        confirmed_tasks=confirmed,
         max_staleness_ms=int(parameters.get("max_staleness_ms", 500)),
         max_samples_per_batch=int(parameters["max_samples_per_batch"]),
         max_batch_bytes=int(parameters["max_batch_bytes"]),

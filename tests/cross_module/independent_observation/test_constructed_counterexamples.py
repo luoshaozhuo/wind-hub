@@ -57,8 +57,8 @@ class _Recorder:
     def accepts(self, device_id: str, point_id: str) -> bool:
         return True
 
-    def offer(self, sample: object, *, now: object = None, routed: bool = False) -> bool:
-        self.offers.append(sample)
+    def offer_routed_item(self, batch: SampleBatch, item: SampleItem, now: datetime) -> bool:
+        self.offers.append((batch, item, now))
         return True
 
 

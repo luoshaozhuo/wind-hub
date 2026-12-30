@@ -481,3 +481,80 @@ async def test_unified_puback_preserves_publish_mark(fake_nats: FakeNatsClient) 
         <= after
     )
     assert publisher.pubacked == 1 and len(fake_nats.jetstream_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_mixed_publish_during_reliable_wait(
+    fake_nats: FakeNatsClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """可靠确认悬而未决时，实时帧独立发出，重试仍使用原身份。"""
+    waiting, release, live = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    send = FakeJetStream.publish
+    publish = fake_nats.publish
+
+    async def delayed(self: FakeJetStream, *args: Any, **kwargs: Any) -> None:
+        waiting.set()
+        await release.wait()
+        await send(self, *args, **kwargs)
+
+    async def observed(subject: str, payload: bytes) -> None:
+        await publish(subject, payload)
+        live.set()
+
+    monkeypatch.setattr(FakeJetStream, "publish", delayed)
+    monkeypatch.setattr(fake_nats, "publish", observed)
+    fake_nats.fail_next = 2
+    publisher = _publisher("reliable", confirmed_tasks=frozenset({"history"}))
+    await publisher.start()
+    try:
+        await _publish(publisher, "d1", (_sample(),), task_id="history")
+        await asyncio.wait_for(waiting.wait(), 1)
+        await _publish(publisher, "d2", (_sample(),), task_id="live")
+        await asyncio.wait_for(live.wait(), 1)
+        assert not fake_nats.jetstream_calls
+        assert publisher.client_submitted == 1
+    finally:
+        release.set()
+        await publisher.stop()
+    assert publisher.pubacked == 1 and publisher.unconfirmed == 2
+    assert len(fake_nats.jetstream_calls) == 3
+    assert len({c["headers"]["Nats-Msg-Id"] for c in fake_nats.jetstream_calls}) == 1
+
+
+@pytest.mark.asyncio
+async def test_mixed_capacity_and_source_expiry(fake_nats: FakeNatsClient) -> None:
+    publisher = _publisher("reliable", confirmed_tasks=frozenset({"history"}), capacity=2)
+    await _publish(publisher, "d1", (_sample(),), task_id="history")
+    await _publish(
+        publisher,
+        "d2",
+        (_sample(),),
+        task_id="live",
+        sample_time=datetime.now(UTC) - timedelta(seconds=1),
+    )
+    await _publish(publisher, "d3", (_sample(),), task_id="history")
+    assert [b.device_id for b in publisher._queue.pending()] == ["d2", "d3"]
+    await publisher.start()
+    await publisher.stop()
+    assert publisher.backpressure == publisher.expired == publisher.pubacked == 1
+    assert not fake_nats.published
+
+
+@pytest.mark.asyncio
+async def test_mixed_expiry_after_connect(
+    fake_nats: FakeNatsClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """建连占用剩余有效期后，实时帧不能继续发送。"""
+    from unittest.mock import Mock
+
+    from collector.infrastructure.adapters.outbound import publisher as adapter
+
+    clock = Mock()
+    start = datetime.now(UTC)
+    clock.now.side_effect = [start, start + timedelta(milliseconds=500)]
+    monkeypatch.setattr(adapter, "datetime", clock)
+    publisher = _publisher("reliable", confirmed_tasks=frozenset({"history"}))
+    await _publish(publisher, "d2", (_sample(),), task_id="live", sample_time=start)
+    await publisher.start()
+    await publisher.stop()
+    assert publisher.expired == 1 and not fake_nats.published

@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import wraps
 from pathlib import Path
+from threading import Event
 from typing import Any, BinaryIO, TypeVar, cast
 
 import grpc
@@ -501,6 +502,8 @@ class StorageServicer(rpc.StorageServiceServicer):
         """仅授权风场内的用户可按任务查询，禁止跨场回退。"""
         self._auth.require(context, permission="storage.read", farm=request.farm_id)
 
+        cancelled = Event()
+
         def read() -> pb.RunRecordPage:
             root = Path(os.environ["WIND_HUB_RECORD_CATALOG"])
             catalog = Catalog.load(root)
@@ -515,7 +518,11 @@ class StorageServicer(rpc.StorageServiceServicer):
                 page = pb.RunRecordPage(written=METRICS["written"], discarded=METRICS["discarded"])
                 # 每行重算整页大小会反复遍历已有内容，先按净负载限流。
                 remaining = 3_000_000
-                for row in rows:
+                iterator = iter(rows)
+                while not cancelled.is_set():
+                    row = next(iterator, None)
+                    if row is None or cancelled.is_set():
+                        break
                     payload = json.dumps(row, separators=(",", ":"), allow_nan=False)
                     remaining -= len(payload.encode("utf-8"))
                     if remaining < 0:
@@ -527,7 +534,11 @@ class StorageServicer(rpc.StorageServiceServicer):
             finally:
                 table.close()
 
-        return await asyncio.to_thread(read)
+        try:
+            return await asyncio.to_thread(read)
+        finally:
+            # 同步驱动由读取线程关闭，取消后不再继续拉取剩余记录。
+            cancelled.set()
 
     @guarded
     async def QueryControl(

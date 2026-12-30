@@ -62,6 +62,8 @@ def test_other_python_minors_rejected_before_execution(
     for module, command in ((dev, "python"), (ci_gate, "release")):
         monkeypatch.setattr(sys, "argv", ["entry", command])
         monkeypatch.setattr(
-            module, "sys", SimpleNamespace(version_info=(3, minor), stderr=sys.stderr)
+            module,
+            "sys",
+            SimpleNamespace(version_info=(3, minor), stderr=sys.stderr, argv=sys.argv),
         )
         assert module.main() == 2

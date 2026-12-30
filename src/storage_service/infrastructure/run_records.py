@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 from collections import Counter
+from collections.abc import Iterator
 from functools import lru_cache
 from importlib import import_module
 from pathlib import Path
@@ -97,7 +98,7 @@ class Tables:
 
     def query(
         self, task: Task, start: int, end: int, rid: int = 0, limit: int = 500
-    ) -> list[dict[str, Any]]:
+    ) -> Iterator[dict[str, Any]]:
         if (
             any(type(x) is not int for x in (start, end, rid, limit))
             or not 0 < start < end
@@ -113,11 +114,13 @@ class Tables:
                 f"WHERE db_name='{database}' AND table_name='{name}'"
             )
         ):
-            return []
+            return
         where = f"start_time>={start} and start_time<{end}"
         if rid:
             where += f" and record_id={rid}"
-        result = []
+        revision = None
+        axes: dict[str, int] = {}
+        points: list[str] = []
         for row in self.db.query(
             f"select cast(start_time as bigint), "
             f"record_id,module_id,task_id,schema_id,config_id,cast(finish_time "
@@ -128,20 +131,20 @@ class Tables:
             if layout.key[:2] != (MODULES[task.role], task.task):
                 raise ValueError("记录范围不匹配")
             decoded = layout.decode(HEADER.pack(*row[:7]) + row[7])
-            result.append(
-                {
-                    "start_time": row[0],
-                    "record_id": str(row[1]),
-                    "schema_id": row[4],
-                    "config_id": str(row[5]),
-                    "finish_time": row[6],
-                    "devices": layout.devices,
-                    "points": json.loads(layout.revision)[2],
-                    "axes": json.loads(layout.revision)[1],
-                    "values": decoded,
-                }
-            )
-        return result
+            if layout.revision != revision:
+                revision = layout.revision
+                _, axes, points = json.loads(revision)
+            yield {
+                "start_time": row[0],
+                "record_id": str(row[1]),
+                "schema_id": row[4],
+                "config_id": str(row[5]),
+                "finish_time": row[6],
+                "devices": layout.devices,
+                "points": points,
+                "axes": axes,
+                "values": decoded,
+            }
 
 
 async def consume(root: Path, catalog: Catalog) -> None:

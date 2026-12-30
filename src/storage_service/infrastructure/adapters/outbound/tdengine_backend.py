@@ -117,6 +117,7 @@ class TDengineBackend:
         )
         self._pool_size = 0
         self._lock = threading.RLock()
+        self._pool_changed = threading.Condition(self._lock)
         self._ddl_lock = threading.RLock()
         self._verified_tables: set[str] = set()
         self._wide_device_types: dict[str, str] = {}
@@ -287,26 +288,29 @@ class TDengineBackend:
                 self._close_executor.shutdown(wait=False, cancel_futures=True)
 
     def _decrement_pool_size(self) -> None:
-        with self._lock:
+        with self._pool_changed:
             self._pool_size -= 1
+            self._pool_changed.notify_all()
 
     def _close_sync(self, *, lease: _OperationLease) -> None:
         with self._lock:
             if self._closed and self._pool_size == 0:
                 return
             self._closed = True
-            pool_size = self._pool_size
             self._driver = None
             self._verified_tables.clear()
             self._wide_device_types.clear()
         first_error: Exception | None = None
-        for _ in range(pool_size):
-            try:
-                conn = self._pool.get(timeout=lease.remaining())
-            except (queue.Empty, TimeoutError) as exc:
-                raise TimeoutError(
-                    "cannot close TDengine: outstanding database operations"
-                ) from exc
+        while True:
+            with self._pool_changed:
+                if not self._pool_size:
+                    break
+                # 已取消的借用者直接销毁连接，不再回池。等待实际剩余数归零。
+                try:
+                    conn = self._pool.get_nowait()
+                except queue.Empty:
+                    self._pool_changed.wait(timeout=lease.remaining())
+                    continue
             try:
                 self._close_cached_statements(conn)
                 conn.close()
@@ -388,9 +392,9 @@ class TDengineBackend:
         finally:
             with self._lock:
                 can_return = reusable and not self._closed and self._driver is driver
-            if can_return:
-                self._pool.put_nowait(connection)
-            else:
+                if can_return:
+                    self._pool.put_nowait(connection)
+            if not can_return:
                 self._discard_connection(connection)
 
     @staticmethod

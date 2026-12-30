@@ -97,6 +97,20 @@ class Mark:
     detail: dict[str, Any]
     received: int
     wire: bytes | None = None
+    detail_json: str | None = None
+
+
+# 只保留标量，避免满队时每次老年代回收遍历数百万个寄存器明细。
+type _Packed = tuple[str, str, int, str, str, str, str, int, str]
+
+
+def _unpack(item: Mark | _Packed) -> Mark:
+    if isinstance(item, Mark):
+        return item
+    device, signal, at, revision, cycle, request, command, received, value = item
+    return Mark(
+        device, signal, at, revision, cycle, request, command, {}, received, detail_json=value
+    )
 
 
 class TimingPublisher:
@@ -118,7 +132,9 @@ class TimingPublisher:
         self._read_failed = False
         self.restored = 0
         self.saved = 0
-        self._queue: asyncio.Queue[Mark] = asyncio.Queue(1024)
+        self._queue: asyncio.Queue[Mark | _Packed] = asyncio.Queue(1024)
+        self._staged: deque[Mark] = deque()
+        self._packing: asyncio.Handle | None = None
         self._recent: deque[Mark] = deque(maxlen=256)
         self._closing = False
         self._until = 0.0
@@ -161,8 +177,11 @@ class TimingPublisher:
         if self.mode == "incident":
             if abnormal:
                 self._until = time.monotonic() + 5
-                while self._recent and self._queue.qsize() < self._queue.maxsize - 1:
-                    self._queue.put_nowait(self._recent.popleft())
+                while (
+                    self._recent
+                    and self._queue.qsize() + len(self._staged) < self._queue.maxsize - 1
+                ):
+                    self._enqueue(self._recent.popleft())
                 self.loss["full"] += len(self._recent)
                 self._recent.clear()
             elif verbose and time.monotonic() > self._until:
@@ -201,11 +220,56 @@ class TimingPublisher:
             return
         self._enqueue(start)
 
+    def _pack_gateway(self) -> None:
+        """在网络等待期间分片收拢网关寄存器明细，序号仍由发送端分配。"""
+        self._packing = None
+        for _ in range(min(16, len(self._staged))):
+            mark = self._staged.popleft()
+            if "address_version_updated_at" in mark.detail:
+                try:
+                    value = self._detail_json(mark.detail)
+                except (ValueError, TypeError, OverflowError, RecursionError):
+                    self.loss["encoding"] += 1
+                    continue
+                self._queue.put_nowait(
+                    (
+                        mark.device,
+                        mark.signal,
+                        mark.at,
+                        mark.revision,
+                        mark.cycle,
+                        mark.request,
+                        mark.command,
+                        mark.received,
+                        value,
+                    )
+                )
+            else:
+                self._queue.put_nowait(mark)
+        if self._staged:
+            self._packing = asyncio.get_running_loop().call_soon(self._pack_gateway)
+
     def _enqueue(self, item: Mark) -> None:
-        if self._path and self._queue.full():
-            self._queue.get_nowait()
-            self._queue.task_done()
+        if self._path and self._queue.qsize() + len(self._staged) >= self._queue.maxsize:
+            if self._queue.empty():
+                self._staged.popleft()
+            else:
+                self._queue.get_nowait()
+                self._queue.task_done()
             self.loss["evicted"] += 1
+        # 仅积压时启用。暂存与发送共用一个容量，后到事件不得越过待处理的明细。
+        if self._staged or (
+            self.role == "GATEWAY"
+            and self._path
+            and self._ready.is_set()
+            and not self._closing
+            and self._queue.qsize() >= 128
+            and "address_version_updated_at" in item.detail
+        ):
+            self._staged.append(item)
+            if self._packing is None:
+                self._packing = asyncio.get_running_loop().call_soon(self._pack_gateway)
+            return
         try:
             self._queue.put_nowait(item)
         except asyncio.QueueFull:
@@ -223,6 +287,13 @@ class TimingPublisher:
         self._recent.clear()
         self._until = 0
 
+    @staticmethod
+    def _detail_json(detail: dict[str, Any]) -> str:
+        value = json.dumps(detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(value.encode()) > 4000:
+            raise ValueError("oversize diagnostic")
+        return value
+
     def _encode(self, item: Mark) -> tuple[str, bytes]:
         if item.wire is not None:
             return f"wh.trace.{self.farm}.{self.role.lower()}.{component(item.device)}", item.wire
@@ -232,9 +303,7 @@ class TimingPublisher:
             field = "device_config_id" if revision.startswith("dev_") else "point_table_id"
             detail = {**detail, field: revision}
             revision = revision.split("_", 1)[1]
-        value = json.dumps(detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        if len(value.encode()) > 4000:
-            raise ValueError("oversize diagnostic")
+        value = item.detail_json if item.detail_json is not None else self._detail_json(detail)
         n = self.sequence + 1
         row = pb.ControlRecord(
             farm_id=self.farm,
@@ -296,7 +365,7 @@ class TimingPublisher:
                 )
         return items
 
-    def _unconfirmed(self) -> Iterator[Mark]:
+    def _unconfirmed(self) -> Iterator[Mark | _Packed]:
         if self._held is not None:
             yield self._held
             self._held = None
@@ -305,7 +374,7 @@ class TimingPublisher:
             yield self._queue.get_nowait()
             self._queue.task_done()
 
-    def _save(self, path: Path, marks: list[Mark]) -> None:
+    def _save(self, path: Path, marks: list[Mark | _Packed]) -> None:
         """发送任务退出后独占队列，临时文件完整落盘后原子替换。"""
         if not marks:
             path.unlink(missing_ok=True)
@@ -315,7 +384,8 @@ class TimingPublisher:
             tmp = Path(stream.name)
             try:
                 now = time.time_ns()
-                for mark in marks:
+                for item in marks:
+                    mark = _unpack(item)
                     if now - mark.received >= self._age_ns:
                         self.loss["expired"] += 1
                         continue
@@ -367,19 +437,45 @@ class TimingPublisher:
             raise
         self.confirmed += 1
 
+    async def _resume(self, path: Path) -> None:
+        """恢复期间新帧继续入原队，交接后释放旧批次的全部引用。"""
+        restored = await asyncio.to_thread(self._restore, path)
+        self.restored = len(restored)
+        incoming = self._queue
+        limit = incoming.maxsize
+        merged: asyncio.Queue[Mark | _Packed] = asyncio.Queue(limit)
+        while restored:
+            # 已经超容的前缀不必再进入发送队列。
+            for _ in range(min(512, len(restored))):
+                if merged.qsize() + len(restored) + incoming.qsize() > limit:
+                    if not merged.empty():
+                        merged.get_nowait()
+                        merged.task_done()
+                    else:
+                        restored.popleft()
+                        self.loss["evicted"] += 1
+                        continue
+                    self.loss["evicted"] += 1
+                merged.put_nowait(restored.popleft())
+            await asyncio.sleep(0)
+        if merged.empty():
+            return
+        while not incoming.empty():
+            for _ in range(min(512, incoming.qsize())):
+                if merged.full():
+                    merged.get_nowait()
+                    merged.task_done()
+                    self.loss["evicted"] += 1
+                merged.put_nowait(incoming.get_nowait())
+                incoming.task_done()
+            if not incoming.empty():
+                await asyncio.sleep(0)
+        self._queue = merged
+
     async def _run(self, url: str) -> None:
         try:
             if self._path:
-                restored = await asyncio.to_thread(self._restore, self._path)
-                self.restored = len(restored)
-                if restored:
-                    incoming = self._queue
-                    self._queue = asyncio.Queue(incoming.maxsize)
-                    for item in restored:
-                        self._enqueue(item)
-                    while not incoming.empty():
-                        self._enqueue(incoming.get_nowait())
-                        incoming.task_done()
+                await self._resume(self._path)
         except Exception:
             self._read_failed = True
             self.loss["restore_errors"] += 1
@@ -408,7 +504,7 @@ class TimingPublisher:
                     try:
                         if self._held is None:
                             async with asyncio.timeout(0.25):
-                                self._held = await self._queue.get()
+                                self._held = _unpack(await self._queue.get())
                     except TimeoutError:
                         continue
                     if not client.is_connected:
@@ -436,6 +532,12 @@ class TimingPublisher:
         if self._task is None:
             return
         self._closing = True
+        # 关闭时取消待执行回调，原样交给现有排空及持久化流程。
+        if self._packing is not None:
+            self._packing.cancel()
+            self._packing = None
+        while self._staged:
+            self._queue.put_nowait(self._staged.popleft())
         if self._path:
             try:
                 await asyncio.wait_for(self._ready.wait(), timeout=0.35)

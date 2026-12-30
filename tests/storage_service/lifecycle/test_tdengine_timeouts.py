@@ -231,3 +231,29 @@ async def test_connect_timeout_closes_late_socket(
     assert len(driver.connections) == 1
     assert driver.connections[0].closed.is_set()
     backend._metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_close_waits_for_cancelled_borrower_to_discard_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    driver = _Driver(blocking_query=True)
+    backend = await _backend(tmp_path, monkeypatch, driver)
+    await backend.open()
+    try:
+        query = asyncio.create_task(backend._run_bounded(_query, backend))
+        assert driver.query_started is not None
+        assert await asyncio.to_thread(driver.query_started.wait, 1)
+        query.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await query
+        closing = asyncio.create_task(backend.close())
+        await asyncio.sleep(0.02)
+        assert not closing.done()
+        driver.query_release.set()
+        await closing
+        assert driver.connections[0].closed.is_set()
+        assert backend._pool_size == 0
+    finally:
+        driver.query_release.set()
+        backend._metadata.close()
