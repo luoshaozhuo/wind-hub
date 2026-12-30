@@ -59,7 +59,7 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
     async def unsupported(self, request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:
         await context.abort(grpc.StatusCode.UNIMPLEMENTED, "unexpected method")
 
-    ListDevices = ListScenarios = StartGeneration = StopGeneration = unsupported
+    ListScenarios = StartGeneration = StopGeneration = unsupported
 
     @staticmethod
     async def _authorize(context: grpc.aio.ServicerContext[Any, Any]) -> None:
@@ -70,6 +70,16 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         ]
         if tokens != [f"Bearer {TOKEN}"]:
             await context.abort(grpc.StatusCode.UNAUTHENTICATED, "Generator token required")
+
+    async def ListDevices(  # noqa: N802
+        self, request: dg.ListDevicesRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> dg.ListDevicesResponse:
+        await self._authorize(context)
+        return dg.ListDevicesResponse(
+            devices=[
+                dg.Device(device_id=DEVICE_ID, generation_id=GENERATION_ID, actual_state="RUNNING")
+            ]
+        )
 
     async def GetDevice(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
         self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
@@ -123,6 +133,7 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         if request.request_id == "lost-1":
             await context.abort(grpc.StatusCode.UNAVAILABLE, "lost receipt")
         return dg.UpdateVariablesResponse(
+            request_id="other" if request.request_id == "wrong-id" else request.request_id,
             accepted=self.update_accepted,
             effective_step=12 if self.update_accepted else 0,
             error_code="" if self.update_accepted else "INPUT_REJECTED",
@@ -280,6 +291,17 @@ async def test_rejected_update_returns_not_accepted_receipt(tmp_path: Path) -> N
         )
         assert receipt.accepted is False
         assert receipt.error_code == "INPUT_REJECTED"
+        from industrial_gateway.application.ports.simulation import SubmissionUnknownError
+
+        with pytest.raises(SubmissionUnknownError):
+            await client.submit(
+                device_id=DEVICE_ID,
+                point_id=POINT_ID,
+                value=1500.0,
+                request_id="wrong-id",
+                timeout=3.0,
+                expires_ns=service.expected_expires_ns,
+            )
     finally:
         await client.close()
         await server.stop(1.0)
@@ -446,3 +468,44 @@ async def test_joined_generation_read_has_its_own_deadline(tmp_path: Path) -> No
         release.set()
         await channels.close()
         await server.stop(1.0)
+
+
+async def test_shared_device_page_and_exact_lookup(tmp_path: Path) -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class Paged(ScriptedGeneratorService):
+        pages = 0
+
+        async def ListDevices(  # noqa: N802
+            self, request: dg.ListDevicesRequest, context: grpc.aio.ServicerContext[Any, Any]
+        ) -> dg.ListDevicesResponse:
+            self.pages += 1
+            result = await super().ListDevices(request, context)
+            result.next_page_token = "1"
+            entered.set()
+            await release.wait()
+            return result
+
+    service = Paged()
+    endpoint, server = await _start_server(tmp_path, service)
+    channels = GeneratorChannels()
+    metadata = (("authorization", f"Bearer {TOKEN}"),)
+    try:
+        first = asyncio.create_task(channels.device(endpoint, DEVICE_ID, metadata, 3))
+        await asyncio.wait_for(entered.wait(), 2)
+        second = asyncio.create_task(channels.device(endpoint, "WTG_SIM02", metadata, 3))
+        await asyncio.sleep(0)
+        with pytest.raises(grpc.aio.AioRpcError) as denied:
+            await channels.device(endpoint, DEVICE_ID, (), 2)
+        assert denied.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        release.set()
+        assert (await first).device_id == DEVICE_ID
+        assert (await second).device_id == "WTG_SIM02"
+        assert service.pages == 2
+        assert (await channels.device(endpoint, DEVICE_ID, metadata, 3)).device_id == DEVICE_ID
+        assert service.pages == 3
+    finally:
+        release.set()
+        await channels.close()
+        await server.stop(1)

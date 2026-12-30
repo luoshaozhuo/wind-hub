@@ -26,7 +26,11 @@ from industrial_gateway.application.ports.runtime import (
     ResolvedGatewayPort,
     ResolvedServerPort,
 )
-from industrial_gateway.application.simulation import SimulationCommand, SimulationOutcome
+from industrial_gateway.application.simulation import (
+    SimulationCommand,
+    SimulationInputRejectedError,
+    SimulationOutcome,
+)
 from industrial_gateway.application.variable_leases import (
     ClaimRequest,
     ClaimResult,
@@ -101,6 +105,8 @@ class GatewayApplicationRuntime:
                     server_id, config, self._record_forward
                 )
         self.write_events: deque[ProtocolWriteEvent] = deque(maxlen=1024)
+        # 管理操作串行化，单机启停先等待本机租约，再关闭全局配置入口。
+        self._management_lock = asyncio.Lock()
         self._configuration_lock = asyncio.Lock()
         self._device_inputs: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.variable_leases = VariableLeases()
@@ -178,6 +184,14 @@ class GatewayApplicationRuntime:
             if datetime.now(UTC) >= deadline:
                 raise TimeoutError("device input expired in queue")
             outcome = await self.protocol_input(command)
+            if (
+                outcome.request_id == command.request_id
+                and not outcome.accepted
+                and outcome.state == "REJECTED"
+                and outcome.error_code == "INPUT_REJECTED"
+                and outcome.effective_step == 0
+            ):
+                raise SimulationInputRejectedError(outcome.message)
             if (
                 not outcome.accepted
                 or outcome.state != "ACCEPTED"
@@ -354,10 +368,10 @@ class GatewayApplicationRuntime:
         self, new_config: ResolvedGatewayPort
     ) -> tuple[list[ApplicationResult], bool]:
         """Apply Server-level differences after disk commit; report partial failure."""
-        async with self._configuration_lock:
+        async with self._management_lock, self._configuration_lock:
             # 即使只切换全局修订、复用原实例，也须等旧提交结束。新接纳已被阻止。
-            for instance in self.instances.values():
-                async with instance.lock:
+            for server_id, instance in self.instances.items():
+                async with self.variable_leases.exclusive(server_id), instance.lock:
                     pass  # 已接纳的输入收束后才能替换配置。
             restart = any(
                 (
@@ -487,28 +501,35 @@ class GatewayApplicationRuntime:
                 self.config = new_config
             return results, restart
 
-    async def start_requested(self, server_id: str, expected_revision: str) -> None:
-        """Compare revision under the same lock as configuration application."""
-        async with self._configuration_lock:
+    @asynccontextmanager
+    async def _listener_change(self, server_id: str, expected_revision: str) -> AsyncIterator[None]:
+        """与重载互斥，避免单个网关等待租约时阻塞其他网关。"""
+        async with self._management_lock:
             if expected_revision != self.config.revision:
                 raise ValueError("stale gateway revision")
+            if server_id not in self.instances:
+                raise KeyError(server_id)
+            async with self.variable_leases.exclusive(server_id), self._configuration_lock:
+                yield
+
+    async def start_requested(self, server_id: str, expected_revision: str) -> None:
+        """按指定修订启动监听。"""
+        async with self._listener_change(server_id, expected_revision):
             await self.start_server(server_id)
 
     async def stop_requested(self, server_id: str, expected_revision: str) -> None:
-        """Compare revision under the same lock as configuration application."""
-        async with self._configuration_lock:
-            if expected_revision != self.config.revision:
-                raise ValueError("stale gateway revision")
+        """按指定修订停止监听。"""
+        async with self._listener_change(server_id, expected_revision):
             await self.stop_server(server_id)
 
     async def claim_targets(self, request: ClaimRequest) -> ClaimResult:
-        """Serialize target leasing with Server replacement and stop/start."""
+        """仅在配置锁内绑定实例。释放后直接进入该网关的租约队列，中间不得挂起。"""
         async with self._configuration_lock:
             instance = self.instances[request.gateway_id]
-            return await self.variable_leases.claim(
-                request,
-                frozenset(instance.config.variables),
-            )
+        return await self.variable_leases.claim(
+            request,
+            frozenset(instance.config.variables),
+        )
 
     async def update_variables(
         self,
@@ -520,9 +541,9 @@ class GatewayApplicationRuntime:
         """Fence all target ownership before applying independent item updates."""
         async with self._configuration_lock:
             instance = self.instances[server_id]
-            return await self.variable_leases.update(
-                server_id, instance.store, values, lease_token, principal
-            )
+        return await self.variable_leases.update(
+            server_id, instance.store, values, lease_token, principal
+        )
 
     async def start(self) -> None:
         """Start configured listeners and reconcile failed START objects."""

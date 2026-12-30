@@ -340,9 +340,15 @@ class GatewayOutputCoordinator:
 
         # 新安装输入的设备优先发起独立请求，整批仍全部等待并按原顺序结算。
         order = sorted(groups, key=lambda gateway_id: gateway_id not in priority)
-        individual = await asyncio.gather(*(group(key, groups[key]) for key in order))
-        results = dict(zip(order, individual, strict=True))
-        return [outcome for key in groups for outcome in results[key]]
+        # gRPC aio 会另行调度序列化。分次让出事件循环，避免首个请求
+        # 等待其余网关全部构造完消息；不等待前一网关的应答。
+        tasks: dict[str, asyncio.Task[list[DeliveryResult]]] = {}
+        async with asyncio.TaskGroup() as requests:
+            for gateway_id in order:
+                if tasks:
+                    await asyncio.sleep(0)
+                tasks[gateway_id] = requests.create_task(group(gateway_id, groups[gateway_id]))
+        return [outcome for key in groups for outcome in tasks[key].result()]
 
     async def _send_one(
         self,

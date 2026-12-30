@@ -116,17 +116,26 @@ class DeviceWorker:
         while not self._closed:
             try:
                 if self.desired_state == "START":
-                    if self._needs_reconnect or (
-                        not self.driver.is_open()
-                        and any(
-                            handle is not None
-                            for handle in (self._poll, self._subscription, self._listener)
+                    # 协议异常也可能保留可用连接。先回收已结束的轮询，确保本轮
+                    # 可直接重连，不对旧会话探活后再空等下一次巡检。
+                    poll_ended = self._poll is not None and self._poll.done()
+                    # 重连后尚未取得有效采样又失败，释放句柄后按巡检周期重试。
+                    retry_pending = poll_ended and self._recovery_started is not None
+                    if (
+                        self._needs_reconnect
+                        or poll_ended
+                        or (
+                            not self.driver.is_open()
+                            and any(
+                                handle is not None
+                                for handle in (self._poll, self._subscription, self._listener)
+                            )
                         )
                     ):
                         await self._recover()
                     # Queue health checks behind a bounded read. Sampling _inflight
                     # before acquiring the lock can starve a watchdog at the poll rate.
-                    if not self._needs_reconnect:
+                    if not self._needs_reconnect and not retry_pending:
                         if (
                             self.driver.is_open()
                             and not (
@@ -152,8 +161,6 @@ class DeviceWorker:
                                             "collector.device."
                                             f"{self.plan.device.device_id}.connections"
                                         )
-                            if self._poll is not None and self._poll.done():
-                                await self._recover()
                             if (
                                 self.driver.is_open()
                                 and not self._needs_reconnect

@@ -86,7 +86,7 @@ def _runtime(*scenarios: Scenario) -> tuple[_ControlledRuntime, _Writer]:
             revision="revision",
             scenarios={scenario.scenario_id: scenario for scenario in scenarios},
             root=Path("."),
-            service={"output": {"grpc_timeout_seconds": 0.01}},
+            service={"output": {"grpc_timeout_seconds": 0.01}, "buffer": {"max_batches": 2}},
         ),
     )
     runtime = _ControlledRuntime(
@@ -311,6 +311,7 @@ async def test_model_advances_once_while_delivery_is_blocked(
     scenario.source["interval_seconds"] = 0.02
     runtime, writer = _runtime(scenario)
     generation = GenerationState("run", scenario, runtime.settings)
+    runtime.settings.service["output"]["grpc_timeout_seconds"] = 2.0
     recorded: list[int] = []
     sent: list[int] = []
     ready = asyncio.Event()
@@ -390,3 +391,74 @@ async def test_batch_accounting_preserves_unsent_and_failure_evidence(
     assert runtime.gateway_counts["gw"] == {"SUCCESS": 3, "FAILED": 2, "UNKNOWN": 1}
     assert runtime.target_counts[targets[1]]["FAILED"] == 2
     assert runtime.last_targets[targets[1]].error_code == "LEASE_LOST"
+
+
+@pytest.mark.parametrize("record_in_progress", [False, True])
+async def test_slow_output_does_not_stop_model_or_republish_closed_periods(
+    monkeypatch: pytest.MonkeyPatch,
+    record_in_progress: bool,
+) -> None:
+    scenario = _scenario("plant", "d", OutputTarget("g", "p"))
+    scenario.points["d", "p"]["model"] = {"kind": "random"}
+    scenario.source["interval_seconds"] = 0.02
+    runtime, writer = _runtime(scenario)
+    runtime.settings.service["buffer"]["max_batches"] = 8
+    runtime.settings.service["output"]["grpc_timeout_seconds"] = 2.0
+    generation = GenerationState("run", scenario, runtime.settings)
+    recorded: list[int] = []
+    sent: list[int] = []
+    release = asyncio.Event()
+
+    async def record(
+        state: GenerationState, batch: DataBatch, *, execution_only: bool = False
+    ) -> None:
+        if not execution_only:
+            recorded.append(batch.sequence)
+            if len(recorded) == 6:
+                assert sent == recorded[:1]
+                release.set()
+                if record_in_progress:
+                    # 第六步已算完，记录尚未返回；在这一间隙让上一批完成交付。
+                    await asyncio.sleep(0)
+                    assert sent == recorded[:1]
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        sent.append(batch.sequence)
+        if len(sent) == 1:
+            await release.wait()
+        else:
+            generation.desired_state = "STOPPED"
+        return [DeliveryResult(source.mappings[0].target, "SUCCESS")]
+
+    monkeypatch.setattr(runtime, "_record", record)
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    await asyncio.wait_for(runtime._simulate(generation), 3)
+    assert sent == [recorded[0], recorded[5]]
+    assert runtime.counters["missed_output_periods"] == 4
+    assert runtime.counters["confirmed"] == 2
+
+
+async def test_full_output_buffer_times_out_and_settles_sender(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scenario = _scenario("plant", "d", OutputTarget("g", "p"))
+    scenario.points["d", "p"]["model"] = {"kind": "random"}
+    scenario.source["interval_seconds"] = 0.02
+    runtime, writer = _runtime(scenario)
+    runtime.settings.service["buffer"]["max_batches"] = 1
+    generation = GenerationState("run", scenario, runtime.settings)
+    settled = asyncio.Event()
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            settled.set()
+        raise AssertionError
+
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    with pytest.raises(GeneratorError, match="output buffer timeout"):
+        await asyncio.wait_for(runtime._simulate(generation), 2)
+    assert settled.is_set()
+    assert runtime.counters["output_backpressure"] == 1
+    assert runtime.counters["failed_periods"] == 1

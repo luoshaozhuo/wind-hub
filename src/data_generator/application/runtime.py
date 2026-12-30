@@ -9,6 +9,7 @@ import logging
 import math
 import time
 import uuid
+from asyncio import Event
 from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -168,6 +169,8 @@ class Runtime:
             "partial_batches": 0,
             "unknown_batches": 0,
             "skipped_steps": 0,
+            "missed_output_periods": 0,
+            "output_backpressure": 0,
         }
 
     def record(self, severity: str, source: str, error_code: str, message: str) -> None:
@@ -683,7 +686,39 @@ class Runtime:
         # 真实等待到公共周期边界。采样记录仍使用实际执行时刻。
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
-        delivery: asyncio.Task[str] | None = None
+        service = generation.bound_settings.service
+        capacity = int(service.get("buffer", {}).get("max_batches", 2))
+        timeout = float(service.get("output", {}).get("grpc_timeout_seconds", 3.0))
+        pending: deque[tuple[DataBatch, dict[tuple[str, str], Scalar]]] = deque()
+        space = Event()
+        delivery: asyncio.Task[None] | None = None
+
+        async def drain() -> None:
+            # 在途批仍占用容量。仅交付完成后释放，租约丢失时禁止启动后批。
+            try:
+                while pending and generation.desired_state == "RUNNING":
+                    # 模型推进与此任务同循环，计算中不挂起。新步可能仍在写记录，
+                    # 此时队列长度尚未变化，按已推进的步号识别关闭周期。
+                    # 保留模型和记录证据，不向网关补发，也不计作成功交付。
+                    batch, outputs = pending[0]
+                    if (
+                        batch.sequence < sequence
+                        and time.monotonic() >= epoch + (batch.sequence + 1) * interval
+                    ):
+                        self.counters["missed_output_periods"] += 1
+                        self.record(
+                            "WARNING",
+                            generation.generation_id,
+                            "OUTPUT_PERIOD_MISSED",
+                            str(batch.sequence),
+                        )
+                    else:
+                        await self._deliver(generation, batch, outputs)
+                    pending.popleft()
+                    space.set()
+            finally:
+                space.set()
+
         try:
             while generation.desired_state == "RUNNING":
                 planned = epoch + (sequence + 1) * interval
@@ -695,6 +730,19 @@ class Runtime:
                         if generation.desired_state != "RUNNING":
                             return
                 await asyncio.sleep(max(0.0, planned - time.monotonic()))
+                if generation.desired_state != "RUNNING":
+                    return
+                if len(pending) >= capacity and delivery is not None and not delivery.done():
+                    self.counters["output_backpressure"] += 1
+                    space.clear()
+                    try:
+                        async with asyncio.timeout(timeout):
+                            await space.wait()
+                    except TimeoutError as exc:
+                        raise GeneratorError("simulation output buffer timeout") from exc
+                if delivery is not None and delivery.done():
+                    finished, delivery = delivery, None
+                    await finished
                 if generation.desired_state != "RUNNING":
                     return
                 began = time.monotonic()
@@ -731,13 +779,14 @@ class Runtime:
                         await self._record(generation, snapshot, execution_only=True)
                     batch = self._snapshot(generation, sequence, datetime.now(UTC), values)
                     await self._record(generation, batch)
-                    # 仅允许一个在途批。下一步可计算和记录，但不得越过上一批交付。
-                    if delivery is not None:
+                    if delivery is not None and delivery.done():
                         finished, delivery = delivery, None
                         await finished
                     if generation.desired_state != "RUNNING":
                         return
-                    delivery = asyncio.create_task(self._deliver(generation, batch, values))
+                    pending.append((batch, values))
+                    if delivery is None:
+                        delivery = asyncio.create_task(drain())
                 finally:
                     self.observations.append(
                         (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
@@ -748,10 +797,10 @@ class Runtime:
             raise
         finally:
             if delivery is not None:
-                owner = asyncio.current_task()
-                if owner is not None and owner.cancelling():
+                if not delivery.done():
                     delivery.cancel()
-                await delivery
+                with contextlib.suppress(asyncio.CancelledError):
+                    await delivery
 
     async def _replay(self, generation: GenerationState) -> None:
         scenario = generation.scenario

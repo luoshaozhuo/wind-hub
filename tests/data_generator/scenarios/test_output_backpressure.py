@@ -406,6 +406,7 @@ async def test_distinct_gateways_share_endpoint_and_preserve_result_order():
     from data_generator.domain.model import OutputMapping
 
     visited: list[str] = []
+    serialized: list[str] = []
     busy: set[str] = set()
     ready = asyncio.Event()
 
@@ -413,6 +414,10 @@ async def test_distinct_gateways_share_endpoint_and_preserve_result_order():
         assert gateway not in busy
         busy.add(gateway)
         visited.append(gateway)
+        # gRPC aio 在下一轮事件循环中开始序列化。首个请求不应等全场构造完毕。
+        asyncio.get_running_loop().call_soon(serialized.append, gateway)
+        if len(visited) == len(devices):
+            assert serialized and serialized[0] == visited[0]
         if len(busy) == len(devices):
             ready.set()
         await asyncio.wait_for(ready.wait(), timeout=1)
@@ -440,6 +445,7 @@ async def test_distinct_gateways_share_endpoint_and_preserve_result_order():
             updated_devices=updated,
         )
         visited.clear()
+        serialized.clear()
         ready.clear()
         results = await writer.send(scenario, batch)
         assert "".join(visited) == expected

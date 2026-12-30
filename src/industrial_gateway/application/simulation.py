@@ -40,6 +40,10 @@ class SimulationOutcome:
     generation_id: str = ""
 
 
+class SimulationInputRejectedError(RuntimeError):
+    """DG 对同一请求明确拒绝，未预约任何模型步。"""
+
+
 class SimulationController:
     """Keep active request identity stable even when a gRPC caller disconnects."""
 

@@ -14,6 +14,7 @@ from pymodbus.simulator.simutils import SimUtils
 
 from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.forwarding import control_deadline
+from industrial_gateway.application.simulation import SimulationInputRejectedError
 from industrial_gateway.application.variable_store import (
     Scalar,
     VariableStore,
@@ -200,6 +201,12 @@ class DeviceModbusServer:
                     if self._on_write is not None:
                         try:
                             await self._on_write(variable_id, value)
+                        except SimulationInputRejectedError as exc:
+                            # 只对单逻辑点明确拒绝。多点帧可能已有部分提交。
+                            logger.warning("DG rejected input %s: %s", variable_id, exc)
+                            if len(decoded) == 1:
+                                return ExcCodes.ILLEGAL_VALUE
+                            return ExcCodes.DEVICE_FAILURE
                         except Exception:
                             logger.exception("Modbus control event capture failed")
                             return ExcCodes.DEVICE_FAILURE

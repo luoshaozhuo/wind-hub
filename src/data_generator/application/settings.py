@@ -252,6 +252,9 @@ def generator_settings(
     shared: Any,
 ) -> CurrentGeneratorSettings:
     """Build physical scenarios from a validated plan and immutable domain."""
+    batches = plan.settings["buffer_max_batches"]
+    if type(batches) is not int or batches < 1:
+        raise ValueError("invalid buffer_max_batches")
     routes = {route.id: route for route in plan.gateway_routes}
     settings = {
         "service_id": plan.service_id,
@@ -261,6 +264,7 @@ def generator_settings(
             "max_inflight": plan.settings["output_max_inflight"],
         },
         "buffer": {
+            "max_batches": batches,
             "max_points_per_batch": plan.settings["max_points_per_batch"],
         },
         "recording": {

@@ -120,6 +120,13 @@ return result
 """
 
 
+@dataclass(frozen=True, slots=True)
+class RedisBatchOutcome(BatchOutcome):
+    """为共享写入器保留每个 CAS 冲突的准确位置。"""
+
+    conflicts: tuple[int, ...] = ()
+
+
 class RedisOutput:
     """One serial RESP2 connection with atomic per-point monotonic writes."""
 
@@ -401,7 +408,8 @@ class RedisOutput:
                 delivered = tuple(index for index, status in enumerate(results) if status in (1, 2))
                 conflicts = [index for index, status in enumerate(results) if status == -1]
                 error = f"Redis CAS conflicts at samples {conflicts}" if conflicts else ""
-                return BatchOutcome(
+                return RedisBatchOutcome(
+                    conflicts=tuple(conflicts),
                     delivered=delivered,
                     settled=settled,
                     error=error,

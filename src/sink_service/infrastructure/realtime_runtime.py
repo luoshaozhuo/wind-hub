@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -20,12 +20,13 @@ from core.configuration.semantic_identity import device_config_identity, point_t
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import OutputQuota
-from sink_service.application.realtime import RealtimeEngine, WriteBatch
+from sink_service.application.realtime import _BATCH_SIZE, PrepareBatch, RealtimeEngine
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     ModbusOutput,
+    RedisBatchOutcome,
     RedisOutput,
 )
 from sink_service.infrastructure.quota_config import worker_output_quota
@@ -39,14 +40,14 @@ class _ScopedRealtimeEngine(RealtimeEngine):
         self._allowed = dict(allowed)
         super().__init__(**kwargs)
 
-    def _write_slot(self) -> contextlib.AbstractAsyncContextManager[WriteBatch]:
+    async def _dispatch(self, prepare: PrepareBatch) -> BatchOutcome:
         if (
             self._slot_periodic
             and self._forward_invalidations
             and isinstance(self._writer, _SerializedTarget)
         ):
-            return self._writer.write_slot()
-        return super()._write_slot()
+            return await self._writer.write_latest(prepare)
+        return await super()._dispatch(prepare)
 
     def accepts(self, device_id: str, point_id: str) -> bool:
         return point_id in self._allowed.get(device_id, frozenset()) and super().accepts(
@@ -58,6 +59,28 @@ class _RealtimeOutput(Protocol):
     async def open(self) -> None: ...
     async def close(self) -> None: ...
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome: ...
+
+
+def _slice_result(result: BatchOutcome, begin: int, end: int) -> BatchOutcome:
+    """逐交付还原确认索引，物理调用及延迟只统计一次。"""
+
+    def local(offsets: tuple[int, ...]) -> tuple[int, ...]:
+        return tuple(i - begin for i in offsets if begin <= i < end)
+
+    error = result.error
+    if isinstance(result, RedisBatchOutcome) and result.conflicts:
+        conflicts = local(result.conflicts)
+        error = f"Redis CAS conflicts at samples {list(conflicts)}" if conflicts else ""
+    return BatchOutcome(
+        local(result.delivered),
+        local(result.settled),
+        error,
+        successful_attempts=result.successful_attempts if not begin else 0,
+        failed_attempts=result.failed_attempts if not begin else 0,
+        successful_latencies_ms=result.successful_latencies_ms if not begin else (),
+        permanent=local(result.permanent),
+        native_unknown=result.native_unknown,
+    )
 
 
 class _SerializedTarget:
@@ -77,6 +100,7 @@ class _SerializedTarget:
         self._quota = quota
         self._sink_id = sink_id
         self._lock = asyncio.Lock()
+        self._waiting: dict[asyncio.Future[BatchOutcome], PrepareBatch] = {}
         # Redis needs command+result round trips; native targets have their own timeout.
         self._budget = max(2.0, timeout_ms / 1000 * 4)
         self._unsettled: asyncio.Task[BatchOutcome] | None = None
@@ -101,10 +125,50 @@ class _SerializedTarget:
                 self._unsettled = None
             await asyncio.wait_for(self._writer.close(), timeout=self._budget)
 
-    @contextlib.asynccontextmanager
-    async def write_slot(self) -> AsyncIterator[WriteBatch]:
-        async with self._lock:
-            yield self._write_locked
+    async def write_latest(self, prepare: PrepareBatch) -> BatchOutcome:
+        """每个实时任务仅等待一批。持锁后再取最新样本，按到达顺序填满一次 EVAL。"""
+        result: asyncio.Future[BatchOutcome] = asyncio.get_running_loop().create_future()
+        self._waiting[result] = prepare
+        try:
+            # 空闲目标让同轮已就绪的交付登记，不引入定时等待。
+            if not self._lock.locked():
+                await asyncio.sleep(0)
+            while not result.done():
+                async with self._lock:
+                    if not result.done():
+                        await self._flush_latest()
+            return result.result()
+        finally:
+            self._waiting.pop(result, None)
+
+    async def _flush_latest(self) -> None:
+        samples: list[DeliveryPoint] = []
+        parts: list[tuple[asyncio.Future[BatchOutcome], int, int]] = []
+        for future, prepare in tuple(self._waiting.items()):
+            del self._waiting[future]
+            start = len(samples)
+            try:
+                batch = prepare(_BATCH_SIZE - start)
+            except Exception as exc:
+                future.set_exception(exc)
+                continue
+            if not batch:
+                future.set_result(BatchOutcome((), ()))
+                continue
+            samples.extend(batch)
+            parts.append((future, start, len(samples)))
+            if len(samples) == _BATCH_SIZE:
+                break
+        if not parts:
+            return
+        try:
+            outcome = await self._write_locked(tuple(samples))
+        except BaseException:
+            for future, _, _ in parts:
+                future.set_result(BatchOutcome((), (), "TARGET_IO_UNSETTLED", native_unknown=True))
+            raise
+        for future, begin, end in parts:
+            future.set_result(_slice_result(outcome, begin, end))
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         async with self._lock:

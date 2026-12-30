@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from time import monotonic
@@ -18,7 +18,7 @@ from sink_service.application.ports.output import BatchWriter
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
 _BATCH_SIZE = 500
-WriteBatch = Callable[[tuple[DeliveryPoint, ...]], Awaitable[BatchOutcome]]
+PrepareBatch = Callable[[int], tuple[DeliveryPoint, ...]]
 
 
 @dataclass(slots=True)
@@ -434,9 +434,9 @@ class RealtimeEngine:
             return False
         return True
 
-    def _write_slot(self) -> contextlib.AbstractAsyncContextManager[WriteBatch]:
-        """独占出口无需排队，共享出口在选取最新样本前取得写入权。"""
-        return contextlib.nullcontext(self._writer.write_batch)
+    async def _dispatch(self, prepare: PrepareBatch) -> BatchOutcome:
+        batch = prepare(_BATCH_SIZE)
+        return await self._writer.write_batch(batch) if batch else BatchOutcome((), ())
 
     async def _schedule(self) -> None:
         """At most one serial output cycle per configured interval."""
@@ -490,43 +490,50 @@ class RealtimeEngine:
             while not index or index < len(keys):
                 if self._stop.is_set():
                     return
-                try:
-                    async with self._write_slot() as write_batch:
-                        if self._stop.is_set():
-                            return
-                        # 首批取得目标写入权后固定本轮键序，尾批仍按原顺序复核最新样本。
-                        if not index:
-                            keys = sorted(
-                                key
-                                for key in self._latest
-                                if self._due(key, periodic_due, now_mono)
-                            )
-                            if not keys:
-                                break
-                            if len(keys) > _BATCH_SIZE:
-                                keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
-                        now = datetime.now(UTC)
-                        tick = monotonic()
-                        batch = tuple(
-                            replace(
-                                sample,
-                                max_staleness_ms=self._max_age_ms,
-                            )
-                            if (
-                                not self._preserve_upstream_sample
-                                and self._max_age_ms is not None
-                                and sample.max_staleness_ms is not None
-                                and sample.max_staleness_ms > self._max_age_ms
-                            )
-                            else sample
-                            for key in keys[index : index + _BATCH_SIZE]
-                            if (not index or self._due(key, periodic_due, now_mono))
-                            and self._writable(sample := self._latest[key][0], now, tick)
+                batch: tuple[DeliveryPoint, ...] = ()
+
+                def prepare(
+                    limit: int, periodic_due: bool = periodic_due, now_mono: float = now_mono
+                ) -> tuple[DeliveryPoint, ...]:
+                    nonlocal index, keys, batch
+                    if self._stop.is_set():
+                        return ()
+                    # 首批取得目标写入权后固定本轮键序，尾批仍按原顺序复核最新样本。
+                    if not index:
+                        keys = sorted(
+                            key for key in self._latest if self._due(key, periodic_due, now_mono)
                         )
-                        index += _BATCH_SIZE
-                        if not batch:
-                            continue
-                        outcome = await write_batch(batch)
+                        if not keys:
+                            return ()
+                        if len(keys) > _BATCH_SIZE:
+                            keys.sort(key=lambda key: self._sent_at.get(key, float("-inf")))
+                    now = datetime.now(UTC)
+                    tick = monotonic()
+                    batch = tuple(
+                        replace(
+                            sample,
+                            max_staleness_ms=self._max_age_ms,
+                        )
+                        if (
+                            not self._preserve_upstream_sample
+                            and self._max_age_ms is not None
+                            and sample.max_staleness_ms is not None
+                            and sample.max_staleness_ms > self._max_age_ms
+                        )
+                        else sample
+                        for key in keys[index : index + limit]
+                        if (not index or self._due(key, periodic_due, now_mono))
+                        and self._writable(sample := self._latest[key][0], now, tick)
+                    )
+                    index += limit
+                    return batch
+
+                try:
+                    outcome = await self._dispatch(prepare)
+                    if not batch:
+                        if not index:
+                            break
+                        continue
                     if not isinstance(outcome, BatchOutcome):
                         raise RuntimeError("Adapter returned an invalid batch result")
                     delivered = set(outcome.delivered)

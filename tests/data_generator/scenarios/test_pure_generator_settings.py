@@ -22,6 +22,7 @@ def test_settings_derive_from_plan_without_configuration_transport() -> None:
         settings={
             "output_grpc_timeout_s": 5.0,
             "output_max_inflight": 4,
+            "buffer_max_batches": 128,
             "max_points_per_batch": 500,
             "recording_enabled": False,
             "recording_directory": str(Path("/tmp") / "windhub-dg-test"),
@@ -32,6 +33,7 @@ def test_settings_derive_from_plan_without_configuration_transport() -> None:
     settings = generator_settings(plan, domain)
     assert settings.service["service_id"] == "data-generator"
     assert settings.service["output"]["max_inflight"] == 4
+    assert settings.service["buffer"]["max_batches"] == 128
     assert settings.scenarios == {}
     assert settings.shared is domain
     assert settings.revision == plan.config_hash

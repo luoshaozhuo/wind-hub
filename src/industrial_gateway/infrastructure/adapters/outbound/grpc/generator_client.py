@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 
 import grpc
 
@@ -22,6 +23,44 @@ from industrial_gateway.application.ports.simulation import (
 )
 from industrial_gateway.application.variable_store import Scalar
 
+type _Metadata = tuple[tuple[str, str], ...]
+type _ReadKey = tuple[str, str, _Metadata]
+
+
+async def _shared_read[T](
+    pending_reads: dict[_ReadKey, asyncio.Future[T]],
+    key: _ReadKey,
+    timeout: float,
+    invoke: Callable[[float], Awaitable[T]],
+) -> T:
+    """同凭据只共享在途读。每个等待者保留独立截止时间，取消不传播。"""
+    pending = pending_reads.get(key)
+    joining = pending is not None and not pending.done()
+    if not joining:
+        pending = asyncio.ensure_future(invoke(timeout))
+        pending_reads[key] = pending
+
+        def retire(done: asyncio.Future[T]) -> None:
+            if pending_reads.get(key) is done:
+                del pending_reads[key]
+            if not done.cancelled():
+                done.exception()
+
+        pending.add_done_callback(retire)
+    assert pending is not None
+    async with asyncio.timeout(timeout) as budget:
+        try:
+            return await asyncio.shield(pending)
+        except grpc.aio.AioRpcError as exc:
+            if not joining or exc.code() != grpc.StatusCode.DEADLINE_EXCEEDED:
+                raise
+            deadline = budget.when()
+            assert deadline is not None
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                raise TimeoutError("Generator read deadline expired") from exc
+            return await invoke(remaining)
+
 
 class GeneratorChannels:
     """由网关服务持有每个配置端点的连接。凭据、代次和请求仍逐次校验。"""
@@ -31,9 +70,8 @@ class GeneratorChannels:
             str, tuple[grpc.aio.Channel, dg_rpc.DataGeneratorServiceAsyncStub]
         ] = {}
         self._closed = False
-        self._reads: dict[
-            tuple[str, str, tuple[tuple[str, str], ...]], asyncio.Future[dg.GetGenerationResponse]
-        ] = {}
+        self._reads: dict[_ReadKey, asyncio.Future[dg.GetGenerationResponse]] = {}
+        self._devices: dict[_ReadKey, asyncio.Future[dg.ListDevicesResponse]] = {}
 
     def stub(self, endpoint: str) -> dg_rpc.DataGeneratorServiceAsyncStub:
         if self._closed:
@@ -53,47 +91,49 @@ class GeneratorChannels:
     ) -> dg.GetGenerationResponse:
         """仅合并同端点、同凭据、同代次的在途只读查询。完成后立即失效。"""
         stub = self.stub(endpoint)
-        key = endpoint, generation_id, metadata
-        pending = self._reads.get(key)
-        joining = pending is not None and not pending.done()
-        if not joining:
-            pending = asyncio.ensure_future(
-                stub.GetGeneration(
-                    common.ObjectId(id=generation_id), timeout=timeout, metadata=metadata
-                )
+        return await _shared_read(
+            self._reads,
+            (endpoint, generation_id, metadata),
+            timeout,
+            lambda left: stub.GetGeneration(
+                common.ObjectId(id=generation_id), timeout=left, metadata=metadata
+            ),
+        )
+
+    async def device(
+        self, endpoint: str, device_id: str, metadata: _Metadata, timeout: float
+    ) -> dg.Device:
+        """并发发现只读取第一页，未覆盖的设备仍按原身份单独查找。"""
+        stub = self.stub(endpoint)
+        deadline = asyncio.get_running_loop().time() + timeout
+        page = await _shared_read(
+            self._devices,
+            (endpoint, "", metadata),
+            timeout,
+            lambda left: stub.ListDevices(
+                dg.ListDevicesRequest(page_size=100), timeout=left, metadata=metadata
+            ),
+        )
+        for device in page.devices:
+            if device.device_id == device_id:
+                return device
+        if not page.next_page_token:
+            raise ValueError("target device not found")
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise TimeoutError("Device read deadline expired")
+        return (
+            await stub.GetDevice(
+                common.ObjectId(id=device_id), timeout=remaining, metadata=metadata
             )
-            self._reads[key] = pending
-
-            def retire(done: asyncio.Future[dg.GetGenerationResponse]) -> None:
-                if self._reads.get(key) is done:
-                    del self._reads[key]
-                if not done.cancelled():
-                    done.exception()
-
-            pending.add_done_callback(retire)
-        assert pending is not None
-        async with asyncio.timeout(timeout) as budget:
-            try:
-                return await asyncio.shield(pending)
-            except grpc.aio.AioRpcError as exc:
-                # 首个读取者的短期限不得截短并发调用方自己的预算。仅重新读取，不重发写入。
-                if not joining or exc.code() != grpc.StatusCode.DEADLINE_EXCEEDED:
-                    raise
-                deadline = budget.when()
-                assert deadline is not None
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0:
-                    raise TimeoutError("Generation read deadline expired") from exc
-                return await stub.GetGeneration(
-                    common.ObjectId(id=generation_id), timeout=remaining, metadata=metadata
-                )
+        ).device
 
     async def close(self) -> None:
         self._closed = True
         await asyncio.gather(*(channel.close() for channel, _ in self._connections.values()))
         self._connections.clear()
-        if self._reads:
-            await asyncio.gather(*self._reads.values(), return_exceptions=True)
+        await asyncio.gather(*self._reads.values(), *self._devices.values(), return_exceptions=True)
+        self._devices.clear()
 
 
 class GeneratorRpcClient:
@@ -158,11 +198,22 @@ class GeneratorRpcClient:
             return left
 
         try:
-            device = await stub.GetDevice(
-                common.ObjectId(id=device_id), timeout=remaining(), metadata=self._metadata
-            )
-            generation_id = device.device.generation_id
-            if device.device.actual_state != "RUNNING" or not generation_id:
+            if self._channels is not None:
+                device = await self._channels.device(
+                    self._endpoint, device_id, self._metadata, remaining()
+                )
+            else:
+                device = (
+                    await stub.GetDevice(
+                        common.ObjectId(id=device_id), timeout=remaining(), metadata=self._metadata
+                    )
+                ).device
+            generation_id = device.generation_id
+            if (
+                device.device_id != device_id
+                or device.actual_state != "RUNNING"
+                or not generation_id
+            ):
                 raise ValueError("target device has no running Generation")
             channels = self._channels or self._owned
             if channels is None:
@@ -200,6 +251,10 @@ class GeneratorRpcClient:
             )
         except (grpc.aio.AioRpcError, TimeoutError) as exc:
             raise SubmissionUnknownError(generation_id) from exc
+        if response.request_id != request_id or (
+            not response.accepted and response.effective_step != 0
+        ):
+            raise SubmissionUnknownError(generation_id)
         return SimulationInputReceipt(
             accepted=response.accepted,
             effective_step=response.effective_step,

@@ -7,7 +7,7 @@ import contextlib
 import logging
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
 from time import time_ns
 from typing import Any
@@ -100,6 +100,10 @@ class QueuedExecutor:
         }
         self._control = control
         self._admission_lock = asyncio.Lock()
+        self._registering: dict[str, str] = {}
+        self._registration_changed = asyncio.Event()
+        self._registration_limit = global_capacity
+        self._reservations = 0
         self._admissions: set[asyncio.Task[tuple[AcceptedCommand, ...]]] = set()
         self._pool = Sessions(session_factory, idle_timeout)
         self._authorize = authorize
@@ -166,6 +170,34 @@ class QueuedExecutor:
         if failure is not None:
             logger.error("Commander request admission failed: %s", failure)
 
+    @contextlib.asynccontextmanager
+    async def _admission_slot(
+        self, commands: Sequence[CommandSpec] = (), caller: str = "", request: str = ""
+    ) -> AsyncIterator[None]:
+        """独立的网关单点登记可共用一次落盘，同设备、同身份及整批操作保持顺序。"""
+        independent = caller == "gateway" and len(commands) == 1 and not commands[0].operation_id
+        async with self._admission_lock:
+            if not independent:
+                while self._registering:
+                    self._registration_changed.clear()
+                    await self._registration_changed.wait()
+                yield
+                return
+            device = commands[0].device_id
+            while (
+                device in self._registering
+                or request in self._registering.values()
+                or len(self._registering) >= self._registration_limit
+            ):
+                self._registration_changed.clear()
+                await self._registration_changed.wait()
+            self._registering[device] = request
+        try:
+            yield
+        finally:
+            del self._registering[device]
+            self._registration_changed.set()
+
     async def _accept_persist_and_queue(
         self,
         commands: Sequence[CommandSpec],
@@ -173,10 +205,10 @@ class QueuedExecutor:
         caller_id: str,
         request_id: str,
     ) -> tuple[AcceptedCommand, ...]:
-        """Validate the full batch and register it under one admission lock."""
+        """Validate and durably register the batch before starting device I/O."""
         if not request_id.strip() or len(request_id.encode("utf-8")) > self._max_request_id_bytes:
             raise ValueError("request_id is empty or exceeds configured byte limit")
-        async with self._admission_lock:
+        async with self._admission_slot(commands, caller_id, request_id):
             continuous = caller_id == "energy_manager" and request_id.startswith("cycle-")
             if continuous:
                 # 自动周期请求仅在本次进程生命周期内有效，不能借标识绕过授权。
@@ -215,7 +247,7 @@ class QueuedExecutor:
                 commands,
                 self._occupancy,
                 self._device_batch_limit,
-                self._global_batch_limit,
+                self._global_batch_limit - self._reservations,
                 self._reloading,
                 self._blocked,
                 self._authorize,
@@ -225,9 +257,14 @@ class QueuedExecutor:
             started = time.monotonic()
             # 仅显式周期设定允许内存受理，其他请求保持持久登记。
             # 常规命令经独立任务等待持久化，周期命令只登记内存。
-            accepted = await self._control.accept(
-                commands, caller_id=caller_id, request_id=request_id, continuous=continuous
-            )
+            # T1 等待期间预占全局批次额度。释放至登记队列之间不让出事件循环。
+            self._reservations += 1
+            try:
+                accepted = await self._control.accept(
+                    commands, caller_id=caller_id, request_id=request_id, continuous=continuous
+                )
+            finally:
+                self._reservations -= 1
             if self._closed:
                 # Shutdown may start while admission is pending.
                 # Never enqueue fresh commands after the dispatcher closes.
@@ -399,7 +436,7 @@ class QueuedExecutor:
 
     async def drain_task(self, device_id: str) -> None:
         """入口已关闭。等待越过 T1 的入队操作完成，不取消已经进入协议的 I/O。"""
-        async with self._admission_lock:
+        async with self._admission_slot():
             worker = self._workers.get(device_id)
         if worker is not None and not worker.done():
             self._retiring.add(device_id)
@@ -971,13 +1008,12 @@ class QueuedExecutor:
         self._closed = True
         admission_pending = False
         try:
-            await asyncio.wait_for(self._admission_lock.acquire(), timeout=grace_seconds)
+            async with asyncio.timeout(grace_seconds), self._admission_slot():
+                pass
         except TimeoutError:
             # Preserve the failure signal, but still terminate all already
             # queued commands before returning from shutdown.
             admission_pending = True
-        else:
-            self._admission_lock.release()
         for timer in self._timers:
             timer.cancel()
         self._timers.clear()

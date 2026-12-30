@@ -24,6 +24,10 @@ _FORMATS = {
     "float64": "d",
 }
 
+# 位区只允许 bool。整字映射的宽度由类型固定，按请求直接拆装网络序字。
+_COUNTS = {name: max(1, struct.calcsize(">" + fmt) // 2) for name, fmt in _FORMATS.items()}
+_WORDS = {count: struct.Struct(f">{count}H") for count in set(_COUNTS.values())}
+
 
 @dataclass(frozen=True, slots=True)
 class RegisterMapping:
@@ -52,9 +56,7 @@ class RegisterMapping:
 
     @property
     def count(self) -> int:
-        if self.area in {"coil", "discrete_input"}:
-            return 1
-        return max(1, struct.calcsize(">" + _FORMATS[self.data_type]) // 2)
+        return _COUNTS[self.data_type]
 
 
 def encode_registers(mapping: RegisterMapping, value: Scalar) -> tuple[int, ...]:
@@ -74,7 +76,7 @@ def encode_registers(mapping: RegisterMapping, value: Scalar) -> tuple[int, ...]
         packed = struct.pack(">" + fmt, value)
     except (OverflowError, struct.error) as exc:
         raise ValueError(f"value out of range for {mapping.data_type}") from exc
-    words = tuple(int.from_bytes(packed[i : i + 2], "big") for i in range(0, len(packed), 2))
+    words = _WORDS[mapping.count].unpack(packed)
     return words[::-1] if mapping.word_order == "little_endian" else words
 
 
@@ -89,7 +91,7 @@ def decode_registers(mapping: RegisterMapping, registers: list[int] | tuple[int,
         if words[0] not in (0, 1):
             raise ValueError("invalid boolean value")
         return bool(words[0])
-    packed = b"".join(item.to_bytes(2, "big") for item in words)
+    packed = _WORDS[mapping.count].pack(*words)
     value = struct.unpack(">" + _FORMATS[mapping.data_type], packed)[0]
     if isinstance(value, float) and not math.isfinite(value):
         raise ValueError("non-finite register value")

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from time import monotonic
@@ -54,6 +56,12 @@ class VariableLeases:
 
     def _lock(self, gateway_id: str) -> asyncio.Lock:
         return self._locks.setdefault(gateway_id, asyncio.Lock())
+
+    @asynccontextmanager
+    async def exclusive(self, gateway_id: str) -> AsyncIterator[None]:
+        """按租约队列顺序排空并暂停该网关的申请与更新。"""
+        async with self._lock(gateway_id):
+            yield
 
     def _active(self, gateway_id: str) -> list[TargetLease]:
         now = monotonic()

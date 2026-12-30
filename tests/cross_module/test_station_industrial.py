@@ -889,8 +889,9 @@ async def test_station_commander_protocol(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply", ["accepted", "rejected", "unknown"])
 async def test_station_direct_protocol_frame(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reply: str
 ) -> None:
     """真实配置、认证 RPC 及工业帧。模拟端仅接纳，不提供执行状态查询。"""
     from dataclasses import replace
@@ -931,6 +932,10 @@ async def test_station_direct_protocol_frame(
 
     async def accept(cmd: SimulationCommand) -> SimulationOutcome:
         events.append((cmd.request_id, cmd.point_id, cmd.value))
+        if reply == "rejected":
+            return SimulationOutcome(cmd.request_id, False, "REJECTED", "INPUT_REJECTED")
+        if reply == "unknown":
+            return SimulationOutcome(cmd.request_id, True, "UNKNOWN", "SUBMISSION_UNKNOWN")
         return SimulationOutcome(cmd.request_id, True, "ACCEPTED")
 
     runtime.protocol_input = accept
@@ -951,7 +956,17 @@ async def test_station_direct_protocol_frame(
         result = await session.write_authorized(
             command, manager.prepare_write(spec), before_send=before
         )
-        assert result.outcome == WriteOutcome.CONFIRMED_SUCCESS and result.dispatched_at
+        expected = {
+            "accepted": WriteOutcome.CONFIRMED_SUCCESS,
+            "rejected": WriteOutcome.CONFIRMED_FAILURE,
+            "unknown": WriteOutcome.UNKNOWN,
+        }
+        assert result.outcome == expected[reply]
+        if reply == "accepted":
+            assert result.dispatched_at
+        else:
+            code = 3 if reply == "rejected" else 4
+            assert result.message == f"Modbus exception code: {code}"
         assert events == ["before", (runtime.write_events[0].event_id, point, -8000.0)]
         assert len(runtime.write_events) == 1
     finally:

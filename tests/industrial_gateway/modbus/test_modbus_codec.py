@@ -48,3 +48,21 @@ def test_invalid_types_and_values() -> None:
         decode_registers(mapping, [42])
     with pytest.raises(ValueError, match="address space"):
         RegisterMapping("t1", "power", "holding", 65535, "float32")
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "words"),
+    [
+        ("int16", -2, (0xFFFE,)),
+        ("float32", 1.0, (0x3F80, 0)),
+        ("float64", -2.0, (0xC000, 0, 0, 0)),
+        ("uint64", 0x123456789ABCDEF0, (0x1234, 0x5678, 0x9ABC, 0xDEF0)),
+    ],
+)
+def test_input_register_wire_words(kind: str, value: int | float, words: tuple[int, ...]) -> None:
+    big = RegisterMapping("t1", "p", "input", 100, kind)
+    little = RegisterMapping("t1", "p", "input", 100, kind, "little_endian")
+    assert big.count == little.count == len(words)
+    assert encode_registers(big, value) == words
+    assert encode_registers(little, value) == words[::-1]
+    assert decode_registers(big, words) == decode_registers(little, words[::-1]) == value
