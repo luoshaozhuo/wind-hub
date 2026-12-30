@@ -347,7 +347,16 @@ class Scanner:
             # 规则在分钟中途截止后，末段也按库内重试时间复查，不能每秒重复读取。
             if latest and latest["last"] == until:
                 start = until
-            if start < until:
+            # 分钟未闭合时右界每秒变化，仍须遵守同一窗口的失败退避。
+            # 窗口闭合时立即补读末段，以便后续分钟继续推进。
+            deferred = (
+                latest is not None
+                and latest["first"] == start
+                and latest["status"] == "UNAVAILABLE"
+                and latest["retry"] > now
+                and until < (start // MINUTE + 1) * MINUTE
+            )
+            if start < until and not deferred:
                 jobs.append(
                     Scan(
                         binding,
@@ -386,7 +395,9 @@ class Scanner:
         try:
             report = job.query(self.history, now)
         except (grpc.RpcError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
-            report = Segment("UNAVAILABLE", type(exc).__name__)
+            code = exc.code() if isinstance(exc, grpc.Call) else None
+            reason = code.name if isinstance(code, grpc.StatusCode) else type(exc).__name__
+            report = Segment("UNAVAILABLE", reason)
         with self.tasks.ledger.publishing():
             self.save(job, report, now)
         return report.status != "UNAVAILABLE"

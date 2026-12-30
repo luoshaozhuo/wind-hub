@@ -707,3 +707,29 @@ def test_interval_statistics_exact_ranks_and_empty_input():
         stats = sampling_metrics(counts)
         assert [m.value for m in stats] == expected
         assert all(m.unit == "ms" and m.quality == "good" and not m.verdict for m in stats)
+
+
+def test_outage_backoff_survives_growing_minute_and_recovers(tmp_path):
+    """右界每秒推进，失败窗口仍按持久化时间重试，新分钟不受阻。"""
+    history = Mock()
+
+    class Deadline(grpc.RpcError, grpc.Call):
+        def code(self):
+            return grpc.StatusCode.DEADLINE_EXCEEDED
+
+    history.measurements.side_effect = Deadline()
+    with closing(Ledger(tmp_path / "retry")) as ledger:
+        scanner, binding = setup(ledger, history)
+        now = 95_000_000
+        job = scanner.schedule(binding, source, dev, now)[0]
+        assert not scanner.run(job, now)
+        assert not scanner.schedule(binding, source, dev, now + 1_000_000)
+        assert (
+            ledger.db.execute("SELECT reason FROM ee_coverage").fetchone()[0] == "DEADLINE_EXCEEDED"
+        )
+        history.measurements.side_effect = None
+        history.measurements.return_value = list(data())
+        retry = scanner.schedule(binding, source, dev, now + 30_000_000)[0]
+        assert retry.left == job.left and retry.right == 120_000_000
+        assert scanner.run(retry, now + 30_000_000)
+        assert scanner.schedule(binding, source, dev, now + 31_000_000)[0].left == retry.right
