@@ -244,7 +244,9 @@ async def test_stop_failure_cannot_restart_cancelled_timing(monkeypatch) -> None
         ready.set()
         await asyncio.Event().wait()
 
-    consumer = SimpleNamespace(start=start, stop=AsyncMock(side_effect=TimeoutError))
+    consumer = SimpleNamespace(
+        subscribe=Mock(), start=start, stop=AsyncMock(side_effect=TimeoutError)
+    )
     factory = Mock(return_value=consumer)
     monkeypatch.setattr("aiokafka.AIOKafkaConsumer", factory)
     task = asyncio.create_task(run_consumer(Mock(), Mock(), {"farm"}, "service"))
@@ -279,7 +281,7 @@ async def test_shutdown_during_poll_with_suppressed_cancellation(monkeypatch) ->
             return {}
 
     consumer = SimpleNamespace(
-        start=AsyncMock(), stop=AsyncMock(), getmany=AsyncMock(side_effect=poll)
+        subscribe=Mock(), start=AsyncMock(), stop=AsyncMock(), getmany=AsyncMock(side_effect=poll)
     )
     monkeypatch.setattr("aiokafka.AIOKafkaConsumer", Mock(return_value=consumer))
     task = asyncio.create_task(run_consumer(Mock(), Mock(), {"farm"}, "service"))
@@ -294,3 +296,28 @@ async def test_shutdown_during_poll_with_suppressed_cancellation(monkeypatch) ->
         consumer.getmany.side_effect = asyncio.CancelledError
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_timing_commit_across_physical_pages() -> None:
+    """尾页不明和写入中撤销均须保留整轮重放权。"""
+    from core.infrastructure.timing_stream import decode
+
+    _, data = encoded()
+    keys = {"EM": b"k" * 32}
+    row = decode(data, "simulation", keys)
+    key = f"simulation/{row.instance_id}/{row.device_id}".encode()
+    consumer = AsyncMock()
+    consumer.getmany.return_value = {
+        0: [SimpleNamespace(key=key, value=data, offset=n) for n in range(129)]
+    }
+    write = AsyncMock(return_value=pb.ArchiveAck(item_status=["stored"] * 128 + ["unknown"]))
+    with pytest.raises(RuntimeError, match="unsettled"):
+        await consume_page(consumer, write, "simulation", keys)
+    consumer.getmany.assert_awaited_once_with(timeout_ms=500, max_records=2048)
+    write.reset_mock()
+    write.return_value = pb.ArchiveAck(item_status=["duplicate"] * 129)
+    with pytest.raises(RuntimeError, match="revoked"):
+        await consume_page(consumer, write, "simulation", keys, valid=lambda: not write.called)
+    consumer.commit.assert_not_called()
+    await consume_page(consumer, write, "simulation", keys)
+    consumer.commit.assert_awaited_once_with({0: 129})

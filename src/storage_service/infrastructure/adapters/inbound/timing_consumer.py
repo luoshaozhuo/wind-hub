@@ -27,10 +27,22 @@ async def consume_page(
     farm: str,
     keys: dict[str, bytes],
     *,
+    valid: Callable[[], bool] | None = None,
     next_report: dict[Any, float] | None = None,
 ) -> None:
     """整页有效项均结算后一次提交各分区，失败时由原组从已提交位置重读。"""
-    pages = await consumer.getmany(timeout_ms=500, max_records=128)
+
+    def check_owner() -> None:
+        task = asyncio.current_task()
+        if task and task.cancelling():
+            raise asyncio.CancelledError
+        if valid is not None and not valid():
+            raise RuntimeError("timing assignment revoked")
+
+    pages = await consumer.getmany(timeout_ms=500, max_records=2048)
+    check_owner()
+    fetched = time.monotonic()
+    deadline = fetched + 0.004
     offsets = {}
     batch = pb.ControlBatch()
     for partition, items in pages.items():
@@ -38,6 +50,10 @@ async def consume_page(
             continue
         rejected: Counter[str] = Counter()
         for item in items:
+            if time.monotonic() >= deadline:
+                await asyncio.sleep(0)
+                check_owner()
+                deadline = time.monotonic() + 0.004
             reason = "payload"
             try:
                 if not isinstance(item.value, bytes):
@@ -69,6 +85,7 @@ async def consume_page(
         ):
             raise RuntimeError("unsettled timing write")
     if offsets:
+        check_owner()
         written = time.monotonic()
         try:
             await consumer.commit(offsets)
@@ -89,12 +106,13 @@ async def consume_page(
                     high = lag = None
                 _LOG.info(
                     "Timing page partition=%s first=%s committed_next=%s high=%s lag=%s "
-                    "write_ms=%.2f commit_ms=%.2f",
+                    "decode_ms=%.2f write_ms=%.2f commit_ms=%.2f",
                     partition,
                     pages[partition][0].offset,
                     offset,
                     high,
                     lag,
+                    (started - fetched) * 1000,
                     (written - started) * 1000,
                     elapsed * 1000,
                 )
@@ -124,7 +142,20 @@ async def run_consumer(
     async def write(batch: pb.ControlBatch) -> pb.ArchiveAck:
         return await backend.run_trace(trace.append, batch)
 
-    from aiokafka import AIOKafkaConsumer
+    from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener
+
+    class Ownership(ConsumerRebalanceListener):  # type: ignore[misc]
+        generation = 0
+
+        def guard(self) -> Callable[[], bool]:
+            generation = self.generation
+            return lambda: active() and self.generation == generation
+
+        async def on_partitions_revoked(self, revoked: Any) -> None:
+            self.generation += 1
+
+        async def on_partitions_assigned(self, assigned: Any) -> None:
+            pass
 
     stopping = stop if stop is not None else asyncio.Event()
     task = asyncio.current_task()
@@ -137,7 +168,6 @@ async def run_consumer(
     while active():
         try:
             consumer = AIOKafkaConsumer(
-                TOPIC,
                 bootstrap_servers=brokers,
                 group_id=f"wh-trace-{service}-{farm}",
                 enable_auto_commit=False,
@@ -145,10 +175,19 @@ async def run_consumer(
                 max_partition_fetch_bytes=2**20,
             )
             try:
+                owner = Ownership()
+                consumer.subscribe(topics=[TOPIC], listener=owner)
                 await consumer.start()
                 next_report: dict[Any, float] = {}
                 while active():
-                    await consume_page(consumer, write, farm, keys, next_report=next_report)
+                    await consume_page(
+                        consumer,
+                        write,
+                        farm,
+                        keys,
+                        next_report=next_report,
+                        valid=owner.guard(),
+                    )
             finally:
                 # 关闭异常不能覆盖外层取消，否则退避循环会在停机后重新订阅。
                 try:
