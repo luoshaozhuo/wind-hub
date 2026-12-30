@@ -1,0 +1,69 @@
+c77bcf8f3738d473935b7da046467ffdfd1fd694 075fd1965e4a8a02a0be8a0857a07cfec295b55e ee4938ead2c7f7722fd3a01769ba5b3746d210b1 AR461 冻结资源复用、乱序时标归档、停机与完整性验收设计
+
+M	docs/design/Collector_软件设计.md
+M	docs/design/Core_软件设计.md
+M	docs/design/EnergyEvaluator_软件设计.md
+M	docs/design/Sink_Service_软件设计.md
+M	docs/design/Storage_Service_软件设计.md
+M	docs/design/industrial_gateway_软件设计.md
+M	docs/design/wind-hub_总体逻辑架构设计.md
+M	docs/design/wind-hub_系统集成与生产验收测试设计.md
+f42952deea2b57f617baf95c0a686c099290fa28 c77bcf8f3738d473935b7da046467ffdfd1fd694 f7401f39aa725dc504c1e21fa645bcfc93608c4c AR462 整合网关及四项独立整改、记录器与连接池修复和测试入口
+
+M	src/collector/application/batch_builder.py
+M	src/collector/infrastructure/adapters/outbound/publisher.py
+M	src/collector/infrastructure/runtime_config.py
+M	src/core/infrastructure/timing_stream.py
+M	src/storage_service/infrastructure/adapters/inbound/grpc_server.py
+M	src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py
+M	src/storage_service/infrastructure/run_records.py
+M	tests/collector/publishing/test_publisher.py
+M	tests/cross_module/independent_observation/test_constructed_counterexamples.py
+M	tests/cross_module/test_record_history.py
+M	tests/cross_module/test_trace_handoff.py
+M	tests/scripts/ci/test_python_baseline.py
+M	tests/scripts/deployment/test_compose_project_isolation.py
+M	tests/storage_service/lifecycle/test_tdengine_timeouts.py
+a89bfb3dce1b44c308a629aa21f683af9c7fcafb f42952deea2b57f617baf95c0a686c099290fa28 b9c40c2a0a4c4dc999f9bc699d3cfae3b8766098 AR463 以有界序号窗口消除跨分区乱序导致的历史重复扫描
+
+M	src/storage_service/infrastructure/adapters/outbound/control_trace.py
+M	tests/storage_service/queries/test_control_batch.py
+73d2b432c379042f09880a2253e237f93b4f3e26 a89bfb3dce1b44c308a629aa21f683af9c7fcafb c69fcc22b29e36ac2085361b575a12fe7043bd25 AR464 关闭时标轮询和重订阅，记录停机阶段并约束等待
+
+M	src/storage_service/infrastructure/adapters/inbound/timing_consumer.py
+M	src/storage_service/main.py
+M	tests/cross_module/test_timing_transport.py
+01a3f3d3e4ba342b8627e9986398f7ccf5091e79 73d2b432c379042f09880a2253e237f93b4f3e26 9fb04e84cdd5ed2313cc739a5aa05d5001216e16 AR465 固化慢 P 应答期间拒发过期 Q 及下一周期恢复反例
+
+M	tests/commander/execution/test_queued_executor.py
+44b4396cdc42477299a62db02d684d13a86eeab1 01a3f3d3e4ba342b8627e9986398f7ccf5091e79 412e79de3e9895b4dc2a3758fcd885c78da8ba58 AR466 校验帧身份后才推进时标，减少实时投影和过期扫描分配
+
+M	src/sink_service/application/realtime.py
+M	src/sink_service/infrastructure/adapters/inbound/nats_consumer.py
+M	tests/sink_service/redis/test_realtime_cache.py
+f41726bfd9ec66d137dadb1d53422745498b87ac 44b4396cdc42477299a62db02d684d13a86eeab1 7ec5bc078c01788944acc9478a22f3523c00a0df AR467 限制在线扫描失败重试，保留 RPC 状态与窗口复算
+
+M	src/energy_evaluator/infrastructure/storage_scan.py
+M	tests/energy_evaluator/test_storage_scan.py
+51af7ff861a9bc5503f5a52c2f1cada9662b0b33 f41726bfd9ec66d137dadb1d53422745498b87ac d936137d66cbcefe4a539e8dfea0e8c8576679f0 AR468 复现三百设备跨步后补充冻结发送任务生命周期和 EE 退避状态
+
+M	docs/design/Data_Generator_软件设计.md
+M	docs/design/EnergyEvaluator_软件设计.md
+c33da4b95343ad5c80ae21ebed35b60f5ab35433 51af7ff861a9bc5503f5a52c2f1cada9662b0b33 6d56ea8538a09ec0ae8ab128960e21cee0258f0d AR468 复用同代设备发送任务、按设备预分组，保持 EE 退避期间故障状态
+
+M	src/data_generator/application/models.py
+M	src/data_generator/application/runtime.py
+M	src/energy_evaluator/infrastructure/storage_scan.py
+M	tests/data_generator/models/test_random_model.py
+M	tests/energy_evaluator/test_storage_scan.py
+955e2e86fd10dc1917579307362331c8210d9bb0 c33da4b95343ad5c80ae21ebed35b60f5ab35433 8e0ac58217f217af8f43951522b961cc4a6cbd0c AR469 归档独立整改证据、反例、复算脚本及正式复测边界
+
+A	docs/audit/AR469/REPORT.txt
+A	docs/audit/AR469/SHA256SUMS
+A	docs/audit/AR469/independent.gz
+A	docs/audit/AR469/measure.gz
+A	docs/audit/AR469/metrics.txt
+A	docs/audit/AR469/probes-and-results.tar.gz
+A	docs/audit/AR469/rate.gz
+A	docs/audit/AR469/retest.gz
+A	docs/audit/AR469/verify.sh

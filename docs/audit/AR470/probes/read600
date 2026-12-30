@@ -1,0 +1,20 @@
+import time,socket,json,sys
+s=socket.create_connection(('redis',6379),3);f=s.makefile('rb')
+def read():
+ l=f.readline().strip()
+ if l.startswith(b'*'):return [read() for _ in range(int(l[1:]))]
+ if l.startswith(b'$'):return None if l==b'$-1' else f.read(int(l[1:])+2)[:-2]
+ return int(l[1:])
+s.sendall(b'KEYS windhub:simulation:collector:WTG_SIM*\r\n');keys=sorted(read());print('keys',*(k.decode() for k in keys),flush=True)
+q=b'TIME\r\nMGET '+b' '.join(keys)+b'\r\n'+b''.join(b'PTTL '+k+b'\r\n' for k in keys)+b'TIME\r\n'
+start=time.monotonic()+int(sys.argv[1])/1e9-time.time()
+for n in range(3000):
+ time.sleep(max(0,start+n*.2-time.monotonic()))
+ t=time.time_ns();s.sendall(q);a=read();vals=read();tt=[read() for _ in keys];b=read();end=time.time_ns()
+ batches={};rows=[]
+ for val,p in zip(vals,tt):
+  if not val:rows.append('nil:'+str(p));continue
+  x=json.loads(val);bid=x['batch_id']
+  if bid not in batches:batches[bid]=(len(batches),x['sample_time'],x['publish_time'])
+  rows.append(str(batches[bid][0])+':'+str(p)+':'+x['quality'][0])
+ print(n,t,end,*map(int,a+b),json.dumps(batches,separators=(',',':')),','.join(rows),flush=True)

@@ -1,0 +1,39 @@
+set -eu
+src=src/storage_service/application/wide_ingestion.py
+testfile=tests/storage_service/ingestion/test_wide_ingestion.py
+git worktree add --detach --quiet "$D/fix" "$T"
+cd "$D/fix"
+export PYTHONPATH=$PWD/src:$PWD:$D/locked MYPYPATH=$PWD/src
+cat $D/regression >>$testfile
+ruff format "$testfile"
+if python -m pytest -q "$testfile" -k slow_page --junitxml=$D/out/red.xml >$D/out/red.log 2>&1;then exit 2;fi
+grep '127 <' $D/out/red.log
+python - "$src" <<'PY'
+import sys,pathlib
+f=pathlib.Path(sys.argv[1]);s=f.read_text()
+old='        accepted = 0\n        for source in records:\n'
+assert s.count(old)==1
+f.write_text(s.replace(old,'''        accepted = 0
+        loop = asyncio.get_running_loop()
+        resume_at = loop.time() + 0.004
+        for source in records:
+            # A resolver may complete synchronously for every row. Give the
+            # consumer heartbeat a turn without flushing or confirming a prefix.
+            if pending and loop.time() >= resume_at:
+                await asyncio.sleep(0)
+                resume_at = loop.time() + 0.004
+'''))
+PY
+ruff check $src $testfile;ruff format --check $src $testfile
+mypy --strict $src
+python -m pytest -q "$testfile" tests/storage_service/ingestion/test_semantic_refresh.py --junitxml=$D/out/green.xml >$D/out/green.log 2>&1
+git diff --check
+git diff --binary -- "$src" "$testfile" >$D/scheduling.patch
+export GIT_INDEX_FILE=$D/fix.index
+git read-tree $T
+git apply --cached $D/scheduling.patch
+tree=$(git write-tree)
+echo $tree >$D/out/tree
+sed 's|python -m pip install --require-hashes|--mount=type=bind,from=wh-wheels,target=/wheels python -m pip install --no-index --find-links=/wheels --require-hashes|' deploy/Dockerfile >$D/fix.Dockerfile
+docker build --build-context wh-wheels=$D/fast -f $D/fix.Dockerfile --build-arg WIND_HUB_SOURCE_SHA=tree-$tree --label ar470.base=$T -t ar470-local:yield .
+docker image inspect ar470-local:yield --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}'

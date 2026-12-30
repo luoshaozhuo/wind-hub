@@ -1,0 +1,21 @@
+set -u
+while ! test -f "$D/out/gates.rc" || ! test -f "$D/restore/all.rc";do sleep 10;done
+source $D/active
+bash $D/extra/rerun >$D/out/rerun 2>&1
+f=$D/extra
+export WIND_GATE_DIAGNOSTICS=$D/newdiag
+mkdir -p "$WIND_GATE_DIAGNOSTICS"
+run(){ name=$1;shift;date -Ins;echo "$name $*";python3 scripts/dev.py python scripts/ci_gate.py "$@" >$f/logs/$name.log 2>&1;echo "$?" >$f/logs/$name.rc; }
+run performance performance --output $f/logs/performance.xml
+run soak soak --output $f/logs/soak.xml
+bash $D/pack ar470b ar470fix ar470a ar470hz5 ar470hz10 >$D/out/pack 2>&1;echo $? >$D/out/pack.rc
+run storage module --module storage_service --part all
+cd $D/fix
+export PYTHONPATH=$PWD/src:$PWD MYPYPATH=$PWD/src WIND_GATE_DIAGNOSTICS=$D/fixdiag
+mkdir -p "$WIND_GATE_DIAGNOSTICS"
+git status --porcelain
+run fixmodule module --module all --part all --record "$D/fixdiag/modules.json"
+run fixstorage module --module storage_service --part all
+run fixsystem system --part all --modules-manifest "$D/fixdiag/modules.json"
+run fixrelease release --part all --evidence-dir "$D/fixrelease"
+date -Ins

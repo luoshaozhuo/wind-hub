@@ -1,0 +1,13 @@
+import grpc,os,time,sys
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('localhost:53061'))
+kw=dict(metadata=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_GATEWAY_TOKEN']),),timeout=4)
+from datetime import datetime
+obs={l.split()[2] for l in open('/tmp/independent')}
+for line in sys.stdin:
+ t,dev,pt,rid,_=line.split()
+ if rid in obs or time.time()-datetime.fromisoformat(t).timestamp()<1:continue
+ try:
+  r=api.GetInputExecution(p.GetInputExecutionRequest(generation_id=sys.argv[1],request_id=rid),**kw)
+  print(t,dev,pt,rid,r.state,r.effective_step,flush=True)
+ except grpc.RpcError as e:print(t,dev,rid,e.code())

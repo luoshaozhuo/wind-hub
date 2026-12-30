@@ -1,0 +1,13 @@
+[(('inertia', 'ack'), 40), (('inertia', 'admitted'), 40), (('inertia', 'expired'), 0), (('inertia', 'installed'), 40), (('inertia', 'late'), 0), (('inertia', 'quick'), 0), (('inertia', 'request'), 40), (('inertia', 'same'), 0), (('inertia', 'sent'), 40), (('inertia', 'strict'), 40), (('inertia', 'submit'), 40), (('mode', 'ack'), 20), (('mode', 'admitted'), 20), (('mode', 'expired'), 0), (('mode', 'installed'), 20), (('mode', 'late'), 0), (('mode', 'quick'), 0), (('mode', 'request'), 20), (('mode', 'same'), 0), (('mode', 'sent'), 20), (('mode', 'strict'), 20), (('mode', 'submit'), 20), (('p', 'ack'), 2180), (('p', 'admitted'), 2180), (('p', 'expired'), 0), (('p', 'installed'), 2180), (('p', 'late'), 0), (('p', 'quick'), 30), (('p', 'request'), 2180), (('p', 'same'), 1928), (('p', 'sent'), 2180), (('p', 'strict'), 2169), (('p', 'submit'), 2180), (('q', 'ack'), 2700), (('q', 'admitted'), 2700), (('q', 'expired'), 0), (('q', 'installed'), 2700), (('q', 'late'), 0), (('q', 'quick'), 1045), (('q', 'request'), 2700), (('q', 'same'), 2200), (('q', 'sent'), 2700), (('q', 'strict'), 2121), (('q', 'submit'), 2700)]
+inertia to_accept 40 7.905879 9.143314 9.554457 9.554457
+inertia to_install 40 48.545275 48.726923 48.730983 48.730983
+inertia to_submit 40 4.122368 5.469734 6.007175 6.007175
+mode to_accept 20 10.128836 21.842454 22.040033 22.040033
+mode to_install 20 44.996821 52.652322 54.65102 54.65102
+mode to_submit 20 7.516576 14.18843 14.332267 14.332267
+p to_accept 2180 7.554807 13.837884 63.895902 215.679567
+p to_install 2180 60.231871 71.052855 159.12706 269.493994
+p to_submit 2180 3.130122 6.224092 8.896155 40.980789
+q to_accept 2700 6.27291 10.510452 44.586235 160.331328
+q to_install 2700 51.979799 96.871635 164.977674 214.458839
+q to_submit 2700 1.694819 5.081252 11.864473 65.710741

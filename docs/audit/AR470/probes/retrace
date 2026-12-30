@@ -1,0 +1,6 @@
+base=$D;export p=$1 D=$base/$1
+source $D/lib
+mv $D/trace.err $D/trace.err.1
+mv $D/trace.rows $D/trace.rows.1
+probe - trace <$base/ledger.py >$D/trace.rows 2>$D/trace.err
+echo $? >$D/trace.rc

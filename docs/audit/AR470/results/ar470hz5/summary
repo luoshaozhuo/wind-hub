@@ -1,0 +1,31 @@
+observed late_send 0
+observed expired 0
+observed unknown 0
+observed missing_page 0
+accepted 60000
+ack 59990
+cross_p 30
+cross_q 30
+good 60000
+installed 59980
+installed_hit 10138
+installed_miss 49842
+late_ack 10
+missing 0
+nominal 60000
+ok 60000
+planned 60000
+replace 10
+replace_miss 10
+stable 1532
+stable_ok 1532
+strict 10138
+unsent 10
+max_ms admit_send 116.054544
+max_ms dg 61.745318
+max_ms first 270.103
+max_ms gap 376.127
+max_ms lag 228.492
+max_ms send_g2 0.131314
+max_ms wire 211.349847
+lagstop 1798652404358951794 ['463652', '417985', '342169'] 0

@@ -1,0 +1,30 @@
+set -eu
+source $D/active
+f=$D/extra/logs
+if python "$D/extra/rolecheck.py" >$f/role-before.log 2>&1;then exit 1;fi
+grep -q 'Gateway requires valid role token WIND_HUB_GATEWAY_GENERATOR_TOKEN' $f/role-before.log
+git worktree add --quiet --detach "$D/g1fix" "$T"
+cd $D/g1fix
+source $D/active
+sed -i 's/if profile in {"control", "control_safety", "dcems_control", "three_exit"}/if profile in {"common", "control", "control_safety", "dcems_control", "three_exit"}/' tests/support/qualification_stack.py
+git diff --check
+git diff --binary >$H/patches/common.patch
+GIT_INDEX_FILE=$D/g1.index git read-tree $T
+GIT_INDEX_FILE=$D/g1.index git apply --cached $H/patches/common.patch
+GIT_INDEX_FILE=$D/g1.index git write-tree >$f/role-tree.log
+ruff check tests/support/qualification_stack.py
+ruff format --check tests/support/qualification_stack.py
+python $D/extra/rolecheck.py >$f/role-after.log 2>&1
+export WIND_GATE_DIAGNOSTICS=$D/g1diag
+mkdir -p "$WIND_GATE_DIAGNOSTICS"
+set +e
+for stage in module system release;do
+ case $stage in
+ module)opts=(--module all --part all --record $D/g1diag/modules.json);;
+ system)opts=(--part all --modules-manifest $D/g1diag/modules.json);;
+ release)opts=(--part all --evidence-dir $D/g1release);;
+ esac
+ python3 scripts/dev.py python scripts/ci_gate.py "$stage" "${opts[@]}" >$f/role-$stage.log 2>&1
+ echo $? >$f/role-$stage.rc
+done
+WIND_HUB_QUALIFICATION=1 python -m pytest -q tests/cross_module/common_rpc/test_common_real.py --junitxml=$f/role-common.xml >$f/role-common.log 2>&1;echo $? >$f/role-common.rc

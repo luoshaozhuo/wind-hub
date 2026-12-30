@@ -1,0 +1,7 @@
+set -eu
+cd $D/fix
+export PYTHONPATH=$PWD/src:$PWD:$D/locked MYPYPATH=$PWD/src
+bash $D/setup ar470fix 0 9 ar470-local:yield >$D/out/setupfix 2>&1
+p=ar470fix D=$D/ar470fix bash $D/stacks >$D/ar470fix/stacks 2>&1 &
+bash $D/runfix >$D/out/runfix 2>&1
+bash $D/export ar470fix >$D/out/export-ar470fix 2>&1

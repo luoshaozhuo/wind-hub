@@ -1,0 +1,11 @@
+from contracts import common_pb2 as c,common_pb2_grpc as g,energy_manager_pb2 as e
+import grpc,os
+from google.protobuf.json_format import MessageToJson
+api=g.CommonServiceStub(grpc.insecure_channel("localhost:50061"))
+r=c.WatchRequest(topic="energy_manager.device_control")
+r.filter.Pack(e.DeviceControlWatchFilter(scope=e.SUBSCRIPTION_SCOPE_FARM,include_inputs=True,include_output=True,include_intermediate=True))
+try:
+ for f in api.Watch(r,metadata=(('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN']),),timeout=73):
+  print(MessageToJson(f,indent=None,preserving_proto_field_name=True),flush=True)
+except grpc.RpcError as ex:
+ print(ex.code(),flush=True)

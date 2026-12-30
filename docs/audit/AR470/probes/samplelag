@@ -1,0 +1,5 @@
+source $D/lib
+while test ! -f $D/stoplag;do
+ probe - <$D/lag >>$D/lagseries
+ sleep 20
+done

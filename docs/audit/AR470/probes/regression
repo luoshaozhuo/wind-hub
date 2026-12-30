@@ -1,0 +1,27 @@
+
+
+@pytest.mark.asyncio
+async def test_slow_page_yields_before_flush_without_committing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Slow synchronous archive lookups must leave a turn for heartbeats."""
+    import time
+
+    service, _, _, _ = _service()
+    offsets = PartitionOffsets(partition=2, generation=4, next_commit_offset=0)
+    rows = [_record(i, value=i) for i in range(128)]
+    observed = []
+    resolve = service._resolve
+
+    async def delayed(source):
+        if source.offset == 0:
+            asyncio.get_running_loop().call_soon(
+                lambda: observed.append((offsets.highest_delivered_offset, offsets.next_commit_offset))
+            )
+        time.sleep(0.001)
+        return await resolve(source)
+
+    monkeypatch.setattr(service, "_resolve", delayed)
+    result = await service.process(generation=4, offsets=offsets, records=rows)
+    assert result.next_commit_offset == len(rows)
+    assert len(observed) == 1
+    assert 0 <= observed[0][0] < len(rows) - 1
+    assert observed[0][1] == 0

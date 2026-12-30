@@ -1,0 +1,47 @@
+ docs/audit/AR469/REPORT.txt                        |  24 ++++
+ docs/audit/AR469/SHA256SUMS                        |   8 ++
+ docs/audit/AR469/independent.gz                    | Bin 0 -> 631308 bytes
+ docs/audit/AR469/measure.gz                        | Bin 0 -> 604455 bytes
+ docs/audit/AR469/metrics.txt                       |  33 +++++
+ docs/audit/AR469/probes-and-results.tar.gz         | Bin 0 -> 53020 bytes
+ docs/audit/AR469/rate.gz                           | Bin 0 -> 143032 bytes
+ docs/audit/AR469/retest.gz                         | Bin 0 -> 631162 bytes
+ docs/audit/AR469/verify.sh                         |  13 ++
+ docs/design/Collector_软件设计.md                  |   6 +
+ docs/design/Core_软件设计.md                       |  10 +-
+ docs/design/Data_Generator_软件设计.md             |   6 +
+ docs/design/EnergyEvaluator_软件设计.md            |   6 +
+ docs/design/Sink_Service_软件设计.md               |   4 +
+ docs/design/Storage_Service_软件设计.md            |  12 +-
+ docs/design/industrial_gateway_软件设计.md         |   4 +
+ docs/design/wind-hub_总体逻辑架构设计.md           | 131 +++++++++++++++++-
+ docs/design/wind-hub_系统集成与生产验收测试设计.md |  10 ++
+ src/collector/application/batch_builder.py         |  16 ++-
+ .../infrastructure/adapters/outbound/publisher.py  | 143 ++++++++++++-------
+ src/collector/infrastructure/runtime_config.py     |   1 +
+ src/core/infrastructure/timing_stream.py           | 148 ++++++++++++++++----
+ src/data_generator/application/models.py           |  12 +-
+ src/data_generator/application/runtime.py          |  31 +++--
+ .../infrastructure/storage_scan.py                 |  18 ++-
+ src/sink_service/application/realtime.py           |  13 +-
+ .../adapters/inbound/nats_consumer.py              |   3 +-
+ .../infrastructure/adapters/inbound/grpc_server.py |  15 +-
+ .../adapters/inbound/timing_consumer.py            |  24 +++-
+ .../adapters/outbound/control_trace.py             |  58 ++++++--
+ .../adapters/outbound/tdengine_backend.py          |  28 ++--
+ src/storage_service/infrastructure/run_records.py  |  37 ++---
+ src/storage_service/main.py                        |  32 ++++-
+ tests/collector/publishing/test_publisher.py       |  77 +++++++++++
+ tests/commander/execution/test_queued_executor.py  |  32 +++++
+ .../test_constructed_counterexamples.py            |   4 +-
+ tests/cross_module/test_record_history.py          | 108 ++++++++++++++-
+ tests/cross_module/test_timing_transport.py        |  37 +++++
+ tests/cross_module/test_trace_handoff.py           | 151 ++++++++++++++++++++-
+ tests/data_generator/models/test_random_model.py   |  14 ++
+ tests/energy_evaluator/test_storage_scan.py        |  28 ++++
+ tests/scripts/ci/test_python_baseline.py           |   4 +-
+ .../deployment/test_compose_project_isolation.py   |   3 +
+ tests/sink_service/redis/test_realtime_cache.py    |  15 ++
+ .../lifecycle/test_tdengine_timeouts.py            |  26 ++++
+ .../storage_service/queries/test_control_batch.py  |  17 +++
+ 46 files changed, 1203 insertions(+), 159 deletions(-)

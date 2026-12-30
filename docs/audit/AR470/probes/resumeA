@@ -1,0 +1,10 @@
+set -eu
+umask 077
+export COMPOSE_PROFILES=$COMPOSE_PROFILES,external-control
+z=$D/ar470a
+echo 'export COMPOSE_PROFILES=infrastructure,configuration,management,evaluation,simulation,external-control' >>$z/lib
+mv $z/launch.log $z/launch1.log
+( export D=$z p=ar470a w=dcems WIND_HUB_SINK_SEMANTICS_DIR=$z/ar470a-semantics;source $z/lib;source <(tail -n+14 $z/launch)
+awk -F'"' '/^generation_id/{print $2}' $D/$p.gen >$D/generation
+bash $D/identity >$D/identity.log 2>&1 ) >$z/launch.log 2>&1
+bash $D/vendorA >$z/vendor.private 2>&1

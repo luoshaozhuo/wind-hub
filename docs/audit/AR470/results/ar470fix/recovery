@@ -1,0 +1,49 @@
+lagstop [('record_storage_simulation', 49964), ('storage-main', 146547), ('wh-trace-storage-main-simulation', 910204)]
+prestop1 [('record_storage_simulation', 49640), ('storage-main', 145810), ('wh-trace-storage-main-simulation', 908540)]
+restartlag [('record_storage_simulation', 39784), ('storage-main', 136047), ('wh-trace-storage-main-simulation', 905724)]
+prestop2 [('record_storage_simulation', 0), ('storage-main', 0), ('wh-trace-storage-main-simulation', 0)]
+lastlag [('record_storage_simulation', 0), ('storage-main', 0), ('wh-trace-storage-main-simulation', 0)]
+control_trace 0 lagseries seconds,commit/s,input/s,lag/s 667.46 230.962 755.131 524.168 peak 361738
+control_trace 0 drain seconds,commit/s,input/s,lag/s 719.8 539.989 0.0 -539.989 peak 388682
+control_trace 1 lagseries seconds,commit/s,input/s,lag/s 667.46 208.603 574.52 365.917 peak 256543
+control_trace 1 drain seconds,commit/s,input/s,lag/s 719.8 385.245 0.0 -385.245 peak 277298
+control_trace 2 lagseries seconds,commit/s,input/s,lag/s 667.46 189.525 496.871 307.346 peak 219091
+control_trace 2 drain seconds,commit/s,input/s,lag/s 719.8 332.716 0.0 -332.716 peak 239488
+wh.records.simulation.commander 0 lagseries seconds,commit/s,input/s,lag/s 667.46 17.517 17.517 0.0 peak 627
+wh.records.simulation.commander 0 drain seconds,commit/s,input/s,lag/s 719.8 0.0 0.0 0.0 peak 0
+wh.records.simulation.data-generator 0 lagseries seconds,commit/s,input/s,lag/s 667.46 93.129 175.948 82.82 peak 66893
+wh.records.simulation.data-generator 0 drain seconds,commit/s,input/s,lag/s 719.8 54.916 0.0 -54.916 peak 39528
+wh.records.simulation.energy-evaluator 0 lagseries seconds,commit/s,input/s,lag/s 667.46 0.016 0.016 0.0 peak 1
+wh.records.simulation.energy-evaluator 0 drain seconds,commit/s,input/s,lag/s 719.8 0.0 0.0 0.0 peak 0
+wh.records.simulation.energy-manager 0 lagseries seconds,commit/s,input/s,lag/s 667.46 3.497 3.497 0.0 peak 97
+wh.records.simulation.energy-manager 0 drain seconds,commit/s,input/s,lag/s 719.8 0.0 0.0 0.0 peak 0
+wh.records.simulation.sink 0 lagseries seconds,commit/s,input/s,lag/s 667.46 94.765 94.765 0.0 peak 1804
+wh.records.simulation.sink 0 drain seconds,commit/s,input/s,lag/s 719.8 0.0 0.0 0.0 peak 0
+wh.records.simulation.web-server 0 lagseries seconds,commit/s,input/s,lag/s 667.46 0.0 0.0 0.0 peak 0
+wh.records.simulation.web-server 0 drain seconds,commit/s,input/s,lag/s 719.8 0.0 0.0 0.0 peak 0
+windhub-history 0 lagseries seconds,commit/s,input/s,lag/s 667.47 54.589 160.002 105.414 peak 75342
+windhub-history 0 drain seconds,commit/s,input/s,lag/s 719.79 102.381 0.0 -102.381 peak 73693
+windhub-history 1 lagseries seconds,commit/s,input/s,lag/s 667.47 48.936 119.999 71.063 peak 51547
+windhub-history 1 drain seconds,commit/s,input/s,lag/s 719.79 68.665 0.0 -68.665 peak 49425
+windhub-history 2 lagseries seconds,commit/s,input/s,lag/s 667.47 41.253 59.997 18.744 peak 22369
+windhub-history 2 drain seconds,commit/s,input/s,lag/s 719.79 15.868 0.0 -15.868 peak 11422
+1 heartbeat_expired 0 failed_commit 0
+1 write_ms [181, 104.74, 249.69, 1420.04, 2324.62]
+1 commit_ms [181, 183.93, 556.99, 1348.99, 2005.63]
+2 heartbeat_expired 0 failed_commit 0
+2 write_ms [363, 118.99, 604.91, 999.65, 2324.62]
+2 commit_ms [363, 83.84, 431.99, 931.37, 2005.63]
+NATS_history_origin left 123576 right 123576 missing 0 extra 0 distinct 123576 123576
+batch_multiplicity Counter({2: 123576}) Counter({1: 123576})
+protocol left 123576 right 123576 missing 0 extra 0 distinct 123576 123576
+business left 123576 right 123576 missing 0 extra 0 distinct 123576 123576
+trace partitions {0: 550728, 1: 423588, 2: 371783} Counter({0: 550728, 1: 423588, 2: 371783})
+source_to_kafka_ms 1 [423588, 59092.4121, 158977.0635, 196415.8621, 201792.1526]
+source_to_kafka_ms 2 [371783, 58997.6069, 169791.6418, 197678.2456, 201784.9346]
+source_to_kafka_ms 0 [550728, 60672.0339, 149088.3472, 194149.5442, 201784.9846]
+trace left 1346099 right 1346099 missing 0 extra 0 distinct 1346099 1346099
+records_including_store_off_commander left 39781 right 39781 missing 0 extra 0 distinct 39781 39781
+records_including_store_off_data-generator left 361866 right 361866 missing 0 extra 0 distinct 361866 361866
+records_including_store_off_energy-evaluator left 12 right 12 missing 0 extra 0 distinct 12 12
+records_including_store_off_energy-manager left 2546 right 2546 missing 0 extra 0 distinct 2546 2546
+records_including_store_off_sink left 74496 right 74496 missing 0 extra 0 distinct 74496 74496
