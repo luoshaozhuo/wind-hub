@@ -19,6 +19,7 @@ from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.domain.model import OutputMapping, OutputTarget
 from data_generator.domain.scenario import Scenario
 from data_generator.infrastructure.adapters.inbound.server import DataGeneratorService
+from data_generator.infrastructure.adapters.outbound.csv_history import CsvHistoryReader
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import GatewayGrpcService
 from industrial_gateway.infrastructure.observability import GatewayObservability
@@ -46,11 +47,15 @@ def _generator(pipe, root, params, weather):
         release = asyncio.Event()
         calls = []
 
-        class StepBarrier(_FleetWriter):
-            async def send(self, scenario, batch):
-                result = await super().send(scenario, batch)
-                await release.wait()
-                return result
+        first_step = asyncio.Event()
+
+        class StepBarrier(Runtime):
+            async def _record(self, generation, batch, *, execution_only=False):
+                await super()._record(generation, batch, execution_only=execution_only)
+                # 交付可与下一步并行。直接阻塞首步记录，确保强杀前模型未继续推进。
+                if not first_step.is_set():
+                    first_step.set()
+                    await release.wait()
 
         class ObservedGenerator(DataGeneratorService):
             async def ListVariables(self, request, context):  # noqa: N802
@@ -103,20 +108,23 @@ def _generator(pipe, root, params, weather):
         settings = CurrentGeneratorSettings(
             {"security": {"callers": [caller]}}, {_SCENARIO: scenario}, "r1", None, root
         )
-        writer = StepBarrier()
-        runtime = Runtime(settings, writer, history_reader=None)
+        writer = _FleetWriter()
+        runtime = StepBarrier(settings, writer, history_reader=CsvHistoryReader())
         server = grpc.aio.server()
         dg_rpc.add_DataGeneratorServiceServicer_to_server(ObservedGenerator(runtime), server)
         port = server.add_insecure_port("127.0.0.1:0")
         await server.start()
         try:
             state = await runtime.start(_SCENARIO, None, "r1")
-            first = await asyncio.wait_for(writer.batches.get(), 8)
+            await asyncio.wait_for(first_step.wait(), 8)
+            initial_step = state.completed_step
             pipe.send(port)
             if await asyncio.to_thread(pipe.recv) == "advance":
                 assert len(state.pending_inputs) == len(calls) == 1
-                assert state.completed_step == first.sequence
+                assert state.completed_step == initial_step
                 release.set()
+                first = await asyncio.wait_for(writer.batches.get(), 8)
+                assert first.sequence == initial_step
                 second = await asyncio.wait_for(writer.batches.get(), 8)
                 pipe.send((second.sequence, state.completed_step, second.points[0].value))
                 assert await asyncio.to_thread(pipe.recv) == "evidence"

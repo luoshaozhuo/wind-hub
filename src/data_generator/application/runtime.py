@@ -13,8 +13,10 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 
 from core.application.cadence import first_tick_delay
+from data_generator.application.input_archive import Entry, Identity, InputArchive, Record
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
@@ -61,6 +63,55 @@ class GenerationState:
         tuple[int, str, dict[str, float | int], tuple[str, str], int, int | None]
     ] = field(default_factory=list)
     request_history: dict[tuple[str, str], tuple[bytes, int]] = field(default_factory=dict)
+    archive: InputArchive = field(default_factory=InputArchive)
+    installed_devices: set[str] = field(default_factory=set)
+
+    def _status(self, key: Identity, step: int) -> str:
+        if key in self.expired_inputs:
+            return "EXPIRED"
+        if key in self.overwritten:
+            if key not in self.partially_applied:
+                return "OVERWRITTEN"
+            if self.completed_step >= step:
+                return "PARTIAL"
+        if self.completed_step >= step:
+            return "APPLIED"
+        if self.actual_state == "RUNNING" and self.desired_state == "RUNNING":
+            return "PENDING"
+        return "UNKNOWN"
+
+    async def input_record(self, key: Identity) -> Record | None:
+        """按调用方及请求身份查找本代唯一结果。"""
+        item = self.request_history.get(key)
+        if item is None:
+            return await self.archive.lookup(key)
+        return item[0], item[1], self._status(key, item[1])
+
+    async def reserve_history_space(self) -> None:
+        """保留原内存上限，只有不可变终态可以移出热表。"""
+        if len(self.request_history) < 10000:
+            return
+        rows: list[Entry] = []
+        for key, (digest, step) in self.request_history.items():
+            status = self._status(key, step)
+            if status in {"PENDING", "UNKNOWN"}:
+                continue
+            replaced = ",".join(sorted(self.overwritten.get(key, ())))
+            rows.append((*key, digest, step, status, replaced))
+            if len(rows) == 256:
+                break
+        if not rows:
+            raise GeneratorError("generation pending input capacity exceeded")
+        directory = self.bound_settings.service.get("recording", {}).get(
+            "directory", self.bound_settings.root
+        )
+        await self.archive.store(rows, Path(directory))
+        for caller, request_id, *_ in rows:
+            identity = (caller, request_id)
+            del self.request_history[identity]
+            self.overwritten.pop(identity, None)
+            self.partially_applied.discard(identity)
+            self.expired_inputs.discard(identity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,23 +262,8 @@ class Runtime:
             generation = self.generations.get(generation_id)
             if generation is None:
                 return "UNKNOWN", 0
-            history = generation.request_history.get((caller, request_id))
-            if history is None:
-                return "UNKNOWN", 0
-            if (caller, request_id) in generation.expired_inputs:
-                return "EXPIRED", history[1]
-            key = (caller, request_id)
-            effective_step = history[1]
-            if key in generation.overwritten:
-                if key not in generation.partially_applied:
-                    return "OVERWRITTEN", effective_step
-                if generation.completed_step >= effective_step:
-                    return "PARTIAL", effective_step
-            if generation.completed_step >= effective_step:
-                return "APPLIED", effective_step
-            if generation.actual_state == "RUNNING" and generation.desired_state == "RUNNING":
-                return "PENDING", effective_step
-            return "UNKNOWN", effective_step
+            record = await generation.input_record((caller, request_id))
+            return ("UNKNOWN", 0) if record is None else (record[2], record[1])
 
     async def update_inputs(
         self,
@@ -249,11 +285,12 @@ class Runtime:
             history_key = (caller, request_id)
             # A previously accepted identity must remain queryable after STOP
             # or configuration revision changes; replay never adds model input.
-            if history_key in state.request_history:
-                previous, step = state.request_history[history_key]
+            record = await state.input_record(history_key)
+            if record is not None:
+                previous, step, status = record
                 if previous != fingerprint:
                     raise GeneratorError("request_id already used with different input")
-                if history_key in state.expired_inputs:
+                if status == "EXPIRED":
                     raise GeneratorError("execution expired")
                 return step
             if (
@@ -266,8 +303,6 @@ class Runtime:
             engine = state.physical_engine
             if device_id not in state.scenario.devices or device_id not in engine.models:
                 raise GeneratorError("physical device not found in Generation")
-            if len(state.request_history) >= 10000:
-                raise GeneratorError("generation request-id capacity exceeded")
             kind = engine.kinds[device_id]
             specs = writable_inputs(kind)
             weather_id = engine.weather_refs.get(device_id)
@@ -311,6 +346,10 @@ class Runtime:
                     raise GeneratorError(f"unknown or non-writable model input: {point_id}")
             if not verified:
                 raise GeneratorError("input batch must not be empty")
+            await state.reserve_history_space()
+            # 归档期间模型仍能推进，必须按最新步骤和剩余期限预约。
+            if state.actual_state != "RUNNING" or state.desired_state != "RUNNING":
+                raise GeneratorError("generation is not active for physical input control")
             effective_step = state.current_step + 1
             if expires_ns is not None and time.time_ns() >= expires_ns:
                 state.request_history[history_key] = (fingerprint, 0)
@@ -386,6 +425,8 @@ class Runtime:
                     weather.mean, weather.turbulence, weather.direction = prior_weather
                 generation.expired_inputs.add(identity)
                 continue
+            # 过期回滚不能改变交付顺序。补算步累积到下一次真实输出。
+            generation.installed_devices.add(device)
             if self._observe_input:
                 try:
                     self._observe_input(
@@ -642,56 +683,75 @@ class Runtime:
         # 真实等待到公共周期边界。采样记录仍使用实际执行时刻。
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
-        while generation.desired_state == "RUNNING":
-            planned = epoch + (sequence + 1) * interval
-            await asyncio.sleep(max(0.0, planned - time.monotonic()))
-            if generation.desired_state != "RUNNING":
-                return
-            began = time.monotonic()
-            # 按实际唤醒时刻选取仍开放的周期。仅已结束的周期计入跳期，
-            # 上一批交付跨过本周期起点时，不再额外等待一整步。
-            next_step = max(sequence + 1, math.floor((began - epoch) / interval))
-            skipped = next_step - sequence - 1
-            if skipped:
-                self.counters["skipped_steps"] += skipped
-                self.record(
-                    "WARNING",
-                    generation.generation_id,
-                    "SKIPPED_PERIOD",
-                    str(skipped),
-                )
-            sequence = next_step
-            planned = epoch + sequence * interval
-            lag = max(0.0, began - planned)
-            try:
-                intermediate.clear()
-                values, last_step = models.advance(
-                    record_intermediate=capture if skipped and recording.get("enabled") else None,
-                    step=sequence,
-                    skipped=skipped,
-                    interval=interval,
-                    seed=seed,
-                    install_inputs=lambda index: self._install_inputs(generation, index),
-                )
-                if last_step is not None:
-                    generation.completed_step = last_step
-                for snapshot in intermediate:
-                    await self._record(generation, snapshot, execution_only=True)
-                await self._emit(
-                    generation,
-                    sequence,
-                    datetime.now(UTC),
-                    values,
-                )
-            except Exception:
-                self.counters.setdefault("failed_periods", 0)
-                self.counters["failed_periods"] += 1
-                raise
-            finally:
-                self.observations.append(
-                    (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
-                )
-                self.observations.append((time.monotonic(), "schedule_lag_seconds", lag))
+        delivery: asyncio.Task[str] | None = None
+        try:
+            while generation.desired_state == "RUNNING":
+                planned = epoch + (sequence + 1) * interval
+                if delivery is not None:
+                    await asyncio.wait((delivery,), timeout=max(0.0, planned - time.monotonic()))
+                    if delivery.done():
+                        finished, delivery = delivery, None
+                        await finished
+                        if generation.desired_state != "RUNNING":
+                            return
+                await asyncio.sleep(max(0.0, planned - time.monotonic()))
+                if generation.desired_state != "RUNNING":
+                    return
+                began = time.monotonic()
+                # 按实际唤醒时刻选取仍开放的周期。仅已结束的周期计入跳期，
+                # 上一批交付跨过本周期起点时，不再额外等待一整步。
+                next_step = max(sequence + 1, math.floor((began - epoch) / interval))
+                skipped = next_step - sequence - 1
+                if skipped:
+                    self.counters["skipped_steps"] += skipped
+                    self.record(
+                        "WARNING",
+                        generation.generation_id,
+                        "SKIPPED_PERIOD",
+                        str(skipped),
+                    )
+                sequence = next_step
+                planned = epoch + sequence * interval
+                lag = max(0.0, began - planned)
+                try:
+                    intermediate.clear()
+                    values, last_step = models.advance(
+                        record_intermediate=capture
+                        if skipped and recording.get("enabled")
+                        else None,
+                        step=sequence,
+                        skipped=skipped,
+                        interval=interval,
+                        seed=seed,
+                        install_inputs=lambda index: self._install_inputs(generation, index),
+                    )
+                    if last_step is not None:
+                        generation.completed_step = last_step
+                    for snapshot in intermediate:
+                        await self._record(generation, snapshot, execution_only=True)
+                    batch = self._snapshot(generation, sequence, datetime.now(UTC), values)
+                    await self._record(generation, batch)
+                    # 仅允许一个在途批。下一步可计算和记录，但不得越过上一批交付。
+                    if delivery is not None:
+                        finished, delivery = delivery, None
+                        await finished
+                    if generation.desired_state != "RUNNING":
+                        return
+                    delivery = asyncio.create_task(self._deliver(generation, batch, values))
+                finally:
+                    self.observations.append(
+                        (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
+                    )
+                    self.observations.append((time.monotonic(), "schedule_lag_seconds", lag))
+        except Exception:
+            self.counters["failed_periods"] = self.counters.get("failed_periods", 0) + 1
+            raise
+        finally:
+            if delivery is not None:
+                owner = asyncio.current_task()
+                if owner is not None and owner.cancelling():
+                    delivery.cancel()
+                await delivery
 
     async def _replay(self, generation: GenerationState) -> None:
         scenario = generation.scenario
@@ -814,6 +874,17 @@ class Runtime:
         timestamp: datetime,
         values: dict[tuple[str, str], Scalar],
     ) -> str:
+        batch = self._snapshot(generation, sequence, timestamp, values)
+        await self._record(generation, batch)
+        return await self._deliver(generation, batch, values)
+
+    def _snapshot(
+        self,
+        generation: GenerationState,
+        sequence: int,
+        timestamp: datetime,
+        values: dict[tuple[str, str], Scalar],
+    ) -> DataBatch:
         batch = DataBatch(
             generation.generation_id,
             sequence,
@@ -822,8 +893,14 @@ class Runtime:
                 DataPoint(device, point, value, timestamp)
                 for (device, point), value in values.items()
             ),
+            updated_devices=frozenset(generation.installed_devices),
         )
-        await self._record(generation, batch)
+        generation.installed_devices.clear()
+        return batch
+
+    async def _deliver(
+        self, generation: GenerationState, batch: DataBatch, values: dict[tuple[str, str], Scalar]
+    ) -> str:
         self.counters["generated"] += len(batch.points)
         self.counters["batches"] += 1
         results = await self.writer.send(generation.scenario, batch)
@@ -834,28 +911,30 @@ class Runtime:
         if len(results) != expected or expected == 0:
             raise GeneratorError("Gateway delivery results incomplete")
         not_sent = {"TARGET_QUARANTINED", "TARGET_BUSY", "BACKPRESSURE_TIMEOUT"}
-        self.counters["attempted"] += sum(result.error_code not in not_sent for result in results)
+        attempted = 0
+        lease_lost = False
         confirmed = 0
         failed = 0
         unknown = 0
         for result in results:
             self.last_targets[result.target] = result
-            totals = self.target_counts.setdefault(
-                result.target,
-                {"SUCCESS": 0, "FAILED": 0, "UNKNOWN": 0},
-            )
+            if result.error_code not in not_sent:
+                attempted += 1
+            if result.error_code in {"LEASE_LOST", "LEASE_NOT_HELD"}:
+                lease_lost = True
+            totals = self.target_counts.get(result.target)
+            if totals is None:
+                totals = {"SUCCESS": 0, "FAILED": 0, "UNKNOWN": 0}
+                self.target_counts[result.target] = totals
             classification = result.state if result.state in ("SUCCESS", "FAILED") else "UNKNOWN"
             totals[classification] += 1
             self.gateway_counts[result.target.gateway_id][classification] += 1
             if result.state == "SUCCESS":
                 confirmed += 1
-                self.counters["confirmed"] += 1
             elif result.state == "FAILED":
                 failed += 1
-                self.counters["failed"] += 1
             else:
                 unknown += 1
-                self.counters["unknown"] += 1
                 self.record(
                     "WARNING",
                     generation.generation_id,
@@ -863,9 +942,13 @@ class Runtime:
                     f"{result.target.gateway_id}:{result.target.variable_id}"
                     f" {result.error_code}",
                 )
+        self.counters["attempted"] += attempted
+        self.counters["confirmed"] += confirmed
+        self.counters["failed"] += failed
+        self.counters["unknown"] += unknown
         # 仅服务端权威围栏（FAILED_PRECONDITION→LEASE_LOST）或本地无租约可致命；
         # TARGET_QUARANTINED 是"结果未知"的本地安全态，按 §9.3.2 由受控 RENEW 探测定生死。
-        if any(result.error_code in {"LEASE_LOST", "LEASE_NOT_HELD"} for result in results):
+        if lease_lost:
             raise GeneratorError("Gateway target lease lost; refusing further output")
         if unknown:
             status = "UNKNOWN"
@@ -886,7 +969,7 @@ class Runtime:
             unknown,
             extra={
                 "source_id": generation.generation_id,
-                "batch_sequence": sequence,
+                "batch_sequence": batch.sequence,
                 "stage": "gateway_delivery",
             },
         )
@@ -895,6 +978,6 @@ class Runtime:
                 "WARNING",
                 generation.generation_id,
                 "BATCH_" + status,
-                str(sequence),
+                str(batch.sequence),
             )
         return status

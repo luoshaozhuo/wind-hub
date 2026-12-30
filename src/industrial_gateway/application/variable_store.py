@@ -81,7 +81,8 @@ def validate_value(data_type: str, value: Scalar) -> None:
 class VariableStore:
     """Per-variable atomic publication; batches intentionally are not transactions."""
 
-    def __init__(self, types: dict[str, str]) -> None:
+    def __init__(self, types: dict[str, str], *, revision: str = "") -> None:
+        self.revision = revision
         self._types = dict(types)
         self._values: dict[str, VariableSnapshot] = {}
         self._locks = {name: asyncio.Lock() for name in types}

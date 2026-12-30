@@ -175,6 +175,10 @@ async def test_unsettled_generation_keeps_target_and_device_ownership(read_statu
 
 
 class _FleetWriter(_Writer):
+    async def drain(self) -> None:
+        # 夹具仅同步入队，没有在途 RPC。
+        return None
+
     def __init__(self) -> None:
         super().__init__()
         self.batches: asyncio.Queue[DataBatch] = asyncio.Queue()
@@ -281,9 +285,108 @@ async def test_delivery_overrun_keeps_open_step_without_replaying_closed_steps(
     monkeypatch.setattr(
         runtime_module, "time", SimpleNamespace(monotonic=lambda: clock, time_ns=lambda: 0)
     )
-    monkeypatch.setattr(runtime_module, "asyncio", SimpleNamespace(sleep=sleep))
+    monkeypatch.setattr(
+        runtime_module,
+        "asyncio",
+        SimpleNamespace(
+            sleep=sleep,
+            create_task=asyncio.create_task,
+            wait=asyncio.wait,
+            current_task=asyncio.current_task,
+        ),
+    )
     monkeypatch.setattr(writer, "send", send, raising=False)
     await runtime._simulate(generation)
     assert sequences == [1, expected]
     assert runtime.counters["skipped_steps"] == expected - 2
     assert clock == pytest.approx(1.0 + elapsed)
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+async def test_model_advances_once_while_delivery_is_blocked(
+    cancel: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _scenario("plant", "d", OutputTarget("g", "p"))
+    scenario.points["d", "p"]["model"] = {"kind": "random"}
+    scenario.source["interval_seconds"] = 0.02
+    runtime, writer = _runtime(scenario)
+    generation = GenerationState("run", scenario, runtime.settings)
+    recorded: list[int] = []
+    sent: list[int] = []
+    ready = asyncio.Event()
+    release = asyncio.Event()
+    settled = asyncio.Event()
+
+    async def record(
+        state: GenerationState, batch: DataBatch, *, execution_only: bool = False
+    ) -> None:
+        if not execution_only:
+            recorded.append(batch.sequence)
+            if len(recorded) == 2:
+                ready.set()
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        sent.append(batch.sequence)
+        try:
+            await release.wait()
+            raise GeneratorError("lost lease")
+        finally:
+            settled.set()
+
+    monkeypatch.setattr(runtime, "_record", record)
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    task = asyncio.create_task(runtime._simulate(generation))
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        await asyncio.sleep(0.06)
+        assert len(recorded) == 2 and sent == recorded[:1]
+        if cancel:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            release.set()
+            with pytest.raises(GeneratorError, match="lost lease"):
+                await task
+        assert runtime.counters.get("failed_periods", 0) == int(not cancel)
+        assert settled.is_set() and sent == recorded[:1]
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_batch_accounting_preserves_unsent_and_failure_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    targets = tuple(OutputTarget("gw", point) for point in ("p", "q", "r"))
+    scenario = replace(
+        _scenario("plant", "d", targets[0]),
+        mappings=tuple(OutputMapping("d", "p", t) for t in targets),
+    )
+    runtime, writer = _runtime(scenario)
+    generation = GenerationState("gen", scenario, runtime.settings)
+    replies = [
+        DeliveryResult(targets[0], "SUCCESS"),
+        DeliveryResult(targets[1], "FAILED", "BACKPRESSURE_TIMEOUT"),
+        DeliveryResult(targets[2], "UNKNOWN", "RPC_TIMEOUT"),
+    ]
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        return replies
+
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    assert await runtime._emit(generation, 1, datetime.now(UTC), {("d", "p"): 1.0}) == "UNKNOWN"
+    replies[1] = DeliveryResult(targets[1], "FAILED", "LEASE_LOST")
+    replies[2] = DeliveryResult(targets[2], "SUCCESS")
+    with pytest.raises(GeneratorError, match="lease lost"):
+        await runtime._emit(generation, 2, datetime.now(UTC), {("d", "p"): 2.0})
+    assert runtime.counters["attempted"] == 5
+    assert runtime.counters["confirmed"] == 3
+    assert runtime.counters["unknown"] == 1
+    assert runtime.counters["failed"] == 2
+    assert runtime.gateway_counts["gw"] == {"SUCCESS": 3, "FAILED": 2, "UNKNOWN": 1}
+    assert runtime.target_counts[targets[1]]["FAILED"] == 2
+    assert runtime.last_targets[targets[1]].error_code == "LEASE_LOST"

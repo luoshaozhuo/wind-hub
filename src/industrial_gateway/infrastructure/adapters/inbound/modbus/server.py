@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
@@ -11,6 +12,7 @@ from pymodbus.constants import ExcCodes
 from pymodbus.simulator import DataType, SimData, SimDevice
 from pymodbus.simulator.simutils import SimUtils
 
+from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.forwarding import control_deadline
 from industrial_gateway.application.variable_store import (
     Scalar,
@@ -77,6 +79,7 @@ class DeviceModbusServer:
         self._on_write = on_write
         self._allowed_writes = allowed_writes
         self._store = store
+        self._read_versions: dict[int, int] = {}
         self._by_area = {
             area: sorted((m for m in mappings if m.area == area), key=lambda m: m.address)
             for area in _AREAS
@@ -223,6 +226,14 @@ class DeviceModbusServer:
             return ExcCodes.ILLEGAL_ADDRESS
         updated = current_registers[offset : offset + count]
         bits = SimUtils.registersToBits(updated) if is_bit else None
+        # G2 的输入寄存器按请求从快照编码。写应答、回显和未完整编码的块不算读取。
+        archive = (
+            timing_sink("GATEWAY")
+            if function_code == 4 and not self._forward_to_commander
+            else None
+        )
+        trace = archive is not None and archive.mode != "basic" and bool(self._store.revision)
+        first_reads: list[tuple[int, int, str]] = []
         read_at = datetime.now(UTC) if self._read_stale_after_ms is not None else None
         for mapping in relevant:
             snapshot = self._store.read(mapping.point_id)
@@ -238,6 +249,14 @@ class DeviceModbusServer:
                 words = encode_registers(mapping, stored)
             except (TypeError, ValueError, OverflowError):
                 return ExcCodes.DEVICE_FAILURE
+            if (
+                trace
+                and snapshot.updated_at is not None
+                and self._read_versions.get(mapping.address) != snapshot.version
+            ):
+                first_reads.append(
+                    (mapping.address, snapshot.version, snapshot.updated_at.isoformat())
+                )
             if bits is not None:
                 index = mapping.address - first * 16
                 if not 0 <= index < len(bits):
@@ -249,6 +268,23 @@ class DeviceModbusServer:
         current_registers[offset : offset + count] = (
             SimUtils.bitsToRegisters(bits) if bits is not None else updated
         )
+        if first_reads and archive is not None:
+            # 可用时刻取发布快照的 UTC 时间，首次成功编码取全块就绪时间。
+            # 只保留每个地址最新版本，同值更新也按版本区分。
+            ready = time.time_ns()
+            self._read_versions.update((addr, version) for addr, version, _ in first_reads)
+            for offset in range(0, len(first_reads), 32):
+                archive.timing(
+                    device=relevant[0].device_id,
+                    signal="modbus_input",
+                    at=ready,
+                    revision=self._store.revision,
+                    detail={
+                        "first_encoded_ns": str(ready),
+                        "address_version_updated_at": first_reads[offset : offset + 32],
+                    },
+                    verbose=True,
+                )
         return None
 
     @property

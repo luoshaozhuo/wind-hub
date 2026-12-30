@@ -259,7 +259,7 @@ class GatewayApplicationRuntime:
     ) -> GatewayInstance:
         """Construct a listener and preserve compatible values on hot replacement."""
         types = {name: variable.data_type for name, variable in resolved.variables.items()}
-        store = VariableStore(types)
+        store = VariableStore(types, revision=revision)
         if previous is not None and (
             previous.config.settings.device_id == resolved.settings.device_id
         ):

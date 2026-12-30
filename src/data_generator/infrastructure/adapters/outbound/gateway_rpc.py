@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import grpc
 
 from contracts import industrial_gateway_pb2
@@ -19,6 +21,12 @@ from data_generator.infrastructure.gateway_auth import (
     create_gateway_channel,
     gateway_metadata,
 )
+
+
+@lru_cache
+def _success(variable_id: str) -> GatewayVariableResult:
+    """仅复用本次已确认成功的不可变空诊断对象，不缓存执行结论。"""
+    return GatewayVariableResult(variable_id, True, "", "")
 
 
 class GatewayRpcClient:
@@ -101,26 +109,25 @@ class GatewayRpcClient:
         values: tuple[tuple[str, Scalar], ...],
         timeout: float,
     ) -> tuple[GatewayVariableResult, ...]:
+        request = industrial_gateway_pb2.UpdateVariablesRequest(
+            gateway_id=gateway_id, lease_token=token
+        )
+        for variable_id, value in values:
+            request.values.add(variable_id=variable_id, value=encode_scalar(value))
         try:
             result = await self._stub(endpoint).UpdateVariables(
-                industrial_gateway_pb2.UpdateVariablesRequest(
-                    gateway_id=gateway_id,
-                    lease_token=token,
-                    values=[
-                        industrial_gateway_pb2.VariableUpdate(
-                            variable_id=variable_id,
-                            value=encode_scalar(value),
-                        )
-                        for variable_id, value in values
-                    ],
-                ),
+                request,
                 timeout=timeout,
                 metadata=self._metadata,
             )
         except grpc.RpcError as exc:
             raise self._error(exc) from exc
         return tuple(
-            GatewayVariableResult(item.variable_id, item.success, item.error_code, item.message)
+            _success(item.variable_id)
+            if item.success and not item.error_code and not item.message
+            else GatewayVariableResult(
+                item.variable_id, item.success, item.error_code, item.message
+            )
             for item in result.results
         )
 

@@ -99,10 +99,12 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
 
-    def _devices(self) -> dict[str, dg.Device]:
+    def _devices(self, selected: str | None = None) -> dict[str, dg.Device]:
         devices: dict[str, dg.Device] = {}
         for scenario in self.runtime.settings.scenarios.values():
             for device_id in scenario.devices:
+                if selected is not None and selected != device_id:
+                    continue
                 devices[device_id] = dg.Device(
                     device_id=device_id,
                     protocol="virtual",
@@ -111,6 +113,8 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         for state in self.runtime.generations.values():
             if state.actual_state in ("STARTING", "RUNNING", "STOPPING"):
                 for device_id in state.scenario.devices:
+                    if selected is not None and selected != device_id:
+                        continue
                     if device_id not in devices:
                         # Existing Generation retains its original configuration binding.
                         devices[device_id] = dg.Device(
@@ -150,7 +154,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         request: common.ObjectId,
         context: Any,
     ) -> dg.GetDeviceResponse:
-        device = self._devices().get(request.id)
+        device = self._devices(request.id).get(request.id)
         if device is None:
             await context.abort(grpc.StatusCode.NOT_FOUND, "device not found")
             raise RuntimeError("gRPC abort returned")

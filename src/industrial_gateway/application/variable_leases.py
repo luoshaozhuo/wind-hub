@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from time import monotonic
 
 from industrial_gateway.application.variable_store import (
@@ -13,6 +14,12 @@ from industrial_gateway.application.variable_store import (
     VariableStore,
 )
 from industrial_gateway.domain.entities.lease import TargetLease
+
+
+@lru_cache
+def _success(variable_id: str) -> UpdateResult:
+    """仅复用本次已确认成功的不可变空诊断对象，不缓存执行结论。"""
+    return UpdateResult(variable_id, True)
 
 
 class LeaseError(RuntimeError):
@@ -152,7 +159,7 @@ class VariableLeases:
                 except (TypeError, ValueError) as exc:
                     results.append(UpdateResult(variable_id, False, "INVALID_VALUE", str(exc)))
                 else:
-                    results.append(UpdateResult(variable_id, True))
+                    results.append(_success(variable_id))
             return results
 
     def invalidate(self, gateway_id: str) -> None:

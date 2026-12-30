@@ -261,12 +261,12 @@ async def test_per_item_failure_and_missing_ack_classification() -> None:
         await writer.close()
 
 
-async def test_global_inflight_saturation_causes_bounded_backpressure() -> None:
+async def test_gateway_inflight_saturation_is_local() -> None:
     gate_a = asyncio.Event()
-    gate_b = asyncio.Event()
+    service_b = FaultGatewayService()
     server_a, bind_a = await _start_service(FaultGatewayService(gate=gate_a))
-    server_b, bind_b = await _start_service(FaultGatewayService(gate=gate_b))
-    # 全局许可=1，逻辑超时 0.3s：g1 在途占住全局信号量，g2 必须有界失败而非堆积。
+    server_b, bind_b = await _start_service(service_b)
+    # 阻塞 g1 到逻辑超时，g2 仍须独立完成且能继续接收下一批。
     writer = GatewayWriter(
         timeout=0.3, max_inflight=1, gateway_token_env="WIND_HUB_TEST_DG_GATEWAY_TOKEN"
     )
@@ -291,19 +291,19 @@ async def test_global_inflight_saturation_causes_bounded_backpressure() -> None:
     try:
         await writer.validate(scenario)
         await writer.claim(scenario, "gen-1")
-        first = asyncio.ensure_future(writer.send(scenario, _batch()))
-        await asyncio.sleep(0.15)
+        first = await writer.send(scenario, _batch())
+        assert [(r.target.gateway_id, r.state, r.error_code) for r in first] == [
+            ("g1", "UNKNOWN", "RPC_TIMEOUT"),
+            ("g2", "SUCCESS", ""),
+        ]
+        assert writer.unsettled_gateways == {"g1"}
         second = await writer.send(scenario, _batch())
-        # g2 锁空闲但全局许可被 g1 占住：等待有界后 BACKPRESSURE_TIMEOUT。
-        g2 = [r for r in second if r.target.gateway_id == "g2"]
-        assert {result.error_code for result in g2} == {"BACKPRESSURE_TIMEOUT"}
-        gate_a.set()
-        gate_b.set()
-        results = await first
-        assert {result.target.gateway_id for result in results} == {"g1", "g2"}
+        assert [r.state for r in second] == ["FAILED", "SUCCESS"]
+        assert second[0].error_code == "TARGET_QUARANTINED"
+        assert service_b.calls == [["GW01.b"], ["GW01.b"]]
     finally:
         gate_a.set()
-        gate_b.set()
+        await writer.drain()
         await writer.release(scenario, "gen-1")
         await server_a.stop(grace=0)
         await server_b.stop(grace=0)
@@ -390,6 +390,86 @@ async def test_repeated_delivery_checks_every_reply_before_reusing_success() -> 
         assert [item.state for item in invalid] == ["UNKNOWN", "UNKNOWN"]
         assert all(item.error_code == "INVALID_ACK" for item in invalid)
         assert "g1" in writer.unsafe_gateways
+    finally:
+        await writer.release(scenario, "gen-1")
+        await server.stop(grace=0)
+        await writer.close()
+
+
+@pytest.mark.asyncio
+async def test_distinct_gateways_share_endpoint_and_preserve_result_order():
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from data_generator.application.output_coordinator import GatewayOutputCoordinator
+    from data_generator.application.ports.gateway_rpc import GatewayVariableResult
+    from data_generator.domain.model import OutputMapping
+
+    visited: list[str] = []
+    busy: set[str] = set()
+    ready = asyncio.Event()
+
+    async def update(endpoint, gateway, token, values, timeout):
+        assert gateway not in busy
+        busy.add(gateway)
+        visited.append(gateway)
+        if len(busy) == len(devices):
+            ready.set()
+        await asyncio.wait_for(ready.wait(), timeout=1)
+        busy.remove(gateway)
+        return tuple(GatewayVariableResult(k, True, "", "") for k, _ in values)
+
+    rpc = Mock(update=update)
+    writer = GatewayOutputCoordinator(rpc, max_inflight=1)
+    devices = ("a", "b", "c", "d")
+    base = _batch()
+    mappings = tuple(OutputMapping(d, "p", OutputTarget(d, "power")) for d in devices)
+    scenario = replace(
+        _scenario("localhost"),
+        devices=devices,
+        mappings=mappings,
+        gateways={d: "localhost" for d in devices},
+        points={(d, "p"): {"data_type": "float32"} for d in devices},
+    )
+    for d in devices:
+        writer._claims[d, base.source_id] = ("localhost", "lease", ("power",), "")
+    for updated, expected in [(frozenset({"b", "d"}), "bdac"), (frozenset(), "abcd")]:
+        batch = replace(
+            base,
+            points=tuple(DataPoint(d, "p", 1.0, base.produced_at) for d in devices),
+            updated_devices=updated,
+        )
+        visited.clear()
+        ready.clear()
+        results = await writer.send(scenario, batch)
+        assert "".join(visited) == expected
+        assert [r.target for r in results] == [m.target for m in mappings]
+        assert all(r.state == "SUCCESS" for r in results)
+
+
+async def test_same_gateway_wait_is_bounded_and_does_not_leak_permits() -> None:
+    """同目标超时和取消不发送，解除阻塞后仍可有序交付。"""
+    service = FaultGatewayService()
+    server, bind = await _start_service(service)
+    writer = GatewayWriter(
+        timeout=0.3, max_inflight=1, gateway_token_env="WIND_HUB_TEST_DG_GATEWAY_TOKEN"
+    )
+    scenario = _scenario(bind)
+    try:
+        await writer.validate(scenario)
+        await writer.claim(scenario, "gen-1")
+        async with writer._locks["g1"]:
+            results = await asyncio.wait_for(writer.send(scenario, _batch()), timeout=2)
+            assert {item.error_code for item in results} == {"BACKPRESSURE_TIMEOUT"}
+            cancelled = asyncio.create_task(writer.send(scenario, _batch()))
+            await asyncio.sleep(0)
+            cancelled.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await cancelled
+            assert not service.calls
+        results = await writer.send(scenario, _batch())
+        assert {item.state for item in results} == {"SUCCESS"}
+        assert len(service.calls) == 1
     finally:
         await writer.release(scenario, "gen-1")
         await server.stop(grace=0)

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -360,3 +361,88 @@ async def test_shared_channel_keeps_credentials_and_generation_checks_per_reques
         await server.stop(1.0)
     with pytest.raises(RuntimeError, match="closed"):
         channels.stub(endpoint)
+
+
+async def test_shared_generation_read_is_live_and_cancellation_is_local(tmp_path: Path) -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class HeldService(ScriptedGeneratorService):
+        calls = 0
+
+        async def GetGeneration(  # noqa: N802
+            self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
+        ) -> dg.GetGenerationResponse:
+            self.calls += 1
+            result = await super().GetGeneration(request, context)
+            entered.set()
+            await release.wait()
+            return result
+
+    service = HeldService()
+    endpoint, server = await _start_server(tmp_path, service)
+    channels = GeneratorChannels()
+    metadata = (("authorization", f"Bearer {TOKEN}"),)
+
+    async def read() -> dg.GetGenerationResponse:
+        return await channels.generation(endpoint, GENERATION_ID, metadata, 5.0)
+
+    first = asyncio.create_task(read())
+    try:
+        await asyncio.wait_for(entered.wait(), 3.0)
+        other = asyncio.create_task(read())
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        with pytest.raises(grpc.aio.AioRpcError) as denied:
+            await channels.generation(endpoint, GENERATION_ID, (), 2.0)
+        assert denied.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        release.set()
+        assert (await other).generation.generation_id == GENERATION_ID
+        assert service.calls == 2
+        assert (await read()).generation.scenario_id == SCENARIO_ID
+        assert service.calls == 3
+    finally:
+        release.set()
+        await channels.close()
+        await server.stop(1.0)
+
+
+async def test_joined_generation_read_has_its_own_deadline(tmp_path: Path) -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class ExpiringService(ScriptedGeneratorService):
+        calls = 0
+
+        async def GetGeneration(  # noqa: N802
+            self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
+        ) -> dg.GetGenerationResponse:
+            self.calls += 1
+            if self.calls == 1:
+                entered.set()
+                await release.wait()
+                await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "first read expired")
+            return await super().GetGeneration(request, context)
+
+    service = ExpiringService()
+    endpoint, server = await _start_server(tmp_path, service)
+    channels = GeneratorChannels()
+    metadata = (("authorization", f"Bearer {TOKEN}"),)
+    first = asyncio.create_task(channels.generation(endpoint, GENERATION_ID, metadata, 3.0))
+    try:
+        await asyncio.wait_for(entered.wait(), 2.0)
+        second = asyncio.create_task(channels.generation(endpoint, GENERATION_ID, metadata, 5.0))
+        await asyncio.sleep(0)
+        release.set()
+        with pytest.raises(grpc.aio.AioRpcError) as expired:
+            await first
+        assert expired.value.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+        assert (await second).generation.generation_id == GENERATION_ID
+        assert service.calls == 2
+        assert not service.update_calls
+    finally:
+        release.set()
+        await channels.close()
+        await server.stop(1.0)

@@ -25,7 +25,7 @@ _CLEAR_REJECTION_CODES = frozenset(
 
 
 class GatewayOutputCoordinator:
-    """Each Gateway is serialized; the global RPC permit follows real call lifetime."""
+    """Serialize each Gateway independently and hold its permit until native completion."""
 
     def __init__(
         self,
@@ -41,7 +41,11 @@ class GatewayOutputCoordinator:
         self._timeout = timeout
         self._rpc = rpc
         self._max_points = max_points
-        self._available = asyncio.Semaphore(max_inflight)
+        # 表 4-2 的配额按逻辑 Gateway 分配，共用 RPC 地址也不共享许可。
+        # 只有持租约的目标能申请许可，总在途数受活动 Gateway 数和单目标配额约束。
+        self._available: defaultdict[str, asyncio.BoundedSemaphore] = defaultdict(
+            lambda: asyncio.BoundedSemaphore(max_inflight)
+        )
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._pending: set[asyncio.Future[Any]] = set()
         self._unsettled: dict[str, asyncio.Future[Any]] = {}
@@ -309,14 +313,19 @@ class GatewayOutputCoordinator:
     async def send(self, scenario: Scenario, batch: DataBatch) -> list[DeliveryResult]:
         values = {(point.device_id, point.point_id): point.value for point in batch.points}
         groups: dict[str, list[tuple[OutputTarget, Scalar]]] = defaultdict(list)
+        priority: set[str] = set()
         for mapping in scenario.mappings:
             key = (mapping.device_id, mapping.point_id)
             if key in values:
                 groups[mapping.target.gateway_id].append((mapping.target, values[key]))
+                if mapping.device_id in batch.updated_devices:
+                    priority.add(mapping.target.gateway_id)
 
         async def group(
             gateway_id: str, entries: list[tuple[OutputTarget, Scalar]]
         ) -> list[DeliveryResult]:
+            if len(entries) <= self._max_points:
+                return await self._send_one(scenario, gateway_id, entries, batch.source_id)
             outcomes: list[DeliveryResult] = []
             for offset in range(0, len(entries), self._max_points):
                 outcomes.extend(
@@ -329,10 +338,11 @@ class GatewayOutputCoordinator:
                 )
             return outcomes
 
-        individual = await asyncio.gather(
-            *(group(gateway_id, entries) for gateway_id, entries in groups.items())
-        )
-        return [outcome for group_results in individual for outcome in group_results]
+        # 新安装输入的设备优先发起独立请求，整批仍全部等待并按原顺序结算。
+        order = sorted(groups, key=lambda gateway_id: gateway_id not in priority)
+        individual = await asyncio.gather(*(group(key, groups[key]) for key in order))
+        results = dict(zip(order, individual, strict=True))
+        return [outcome for key in groups for outcome in results[key]]
 
     async def _send_one(
         self,
@@ -341,7 +351,15 @@ class GatewayOutputCoordinator:
         entries: Sequence[tuple[OutputTarget, Scalar]],
         owner_id: str,
     ) -> list[DeliveryResult]:
-        async with self._locks[gateway_id]:
+        # 多个来源共享同一 Gateway 时，排队等待同样受背压时限约束。
+        lock = self._locks[gateway_id]
+        try:
+            await asyncio.wait_for(lock.acquire(), timeout=self._timeout)
+        except TimeoutError:
+            return [
+                DeliveryResult(target, "FAILED", "BACKPRESSURE_TIMEOUT") for target, _ in entries
+            ]
+        try:
             claim_key = (gateway_id, owner_id)
             claim = self._claims.get(claim_key)
             names = {target.variable_id for target, _ in entries}
@@ -360,8 +378,9 @@ class GatewayOutputCoordinator:
                 return [DeliveryResult(target, "FAILED", "TARGET_BUSY") for target, _ in entries]
             self._unsettled.pop(gateway_id, None)
             self._settled_callbacks.discard(gateway_id)
+            permits = self._available[gateway_id]
             try:
-                await asyncio.wait_for(self._available.acquire(), timeout=self._timeout)
+                await asyncio.wait_for(permits.acquire(), timeout=self._timeout)
             except TimeoutError:
                 return [
                     DeliveryResult(target, "FAILED", "BACKPRESSURE_TIMEOUT")
@@ -380,18 +399,17 @@ class GatewayOutputCoordinator:
                     )
                 )
             except BaseException:
-                self._available.release()
+                permits.release()
                 raise
             self.native_started[gateway_id] += 1
             self._unsettled[gateway_id] = task
             self._pending.add(task)
-            expected = {target.variable_id for target, _ in entries}
 
             settled: list[DeliveryResult] = []
 
             def on_complete(completed: asyncio.Future[Any]) -> None:
                 self._pending.discard(completed)
-                self._available.release()
+                permits.release()
                 self.rpc_durations.append(
                     (time.monotonic(), gateway_id, (time.monotonic() - started) * 1000)
                 )
@@ -423,7 +441,7 @@ class GatewayOutputCoordinator:
                         )
                 else:
                     received = {item.variable_id: item for item in reply}
-                    valid = len(received) == len(reply) and set(received) == expected
+                    valid = len(received) == len(reply) and received.keys() == names
                     if valid:
                         self._uncertain_claims.discard(claim_key)
                         self._unsafe.discard(gateway_id)
@@ -497,6 +515,8 @@ class GatewayOutputCoordinator:
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", "INVALID_ACK") for target, _ in entries]
             return settled
+        finally:
+            lock.release()
 
     async def drain(self) -> None:
         """Await the native call objects; unsafe results remain isolated."""

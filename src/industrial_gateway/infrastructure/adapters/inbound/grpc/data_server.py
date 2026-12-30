@@ -19,7 +19,7 @@ from contracts import industrial_gateway_pb2_grpc as rpc
 from contracts.scalar_codec import decode_scalar, encode_scalar
 from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.ports.simulation import SimulationInputPort
-from industrial_gateway.application.runtime import GatewayInstance
+from industrial_gateway.application.runtime import GatewayApplicationRuntime, GatewayInstance
 from industrial_gateway.application.simulation import (
     SimulationCommand,
     SimulationController,
@@ -30,7 +30,6 @@ from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client i
     GeneratorChannels,
     GeneratorRpcClient,
 )
-from industrial_gateway.infrastructure.runtime import GatewayRuntime
 
 _PAGE_LIMIT = 500
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +37,7 @@ _LOGGER = logging.getLogger(__name__)
 
 def _caller_identity(
     context: grpc.aio.ServicerContext[Any, Any],
-    runtime: GatewayRuntime,
+    runtime: GatewayApplicationRuntime,
 ) -> tuple[str, frozenset[str]] | None:
     """Match exactly one authenticated loopback caller and its grants."""
     # Management gRPC is deployed on the shared private Bridge; authorization
@@ -65,9 +64,9 @@ def _caller_identity(
 
 async def _authorize(
     context: grpc.aio.ServicerContext[Any, Any],
-    runtime: GatewayRuntime,
+    runtime: GatewayApplicationRuntime,
     permission: str,
-) -> None:
+) -> str:
     """Reject anonymous or unauthorized calls even from the loopback interface."""
     caller = _caller_identity(context, runtime)
     if caller is None:
@@ -76,16 +75,6 @@ async def _authorize(
     if permission not in caller[1]:
         await context.abort(grpc.StatusCode.PERMISSION_DENIED, "caller lacks permission")
         raise RuntimeError("gRPC abort returned")
-
-
-def _trusted_identity(
-    context: grpc.aio.ServicerContext[Any, Any],
-    runtime: GatewayRuntime,
-) -> str:
-    """Return the caller identity established by the authoritative token table."""
-    caller = _caller_identity(context, runtime)
-    if caller is None:
-        raise PermissionError("verified caller identity missing")
     return caller[0]
 
 
@@ -113,7 +102,7 @@ def _page(keys: list[str], page_size: int, page_token: str) -> tuple[list[str], 
 class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
     """网关管理和设备模拟输入。"""
 
-    def __init__(self, runtime: GatewayRuntime) -> None:
+    def __init__(self, runtime: GatewayApplicationRuntime) -> None:
         self._runtime = runtime
         self._channels = GeneratorChannels()
         self._simulation = SimulationController(self._simulation_client)
@@ -383,9 +372,8 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.ClaimTargetsResponse:
         """Acquire, renew, or release source target ownership without PLC I/O."""
-        await _authorize(context, self._runtime, "inject")
+        principal = await _authorize(context, self._runtime, "inject")
         await self._instance(request.gateway_id, context)
-        principal = _trusted_identity(context, self._runtime)
         try:
             result = await self._runtime.claim_targets(
                 ClaimRequest(
@@ -424,7 +412,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         request: pb.UpdateVariablesRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.UpdateVariablesResponse:
-        await _authorize(context, self._runtime, "inject")
+        principal = await _authorize(context, self._runtime, "inject")
         await self._instance(request.gateway_id, context)
         start = perf_counter()
         # 缺失字段和空 oneof 均由共享解码器返回 None，逐项拒绝。
@@ -434,7 +422,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
                 request.gateway_id,
                 values,
                 request.lease_token,
-                _trusted_identity(context, self._runtime),
+                principal,
             )
         except LeaseError as exc:
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
@@ -445,6 +433,30 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         except KeyError:
             await context.abort(grpc.StatusCode.NOT_FOUND, "Gateway no longer exists")
             raise RuntimeError("abort unexpectedly returned") from None
+        # 与更新处于同一事件循环，不再让出执行权。保留未被任何轮询读到的版本。
+        archive = timing_sink("GATEWAY")
+        if archive is not None and archive.mode != "basic":
+            instance = self._runtime.instances[request.gateway_id]
+            config = instance.config
+            if config.protocol == "modbus" and config.settings.control.simulation is not None:
+                updated = {item.variable_id for item in outcomes if item.success}
+                versions: list[tuple[int, int, str]] = []
+                for mapping in config.registers:
+                    if mapping.area == "input" and mapping.point_id in updated:
+                        snapshot = instance.store.read(mapping.point_id)
+                        if snapshot.updated_at is not None:
+                            versions.append(
+                                (mapping.address, snapshot.version, snapshot.updated_at.isoformat())
+                            )
+                for offset in range(0, len(versions), 32):
+                    archive.timing(
+                        device=config.settings.device_id,
+                        signal="modbus_publish",
+                        at=time_ns(),
+                        revision=instance.store.revision,
+                        detail={"address_version_updated_at": versions[offset : offset + 32]},
+                        verbose=True,
+                    )
         response = pb.UpdateVariablesResponse()
         failed = 0
         for item in outcomes:
