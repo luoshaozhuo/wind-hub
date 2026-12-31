@@ -1,9 +1,0 @@
-commander requests 6640 responses 6640 unpaired 0
-gateway-g2 requests 6640 responses 6640 unpaired 0
-request difference 0
-Counter({'ACCEPTED': 6640, 'EXECUTING': 6640, 'SUCCEEDED': 6640})
-Counter({'plans': 6000, 'SUCCEEDED': 6000, 'sent': 6000, 'installed': 6000, 'strict': 5946, 'miss': 54})
-wire_ms 6000 10.321808 33.612402 66.634658 135.932792
-admit_send_ms 6000 7.385624 25.824217 65.825933 139.802647
-dg_ms 6000 12.955322 41.778111 45.42396 75.608846
-feedback_ms 5946 79.216 91.919 127.357 181.395

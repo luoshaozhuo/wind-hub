@@ -1,7 +1,0 @@
-set -eu
-export p=ar470a
-base=$D;export D=$D/ar470a
-source $D/lib
-probe - control_trace <$base/submit.py >$D/field/submits 2>$D/field/submits.err
-docker stop windhub-int-vendor-ar470ahk40001-dc-ems-server-1 windhub-int-vendor-ar470ahk40001-dc-ems-db-1
-bash $base/park ar470a

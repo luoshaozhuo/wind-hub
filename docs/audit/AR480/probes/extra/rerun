@@ -1,9 +1,0 @@
-set -u
-z=$D/extra
-run(){ name=$1;shift;date -Ins;echo "$name $*";"$@" >$z/logs/$name.log 2>&1;echo "$?" >$z/logs/$name.rc; }
-export GWPATH=$PYTHONPATH SIZE=0
-run slow python -m pytest -c pyproject.toml -p tests.commander.conftest -q -s $z/tail/test_tail_negative.py --junitxml=$z/logs/slow.xml
-run lab python -u $z/lab.py
-run strict mypy --strict src
-run dg python -m pytest -q -s tests/data_generator/scenarios/test_generation_target_ownership.py tests/data_generator/models/test_static_model.py --junitxml=$z/logs/dg.xml
-run shared python -m pytest -q -s tests/sink_service/redis/test_shared_target.py --junitxml=$z/logs/shared.xml

@@ -1,1 +1,0 @@
-docker run --rm -i --network none --read-only -v ${p}_energy-evaluator-data:/ee:ro --entrypoint python windhub-int:955e2e86fd10 - <$D/ee.py

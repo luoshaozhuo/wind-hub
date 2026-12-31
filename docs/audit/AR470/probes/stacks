@@ -1,5 +1,0 @@
-while ! test -e $D/monitor.end;do
- date +%s%N
- docker exec "$p-storage-1" python -c "import os,signal; assert int(next(l.split()[1] for l in open('/proc/1/status') if l.startswith('SigCgt')),16)&(1<<(signal.SIGUSR2-1));os.kill(1,signal.SIGUSR2)" || break
- sleep 37
-done

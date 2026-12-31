@@ -1,3 +1,0 @@
-import sys,os,faulthandler,signal
-if os.getpid()==1:
- faulthandler.register(signal.SIGUSR2,all_threads=True)

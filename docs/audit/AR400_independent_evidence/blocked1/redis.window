@@ -1,8 +1,0 @@
-1798616600104015308
-cmdstat_mget:calls=80,usec=8575,usec_per_call=107.19,rejected_calls=0,failed_calls=0
-cmdstat_eval:calls=753,usec=1138055,usec_per_call=1511.36,rejected_calls=0,failed_calls=0
-1798616600153111491
-1798616660103889893
-cmdstat_mget:calls=380,usec=41353,usec_per_call=108.82,rejected_calls=0,failed_calls=0
-cmdstat_eval:calls=3033,usec=5249779,usec_per_call=1730.89,rejected_calls=0,failed_calls=0
-1798616660154488204

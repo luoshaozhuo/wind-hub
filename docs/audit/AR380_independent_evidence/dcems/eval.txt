@@ -1,7 +1,0 @@
-120 39 Counter({'INCOMPLETE': 32, 'NOT_APPLICABLE': 4, 'PASS': 3})
-300 91 Counter({'INCOMPLETE': 56, 'NOT_APPLICABLE': 20, 'PASS': 15})
-read_only 10 50 50
-91 Counter({'INCOMPLETE': 56, 'NOT_APPLICABLE': 20, 'PASS': 15})
-only_online 0 only_preview 0
-changed_fields Counter({'batch_id': 91, 'computed_at': 91, 'key': 91, 'source': 91})
-550 152 Counter({'INCOMPLETE': 100, 'NOT_APPLICABLE': 28, 'PASS': 24})

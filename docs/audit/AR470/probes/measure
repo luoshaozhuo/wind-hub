@@ -1,7 +1,0 @@
-set -eu
-while test ! -e $D/endmeasure;do
- echo "start $(date +%s%N)"
- docker exec -i $p-storage-1 python - 'select count(*),max(seq) from wh_ctl_53842c2452e0db25e646cf46.control_trace' <$D/sql || break
- echo "end $(date +%s%N)"
- sleep 30
-done

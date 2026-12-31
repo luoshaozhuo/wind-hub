@@ -1,6 +1,0 @@
-set -eu
-cmp "$D/out/oldids" "$D/out/tarids"
-test -z "$(docker network ls -q --filter name=^plant_control$)"
-bash $D/setupA >$D/out/setupA 2>&1
-umask 077
-bash $D/vendorA >$D/ar480a/vendor.private 2>&1

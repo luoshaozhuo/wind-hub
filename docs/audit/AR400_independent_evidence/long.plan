@@ -1,6 +1,0 @@
-421c25b2355e7ae2efd122f55a4bab19e35e20b8
-B 10 WTG 2 axes 200 ms 10 Hz model 50 ms
-BEGIN = ANCHOR + 6 s
-PREFIX = BEGIN + 600 s (3000 slots)
-END = BEGIN + 5400 s (27000 slots)
-[BEGIN,END) and [BEGIN,PREFIX) by due time

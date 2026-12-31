@@ -1,7 +1,0 @@
-set -euo pipefail
-cd $D
-runs=(ar480b ar480hz5sig ar480hz5 ar480hz10 ar480a)
-python3 selectfiles.py "${runs[@]}"
-bash privacy material
-bash "$H/reproduce/calc.sh" "$D/material" "$H/results"
-bash pack "${runs[@]}"

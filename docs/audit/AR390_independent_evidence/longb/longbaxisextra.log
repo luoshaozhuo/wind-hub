@@ -1,1 +1,0 @@
-longb Counter({'plan': 540000, 'expected': 539292, 'accepted': 539292, 'success': 539240, 'paired': 539240, 'applied': 539173, 'matched': 527240, 'slot': 26967, 'unmatched': 12052, 'missing': 708, 'wallonly': 680, 'multi': 0, 'repeat': 0})

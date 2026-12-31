@@ -1,5 +1,0 @@
-ar480b/ee.jsonl [(('COMPLETE', ''), 106), (('ONLINE', 'GOOD'), 40), (('ONLINE', 'INCOMPLETE'), 40), (('PARTIAL', 'LEADING_GAP'), 10), (('PENDING', 'WATERMARK'), 2)]
-ar480a/ee.jsonl [(('COMPLETE', ''), 100), (('ONLINE', 'GOOD'), 34), (('ONLINE', 'INCOMPLETE'), 128), (('PARTIAL', 'LEADING_GAP'), 10), (('PENDING', 'WATERMARK'), 10)]
-ar480hz5sig/ee.jsonl [(('COMPLETE', ''), 47), (('ONLINE', 'GOOD'), 44), (('ONLINE', 'INCOMPLETE'), 45), (('UNAVAILABLE', 'UNAVAILABLE'), 63)]
-ar480hz5/ee.jsonl [(('COMPLETE', ''), 100), (('ONLINE', 'GOOD'), 30), (('ONLINE', 'INCOMPLETE'), 40), (('PARTIAL', 'LEADING_GAP'), 10)]
-ar480hz10/ee.jsonl [(('COMPLETE', ''), 100), (('ONLINE', 'GOOD'), 20), (('ONLINE', 'INCOMPLETE'), 50), (('PARTIAL', 'LEADING_GAP'), 10)]

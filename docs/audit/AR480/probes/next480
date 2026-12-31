@@ -1,8 +1,0 @@
-set -e
-while ! test -e "$D/out/post.rc";do sleep 15;done
-test "$(cat "$D/out/post.rc")" = 0
-source $D/active
-bash $D/analyze480 >$D/out/analysis 2>&1 || echo failed-analysis
-date -Ins >$D/out/gate.start
-bash $D/gates >$D/out/gates 2>&1
-echo $? >$D/out/gates.rc

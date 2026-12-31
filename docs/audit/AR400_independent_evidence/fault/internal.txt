@@ -1,1 +1,0 @@
-fault {'slots': 870, 'want': 17400, 'accepted': 17400, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 870, 'gap': 0, 'expired': 0, 'wall_only': 0}

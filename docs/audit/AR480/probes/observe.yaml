@@ -1,8 +1,0 @@
-services:
-  commander: &probe
-    volumes:
-      - $WORK/observe.py:/usr/local/lib/python3.12/site-packages/sitecustomize.py:ro
-  data-generator: *probe
-  storage:
-    volumes:
-      - $WORK/stackprobe:/usr/local/lib/python3.12/site-packages/sitecustomize.py:ro

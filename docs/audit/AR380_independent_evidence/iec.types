@@ -1,3 +1,0 @@
-tests/industrial_gateway/iec104/test_iec104_server_interop.py:72: error: The return type of an async generator function should be "AsyncGenerator" or one of its supertypes  [misc]
-tests/industrial_gateway/iec104/test_iec104_server_interop.py:527: error: Item "None" of "_Call | None" has no attribute "args"  [union-attr]
-Found 2 errors in 1 file (checked 25 source files)

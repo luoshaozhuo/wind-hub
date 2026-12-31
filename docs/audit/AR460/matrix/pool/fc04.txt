@@ -1,8 +1,0 @@
-b3 6000 {'match': 12000, 'used_match': 6000}
-b4 5979 {'match': 12020, 'used_match': 5979}
-C1 6000 {'match': 12000, 'used_match': 6000}
-D1 5933 {'match': 12000, 'used_match': 5933}
-D2 5954 {'match': 12000, 'used_match': 5954}
-C2 5831 {'match': 11970, 'used_match': 5831}
-B2 5837 {'match': 12000, 'used_match': 5837}
-A2 5865 {'match': 11980, 'used_match': 5865}

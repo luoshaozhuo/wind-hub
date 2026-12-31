@@ -1,1 +1,0 @@
-fsink {'slots': 300, 'want': 6000, 'accepted': 5180, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 259, 'gap': 820, 'expired': 0, 'decision-NO_VALID_CANDIDATE': 41, 'wall_only': 0}

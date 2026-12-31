@@ -1,9 +1,0 @@
-set -eu
-cp $W/../AR360.work/stepb/ee $D/ee
-first=$(($(cat $D/BEGIN)/1000000000-35))
-last=$(($(cat $D/END)/1000000000-14))
-valid=$(($(cat $D/BEGIN)/1000000000-9))
-for pair in list:$first trial:$first trial:$valid list:$first persist:$first list:$first;do
- i=$(("${i:-0}"+1))
- docker exec -i $p-energy-evaluator-1 python - "${pair%:*}" "${pair#*:}" "$last" <$D/ee >$D/ee.$i 2>&1 || echo "review $i"
-done

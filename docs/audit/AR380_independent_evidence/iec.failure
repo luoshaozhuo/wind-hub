@@ -1,7 +1,0 @@
-_______ test_repeated_setpoints_over_real_gateway_socket[direct-act_con] _______
-E           AttributeError: 'types.SimpleNamespace' object has no attribute 'read_stale_after_ms'
-______ test_repeated_setpoints_over_real_gateway_socket[direct-act_term] _______
-E           AttributeError: 'types.SimpleNamespace' object has no attribute 'read_stale_after_ms'
-___ test_repeated_setpoints_over_real_gateway_socket[select_execute-act_con] ___
-E           AttributeError: 'types.SimpleNamespace' object has no attribute 'read_stale_after_ms'
-E           AttributeError: 'types.SimpleNamespace' object has no attribute 'read_stale_after_ms'

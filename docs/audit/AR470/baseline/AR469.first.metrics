@@ -1,5 +1,0 @@
-probe 4 {'SUCCEEDED': 80} 36.3
-negative 4 {'SUCCEEDED': 40, 'EXPIRED': 40} 258.5
-natural 174 {'SUCCEEDED': 3480} 183.3
-repeat 174 {'SUCCEEDED': 3480} 154.8
-ms P50/P99/max. segments weighted by device-batch fragments. source to callback includes packing and publish.

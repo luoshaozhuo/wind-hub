@@ -1,8 +1,0 @@
-set -u
-export WIND_HUB_QUALIFICATION=1
-python - <<'PY'
-from tests.support.qualification_storage import private_command
-import sys,os,subprocess
-cmd=private_command()+[sys.executable,os.environ['D']+'/replaydiag.py']
-print(cmd,flush=True);sys.exit(subprocess.call(cmd))
-PY

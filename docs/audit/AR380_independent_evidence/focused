@@ -1,1 +1,0 @@
-pytest -q -rs tests/cross_module/{configuration_runtime,test_cli_configuration_lifecycle.py} tests/industrial_gateway/{ads,modbus,iec104}/test_*interop.py tests/energy_manager/test_internal_frequency.py --junitxml="$W/focused.xml"

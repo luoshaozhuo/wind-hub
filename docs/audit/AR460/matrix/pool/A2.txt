@@ -1,9 +1,0 @@
-commander requests 6570 responses 6570 unpaired 0
-gateway-g2 requests 6570 responses 6570 unpaired 0
-request difference 0
-Counter({'ACCEPTED': 6600, 'EXECUTING': 6600, 'SUCCEEDED': 6570, 'EXPIRED': 30})
-Counter({'plans': 5980, 'SUCCEEDED': 5950, 'sent': 5950, 'installed': 5924, 'strict': 5865, 'miss': 85, 'cross': 72, 'EXPIRED': 30, 'unsent': 30})
-wire_ms 5950 7.181577 52.823109 137.708888 331.993044
-admit_send_ms 5950 6.939752 55.767187 129.441449 175.999228
-dg_ms 5924 32.019774 39.419084 43.708856 48.64032
-feedback_ms 5865 57.892 128.038 166.641 191.059

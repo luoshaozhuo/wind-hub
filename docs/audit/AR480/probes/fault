@@ -1,8 +1,0 @@
-set -eu
-source $D/lib
-change(){ docker exec -i $p-configuration-1 python - "$1" <$D/block; }
-trap 'change recover' EXIT
-change block
-sleep "$2"
-change recover
-trap - EXIT

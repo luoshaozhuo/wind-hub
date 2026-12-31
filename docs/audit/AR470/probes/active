@@ -1,3 +1,0 @@
-export CONDA_PREFIX=$D/env/wind-hub
-export PATH=$CONDA_PREFIX/bin:$PATH PYTHONPATH=$PWD/src:$PWD MYPYPATH=$PWD/src
-unset COMPOSE_PROFILES

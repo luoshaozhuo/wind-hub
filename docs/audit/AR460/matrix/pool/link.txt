@@ -1,9 +1,0 @@
-pages 52927 reservations 52927 without_page 0 no_reservation 0 expired 0 overwritten 100
-b3 [('INSTALLED', 6000)]
-b4 [('INSTALLED', 6000)]
-C1 [('INSTALLED', 6000)]
-D1 [('INSTALLED', 5980), ('OVERWRITTEN', 10)]
-D2 [('INSTALLED', 5988)]
-C2 [('INSTALLED', 5944), ('OVERWRITTEN', 22)]
-B2 [('INSTALLED', 5918), ('OVERWRITTEN', 42)]
-A2 [('INSTALLED', 5924), ('OVERWRITTEN', 26)]

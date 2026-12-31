@@ -1,9 +1,0 @@
-set -eu
-source $D/lib
-r=$1
-for item in commander data-generator;do docker exec $p-$item-1 wc -l /tmp/independent|awk '{print $1}' > $D/$r.$item.offset;done
-if [[ "$r" == C* || "$r" == D* ]];then (until test -s "$D/$r/window";do sleep .2;done;sleep 8;bash $D/fault "$r" "$2") >$D/$r.fault 2> $D/$r.ferr & fi
-bash $D/short $r
-for item in commander data-generator;do sed -i "1,$(cat $D/$r.$item.offset)d" $D/$r/$item.tsv;done
-python $D/out/plan.py $D/$r
-python $D/out/recompute.py $D/$r

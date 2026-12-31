@@ -1,1 +1,0 @@
-capacity {'slots': 550, 'want': 11000, 'accepted': 11000, 'skip': 0, 'outside': 20, 'decision-SUBMITTING,SUBMITTED': 550, 'gap': 0, 'expired': 0, 'wall_only': 20}

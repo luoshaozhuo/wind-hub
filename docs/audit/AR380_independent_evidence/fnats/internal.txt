@@ -1,1 +1,0 @@
-fnats {'slots': 300, 'want': 6000, 'accepted': 5160, 'skip': 0, 'outside': 0, 'decision-SUBMITTING,SUBMITTED': 258, 'gap': 840, 'expired': 0, 'decision-NO_VALID_CANDIDATE': 42, 'wall_only': 0}

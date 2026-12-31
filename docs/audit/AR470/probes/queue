@@ -1,5 +1,0 @@
-set -eu
-until test -s $D/out/runA.rc;do sleep 5;done
-test "$(cat $D/out/runA.rc)" = 0
-bash $D/afterA >$D/out/afterA 2>&1
-bash $D/freqpair 5 10 >$D/out/freqpair 2>&1

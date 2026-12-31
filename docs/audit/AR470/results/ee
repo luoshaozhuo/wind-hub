@@ -1,5 +1,0 @@
-ar470b/ee.jsonl [(('ONLINE', 'GOOD'), 10), (('ONLINE', 'INCOMPLETE'), 20), (('UNAVAILABLE', 'DEADLINE_EXCEEDED'), 18), (('UNAVAILABLE', 'UNAVAILABLE'), 102)]
-ar470fix/ee.jsonl [(('COMPLETE', ''), 28), (('NO_DATA', 'EMPTY_RANGE'), 73), (('ONLINE', 'GOOD'), 21), (('ONLINE', 'INCOMPLETE'), 44), (('PARTIAL', 'LEADING_GAP'), 10), (('PENDING', 'WATERMARK'), 9)]
-ar470a/ee.jsonl [(('COMPLETE', ''), 130), (('ONLINE', 'GOOD'), 37), (('ONLINE', 'INCOMPLETE'), 74), (('PARTIAL', 'LEADING_GAP'), 10)]
-ar470hz5/ee.jsonl [(('COMPLETE', ''), 99), (('ONLINE', 'GOOD'), 50), (('ONLINE', 'INCOMPLETE'), 40), (('PARTIAL', 'LEADING_GAP'), 10), (('PARTIAL', 'SAMPLE_GAP'), 10), (('PENDING', 'WATERMARK'), 1)]
-ar470hz10/ee.jsonl [(('COMPLETE', ''), 90), (('ONLINE', 'GOOD'), 30), (('ONLINE', 'INCOMPLETE'), 50), (('PARTIAL', 'LEADING_GAP'), 10), (('PENDING', 'WATERMARK'), 10)]

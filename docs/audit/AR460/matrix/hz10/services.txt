@@ -1,2 +1,0 @@
-independent reads 335 keys 760 samples 254600 nil 0 quality initial [('g', 254600)]
-lagstop [('control_trace', 65784), ('wh.records.simulation.commander', 0), ('wh.records.simulation.data-generator', 0), ('wh.records.simulation.energy-evaluator', 0), ('wh.records.simulation.energy-manager', 0), ('wh.records.simulation.sink', 0), ('wh.records.simulation.web-server', 0), ('windhub-history', 0)]

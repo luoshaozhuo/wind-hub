@@ -1,9 +1,0 @@
-set -eu
-source $D/lib
-for r in C1 D1 D2 C2 B2 A2; do
- if [[ $r = A2 ]];then probe - off <$D/records.py >$D/off; sleep 5;fi
- dur=2
- if [[ $r = D* ]];then dur=18;fi
- bash $D/cross "$r" "$dur" >$D/$r.log 2>&1 || echo error-$r
-done
-touch $D/monitor.end

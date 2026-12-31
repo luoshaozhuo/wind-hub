@@ -1,4 +1,0 @@
-set -eu
-until test -s "$D/$1/lastlag";do sleep 4;done
-until test -f "$D/$1/ee.jsonl";do sleep 2;done
-bash $D/export "$1" >$D/out/export-$1 2>&1
