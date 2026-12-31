@@ -9,7 +9,6 @@ import math
 import time
 import uuid
 from collections import defaultdict, deque
-from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
@@ -57,9 +56,9 @@ class GenerationState:
     overwritten: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     partially_applied: set[tuple[str, str]] = field(default_factory=set)
     expired_inputs: set[tuple[str, str]] = field(default_factory=set)
-    pending_inputs: list[
-        tuple[int, str, dict[str, float | int], tuple[str, str], int, int | None]
-    ] = field(default_factory=list)
+    pending_inputs: list[tuple[int, str, dict[str, float | int], tuple[str, str], int | None]] = (
+        field(default_factory=list)
+    )
     request_history: dict[tuple[str, str], tuple[bytes, int]] = field(default_factory=dict)
     retire_at: dict[tuple[str, str], int] = field(default_factory=dict)
     installed_devices: set[str] = field(default_factory=set)
@@ -123,9 +122,7 @@ class Runtime:
         writer: OutputPort,
         *,
         history_reader: HistoryReaderPort,
-        observe_input: Callable[[str, str, str, int, int, int], None] | None = None,
     ) -> None:
-        self._observe_input = observe_input
         self.settings = settings
         self.writer = writer
         self._history_reader = history_reader
@@ -267,7 +264,6 @@ class Runtime:
         expires_ns: int | None = None,
     ) -> int:
         """Validate the entire batch and reserve exactly one future step."""
-        received_ns = time.time_ns()
         async with self._lock:
             state = self.generations.get(generation_id)
             if state is None:
@@ -354,7 +350,7 @@ class Runtime:
                 "avc_reactive_setpoint",
             }
             if continuous:
-                for step, device, prior, identity, _, _ in state.pending_inputs:
+                for step, device, prior, identity, _ in state.pending_inputs:
                     if step != effective_step or device != device_id:
                         continue
                     replaced = continuous.intersection(prior)
@@ -369,7 +365,7 @@ class Runtime:
                         state.partially_applied.discard(identity)
                 state.pending_inputs[:] = [entry for entry in state.pending_inputs if entry[2]]
             state.pending_inputs.append(
-                (effective_step, device_id, verified, history_key, received_ns, expires_ns)
+                (effective_step, device_id, verified, history_key, expires_ns)
             )
             state.request_history[history_key] = (fingerprint, effective_step)
             return effective_step
@@ -381,7 +377,7 @@ class Runtime:
             return
         due = [item for item in generation.pending_inputs if item[0] <= step]
         generation.pending_inputs = [item for item in generation.pending_inputs if item[0] > step]
-        for _, device, values, identity, received_ns, expires_ns in due:
+        for _, device, values, identity, expires_ns in due:
             weather_id = engine.weather_refs.get(device)
             external = {key: float(value) for key, value in values.items() if key in WEATHER_INPUTS}
             model = {
@@ -413,42 +409,6 @@ class Runtime:
                 continue
             # 过期回滚不能改变交付顺序。补算步累积到下一次真实输出。
             generation.installed_devices.add(device)
-            if records.enabled():
-
-                def installed(
-                    receiver: records.Receiver,
-                    device_id: str = device,
-                    at: int = installed_ns,
-                    data: tuple[tuple[str, float], ...] = tuple({**external, **model}.items()),
-                ) -> None:
-                    receiver.submit(
-                        at // 1000,
-                        (
-                            step,
-                            at // 1000,
-                            (receiver.devices.index(device_id),),
-                            tuple(receiver.points.get(k) for k, _ in data),
-                            tuple(value for _, value in data),
-                            (),
-                            (),
-                            5,
-                            0,
-                        ),
-                    )
-
-                records.capture(installed)
-            if self._observe_input:
-                try:
-                    self._observe_input(
-                        generation.generation_id,
-                        device,
-                        identity[1],
-                        step,
-                        received_ns,
-                        installed_ns,
-                    )
-                except Exception:
-                    logging.getLogger(__name__).exception("Input timing observation failed")
         generation.current_step = step
 
     def _prune_terminal_generations(self) -> None:
@@ -754,9 +714,10 @@ class Runtime:
                 for point in batch.points:
                     if point.device_id in routes:
                         grouped[point.device_id].append(point)
+                overwritten = 0
                 for device, points in grouped.items():
                     if device in latest:
-                        self._record_batch(latest[device], 2)
+                        overwritten += 1
                         self.counters["overwritten_snapshots"] += 1
                     latest[device] = DataBatch(
                         batch.source_id,
@@ -767,8 +728,8 @@ class Runtime:
                         if device in batch.updated_devices
                         else unchanged,
                     )
-                    self._record_batch(latest[device], 1, duration_us)
                     ready[device].set()
+                self._record_batch(batch, overwritten, duration_us)
                 self.observations.append(
                     (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
                 )
@@ -875,31 +836,18 @@ class Runtime:
         return batch
 
     @staticmethod
-    def _record_batch(batch: DataBatch, status: int, elapsed: int = 0) -> None:
+    def _record_batch(batch: DataBatch, overwritten: int, elapsed: int) -> None:
+        """模型步完成时只取一次快照，慢设备的网络交付独立计数。"""
         if not records.enabled():
             return
 
         def submit(receiver: records.Receiver) -> None:
-            start = int(batch.produced_at.timestamp() * 1e6)
-            receiver.submit(
-                start,
-                (
-                    batch.sequence,
-                    start,
-                    tuple(
-                        receiver.devices.index(d)
-                        for d in dict.fromkeys(p.device_id for p in batch.points)
-                    ),
-                    (),
-                    (),
-                    tuple(receiver.points.get(p.point_id) for p in batch.points),
-                    tuple(
-                        p.value if isinstance(p.value, int | float) else None for p in batch.points
-                    ),
-                    status,
-                    elapsed,
-                ),
+            start = round(batch.produced_at.timestamp() * 1e6) - elapsed
+            installed = tuple(
+                i for i, d in enumerate(receiver.devices) if d in batch.updated_devices
             )
+            count = len({p.device_id for p in batch.points})
+            receiver.submit(start, (batch.sequence, start, count, installed, overwritten, elapsed))
 
         records.capture(submit)
 
@@ -969,7 +917,6 @@ class Runtime:
             self.counters["partial_batches"] += 1
         else:
             status = "FAILED"
-        self._record_batch(batch, 3 if status == "SUCCESS" else 4)
         self.last_batch_status = status
         # 正常批次已逐项计数，避免默认日志管道背压阻塞同一循环的输入处理。
         level = logging.DEBUG if status == "SUCCESS" else logging.INFO

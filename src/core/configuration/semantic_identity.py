@@ -39,7 +39,7 @@ def delivery_table(table: pb.RuntimePointTable, group: str) -> pb.RuntimePointTa
     from core.configuration.iec104_history import historical_point_readable
 
     if group == "all":
-        return table
+        group = "acquisition"
     readable = [p for p in table.points if historical_point_readable(table.protocol, p)]
     selected = [p for p in readable if group in p.point_groups]
     if not selected:

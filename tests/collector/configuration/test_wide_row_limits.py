@@ -75,7 +75,7 @@ def _reliable_config(
     task.requires_ack = True
     task.collector_id = "collector"
     task.device_group = "group-a"
-    task.point_group = "all"
+    task.point_group = "acquisition"
     task.interval_ms = 1000
     task.enabled = task_enabled
     task.effective_enabled = task_enabled
@@ -97,6 +97,7 @@ def _reliable_config(
     table.protocol = "modbus"
     for index in range(points):
         point = table.points.add()
+        point.point_groups.append("acquisition")
         point.point_name = f"p{index}"
         point.business_point_name = f"bp{index}"
         point.dtype = "float64"
@@ -152,7 +153,7 @@ def test_partial_point_group_wide_row_is_rejected() -> None:
     response.collector.tasks[0].point_group = "subset"
     for point in response.collector.point_tables[0].points:
         point.point_groups.append("subset" if point.point_name == "p0" else "other")
-    with pytest.raises(ValueError, match="complete readable PointTable"):
+    with pytest.raises(ValueError, match="acquisition group"):
         collector_plan(response)
 
 
@@ -226,6 +227,8 @@ def _iec104_mixed_monitoring_and_controls() -> config_pb.ServiceRuntimeConfigRes
     for index, (entry, kind) in enumerate(
         zip(table.points, ("M_ME_NC_1", "M_ME_NC_1", "C_SE_NC_1"), strict=True)
     ):
+        if kind.startswith("C_"):
+            entry.ClearField("point_groups")
         for column, value in (("ca", 1), ("ioa", 100 + index), ("type", kind)):
             field = entry.protocol_address_fields.add()
             field.column = column
@@ -251,7 +254,7 @@ def test_iec104_mixed_table_rejects_missing_monitoring_point_group() -> None:
     task = response.collector.tasks[0]
     task.point_group = "subset"
     response.collector.point_tables[0].points[0].point_groups.append("subset")
-    with pytest.raises(ValueError, match="complete readable PointTable"):
+    with pytest.raises(ValueError, match="acquisition group"):
         collector_plan(response)
 
 

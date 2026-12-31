@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
-from zlib import crc32
 
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.sampling import selected_slot
@@ -47,8 +46,8 @@ def select_reliable(batch: SampleBatch, source: Mapping[str, Any]) -> ReliableSe
     ):
         return ReliableSelection((), b"", 0, "sampling_slot")
     # 完整行按历史点表验证，不用当前点组裁剪旧消息。
-    key = f"{batch.wind_farm_id}:{batch.device_id}".encode()
-    return ReliableSelection(batch.samples, key, crc32(key) % 128)
+    route = source["partitions"][batch.device_id]
+    return ReliableSelection(batch.samples, route.to_bytes(2, "big"), route % 128)
 
 
 def classify_settlement(outcome: BatchOutcome, length: int, *, kafka: bool) -> SettlementDecision:

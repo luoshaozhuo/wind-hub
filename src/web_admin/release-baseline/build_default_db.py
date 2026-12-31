@@ -196,7 +196,7 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
             else:
                 insert(db, "pt_point_ext_iec104", **ref, ca=1, ioa=100 + index, type="M_ME_NC_1")
             insert(db, "pt_member", **ref, table_name=table)
-            for membership in (metrics, "all", "measurement"):
+            for membership in (metrics, "all", "measurement", "acquisition"):
                 insert(db, "pt_point_group", **ref, group=membership)
             if index < 2:
                 insert(db, "pt_point_group", **ref, group=main)
@@ -353,7 +353,7 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
                     id=task,
                     collector_id=service_id,
                     device_group=group,
-                    point_group=points,
+                    point_group="acquisition",
                     interval_ms=1000,
                     enabled=0,
                     description=DESCRIPTION,
@@ -433,6 +433,11 @@ def build(output: Path) -> None:
         with closing(sqlite3.connect(staged)) as db:
             db.execute("PRAGMA foreign_keys=ON")
             counts = populate(db)
+            from configuration_service.offline import delivery_catalog
+
+            db.row_factory = sqlite3.Row
+            delivery_catalog(db, register=True)
+            db.row_factory = None
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("invalid demonstration database")
             if db.execute("PRAGMA foreign_key_check").fetchall():

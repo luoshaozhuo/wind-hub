@@ -81,7 +81,7 @@ async def test_permanent_history_states_are_routed_to_the_dlq_terminal(
     runtime = _runtime(error)
     batch = _batch()
     with pytest.raises(ValueError, match="historical semantic binding"):
-        await runtime._encode_kafka_wide(batch, batch.samples)  # noqa: SLF001
+        runtime._preload(batch.device_config_id, batch.point_table_id)  # noqa: SLF001
 
 
 @pytest.mark.parametrize(
@@ -99,7 +99,7 @@ async def test_transient_io_faults_are_not_misclassified_as_corrupt_history(
     runtime = _runtime(error)
     batch = _batch()
     with pytest.raises(type(error)):
-        await runtime._encode_kafka_wide(batch, batch.samples)  # noqa: SLF001
+        runtime._preload(batch.device_config_id, batch.point_table_id)  # noqa: SLF001
 
 
 def test_permanent_and_transient_os_errors_are_distinct() -> None:

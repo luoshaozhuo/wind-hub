@@ -76,7 +76,21 @@ async def kafka_stack() -> AsyncIterator[tuple[R5Stack, str]]:
 
 def _verify_sample(raw: bytes, *, device: str, cycle: int, sample_time_us: int) -> None:
     """严格解码抽检行，并逐点核对值、顺序和 500 个 GOOD 质量位。"""
-    record = WideRecord.from_wire(raw, physical_points=_POINT_IDS)
+    from core.domain.kafka_wire import WideIdentity
+    from core.domain.ordered_record import OrderedRecord, Route
+
+    routes = tuple(
+        Route(
+            WideIdentity(_WIND_FARM_ID, _DEVICE_CONFIG_ID, name, WideDataLevel.PROTOCOL),
+            "capacity",
+            "capacity",
+            0,
+        )
+        for name in _DEVICES
+    )
+    record = WideRecord.from_ordered(
+        OrderedRecord.decode_batch(raw, {"history": routes}, 0)[0], _POINT_IDS
+    )
     assert record.wind_farm_id == _WIND_FARM_ID
     assert record.device_config_id == _DEVICE_CONFIG_ID
     assert record.device_id == device
@@ -150,6 +164,7 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
                 config=_DEVICE_CONFIG_ID,
                 level="protocol",
                 delivery="history",
+                device_index=sequence % _DEVICE_COUNT,
                 collector="capacity",
                 task="capacity",
                 at=sample_time_us,
@@ -162,9 +177,7 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
             # 单分区只用一个入队者，避免并发发送竞争同一批次的剩余空间。
             # 仍按逐条 Broker 回执计数，延迟包含等待入队的时间。
             send_started = time.perf_counter()
-            receipt = await producer.send(
-                topic, key=f"{_WIND_FARM_ID}:{device}".encode(), value=raw
-            )
+            receipt = await producer.send(topic, partition=0, value=raw)
             encoding_seconds += send_started - encoding_start
             enqueue_seconds += time.perf_counter() - send_started
             assert receipt not in pending
@@ -206,7 +219,7 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
         "device_count": _DEVICE_COUNT,
         "cycles_per_device": _CYCLES,
         "points_per_complete_row": _POINT_COUNT,
-        "wire_format": "WHKR",
+        "wire_format": "history_batch",
         "device_config_id": _DEVICE_CONFIG_ID,
         "data_level": "protocol",
         "expected_rows": _DEVICE_COUNT * _CYCLES,

@@ -19,6 +19,7 @@ from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 from tests.support.frame import unpack
+from tests.support.kafka_wire import decoded
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
 _POINT_TABLE_ID = "pt_" + "a" * 64
@@ -79,6 +80,7 @@ def test_kafka_binary_encode_and_storage_validation_baseline(record_property: An
         payload = encode_kafka_wide(
             project_cycle(batch, batch.samples, "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=batch.device_config_id,
             physical_points=physical_points,
             point_types=point_types,
@@ -88,9 +90,9 @@ def test_kafka_binary_encode_and_storage_validation_baseline(record_property: An
     decode_started = time.perf_counter()
     for _ in range(batches):
         started = time.perf_counter()
-        decoded = WideRecord.from_wire(payload, physical_points=physical_points)
+        row = WideRecord.from_ordered(decoded(payload, batch), physical_points)
         decode_latency_ms.append((time.perf_counter() - started) * 1000)
-        assert decoded.values == tuple(sample.value for sample in batch.samples)
+        assert row.values == tuple(sample.value for sample in batch.samples)
     decode_elapsed = time.perf_counter() - decode_started
     for name, elapsed, latencies in (
         ("sink_json_v3_encode", encode_elapsed, encode_latency_ms),

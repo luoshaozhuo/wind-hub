@@ -19,7 +19,9 @@ from core.configuration.semantic_identity import (
     point_table_identity,
 )
 from core.domain import DataType
+from core.domain.history_batch import partition
 from core.domain.kafka_wire import WideDataLevel, WideIdentity
+from core.domain.ordered_record import Route
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
@@ -27,13 +29,94 @@ from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 
 
+def _project(task: config_pb.FrozenDelivery) -> config_pb.RuntimePointTable:
+    """迁移前的全点任务使用原始协议点表。"""
+    if task.source_point_group == "all" and task.point_group == "all":
+        return task.point_table
+    return delivery_table(task.point_table, task.point_group)
+
+
 class CurrentStorageResolver:
     """Historical schema builder with durable content-based binding ownership."""
 
-    def __init__(self, directory: Path, metadata: MetadataStore) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        metadata: MetadataStore,
+        *,
+        partitions: int = 3,
+        type_mapping: TypeMapping | None = None,
+    ) -> None:
         self._archive = SemanticBindingArchive(directory)
         self._metadata = metadata
-        self._schemas: dict[tuple[str, WideDataLevel, int, str], WideSchema] = {}
+        self._partitions = partitions
+        self._type_mapping = type_mapping
+        self._routes: dict[str, tuple[Route, ...]] = {}
+        self._schemas: dict[tuple[str, WideDataLevel, int, TypeMapping], WideSchema] = {}
+        self._pins: dict[str, SemanticBinding] = {}
+
+    def preload_history(self) -> None:
+        """服务就绪前验证历史与退役设备绑定，全部成功后才切换目录。"""
+        pins = self._pins.copy()
+        for farm, device, config_id, table_id in self._metadata.list_device_bindings():
+            binding = self._archive.load(config_id, table_id)
+            if (binding.device.farm_id, binding.device.device_id) != (farm, device):
+                raise ConfigHistoryUnavailableError("historic device binding conflict")
+            pins[config_id] = binding
+        tasks = []
+        for name, raw in self._metadata.list_deliveries().items():
+            task = config_pb.FrozenDelivery.FromString(raw)
+            if task.delivery_id != name:
+                raise ConfigHistoryUnavailableError("历史任务身份冲突")
+            tasks.append(task)
+        routes = self._compile_routes(tuple(tasks), pins)
+        self._pins = pins
+        self._routes = routes
+
+    def _compile_routes(
+        self, history: tuple[config_pb.FrozenDelivery, ...], pins: dict[str, SemanticBinding]
+    ) -> dict[str, tuple[Route, ...]]:
+        routes = self._routes.copy()
+        for task in history:
+            table = _project(task)
+            items = tuple(
+                Route(
+                    WideIdentity(
+                        d.farm_id,
+                        device_config_identity(d, table),
+                        d.device_id,
+                        WideDataLevel(task.data_level),
+                    ),
+                    task.collector_id,
+                    task.collector_task_id,
+                    partition(d.farm_id, d.device_id, self._partitions),
+                )
+                for d in task.devices
+            )
+            if not items or any(
+                r.identity.device_config_id not in pins or r.identity.wind_farm_id != task.farm_id
+                for r in items
+            ):
+                raise ConfigHistoryUnavailableError("冻结分发引用未登记的设备")
+            if self._type_mapping is not None:
+                for route in items:
+                    identity = route.identity
+                    key = (
+                        identity.device_config_id,
+                        identity.data_level,
+                        65536,
+                        self._type_mapping,
+                    )
+                    if key not in self._schemas:
+                        self._schemas[key] = self.physical_schema(
+                            pins[identity.device_config_id].point_table,
+                            identity.data_level,
+                            self._type_mapping,
+                            65536,
+                        )
+            if routes.setdefault(task.delivery_id, items) != items:
+                raise ValueError("历史分发定义冲突")
+        return routes
 
     @property
     def archive(self) -> SemanticBindingArchive:
@@ -45,7 +128,7 @@ class CurrentStorageResolver:
         devices: Any,
         tables: Any,
         allowed_farms: frozenset[str],
-        projections: tuple[config_pb.StorageProjection, ...] = (),
+        history: tuple[config_pb.FrozenDelivery, ...] = (),
     ) -> tuple[tuple[config_pb.RuntimeDevice, config_pb.RuntimePointTable], ...]:
         """Validate the complete candidate before any immutable pin is written."""
         catalog = {table.table_name: table for table in tables}
@@ -61,14 +144,15 @@ class CurrentStorageResolver:
             point_table_identity(table)
             device_config_identity(device, table)
             result.append((device, table))
-        indexed = {d.device_id: (d, t) for d, t in result}
-        for projection in projections:
-            if projection.device_id not in indexed or not projection.delivery_id:
-                raise ValueError("Storage 分发投影缺少设备或任务")
-            d, t = indexed[projection.device_id]
-            projected = delivery_table(t, projection.point_group)
-            if projected is not t:
-                result.append((d, projected))
+        for task in history:
+            if task.farm_id not in allowed_farms or not task.delivery_id or not task.devices:
+                raise ValueError("Storage 分发缺少设备、授权或任务")
+            table = _project(task)
+            for d in task.devices:
+                if d.farm_id != task.farm_id:
+                    raise ValueError("跨场设备索引")
+                device_config_identity(d, table)
+                result.append((d, table))
         return tuple(result)
 
     def pin_current(
@@ -76,32 +160,32 @@ class CurrentStorageResolver:
         devices: Any,
         tables: Any,
         allowed_farms: frozenset[str],
-        projections: tuple[config_pb.StorageProjection, ...] = (),
+        history: tuple[config_pb.FrozenDelivery, ...] = (),
     ) -> None:
         """Add only validated immutable bindings; never replace historical IDs."""
-        bindings = self.validate_current(devices, tables, allowed_farms, projections)
+        bindings = self.validate_current(devices, tables, allowed_farms, history)
+        pins = self._pins.copy()
         for device, table in bindings:
             binding = self._archive.pin(device, table)
             self._metadata.register_semantic_binding(binding)
+            pins[binding.device_config_id] = binding
+        routes = self._compile_routes(history, pins)
+        self._metadata.register_deliveries(
+            {t.delivery_id: t.SerializeToString(deterministic=True) for t in history}
+        )
+        self._pins = pins
+        self._routes = routes
+
+    @property
+    def routes(self) -> dict[str, tuple[Route, ...]]:
+        return self._routes
 
     def _binding(self, identity: WideIdentity) -> SemanticBinding:
         """Require an exact registered historical source device and hash."""
-        try:
-            binding = self._archive.load_device(identity.device_config_id)
-        except (OSError, ValueError) as exc:
-            raise ConfigHistoryUnavailableError(
-                "exact historical Device semantic archive not available"
-            ) from exc
-        if (
+        binding = self._pins.get(identity.device_config_id)
+        if binding is None or (
             binding.device.device_id != identity.device_id
             or binding.device.farm_id != identity.wind_farm_id
-        ):
-            raise ConfigHistoryUnavailableError("historical Device/Farm identity mismatch")
-        if not self._metadata.has_device_binding(
-            identity.wind_farm_id,
-            identity.device_id,
-            identity.device_config_id,
-            binding.point_table_id,
         ):
             raise ConfigHistoryUnavailableError("historical semantic pin is not registered")
         return binding
@@ -137,7 +221,7 @@ class CurrentStorageResolver:
             binding.device_config_id,
             record.data_level,
             max_row_bytes,
-            type_mapping.model_dump_json(),
+            type_mapping,
         )
         cached = self._schemas.get(key)
         if cached is not None:
@@ -145,8 +229,6 @@ class CurrentStorageResolver:
         schema = self.physical_schema(
             binding.point_table, record.data_level, type_mapping, max_row_bytes
         )
-        if len(self._schemas) > 512:
-            self._schemas.clear()
         self._schemas[key] = schema
         return schema
 

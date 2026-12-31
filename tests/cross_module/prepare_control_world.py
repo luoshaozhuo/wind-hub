@@ -165,6 +165,8 @@ def supply_control_world(db: sqlite3.Connection, *, gateway_ip: str = "192.168.4
                 'INSERT INTO pt_point_group (point_name,point_set_id,"group") VALUES (?,?,?)',
                 (name, table, "all"),
             )
+            if ext_kind == "ads" or not ctype.startswith("C_"):
+                db.execute("INSERT INTO pt_point_group VALUES (?,?,'acquisition')", (name, table))
             db.execute(
                 "INSERT INTO pt_member (table_name,point_name,point_set_id) VALUES (?,?,?)",
                 (table, name, table),

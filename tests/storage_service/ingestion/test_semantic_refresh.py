@@ -31,7 +31,7 @@ from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, point_entry, routed
 
 pytestmark = [pytest.mark.module]
 
@@ -63,10 +63,14 @@ def _mapping() -> TypeMapping:
     )
 
 
+_ROUTES: dict[str, Any] = {}
+
+
 @dataclass
 class _FakeResolver:
     """Fail with missing history until refresh grants the new identity."""
 
+    routes = _ROUTES
     available: set[str]
     resolved: list[str] = field(default_factory=list)
     calls: int = 0
@@ -137,7 +141,7 @@ def _envelope(
     farm: str = "farm-a",
     batch_id: str = "batch-semantic",
 ) -> bytes:
-    return encode_record(
+    return routed(
         build_record(
             [point_entry("power", 1.5)],
             batch_id=batch_id,
@@ -151,7 +155,9 @@ def _envelope(
             data_level="protocol",
             sample_time="2026-12-04T10:00:00.000000Z",
             publish_time="2026-12-04T10:00:01.000000Z",
-        )
+        ),
+        _ROUTES,
+        0,
     )
 
 
@@ -161,7 +167,7 @@ def _record(device_config_id: str, offset: int, *, device_id: str = "WT01") -> K
         topic="windhub-history",
         partition=0,
         offset=offset,
-        key=f"farm-a:{device_id}".encode(),
+        key=None,
         value=payload,
     )
 

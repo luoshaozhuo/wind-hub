@@ -1965,7 +1965,7 @@ sequenceDiagram
 
 写入授权、周期身份、安全库容量及未决保护见第 1 章，分支见第 4 章受理规则。
 
-时标生产者的凭据、队列与停机交接按[公共接口设计](Common_接口设计.md)第 6 章执行。
+一次请求一条运行记录，不增加业务归档、重发队列或发布线程。
 
 ## 4.7 受理、发帧与重启边界
 
@@ -2037,10 +2037,9 @@ src/commander/
 │   │   └── __init__.py
 │   ├── persistence/
 │   │   ├── __init__.py
-│   │   ├── event_repository.py
+│   │   ├── safety_store.py
 │   │   └── schema.py
 │   ├── __init__.py
-│   ├── control_archive.py
 │   └── runtime_config.py
 ├── __init__.py
 ├── __main__.py
@@ -2073,7 +2072,7 @@ Commander Application 仅解析活动设备的协议连接计划（Endpoint、Po
 | `application/session.py` | I/O 所有权与设备阻塞 | `component/test_session.py` |
 | `application/runtime.py` | 启停、异常恢复、监督 | `system/test_lifecycle.py` |
 | `infrastructure/adapters/inbound/grpc_server.py`（契约确认后） | 认证授权与 gRPC 契约 | `integration/test_grpc.py` |
-| `infrastructure/persistence/event_repository.py` | 追加事件、事务、清理 | `component/test_repository.py` |
+| `infrastructure/persistence/safety_store.py` | 安全占位、任务意图、未决设备保护 | `safety/test_safety_store.py` |
 | `infrastructure/adapters/outbound/protocol_bridge.py` | 协议写入与 I/O 完成证据 | `integration/test_protocol.py` |
 
 ## 5.3 静态依赖方向与端口实现
@@ -2577,9 +2576,9 @@ G1 普通控制使用认证的 gateway 身份，不赋予试验操作权限。
 
 | Input | Output |
 |---|---|
-| `parent_record_id`:q、`device_index`:I、axis:B、value:d、`received_us`:q、`deadline_us`:q | `sent_us`:q、`response_us`:q、result:B、`error_code`:i |
+| 请求身份、接收时间、命令总数、按设备与轴排列的目标和期限 | 首末发送及应答、各状态计数、逐项发送与应答时间、结果及错误码数组 |
 
-每条控制终态一次。未发帧或无响应留空。过期、未知、失败、成功分别编码 1、2、3、4。保留非周期写前保护、未知隔离和停机收束。不得为记录重放控制。
+整批终结时只提交一次。未发或未应答的时间留空。保留非周期写前保护、未知隔离和停机收束。不得为记录重放控制。
 
 `response_us` 取协议适配器返回明确应答时的本地观察时间，未发、无应答或结果未知留空。不得以业务终态时间代填。结果 1 至 6 依次为过期、未知、失败、成功、取消、中断。
 

@@ -13,11 +13,7 @@ pytestmark = pytest.mark.module
 
 
 @pytest.mark.asyncio
-async def test_version_trace_only_after_complete_independent_input_block(monkeypatch):
-    import industrial_gateway.infrastructure.adapters.inbound.modbus.server as modbus
-
-    trace = Mock(mode="full")
-    monkeypatch.setattr(modbus, "timing_sink", lambda role: trace)
+async def test_complete_independent_input_block():
     store = VariableStore({"a": "float32", "b": "float32"}, revision="a" * 64)
     server = DeviceModbusServer(
         host="127.0.0.1",
@@ -32,22 +28,15 @@ async def test_version_trace_only_after_complete_independent_input_block(monkeyp
     block = [0] * 4
     a = await store.update("a", 1.0)
     assert await server._handle_access(4, 0, 0, 4, block, None) == ExcCodes.DEVICE_FAILURE
-    trace.timing.assert_not_called()
+    assert block == [0] * 4
     b = await store.update("b", 2.0)
     for _ in range(2):
         assert await server._handle_access(4, 0, 0, 4, block, None) is None
-    trace.timing.assert_called_once()
-    info = trace.timing.call_args.kwargs
     assert a.updated_at is not None and b.updated_at is not None
-    assert info["detail"]["address_version_updated_at"] == [
-        (0, 1, a.updated_at.isoformat()),
-        (2, 1, b.updated_at.isoformat()),
-    ]
-    assert info["at"] == int(info["detail"]["first_encoded_ns"])
+    assert a.version == b.version == 1
     await store.update("a", 1.0)
     assert await server._handle_access(4, 0, 0, 4, block, None) is None
-    assert trace.timing.call_count == 2
-    assert trace.timing.call_args.kwargs["detail"]["address_version_updated_at"][0][:2] == (0, 2)
+    assert store.read("a").version == 2
 
 
 @pytest.mark.asyncio
@@ -59,8 +48,6 @@ async def test_publish_versions_include_unread_values_but_not_rejected_items(mon
     from contracts.scalar_codec import encode_scalar
     from industrial_gateway.infrastructure.adapters.inbound.grpc import data_server
 
-    trace = Mock(mode="full")
-    monkeypatch.setattr(data_server, "timing_sink", lambda role: trace)
     store = VariableStore({"a": "float32", "b": "float32"}, revision="b" * 64)
     registers = tuple(
         RegisterMapping("dev", k, "input", i * 2, "float32") for i, k in enumerate(("a", "b"))
@@ -97,10 +84,8 @@ async def test_publish_versions_include_unread_values_but_not_rejected_items(mon
         for version in (1, 2):
             result = await service.UpdateVariables(request, context)
             assert [x.success for x in result.results] == [True, False]
-            rows = trace.timing.call_args.kwargs["detail"]["address_version_updated_at"]
-            assert len(rows) == 1 and rows[0][:2] == (0, version)
-        trace.mode = "basic"
+            assert store.read("a").version == version
         await service.UpdateVariables(request, context)
-        assert trace.timing.call_count == 2
+        assert store.read("a").version == 3
     finally:
         await service.close()

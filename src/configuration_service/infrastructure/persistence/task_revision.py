@@ -47,8 +47,14 @@ def validate_bindings(db: sqlite3.Connection) -> None:
             if row["point_snapshot"] != cache[model]:
                 raise ValueError("点表语义变化需要新增采集任务")
             key = (row["farm_id"], row["device_group"], model)
-            if row["point_group"] != "all":
-                raise ValueError("新采集任务必须读取完整点表")
+            if row["point_group"] != "acquisition":
+                raise ValueError("采集任务必须使用 acquisition 点组")
+            table = pb.RuntimePointTable.FromString(cache[model])
+            members = [p for p in table.points if "acquisition" in p.point_groups]
+            if not members or any(
+                not historical_point_readable(table.protocol, p) for p in members
+            ):
+                raise ValueError("采集组为空或含不可读点")
             if (
                 row["enabled"]
                 and not db.execute(
@@ -72,17 +78,15 @@ def validate_bindings(db: sqlite3.Connection) -> None:
                 raise ValueError("分发来源不一致或已退役")
             if not 1 <= row["sampling_multiplier"] <= 2147483647:
                 raise ValueError("采样周期倍数必须是正整数")
-            if not row["enabled"]:
-                continue
             table = pb.RuntimePointTable.FromString(cache[row["model_id"]])
-
-            readable = [p for p in table.points if historical_point_readable(table.protocol, p)]
-
-            def select(group: str, columns: list[pb.RuntimePoint] = readable) -> set[str]:
-                return {p.point_name for p in columns if group == "all" or group in p.point_groups}
-
-            selected = select(row["point_group"])
-            if not selected or not selected <= select(row["source_points"]):
+            acquired = {p.point_name for p in table.points if "acquisition" in p.point_groups}
+            group = row["point_group"]
+            selected = (
+                acquired
+                if group == "all"
+                else {p.point_name for p in table.points if group in p.point_groups}
+            )
+            if not selected or not selected <= acquired:
                 raise ValueError("分发点集不符合来源点表")
     finally:
         db.row_factory = old
@@ -90,6 +94,11 @@ def validate_bindings(db: sqlite3.Connection) -> None:
 
 def check_history(current: sqlite3.Connection, candidate: sqlite3.Connection) -> None:
     """在线恢复不得用旧快照撤销退役状态或重新解释历史任务。"""
+    sql = "SELECT id,definition FROM delivery_catalog"
+    history = dict(candidate.execute(sql))
+    for key, data in current.execute(sql):
+        if history.get(key) != data:
+            raise ValueError("禁止删除或覆盖历史分发定义")
     for table in ("task_collector", "task_delivery"):
         fixed = [
             col[1]

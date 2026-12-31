@@ -49,9 +49,6 @@ class Sample:
     batch_id: str = field(default="", compare=False)
     source_device: str = field(default="", compare=False)
     device_time: str = field(default="", compare=False)
-    read_ns: int = field(default=0, compare=False)
-    received_ns: int = field(default=0, compare=False)
-    read_duration_ns: int = field(default=0, compare=False)
 
     def valid_at(self, now: float) -> bool:
         return (

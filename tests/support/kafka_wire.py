@@ -149,13 +149,19 @@ def binary_record(
     at: int,
     values: list[object],
     qualities: list[str],
+    device_index: int = 0,
 ) -> bytes:
     """独立实现记录契约，禁止调用被测编码器。"""
-    header = json.dumps(
-        [farm, device, config, level, delivery, collector, task, at],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
+    header = delivery.encode()
+
+    def frame(body: bytes) -> bytes:
+        return (
+            struct.pack(">H", len(header))
+            + header
+            + struct.pack(">HIqI", 1, device_index, at, len(body))
+            + body
+        )
+
     count = len(values)
     if not 0 < count == len(qualities):
         raise ValueError("invalid column count")
@@ -165,15 +171,9 @@ def binary_record(
         bits[index // 4] |= code << (2 * (index % 4))
     if all(q == "good" for q in qualities):
         bits.clear()
-    prefix = (
-        b"WHKR"
-        + struct.pack(">H", len(header))
-        + header
-        + struct.pack(">IB", count, bool(bits))
-        + bits
-    )
+    prefix = struct.pack(">IB", count, bool(bits)) + bits
     if all(type(v) is float for v in values):
-        return prefix + bytes([5]) * count + struct.pack(f">{count}d", *values)
+        return frame(prefix + bytes([5]) * count + struct.pack(f">{count}d", *values))
     tags = bytearray()
     body = bytearray()
     for v in values:
@@ -193,7 +193,7 @@ def binary_record(
             body.extend(struct.pack(">I", len(data)) + data)
         else:
             raise ValueError("invalid scalar")
-    return prefix + tags + body
+    return frame(prefix + tags + body)
 
 
 def encode_record(record: dict[str, Any]) -> bytes:
@@ -221,3 +221,57 @@ def encode_record(record: dict[str, Any]) -> bytes:
         values=values,
         qualities=[p["quality"] for p in points],
     )
+
+
+def single(member: bytes, delivery: str = "history") -> bytes:
+    from core.domain.history_batch import batches
+
+    return next(batches(delivery, [member], 1, 1048576))[0]
+
+
+def decoded(data: bytes, batch: Any, level: str = "protocol", delivery: str = "history") -> Any:
+    from core.domain.kafka_wire import WideDataLevel, WideIdentity
+    from core.domain.ordered_record import OrderedRecord, Route
+
+    identity = WideIdentity(
+        batch.wind_farm_id, batch.device_config_id, batch.device_id, WideDataLevel(level)
+    )
+    routes = {delivery: (Route(identity, batch.collector_id, batch.task_id, 0),)}
+    (record,) = OrderedRecord.decode_batch(single(data, delivery), routes, 0)
+    return record
+
+
+def fixture_row(raw: bytes, payload: dict[str, Any], physical_points: tuple[str, ...]) -> Any:
+    from core.domain.kafka_wire import WideDataLevel, WideIdentity
+    from core.domain.ordered_record import OrderedRecord, Route
+    from storage_service.domain.wide_record import WideRecord
+
+    identity = WideIdentity(
+        payload["wind_farm_id"],
+        payload["device_config_id"],
+        payload["device_id"],
+        WideDataLevel(payload["data_level"]),
+    )
+    delivery = payload.get("delivery_id", "k" if payload["data_level"] == "business" else "history")
+    (record,) = OrderedRecord.decode_batch(
+        raw, {delivery: (Route(identity, payload["collector_id"], payload["task_id"], 0),)}, 0
+    )
+    return WideRecord.from_ordered(record, physical_points)
+
+
+def routed(payload: dict[str, Any], routes: dict[str, Any], partition: int) -> bytes:
+    """为使用自定义物理结构的后端故障夹具独立登记任务。"""
+    from core.domain.kafka_wire import WideDataLevel, WideIdentity
+    from core.domain.ordered_record import Route
+
+    identity = WideIdentity(
+        payload["wind_farm_id"],
+        payload["device_config_id"],
+        payload["device_id"],
+        WideDataLevel(payload["data_level"]),
+    )
+    route = Route(identity, payload["collector_id"], payload["task_id"], partition)
+    name = hashlib.sha256(repr(route).encode()).hexdigest()
+    routes[name] = (route,)
+    payload["delivery_id"] = name
+    return encode_record(payload)

@@ -68,8 +68,8 @@ def test_remote_control_requires_explicit_boolean_binding() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("trace", [False, True])
-async def test_trace_optional_but_source_binding_required(trace: bool) -> None:
+@pytest.mark.parametrize("source_time", [None, "2026-12-01T00:00:00Z"])
+async def test_optional_source_time_and_required_binding(source_time: str | None) -> None:
     import json
 
     from energy_manager.infrastructure.adapters.outbound.redis_state import RedisStateReader
@@ -96,10 +96,12 @@ async def test_trace_optional_but_source_binding_required(trace: bool) -> None:
             return [json.dumps(row).encode()]
 
     reader = Reader("127.0.0.1:6379", timeout_s=1)
-    reader.trace_inputs = trace
+    row["source_time"] = source_time
     sample = (await reader.read((point,)))["", "p_meas"]
     assert (sample.value, sample.source_device, sample.batch_id) == (750, "grid", "cycle")
-    assert bool(sample.read_ns) == bool(sample.sample_id) == bool(sample.device_time) == trace
+    assert sample.sample_id == "cycle.0"
+    assert sample.device_time == (source_time or "")
+    assert reader.nil_count == 0
     row["device_id"] = "other"
     with pytest.raises(RedisStateError, match="invalid Redis sample") as error:
         await reader.read((point,))

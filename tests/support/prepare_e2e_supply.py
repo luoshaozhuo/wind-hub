@@ -55,7 +55,9 @@ def _insert(
 
 def _levels(db: sqlite3.Connection) -> None:
     """每个真实可靠 Delivery 有独立 Durable；原 PROTOCOL 任务保持不变。"""
-    source = _row(db, "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical'")
+    source = _row(
+        db, "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical-acq'"
+    )
     if (
         source["delivery_mode"] != "reliable"
         or source["data_level"] != "protocol"
@@ -195,6 +197,12 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         )
         _insert(
             db,
+            "pt_point_group",
+            ("point_name", "point_set_id", "group"),
+            (name, _POINT_SET, "acquisition"),
+        )
+        _insert(
+            db,
             "pt_member",
             ("table_name", "point_name", "point_set_id"),
             (_TABLE, name, _POINT_SET),
@@ -302,7 +310,9 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     )
     # Only the capacity source is used for the DCEMS power readback. Do not
     # substitute a value in DCEMS or fake physical feedback.
-    mapping = _row(db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'")
+    mapping = _row(
+        db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical-acq'"
+    )
     targets = json.loads(str(mapping["target_mappings"]))
     if not isinstance(targets, list):
         raise ValueError("G1 mapping must contain a JSON list")
@@ -387,6 +397,9 @@ def create(source: Path, output: Path, count: int) -> None:
                     _levels(db)
                 else:
                     _fleet(db, count)
+                from configuration_service.offline import delivery_catalog
+
+                delivery_catalog(db, register=True)
                 if db.execute("PRAGMA foreign_key_check").fetchall():
                     raise ValueError("E2E supply has foreign-key violations")
                 db.commit()

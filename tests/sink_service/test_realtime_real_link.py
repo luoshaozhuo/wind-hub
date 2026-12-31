@@ -99,7 +99,7 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
     delivery.id = "delivery-rt"
     delivery.collector_task_id = "task-1"
     delivery.model_id = "model-1"
-    delivery.source_point_group = "all"
+    delivery.source_point_group = "acquisition"
     delivery.sink_service_id = "sink-main"
     delivery.collector_id = "collector-rt"
     delivery.sink_id = "redis-main"
@@ -151,7 +151,7 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
     point.raw_scale_to_base = 1.0
     point.scale = 2.0
     point.offset = 16.0
-    point.point_groups.append("all")
+    point.point_groups.extend(("all", "acquisition"))
     return response
 
 

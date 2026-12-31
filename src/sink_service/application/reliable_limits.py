@@ -8,7 +8,6 @@ def reliable_limits(
     settings: Mapping[str, Any], options: Mapping[str, Any], timeout: int
 ) -> dict[str, int]:
     limits = {
-        "max_record_bytes": min(int(settings["max_batch_bytes"]), 131072),
         "ack_wait_seconds": int(settings["ack_wait_seconds"]),
         "retry_base_ms": int(options.get("retry_base_ms") or settings["retry_base_ms"]),
         "retry_max_ms": int(options.get("retry_max_ms") or settings["retry_max_ms"]),

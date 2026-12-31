@@ -107,7 +107,8 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
     ):
         raise ValueError("DCEMS Modbus PointSet is incomplete or contains extra points")
     delivery = db.execute(
-        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'"
+        "SELECT target_mappings FROM task_delivery "
+        "WHERE id='gateway_meter_sim-wtg_sim_physical-acq'"
     ).fetchone()
     control = db.execute("SELECT control FROM task_gateway WHERE id='gateway:gw-g1-wtg'").fetchone()
     if delivery is None or control is None:
@@ -168,8 +169,9 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
             raise ValueError(f"DCEMS point is not bound to the current G1 model: {name}")
         _same_row(
             db,
-            'SELECT "group" FROM pt_point_group WHERE point_name=? AND point_set_id=?',
-            (name, _SET_ID),
+            'SELECT "group" FROM pt_point_group WHERE point_name=? AND point_set_id=? '
+            'AND "group"=?',
+            (name, _SET_ID, _GROUP),
             (_GROUP,),
         )
 
@@ -267,7 +269,8 @@ def _wire_g1(db: sqlite3.Connection) -> int:
     """将已确认的物理有功源接入 DCEMS，并保留既有 G1 控制入口。"""
     changed = 0
     task = db.execute(
-        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'"
+        "SELECT target_mappings FROM task_delivery "
+        "WHERE id='gateway_meter_sim-wtg_sim_physical-acq'"
     ).fetchone()
     if task is None or not task[0]:
         raise ValueError("standard G1 realtime Delivery mapping is missing")
@@ -287,7 +290,7 @@ def _wire_g1(db: sqlite3.Connection) -> int:
         output.append(measurement)
         db.execute(
             "UPDATE task_delivery SET target_mappings=? "
-            "WHERE id='gateway_meter_sim-wtg_sim_physical'",
+            "WHERE id='gateway_meter_sim-wtg_sim_physical-acq'",
             (json.dumps(output, ensure_ascii=False),),
         )
         changed += 1

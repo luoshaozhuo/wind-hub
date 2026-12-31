@@ -58,12 +58,12 @@ async def test_encoded_bytes_go_on_wire_unchanged_with_explicit_key_and_stripe(
         assert all(seconds >= 0 for seconds in outcome.kafka_stage_seconds)
         # 首条 miss：一次 metadata 等待 + 一次 partitioner，之后缓存短路。
         assert producer.metadata_waits == 1
-        assert producer.partition_calls == 1
+        assert producer.partition_calls == 0
         assert len(producer.submissions) == 1
         builder, topic, partition = producer.submissions[0]
         assert topic == TOPIC and partition == 3
-        # key 与预编码 bytes 原样透传，生产层不重新序列化。
-        assert [record[0] for record in builder.records] == [KEY] * 5
+        # 分区显式指定，预编码值不再附加设备键。
+        assert [record[0] for record in builder.records] == [None] * 5
         assert [record[1] for record in builder.records] == list(payloads)
         assert dict(output._partition_cache) == {KEY: 3}  # noqa: SLF001
 
@@ -71,7 +71,7 @@ async def test_encoded_bytes_go_on_wire_unchanged_with_explicit_key_and_stripe(
         outcome2 = await output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE)
         assert outcome2.delivered == (0, 1)
         assert producer.metadata_waits == 1
-        assert producer.partition_calls == 1
+        assert producer.partition_calls == 0
         assert all(partition == 3 for _builder, _topic, partition in producer.submissions)
     finally:
         await output.close()
@@ -188,7 +188,7 @@ async def test_same_stripe_serializes_while_distinct_partitions_overlap(
     producer: _FakeProducer = producer_env["producer"]
     gate = asyncio.Event()
     producer_env["gates"]["send_gate"] = gate
-    other_key = b"farm-a:collector-1:WT002"
+    other_key = b"\0\4"
     producer_env["gates"]["partitions"] = {other_key: 4}
     try:
         other_stripe = (STRIPE + 1) % 128
@@ -229,7 +229,7 @@ async def test_same_partition_merges_keys_and_preserves_original_indexes(
     output = _output()
     await output.open()
     producer: _FakeProducer = producer_env["producer"]
-    other_key = b"farm-a:collector-1:WT002"
+    other_key = KEY
     a = _payloads(2)
     b = _payloads(3)
     try:
@@ -247,8 +247,8 @@ async def test_same_partition_merges_keys_and_preserves_original_indexes(
         assert len(producer.submissions) == 2
         records = [builder.records for builder, _, _ in producer.submissions]
         assert records == [
-            [(KEY, a[0]), (KEY, a[1]), (other_key, b[0])],
-            [(other_key, b[1]), (other_key, b[2])],
+            [(None, a[0]), (None, a[1]), (None, b[0])],
+            [(None, b[1]), (None, b[2])],
         ]
         assert all(future.awaited == 1 for future in producer.futures)
     finally:
@@ -265,9 +265,7 @@ async def test_shared_confirmation_failure_is_not_success_for_either_request(
     try:
         first, second = await asyncio.gather(
             output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE),
-            output.write_encoded_batch(
-                _payloads(3), key=b"farm-a:collector-1:WT002", stripe=STRIPE + 1
-            ),
+            output.write_encoded_batch(_payloads(3), key=KEY, stripe=STRIPE + 1),
         )
         assert len(producer.submissions) == 1
         assert first.delivered == second.delivered == ()
@@ -296,9 +294,7 @@ async def test_merged_partial_submit_failure_keeps_confirmed_prefix(
     try:
         first, second = await asyncio.gather(
             output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE),
-            output.write_encoded_batch(
-                _payloads(3), key=b"farm-a:collector-1:WT002", stripe=STRIPE + 1
-            ),
+            output.write_encoded_batch(_payloads(3), key=KEY, stripe=STRIPE + 1),
         )
         assert first.delivered == first.settled == (0, 1)
         assert first.error == ""
@@ -331,10 +327,10 @@ async def test_partition_dispatch_does_not_wait_for_prior_broker_confirmation(
         tasks.extend(
             [
                 asyncio.create_task(
-                    output.write_encoded_batch(_payloads(1), key=b"WT002", stripe=STRIPE + 1)
+                    output.write_encoded_batch(_payloads(1), key=KEY, stripe=STRIPE + 1)
                 ),
                 asyncio.create_task(
-                    output.write_encoded_batch(_payloads(1), key=b"WT003", stripe=STRIPE + 2)
+                    output.write_encoded_batch(_payloads(1), key=KEY, stripe=STRIPE + 2)
                 ),
             ]
         )
@@ -363,7 +359,7 @@ async def test_cancelled_caller_and_close_retain_shared_confirmation_ownership(
     producer: _FakeProducer = producer_env["producer"]
     first = asyncio.create_task(output.write_encoded_batch(_payloads(1), key=KEY, stripe=STRIPE))
     second = asyncio.create_task(
-        output.write_encoded_batch(_payloads(2), key=b"WT002", stripe=STRIPE + 1)
+        output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE + 1)
     )
     closing: asyncio.Task[None] | None = None
     try:
@@ -379,7 +375,7 @@ async def test_cancelled_caller_and_close_retain_shared_confirmation_ownership(
 
         closing = asyncio.create_task(output.close())
         await asyncio.sleep(0)
-        rejected = await output.write_encoded_batch(_payloads(1), key=b"WT003", stripe=STRIPE + 2)
+        rejected = await output.write_encoded_batch(_payloads(1), key=KEY, stripe=STRIPE + 2)
         assert "not connected" in rejected.error
         assert not closing.done() and not producer.stopped
         gate.set()

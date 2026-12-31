@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from core.domain.kafka_wire import (
@@ -41,7 +40,3 @@ class WideRecord:
             tuple(v.hex() if isinstance(v, bytes) else v for v in values),
             pack_quality_bitmap([QUALITY_BITS[q] for q in qualities]),
         )
-
-    @classmethod
-    def from_wire(cls, raw: bytes, *, physical_points: Sequence[str]) -> WideRecord:
-        return cls.from_ordered(OrderedRecord.decode(raw), tuple(physical_points))

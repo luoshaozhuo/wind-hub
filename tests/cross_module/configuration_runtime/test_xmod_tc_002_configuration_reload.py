@@ -279,7 +279,9 @@ async def test_restart_required_error_maps_to_restart_outcome(
                         action=config.MUTATION_SET_ENABLED,
                         key=config.ResourceKey(
                             type=config.RESOURCE_TASK_COLLECTOR,
-                            key_fields=[_field("id", "collector:simulation_all-wtg_sim_physical")],
+                            key_fields=[
+                                _field("id", "collector:simulation_all-wtg_sim_physical-acq")
+                            ],
                         ),
                         record=config.ResourceRecord(
                             type=config.RESOURCE_TASK_COLLECTOR,

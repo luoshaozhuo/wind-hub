@@ -113,7 +113,7 @@ def test_record_query_is_lazy_across_layouts(
     def rows() -> Iterator[tuple[Any, ...]]:
         for i, layout in enumerate(layouts, 1):
             seen.append(i)
-            data = layout.encode(i, i, i, tuple(1 for _ in layout.fields))
+            data = layout.encode(i, i, i, tuple((1,) if f.shape else 1 for f in layout.fields))
             yield (*HEADER.unpack_from(data), data[HEADER.size :])
 
     tables = Tables(tmp_path, Catalog(farm="demo", tasks=(task,)))

@@ -13,7 +13,6 @@ from typing import Literal
 import nats
 from nats.aio.client import Client
 
-from collector.application.acquisition import event_timing, read_timing
 from collector.application.batch_builder import BatchBuilder, PackedFrame
 from collector.application.telemetry import CollectorTelemetry
 from contracts.sample_batch import (
@@ -22,7 +21,6 @@ from contracts.sample_batch import (
 )
 from core.application import ProtocolSample
 from core.application.runtime_reload import RestartRequiredError
-from core.infrastructure.control_archive import ControlArchive, start_timing
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +117,6 @@ class CollectorPublisher:
             raise ValueError("enqueue_timeout_s must be in (0, 300]")
         if delivery == "realtime" and max_staleness_ms <= 0:
             raise ValueError("realtime max_staleness_ms must be positive")
-        self._timing: ControlArchive | None = None
         self._farm = site_id
         self._servers = list(servers)
         self._delivery: Literal["realtime", "reliable"] = (
@@ -226,7 +223,6 @@ class CollectorPublisher:
     async def start(self) -> None:
         """启动同一客户端上的有序发布任务。"""
         if self._task is None:
-            self._timing = start_timing("COLLECTOR", self._farm)
             self._closing = False
             self._task = asyncio.create_task(self._run())
 
@@ -288,49 +284,6 @@ class CollectorPublisher:
             # Invalid samples must not be reported as an accepted acquisition
             # batch. The owning task reports the failure and can recover.
             raise ValueError(f"acquisition batch rejected: {exc}") from exc
-        if self._timing and (entered := event_timing.get()):
-            end = time.time_ns()
-            for batch in batches:
-                if batch.wind_farm_id == self._timing.farm:
-                    self._timing.timing(
-                        device=device_id,
-                        signal="event",
-                        at=entered,
-                        cycle=batch.batch_id,
-                        revision=device_config_id,
-                        verbose=True,
-                        detail={
-                            "callback_ns": str(entered),
-                            "T04": str(end),
-                            "mode": "reliable" if self._needs_ack(batch) else "realtime",
-                            "count": len(batch.layout.names),
-                        },
-                    )
-        elif self._timing and (clock := read_timing.get()):
-            end = time.time_ns()
-            for batch in batches:
-                if batch.wind_farm_id == self._timing.farm:
-                    self._timing.timing(
-                        device=device_id,
-                        signal="read",
-                        at=clock[0],
-                        cycle=batch.batch_id,
-                        revision=device_config_id,
-                        verbose=True,
-                        abnormal=bool(clock[3] or not samples),
-                        detail={
-                            "T02": str(clock[0]),
-                            "T03": str(clock[1]),
-                            "T04": str(end),
-                            "duration_ns": clock[2],
-                            "skipped": clock[3],
-                            "wake_ns": clock[4],
-                            "slot_mono_ns": clock[5],
-                            "validated_mono_ns": clock[6],
-                            "count": len(samples),
-                            "mode": "reliable" if self._needs_ack(batch) else "realtime",
-                        },
-                    )
         queued_at = time.monotonic()
         prefix = f"collector.device.{device_id}.publisher."
         if self._telemetry is not None:
@@ -375,19 +328,6 @@ class CollectorPublisher:
     def _needs_ack(self, batch: PackedFrame) -> bool:
         return self._builder.requires_ack(batch.task_id)
 
-    def _mark_publish(self, batch: PackedFrame, sent_ns: int) -> None:
-        """T05 是调用传输的时刻，返回时间单独保留。"""
-        if self._timing and self._timing.farm == batch.wind_farm_id:
-            self._timing.timing(
-                device=batch.device_id,
-                signal="publish",
-                at=sent_ns,
-                cycle=batch.batch_id,
-                revision=batch.layout.device_config_id,
-                verbose=True,
-                detail={"T05": str(sent_ns), "returned_ns": str(time.time_ns())},
-            )
-
     def _expired(self, batch: PackedFrame) -> bool:
         ttl = batch.max_staleness_ms
         if (
@@ -422,9 +362,7 @@ class CollectorPublisher:
                 "collector.publisher.samples_attempted", len(batch.layout.names)
             )
         if not self._needs_ack(batch):
-            sent_ns = time.time_ns()
             await connection.publish(subject, payload)
-            self._mark_publish(batch, sent_ns)
             self.client_submitted += 1
             if self._telemetry is not None:
                 self._telemetry.increment("collector.publisher.client_submitted")
@@ -433,7 +371,6 @@ class CollectorPublisher:
             # original batch_id. PubAck is the only publication confirmation.
             started = time.monotonic()
             stream = connection.jetstream()
-            sent_ns = time.time_ns()
             await stream.publish(
                 subject,
                 payload,
@@ -441,7 +378,6 @@ class CollectorPublisher:
                 headers={"Nats-Msg-Id": batch.batch_id},
             )
             # 统一主题的实时消费者也使用此次调用，不能用 PubAck 时间代替 T05。
-            self._mark_publish(batch, sent_ns)
             if self._telemetry is not None:
                 elapsed = (time.monotonic() - started) * 1000
                 self._telemetry.observe_milliseconds("collector.publisher.puback_ms", elapsed)
@@ -561,8 +497,5 @@ class CollectorPublisher:
                     raise RuntimeError("Collector NATS connection did not close") from exc
                 else:
                     self._connection = None
-        if self._timing:
-            await self._timing.close()
-            self._timing = None
         if timed_out:
             raise RuntimeError("Collector shutdown exceeded publication deadline")

@@ -110,6 +110,9 @@ def publish_simulation(
                                 "UPDATE serv_domain_policy SET payload=? WHERE id=?",
                                 (policy.SerializeToString(deterministic=True), key),
                             )
+        from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
         validate_bindings(db)
+        catalog(db, register=True)
     finally:
         db.row_factory = original

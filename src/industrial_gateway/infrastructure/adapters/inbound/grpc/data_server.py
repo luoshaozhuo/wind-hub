@@ -17,7 +17,6 @@ from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as pb
 from contracts import industrial_gateway_pb2_grpc as rpc
 from contracts.scalar_codec import decode_scalar, encode_scalar
-from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.ports.simulation import SimulationInputPort
 from industrial_gateway.application.runtime import GatewayApplicationRuntime, GatewayInstance
 from industrial_gateway.application.simulation import (
@@ -112,24 +111,8 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         )
 
     async def _submit_input(self, command: SimulationCommand) -> SimulationOutcome:
-        begin = time_ns()
+        time_ns()
         outcome = await self._simulation.execute(command)
-        if archive := timing_sink("GATEWAY"):
-            archive.timing(
-                device=command.device_id,
-                signal="simulation",
-                at=begin,
-                command=command.request_id,
-                revision=command.expected_revision,
-                detail={
-                    "G01": str(begin),
-                    "G02": str(time_ns()),
-                    "point": command.point_id,
-                    "step": outcome.effective_step,
-                    "generation_id": outcome.generation_id,
-                },
-                abnormal=not outcome.accepted,
-            )
         return outcome
 
     async def close(self) -> None:
@@ -434,29 +417,6 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             await context.abort(grpc.StatusCode.NOT_FOUND, "Gateway no longer exists")
             raise RuntimeError("abort unexpectedly returned") from None
         # 与更新处于同一事件循环，不再让出执行权。保留未被任何轮询读到的版本。
-        archive = timing_sink("GATEWAY")
-        if archive is not None and archive.mode != "basic":
-            instance = self._runtime.instances[request.gateway_id]
-            config = instance.config
-            if config.protocol == "modbus" and config.settings.control.simulation is not None:
-                updated = {item.variable_id for item in outcomes if item.success}
-                versions: list[tuple[int, int, str]] = []
-                for mapping in config.registers:
-                    if mapping.area == "input" and mapping.point_id in updated:
-                        snapshot = instance.store.read(mapping.point_id)
-                        if snapshot.updated_at is not None:
-                            versions.append(
-                                (mapping.address, snapshot.version, snapshot.updated_at.isoformat())
-                            )
-                for offset in range(0, len(versions), 32):
-                    archive.timing(
-                        device=config.settings.device_id,
-                        signal="modbus_publish",
-                        at=time_ns(),
-                        revision=instance.store.revision,
-                        detail={"address_version_updated_at": versions[offset : offset + 32]},
-                        verbose=True,
-                    )
         response = pb.UpdateVariablesResponse()
         failed = 0
         for item in outcomes:

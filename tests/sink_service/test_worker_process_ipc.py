@@ -140,7 +140,7 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
     for task in dto.deliveries:
         task.collector_task_id = "collect"
         task.model_id = "model-1"
-        task.source_point_group = "all"
+        task.source_point_group = "acquisition"
         if task.delivery_mode == "reliable":
             task.delivery_parameters.add(column="sampling_multiplier").value.sint64_value = 1
             task.delivery_parameters.add(column="source_interval_ms").value.sint64_value = 1000

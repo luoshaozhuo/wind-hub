@@ -246,7 +246,7 @@ def _configure_seed(
             (tdengine_host, tdengine_port, kafka_group, str(data_root), grpc_port),
         )
         connection.execute(
-            "UPDATE inst_sink_ext_kafka SET bootstrap_servers=?, topic=? "
+            "UPDATE inst_sink_ext_kafka SET bootstrap_servers=?, topic=?, partitions=1 "
             "WHERE sink_id='history_kafka'",
             (json.dumps([kafka_servers]), kafka_topic),
         )
@@ -501,6 +501,27 @@ def _iso_us(text: str) -> int:
     return int(parsed.timestamp() * 1_000_000)
 
 
+def _pin_delivery(store: MetadataStore, device: Any, table: Any, task: str = "task") -> None:
+    from contracts import configuration_pb2 as pb
+
+    name = task + "-" + device_config_identity(device, table)
+    definition = pb.FrozenDelivery(
+        delivery_id=name,
+        collector_id="collector",
+        collector_task_id=task,
+        point_group="all",
+        source_point_group="all",
+        data_level="protocol",
+        farm_id=device.farm_id,
+        devices=[device],
+        point_table=table,
+        interval_ms=100,
+        sampling_multiplier=1,
+        sink_id="history_kafka",
+    )
+    store.register_deliveries({name: definition.SerializeToString(deterministic=True)})
+
+
 def _wire_record(
     *,
     table: Any,
@@ -530,11 +551,12 @@ def _wire_record(
         sample_time=ts_text,
         publish_time="2026-12-09T10:00:01Z",
     )
+    payload["delivery_id"] = task_id + "-" + device_config_id
     return KafkaRecord(
         topic="WILL_BE_REPLACED",
         partition=0,
         offset=offset,
-        key=f"{device.farm_id}:{device.device_id}".encode(),
+        key=None,
         value=encode_record(payload),
     )
 
@@ -623,6 +645,8 @@ async def _prepare_chain(
                 point_table_id=table_id,
             )
         )
+        _pin_delivery(metadata, device, table)
+        _pin_delivery(metadata, device, table, "initial")
     finally:
         metadata.close()
 
@@ -1055,6 +1079,7 @@ async def test_full_offline_recovery_chain_a_to_e(
         with MetadataStore(data_root / "storage_metadata.sqlite3") as store:
             resolver = CurrentStorageResolver(directory, store)
             resolver.pin_current((chain.device,), (revised,), frozenset({_FARM}))
+            _pin_delivery(store, chain.device, revised)
             assert resolver.archive.load_device(revised_config).point_table == revised
             assert original.read_bytes() == frozen
 
@@ -1338,6 +1363,7 @@ async def test_old_instance_drain_timeout_never_claims_safety(
                 point_table_id=point_table_identity(table),
             )
         )
+        _pin_delivery(metadata, device, table)
     finally:
         metadata.close()
 
@@ -1442,6 +1468,7 @@ async def test_startup_sigterm_during_native_open_converges(
                 point_table_id=point_table_identity(table),
             )
         )
+        _pin_delivery(metadata, device, table)
     finally:
         metadata.close()
     grpc_port = _free_port()
@@ -1612,6 +1639,7 @@ async def test_formal_600s_capacity_30x500x10hz(
                     point_table_id=table_id,
                 )
             )
+            _pin_delivery(metadata, device, table, "capacity")
     finally:
         metadata.close()
 
@@ -1664,7 +1692,7 @@ async def test_formal_600s_capacity_30x500x10hz(
                         device=device_id,
                         config=config_id,
                         level="protocol",
-                        delivery="history",
+                        delivery="capacity-" + config_id,
                         collector="collector",
                         task="capacity",
                         at=at,
@@ -1679,7 +1707,7 @@ async def test_formal_600s_capacity_30x500x10hz(
                             topic,
                             payload,
                             partition=0,
-                            key=f"{farm}:{device_id}".encode(),
+                            key=None,
                         )
                     )
                 confirmed = await asyncio.gather(*pending)

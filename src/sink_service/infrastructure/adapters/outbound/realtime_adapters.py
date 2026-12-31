@@ -24,7 +24,6 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 from pymodbus.datastore import ModbusServerContext
 
-from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import SubmissionWindow
 from sink_service.domain.value_objects.outcome import BatchOutcome
@@ -49,7 +48,7 @@ def _redis_command(*parts: str | bytes) -> bytes:
     return b"".join(chunks)
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=65536)
 def _quality_key(namespace: str, key: str) -> str:
     """为排序凭据保留独立键空间，避免与包含分隔符的点名冲突。"""
     return f"{namespace}:__wh_quality__:{hashlib.sha256(key.encode()).hexdigest()}"
@@ -72,7 +71,12 @@ for i=1,count do
     local payload,stamp,id,expiry=ARGV[base+1],ARGV[base+2],ARGV[base+3],ARGV[base+4]
     local cur=redis.call('GET',key)
     local previous=cur or redis.call('GET',watermark)
-    local old=previous and cjson.decode(previous)
+    -- 规范 UTC 微秒串固定为 32 字节。仅新鲜的 GOOD 覆盖可跳过旧值反序列化。
+    -- 留值质量记录有额外后缀，等时、倒序、非规范布局均走完整判定。
+    local good=string.find(payload, '"quality":"good"',1,true)
+    local newer=cur and good and string.sub(cur,-50,-35)==',"sample_time":"'
+        and string.sub(cur,-2)=='"}' and string.sub(cur,-34,-3)<stamp
+    local old=previous and not newer and cjson.decode(previous)
     local code=1
     if old then
         local at=old.quality_time or old.sample_time
@@ -90,7 +94,7 @@ for i=1,count do
     if code==1 and expiry~='' and tonumber(expiry)<=now then code=0 end
     if code==1 then
         local retained=false
-        if cur and expiry~='' and not string.find(payload, '"quality":"good"',1,true) then
+        if cur and expiry~='' and not good then
             local incoming=cjson.decode(payload)
             if old.value~=cjson.null and old.point_table_id==incoming.point_table_id
                 and old.data_level==incoming.data_level
@@ -141,7 +145,7 @@ def _bulk(raw: bytes) -> bytes:
     return header + raw + b"\r\n"
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=65536)
 def _encoded_keys(
     namespace: str, farm: str, collector: str, device: str, point: str
 ) -> tuple[bytes, bytes]:
@@ -354,12 +358,12 @@ class RedisOutput:
                 "quality": "bad"
                 if sample.value is None and sample.quality == "good"
                 else sample.quality,
-                "sample_time": timestamp,
                 "publish_time": published,
+                "sample_time": timestamp,
             }
             if isinstance(sample.value, float) and not math.isfinite(sample.value):
                 raise ValueError("nonfinite Redis value")
-            encoded = _REDIS_PAYLOAD.dump_json(payload)
+            encoded = _REDIS_PAYLOAD.serializer.to_json(payload)
             arguments.extend((_bulk(encoded), stamp, _bulk(sample.sample_id.encode()), expiry))
         # EVAL、脚本、键数、会话键和令牌，另加逐点两键四参数。
         return b"".join(
@@ -407,7 +411,6 @@ class RedisOutput:
                 started = time.perf_counter()
                 if not self._authorized():
                     return BatchOutcome((), (), error="Redis grant expired", failed_attempts=1)
-                write_ns = time.time_ns()
                 writer.write(command)
                 async with asyncio.timeout(self._timeout):
                     await writer.drain()
@@ -416,30 +419,17 @@ class RedisOutput:
                     for part in batches:
                         results.extend(await self._integer_array(len(part)))
                 latency_ms = (time.perf_counter() - started) * 1000
-                if sink := timing_sink("SINK"):
-                    ack_ns = time.time_ns()
-                    for dev, bid, rev in {
-                        (x.device_id, x.batch_id, x.point_table_id)
-                        for x in samples
-                        if x.wind_farm_id == sink.farm
-                    }:
-                        sink.timing(
-                            device=dev,
-                            signal="redis_write",
-                            at=write_ns,
-                            cycle=bid,
-                            revision=rev,
-                            verbose=True,
-                            detail={
-                                "T08": str(write_ns),
-                                "T09": str(ack_ns),
-                                "duration_ns": round(latency_ms * 1e6),
-                                "results": {str(i): results.count(i) for i in (-1, 0, 1, 2)},
-                            },
-                        )
                 # A deterministic same-timestamp identity conflict is
                 # settled (not retryable) but never a successful delivery.
                 # Reliable uses the error to transfer it to DLQ.
+                if results.count(1) == len(results):
+                    indexes = tuple(range(len(results)))
+                    return RedisBatchOutcome(
+                        delivered=indexes,
+                        settled=indexes,
+                        successful_attempts=1,
+                        successful_latencies_ms=(latency_ms,),
+                    )
                 if any(status not in (-1, 0, 1, 2) for status in results):
                     # An unexpected script result is not proof of a permanent
                     # business conflict; never send such a message to DLQ.
@@ -520,6 +510,7 @@ class KafkaOutput:
         credential_ref: str = "",
         linger_ms: int = 0,
         max_batch_size: int = 131072,
+        partitions: int = 3,
     ) -> None:
         if not servers or not topic:
             raise ValueError("Kafka brokers and topic must be configured")
@@ -528,9 +519,10 @@ class KafkaOutput:
         if type(max_batch_size) is not int or max_batch_size <= 0:
             raise ValueError("Kafka max_batch_size must be positive")
         self._servers, self._topic = servers, topic
-        self._trace_ack = os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1"
+        self._trace_ack = os.getenv("WIND_HUB_LOG_ACK") == "1"
         self._timeout_ms = timeout_ms
         self._credential_ref = credential_ref
+        self._partitions = partitions
         self._max_batch_size = max_batch_size
         self._linger_ms = linger_ms
         self._producer: Any = None
@@ -660,7 +652,7 @@ class KafkaOutput:
 
         Args:
             payloads: Pre-encoded Kafka records, in source order.
-            key: Immutable device routing key.
+            key: Internal partition identifier, never sent to Kafka.
             stripe: Device lock index.
 
         Returns:
@@ -689,13 +681,19 @@ class KafkaOutput:
                     metadata_started = time.perf_counter()
                     try:
                         async with self._admission.before_submit():
-                            await asyncio.wait_for(
+                            metadata = await asyncio.wait_for(
                                 producer.client._wait_on_metadata(self._topic),
                                 timeout=self._timeout_ms / 1000,
                             )
                     finally:
                         metadata_seconds += time.perf_counter() - metadata_started
-                    partition = producer._partition(self._topic, None, key, None, key, None)
+                    partition = int.from_bytes(key, "big")
+                    if (
+                        len(key) != 2
+                        or partition >= self._partitions
+                        or metadata != set(range(self._partitions))
+                    ):
+                        raise ValueError("Kafka 分区布局不匹配，须排空并协调切换")
                     self._partition_cache[key] = partition
                     if len(self._partition_cache) > 10000:
                         self._partition_cache.popitem(last=False)
@@ -756,9 +754,7 @@ class KafkaOutput:
                 # Include conservative per-record framing overhead: the actual
                 # BatchBuilder remains authoritative for exact capacity.
                 queued_bytes = sum(
-                    len(request.key) + len(payload) + 64
-                    for request in queue
-                    for payload in request.payloads
+                    len(payload) + 64 for request in queue for payload in request.payloads
                 )
                 if queued_bytes < self._max_batch_size:
                     await asyncio.sleep(self._linger_ms / 1000)
@@ -856,7 +852,7 @@ class KafkaOutput:
             for request in requests:
                 begin = 0
                 for index, payload in enumerate(request.payloads):
-                    if builder.append(key=request.key, value=payload, timestamp=None) is not None:
+                    if builder.append(key=None, value=payload, timestamp=None) is not None:
                         continue
                     if index > begin:
                         members.append((request, begin, index))
@@ -866,7 +862,7 @@ class KafkaOutput:
                     builder = producer.create_batch()
                     members = []
                     begin = index
-                    if builder.append(key=request.key, value=payload, timestamp=None) is None:
+                    if builder.append(key=None, value=payload, timestamp=None) is None:
                         raise ValueError("Kafka record exceeds configured batch capacity")
                 members.append((request, begin, len(request.payloads)))
             if members:

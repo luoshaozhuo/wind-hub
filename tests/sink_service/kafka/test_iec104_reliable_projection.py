@@ -9,7 +9,6 @@ import pytest
 
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
-from core.domain.ordered_record import OrderedRecord
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.reliable_runtime import (
     CurrentReliableDeliveryRuntime,
@@ -31,7 +30,7 @@ def _table(protocol: str = "iec104") -> pb.RuntimePointTable:
         point.point_name = name
         point.raw_dtype = dtype
         point.dtype = dtype
-        point.point_groups.append("all")
+        point.point_groups.extend(("all", "acquisition"))
         field = point.protocol_address_fields.add()
         field.column = "type"
         field.value.string_value = kind
@@ -89,7 +88,10 @@ def _runtime(table: pb.RuntimePointTable) -> CurrentReliableDeliveryRuntime:
     runtime._data_level = "protocol"
     runtime._columns = {}
     runtime._selector = {"point_group": "all", "collector_task_id": "collect"}
-    runtime._reliable = {"max_record_bytes": 131072}
+    runtime._batch_bytes = 131072
+    runtime._indices = {"WTG_I104_SIM": 0}
+    runtime._sources = {}
+    runtime._preload(_batch().device_config_id, _batch().point_table_id)
     return runtime
 
 
@@ -111,7 +113,9 @@ async def test_stock_mixed_iec104_gi_batch_encodes_real_kafka_wide_row() -> None
     batch = _batch()
     payloads = await _runtime(_table())._encode_kafka_wide(batch, batch.samples)
     assert len(payloads) == 1
-    record = OrderedRecord.decode(payloads[0])
+    from tests.support.kafka_wire import decoded
+
+    record = decoded(payloads[0], batch, delivery="delivery-rel")
     assert record.identity.device_config_id == batch.device_config_id
     names = sorted(_historical_readable_points(_table()))
     assert names == ["frequency", "power", "running"]
@@ -138,7 +142,7 @@ def test_conflicting_iec104_asdu_declarations_are_rejected() -> None:
         _historical_readable_points(table)
 
 
-async def test_reuse_only_columns_and_revalidate_archive() -> None:
+async def test_preload_frozen_columns_and_revalidate_on_reload() -> None:
     batch = _batch()
     runtime = _runtime(_table())
     first = await runtime._encode_kafka_wide(batch, batch.samples)
@@ -154,5 +158,6 @@ async def test_reuse_only_columns_and_revalidate_archive() -> None:
         raise FileNotFoundError
 
     runtime._archive = SimpleNamespace(load=missing)  # type: ignore[assignment]
+    assert await runtime._encode_kafka_wide(batch, batch.samples) == first
     with pytest.raises(ValueError, match="historical semantic binding"):
-        await runtime._encode_kafka_wide(batch, batch.samples)
+        runtime._preload(batch.device_config_id, batch.point_table_id)

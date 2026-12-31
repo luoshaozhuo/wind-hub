@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import time
 
-from core.application import records
-from core.configuration.run_records import identity
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import OutputQuota
 from sink_service.application.ports.reliable import ReliableOutput
@@ -61,27 +58,6 @@ class SharedKafkaOutput:
         return await self._quota.run(self._sink_id, lambda: self._writer.write_batch(samples))
 
     async def write_encoded_batch(
-        self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
-    ) -> BatchOutcome:
-        begin = time.monotonic_ns()
-        at = time.time_ns() // 1000
-        outcome = await self._forward(payloads, key=key, stripe=stripe)
-        if records.enabled():
-            records.capture(
-                lambda target: target.submit(
-                    at,
-                    (
-                        identity(key.hex(), 31),
-                        identity(self._sink_id, 31),
-                        len(payloads),
-                        int(not outcome.error),
-                        (time.monotonic_ns() - begin) // 1000,
-                    ),
-                )
-            )
-        return outcome
-
-    async def _forward(
         self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
     ) -> BatchOutcome:
         if self._references <= 0:

@@ -50,10 +50,10 @@ describe('configuration relationship map', () => {
       pt_business_point: 449,
       pt_set: 11,
       pt_point: 288,
-      pt_group: 13,
+      pt_group: 13 + 1,
       pt_table: 10,
       pt_member: 542,
-      pt_point_group: 515,
+      pt_point_group: 515 + 272,
       pt_point_ext_ads: 123,
       pt_point_ext_modbus: 161,
       pt_point_ext_iec104: 4,
@@ -207,6 +207,10 @@ describe('configuration relationship map', () => {
     expect(status('quantities').count).toBe(80)
     expect(status('business').count).toBe(449)
     expect(status('sets').state).toBe('empty')
+    const reserved = await getTable(file, 'pt_group', '', '', 1)
+    expect(reserved.data.map((row) => row.group)).toEqual(['acquisition'])
+    expect(status('points')).toMatchObject({ state: 'blocked', missing: ['sets'] })
+    totals.pt_group = 0
     expect(status('points')).toMatchObject({ state: 'blocked', missing: ['sets', 'pointGroups'] })
     expect(status('tables')).toMatchObject({ state: 'blocked', missing: ['points'] })
     totals.pt_table = 1

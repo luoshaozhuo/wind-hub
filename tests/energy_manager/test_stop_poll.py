@@ -97,8 +97,10 @@ async def test_missing_snapshot_retains_read_interval_and_skipped_slot(monkeypat
         watch=AsyncMock(),
         targets=Mock(),
     )
-    monkeypatch.setattr(cycle_runner.records, "enabled", lambda: False)
-    runner._archive = Mock()
+    from core.configuration.record_catalog import Task
+
+    receiver = Mock(devices=())
+    monkeypatch.setattr(cycle_runner.records, "_current", receiver)
     runner._read_snapshot = AsyncMock(return_value=None)
     runner._ingest_snapshot = Mock()
     decision = Mock(
@@ -114,6 +116,8 @@ async def test_missing_snapshot_retains_read_interval_and_skipped_slot(monkeypat
         runner._stop.set()
         return Mock(
             decisions=(decision,),
+            farm_samples={},
+            current_request="",
             errors=(),
             channels=(),
             late_receipts=(),
@@ -125,7 +129,11 @@ async def test_missing_snapshot_retains_read_interval_and_skipped_slot(monkeypat
     runner._cycle = Mock(execute=execute)
     runner._cycle.next_due.return_value = 0
     await asyncio.wait_for(runner._loop(), timeout=1)
-    detail = runner._archive.timing.call_args.kwargs["detail"]
+    receiver.submit.assert_called_once()
+    start, values, _ = receiver.submit.call_args.args
+    layout = Task(role="energy-manager", task=1, revision="r").layout()
+    detail = layout.decode(layout.encode(start, 1, start, values))
+    assert detail["slot_index"] == 2455
     assert detail["skipped_before"] == 1 and detail["snapshot_unavailable"]
     assert detail["wake_ns"] <= detail["snapshot_start_ns"] <= detail["snapshot_end_ns"]
     assert detail["snapshot_end_ns"] <= detail["execute_start_ns"] <= detail["execute_end_ns"]

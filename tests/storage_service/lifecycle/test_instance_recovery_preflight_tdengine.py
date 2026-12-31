@@ -16,6 +16,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -48,7 +49,7 @@ from storage_service.infrastructure.instance_recovery_preflight import (
 from tests.fixtures.services import r5_stack
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, point_entry, routed
 
 pytestmark = [
     pytest.mark.module,
@@ -74,7 +75,12 @@ def stack() -> Iterator[R5Stack]:
         r5_stack.down_stack(value)
 
 
+_ROUTES: dict[str, Any] = {}
+
+
 class _Resolver:
+    routes = _ROUTES
+
     def __init__(self, schemas: dict[str, WideSchema]) -> None:
         self._schemas = schemas
 
@@ -247,8 +253,8 @@ async def test_genuine_three_evidence_joint_preflight_and_tamper_rejection(
                         topic=topic,
                         partition=0,
                         offset=0,
-                        key=f"{farm}:{device.device_id}".encode(),
-                        value=encode_record(payload),
+                        key=None,
+                        value=routed(payload, _ROUTES, 0),
                     )
                 ],
             )

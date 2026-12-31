@@ -213,20 +213,24 @@ class _SerializedTarget:
                 return await send(samples)
             begin = time.monotonic_ns()
             at = time.time_ns() // 1000
-            outcome = await send(samples)
-            records.capture(
-                lambda target: target.submit(
-                    at,
-                    (
-                        identity(samples[0].collector_id, 31),
-                        identity(self._sink_id, 31),
-                        len(samples),
-                        int(not outcome.error),
-                        (time.monotonic_ns() - begin) // 1000,
-                    ),
+            success = 0
+            try:
+                outcome = await send(samples)
+                success = int(not outcome.error and len(outcome.delivered) == len(samples))
+                return outcome
+            finally:
+                records.capture(
+                    lambda target: target.submit(
+                        at,
+                        (
+                            identity(samples[0].collector_id, 31),
+                            identity(self._sink_id, 31),
+                            len(samples),
+                            success,
+                            (time.monotonic_ns() - begin) // 1000,
+                        ),
+                    )
                 )
-            )
-            return outcome
 
         async def write() -> BatchOutcome:
             if self._quota is None:
@@ -335,7 +339,10 @@ class CurrentSinkRealtime:
             if table is None or table.protocol != device.protocol:
                 raise ValueError("Sink Device lacks its authoritative PointTable")
             names = frozenset(
-                point.point_name for point in table.points if point_group in point.point_groups
+                point.point_name
+                for point in table.points
+                if "acquisition" in point.point_groups
+                and (point_group == "all" or point_group in point.point_groups)
             )
             if not names:
                 raise ValueError("Sink Delivery selected an empty Device PointGroup")

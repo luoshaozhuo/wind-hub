@@ -110,7 +110,7 @@ def collector_observation(manifest: dict[str, Any], segment: dict[str, Any]) -> 
         and t.requires_ack
         and t.model_id == device.model_id
         and t.device_group == device.group
-        and t.point_group == "all"
+        and t.point_group == "acquisition"
     ]
     assert len(owners) == 1, "BLOCKED: expected one acknowledged acquisition task"
     expected = frame.subject(dto.farm.farm_id, collector["service_id"], owners[0].id, device_id)
@@ -118,7 +118,11 @@ def collector_observation(manifest: dict[str, Any], segment: dict[str, Any]) -> 
     (table,) = (t for t in dto.point_tables if t.table_name == device.point_table_name)
     names = tuple(
         sorted(
-            (p.point_name for p in table.points if historical_point_readable(table.protocol, p)),
+            (
+                p.point_name
+                for p in table.points
+                if "acquisition" in p.point_groups and historical_point_readable(table.protocol, p)
+            ),
             key=str.encode,
         )
     )

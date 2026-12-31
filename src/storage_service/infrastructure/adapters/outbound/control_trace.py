@@ -117,7 +117,6 @@ class ArchiveItem(NamedTuple):
     digest: str
     tags: str
     body: str
-    timing: bool
 
     @classmethod
     def prepare(cls, item: pb.ControlRecord) -> ArchiveItem:
@@ -131,7 +130,6 @@ class ArchiveItem(NamedTuple):
             digest,
             tags,
             body,
-            item.stage.endswith("_timing"),
         )
 
 
@@ -144,31 +142,6 @@ def _record(row: tuple[Any, ...]) -> pb.ControlRecord:
     if hashlib.sha256(record.SerializeToString(deterministic=True)).hexdigest() != row[-1]:
         raise RuntimeError("control evidence digest mismatch")
     return record
-
-
-class _SequenceWindow:
-    """仅跳过独占写入期间可证明未落库的序号，窗口之外保守回查。"""
-
-    __slots__ = ("floor", "seen")
-    _WIDTH = 65_536
-
-    def __init__(self, floor: int) -> None:
-        self.floor = floor
-        self.seen = 0
-
-    def requires_lookup(self, number: int) -> bool:
-        index = number - self.floor - 1
-        return index < 0 or (index < self._WIDTH and bool((self.seen >> index) & 1))
-
-    def observe(self, numbers: list[int]) -> None:
-        # 大跳号也只移动固定宽度，避免按外部序号分配内存。
-        shift = max(numbers) - self.floor - self._WIDTH
-        if shift > 0:
-            self.seen >>= min(shift, self._WIDTH)
-            self.floor += shift
-        for number in numbers:
-            if number > self.floor:
-                self.seen |= 1 << (number - self.floor - 1)
 
 
 class ControlTrace:
@@ -191,7 +164,6 @@ class ControlTrace:
         self._lock = threading.Lock()
         self._last = -1
         self._tables: set[str] = set()
-        self._sequences: dict[tuple[str, str], _SequenceWindow] = {}
 
     def _open(self, db: Any) -> None:
         if self._last >= 0:
@@ -214,9 +186,7 @@ class ControlTrace:
             self._open(db)
             records = batch.records if isinstance(batch, pb.ControlBatch) else batch
             for offset in range(0, len(records), 128):
-                sequences: dict[tuple[str, str], list[int]] = {}
                 groups: dict[tuple[str, str], list[tuple[int, str, str, str, str]]] = {}
-                timing = True
                 for item in records[offset : offset + 128]:
                     index = len(ack.item_status)
                     ack.item_status.append("invalid")
@@ -225,39 +195,16 @@ class ControlTrace:
                             item if isinstance(item, ArchiveItem) else ArchiveItem.prepare(item)
                         )
                     except ValueError:
-                        timing = False
                         continue
-                    timing = timing and prepared.timing
-                    sequences.setdefault(prepared.identity, []).append(prepared.seq)
                     groups.setdefault(prepared.identity, []).append(
                         (index, prepared.evidence, prepared.digest, prepared.tags, prepared.body)
                     )
                 blocks: dict[str, list[str]] = {}
-                confirmed: dict[tuple[str, str], _SequenceWindow] = {}
                 pending_keys: dict[str, dict[str, list[str]]] = {}
                 for identity, entries in groups.items():
                     farm, instance = identity
                     lease.remaining()
-                    scope = f"farm_id={_literal(farm)} AND instance_id={_literal(instance)}"
-                    # 同一服务独占写入。先撤销水位，部分写入或未知结果后必须从库重建。
-                    window = self._sequences.pop(identity, None)
-                    lookup = entries
-                    if timing:
-                        if window is None:
-                            maxima = list(
-                                db.query(f"SELECT MAX(seq) FROM {self._stable} WHERE {scope}")
-                            )
-                            window = _SequenceWindow(int(maxima[0][0] or 0) if maxima else 0)
-                        numbers = sequences[identity]
-                        lookup = [
-                            entry
-                            for number, entry in zip(numbers, entries, strict=True)
-                            if window.requires_lookup(number)
-                        ]
-                        window.observe(numbers)
-                        confirmed[identity] = window
-                    if lookup:
-                        pending_keys.setdefault(farm, {})[instance] = [entry[1] for entry in lookup]
+                    pending_keys.setdefault(farm, {})[instance] = [entry[1] for entry in entries]
                 # 同一风场每页一次回查。以返回行的实例和证据键共同定位，禁止跨实例确认。
                 history: dict[tuple[str, str], dict[str, str]] = {}
                 for farm, requests in pending_keys.items():
@@ -312,9 +259,6 @@ class ControlTrace:
                     if len(self._tables) + len(created) > 4096:
                         self._tables.clear()
                     self._tables.update(created)
-                if len(self._sequences) + len(confirmed) > 4096:
-                    self._sequences.clear()
-                self._sequences.update(confirmed)
         return ack
 
     def _insert(self, db: Any, sql: str, expected: int) -> None:
@@ -369,16 +313,11 @@ class ControlTrace:
             f"AND ((source_ns>={query.from_ns} AND source_ns<{query.to_ns}) OR "
             f"(source_ns IS NULL AND received_ns>={query.from_ns} AND received_ns<{query.to_ns}))"
         )
-        if query.timing_only and query.include_timing:
-            raise ValueError("conflicting timing filters")
-        if coverage and (query.timing_only or query.include_timing):
-            raise ValueError("timing is not sample coverage")
-        if not query.include_timing:
-            timing = (
-                "('collector_timing','sink_timing','em_timing',"
-                "'commander_timing','gateway_timing','generator_timing')"
-            )
-            where += (" AND stage IN " if query.timing_only else " AND stage NOT IN ") + timing
+        # 已归档的独立诊断阶段不得进入控制业务证据和覆盖率。
+        where += (
+            " AND stage NOT IN ('collector_timing','sink_timing','em_timing',"
+            "'commander_timing','gateway_timing','generator_timing')"
+        )
         for field in ("stage", "cycle_id", "request_id", "command_id"):
             if query.HasField(field):
                 text = getattr(query, field)

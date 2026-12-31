@@ -95,6 +95,10 @@ def build(source: Path, output: Path, revision: str) -> dict[str, object]:
                                 rows,
                             )
                     clean.execute(
+                        'INSERT INTO pt_group ("group",description) VALUES (?,?)',
+                        ("acquisition", "采集点"),
+                    )
+                    clean.execute(
                         "INSERT INTO serv_configuration VALUES ("
                         + ",".join("?" * len(BOOTSTRAP))
                         + ")",
@@ -111,7 +115,9 @@ def build(source: Path, output: Path, revision: str) -> dict[str, object]:
                     if stable_rows(clean, table) != rows:
                         raise ValueError(f"Release seed mismatch: {table}")
                 non_seed = [
-                    name for name in tables if name not in seeds and name != "serv_configuration"
+                    name
+                    for name in tables
+                    if name not in seeds and name not in ("serv_configuration", "pt_group")
                 ]
                 for table in non_seed:
                     if clean.execute(f"SELECT count(*) FROM {ident(table)}").fetchone() != (0,):
@@ -129,7 +135,7 @@ def build(source: Path, output: Path, revision: str) -> dict[str, object]:
             for kind in ("table", "view", "trigger", "index")
         },
         "seed_rows": {table: len(rows) for table, rows in seeds.items()},
-        "bootstrap_rows": {"serv_configuration": 1},
+        "bootstrap_rows": {"serv_configuration": 1, "pt_group": 1},
         "empty_tables": non_seed,
     }
 

@@ -848,7 +848,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "CMD-TC-02": (
             "tests/commander/execution/test_protocol_process.py",
-            "tests/cross_module/test_trace_handoff.py",
+            "tests/core/lifecycle/test_run_records.py",
             "tests/commander/admission/test_request_idempotency_real_sqlite.py",
             "tests/commander/execution/test_queued_executor.py",
             "tests/commander/safety/test_sqlite_writer_concurrency.py",

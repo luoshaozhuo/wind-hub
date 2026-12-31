@@ -40,7 +40,6 @@ from storage_service.infrastructure.adapters.inbound.grpc_server import (
     AuthorizationPolicy,
     StorageServicer,
 )
-from storage_service.infrastructure.adapters.inbound.timing_consumer import run_consumer
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
@@ -91,7 +90,7 @@ def _reload_manager(
             candidate.config.storage.devices,
             candidate.config.storage.point_tables,
             frozenset(plan.farms),
-            tuple(candidate.config.storage.projections),
+            tuple(candidate.config.storage.history),
         )
         return candidate
 
@@ -103,17 +102,18 @@ def _reload_manager(
             await resolve_periods(
                 bootstrap,
                 candidate,
-                os.getenv("WIND_HUB_TRACE_EM_ID", ""),
-                os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
+                os.getenv("WIND_HUB_CONTROL_EM_ID", ""),
+                os.getenv("WIND_HUB_CONTROL_FARM_ID", ""),
             )
             if periods is not None
             else {}
         )
-        resolver.pin_current(
+        await asyncio.to_thread(
+            resolver.pin_current,
             candidate.config.storage.devices,
             candidate.config.storage.point_tables,
             frozenset(plan.farms),
-            tuple(candidate.config.storage.projections),
+            tuple(candidate.config.storage.history),
         )
 
         if periods is not None:
@@ -166,12 +166,19 @@ async def serve() -> None:
 
     with MetadataStore(data_root / "storage_metadata.sqlite3") as metadata:
         metadata.interrupt_unfinished()
-        resolver = CurrentStorageResolver(data_root / "semantic-bindings", metadata)
-        resolver.pin_current(
+        resolver = CurrentStorageResolver(
+            data_root / "semantic-bindings",
+            metadata,
+            partitions=config.kafka.partitions,
+            type_mapping=config.tdengine.type_mapping,
+        )
+        await asyncio.to_thread(resolver.preload_history)
+        await asyncio.to_thread(
+            resolver.pin_current,
             initial.config.storage.devices,
             initial.config.storage.point_tables,
             frozenset(plan.farms),
-            tuple(initial.config.storage.projections),
+            tuple(initial.config.storage.history),
         )
         metrics = StorageRuntimeMetrics()
         backend = TDengineBackend(config=config, metadata=metadata)
@@ -268,8 +275,8 @@ async def serve() -> None:
             periods = await resolve_periods(
                 bootstrap,
                 initial,
-                os.getenv("WIND_HUB_TRACE_EM_ID", ""),
-                os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
+                os.getenv("WIND_HUB_CONTROL_EM_ID", ""),
+                os.getenv("WIND_HUB_CONTROL_FARM_ID", ""),
             )
             manager = _reload_manager(
                 bootstrap, initial, config, plan, data_root, resolver, periods
@@ -315,16 +322,6 @@ async def serve() -> None:
             )
             if server.add_insecure_port(bind_endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
-            timing = asyncio.create_task(
-                run_consumer(
-                    backend,
-                    storage_rpc.trace,
-                    set(config.allowed_wind_farms),
-                    config.service_id,
-                    stop=stop,
-                ),
-                name="timing-consumer",
-            )
             server_started = False
             ingestion_task: asyncio.Task[None] | None = None
             waiter: asyncio.Task[bool] | None = None
@@ -347,7 +344,6 @@ async def serve() -> None:
                 started = loop.time()
                 deadline = started + config.kafka.shutdown_drain_timeout_ms / 1000
                 _LOG.info("Storage stopping consumers")
-                timing.cancel()
                 consumer.request_stop()
                 if faulthandler.is_enabled():
                     faulthandler.dump_traceback_later(10)
@@ -372,14 +368,6 @@ async def serve() -> None:
                     await consumer.stop()
                 _LOG.info("Storage ingestion stopped elapsed=%.3f", loop.time() - started)
                 await tasks.close()
-                # 限时回收时标任务，禁止在后端关闭后重新订阅。
-                _, pending = await asyncio.wait({timing}, timeout=max(0.0, deadline - loop.time()))
-                if pending:
-                    timing.print_stack()
-                    timing.cancel()
-                    raise RuntimeError("Storage timing consumer did not stop")
-                await asyncio.gather(timing, return_exceptions=True)
-                _LOG.info("Storage timing stopped elapsed=%.3f", loop.time() - started)
         finally:
             try:
                 await backend.close()

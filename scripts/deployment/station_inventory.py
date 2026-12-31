@@ -107,6 +107,9 @@ def preview(
                             "UPDATE task_delivery SET enabled=0 WHERE collector_task_id=?", (task,)
                         )
                         db.execute("UPDATE task_collector SET enabled=0 WHERE id=?", (task,))
+                    from scripts.deployment.rebind import rebind
+
+                    rebind(db, "-field")
                     validate_bindings(db)
                     if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute(
                         "PRAGMA integrity_check"

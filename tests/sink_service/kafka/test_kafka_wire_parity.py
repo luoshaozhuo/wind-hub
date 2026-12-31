@@ -8,13 +8,12 @@ import pytest
 
 from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch, SampleItem
-from core.domain.ordered_record import OrderedRecord
 from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 from tests.support.frame import layout, roundtrip, route
-from tests.support.kafka_wire import binary_record
+from tests.support.kafka_wire import binary_record, decoded, single
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -99,6 +98,7 @@ def _encode(
     return encode_kafka_wide(
         project_cycle(batch, batch.samples, level, projection),
         delivery_id="history",
+        device_index=0,
         device_config_id=CONFIG_ID,
         # point_id 始终是源物理点身份；BUSINESS 业务身份只进 business_point_id。
         physical_points=("p000",),
@@ -113,10 +113,10 @@ def test_wide_protocol_bytes_match_independent_reference(
     sample_time: datetime,
 ) -> None:
     batch = _batch(value, sample_time)
-    decoded = roundtrip(batch)
-    data = _encode(decoded, declared_type=_declared_type(value))
+    source = roundtrip(batch)
+    data = _encode(source, declared_type=_declared_type(value))
     delta = sample_time - datetime(1970, 1, 1, tzinfo=UTC)
-    assert data == binary_record(
+    assert single(data) == binary_record(
         farm=FARM,
         device=DEVICE,
         config=CONFIG_ID,
@@ -128,7 +128,7 @@ def test_wide_protocol_bytes_match_independent_reference(
         values=[value],
         qualities=["good"],
     )
-    row = WideRecord.from_wire(data, physical_points=("p000",))
+    row = WideRecord.from_ordered(decoded(data, batch), ("p000",))
     assert row.values == (value,)
     assert type(row.values[0]) is type(value)
 
@@ -136,10 +136,10 @@ def test_wide_protocol_bytes_match_independent_reference(
 def test_header_does_not_repeat_point_metadata() -> None:
     data = _encode(_batch(1.5, NOW))
     assert b"p000" not in data and b"s-parity" not in data
-    h = OrderedRecord.decode(data)
+    h = decoded(data, _batch(1.5, NOW))
     assert h.delivery == "history" and h.task == "task-r9" and h.collector == "collector-1"
     assert h.identity.device_id == DEVICE and h.identity.device_config_id == CONFIG_ID
-    assert h.encode() == data
+    assert CONFIG_ID.encode() not in data and DEVICE.encode() not in data
 
 
 def test_protocol_rejects_business_projection() -> None:
@@ -171,7 +171,7 @@ def test_business_projection_uses_business_point_identity() -> None:
         ),
     }
     raw = _encode(batch, level="business", projection=projection)
-    parsed = OrderedRecord.decode(raw).business(
+    parsed = decoded(raw, batch, "business").business(
         {"p000": ("bp.p000", "kilowatt")}, POINT_TABLE, "wind_turbine"
     )
     assert tuple(parsed.points) == ("p000",)
@@ -179,7 +179,7 @@ def test_business_projection_uses_business_point_identity() -> None:
     assert entry["point_id"] == "p000"
     assert entry["business_point_id"] == "bp.p000"
     assert entry["unit"] == "kilowatt"
-    row = WideRecord.from_wire(raw, physical_points=("p000",))
+    row = WideRecord.from_ordered(decoded(raw, batch, "business"), ("p000",))
     assert row.values == (2.5,)
     assert row.point_ids == ("p000",)
 

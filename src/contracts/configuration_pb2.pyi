@@ -1657,6 +1657,7 @@ class RuntimeDeliveryTask(_message.Message):
     MODEL_ID_FIELD_NUMBER: _builtins.int
     SOURCE_POINT_GROUP_FIELD_NUMBER: _builtins.int
     SOURCE_REQUIRES_ACK_FIELD_NUMBER: _builtins.int
+    DEVICE_ORDER_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     sink_service_id: _builtins.str
     collector_id: _builtins.str
@@ -1673,6 +1674,8 @@ class RuntimeDeliveryTask(_message.Message):
     source_requires_ack: _builtins.bool
     @_builtins.property
     def delivery_parameters(self) -> _containers.RepeatedCompositeFieldContainer[Global___ScalarField]: ...
+    @_builtins.property
+    def device_order(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
         *,
@@ -1691,10 +1694,11 @@ class RuntimeDeliveryTask(_message.Message):
         model_id: _builtins.str = ...,
         source_point_group: _builtins.str = ...,
         source_requires_ack: _builtins.bool = ...,
+        device_order: _abc.Iterable[_builtins.str] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "collector_task_id", b"collector_task_id", "data_level", b"data_level", "delivery_mode", b"delivery_mode", "delivery_parameters", b"delivery_parameters", "device_group", b"device_group", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id", "model_id", b"model_id", "point_group", b"point_group", "sink_id", b"sink_id", "sink_service_id", b"sink_service_id", "source_point_group", b"source_point_group", "source_requires_ack", b"source_requires_ack"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "collector_task_id", b"collector_task_id", "data_level", b"data_level", "delivery_mode", b"delivery_mode", "delivery_parameters", b"delivery_parameters", "device_group", b"device_group", "device_order", b"device_order", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id", "model_id", b"model_id", "point_group", b"point_group", "sink_id", b"sink_id", "sink_service_id", b"sink_service_id", "source_point_group", b"source_point_group", "source_requires_ack", b"source_requires_ack"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1929,29 +1933,60 @@ class SinkRuntimeConfig(_message.Message):
 Global___SinkRuntimeConfig: _TypeAlias = SinkRuntimeConfig  # noqa: Y015
 
 @_typing.final
-class StorageProjection(_message.Message):
+class FrozenDelivery(_message.Message):
+    """按分发任务永久保存的解释字典，设备顺序即零基索引。"""
+
     DESCRIPTOR: _descriptor.Descriptor
 
-    DEVICE_ID_FIELD_NUMBER: _builtins.int
-    POINT_GROUP_FIELD_NUMBER: _builtins.int
     DELIVERY_ID_FIELD_NUMBER: _builtins.int
-    device_id: _builtins.str
-    point_group: _builtins.str
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    COLLECTOR_ID_FIELD_NUMBER: _builtins.int
+    COLLECTOR_TASK_ID_FIELD_NUMBER: _builtins.int
+    POINT_GROUP_FIELD_NUMBER: _builtins.int
+    DATA_LEVEL_FIELD_NUMBER: _builtins.int
+    INTERVAL_MS_FIELD_NUMBER: _builtins.int
+    SAMPLING_MULTIPLIER_FIELD_NUMBER: _builtins.int
+    DEVICES_FIELD_NUMBER: _builtins.int
+    POINT_TABLE_FIELD_NUMBER: _builtins.int
+    SOURCE_POINT_GROUP_FIELD_NUMBER: _builtins.int
+    SINK_ID_FIELD_NUMBER: _builtins.int
     delivery_id: _builtins.str
+    farm_id: _builtins.str
+    collector_id: _builtins.str
+    collector_task_id: _builtins.str
+    point_group: _builtins.str
+    data_level: _builtins.str
+    interval_ms: _builtins.int
+    sampling_multiplier: _builtins.int
+    source_point_group: _builtins.str
+    sink_id: _builtins.str
+    @_builtins.property
+    def devices(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeDevice]: ...
+    @_builtins.property
+    def point_table(self) -> Global___RuntimePointTable: ...
     def __init__(
         self,
         *,
-        device_id: _builtins.str = ...,
-        point_group: _builtins.str = ...,
         delivery_id: _builtins.str = ...,
+        farm_id: _builtins.str = ...,
+        collector_id: _builtins.str = ...,
+        collector_task_id: _builtins.str = ...,
+        point_group: _builtins.str = ...,
+        data_level: _builtins.str = ...,
+        interval_ms: _builtins.int = ...,
+        sampling_multiplier: _builtins.int = ...,
+        devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
+        point_table: Global___RuntimePointTable | None = ...,
+        source_point_group: _builtins.str = ...,
+        sink_id: _builtins.str = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["point_table", b"point_table"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["delivery_id", b"delivery_id", "device_id", b"device_id", "point_group", b"point_group"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "collector_task_id", b"collector_task_id", "data_level", b"data_level", "delivery_id", b"delivery_id", "devices", b"devices", "farm_id", b"farm_id", "interval_ms", b"interval_ms", "point_group", b"point_group", "point_table", b"point_table", "sampling_multiplier", b"sampling_multiplier", "sink_id", b"sink_id", "source_point_group", b"source_point_group"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___StorageProjection: _TypeAlias = StorageProjection  # noqa: Y015
+Global___FrozenDelivery: _TypeAlias = FrozenDelivery  # noqa: Y015
 
 @_typing.final
 class StorageRuntimeConfig(_message.Message):
@@ -1963,7 +1998,7 @@ class StorageRuntimeConfig(_message.Message):
     KAFKA_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
     POINT_TABLES_FIELD_NUMBER: _builtins.int
-    PROJECTIONS_FIELD_NUMBER: _builtins.int
+    HISTORY_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def service(self) -> Global___RuntimeServiceBase: ...
     @_builtins.property
@@ -1977,7 +2012,7 @@ class StorageRuntimeConfig(_message.Message):
     @_builtins.property
     def point_tables(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimePointTable]: ...
     @_builtins.property
-    def projections(self) -> _containers.RepeatedCompositeFieldContainer[Global___StorageProjection]: ...
+    def history(self) -> _containers.RepeatedCompositeFieldContainer[Global___FrozenDelivery]: ...
     def __init__(
         self,
         *,
@@ -1987,11 +2022,11 @@ class StorageRuntimeConfig(_message.Message):
         kafka: Global___RuntimeSinkTarget | None = ...,
         devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
         point_tables: _abc.Iterable[Global___RuntimePointTable] | None = ...,
-        projections: _abc.Iterable[Global___StorageProjection] | None = ...,
+        history: _abc.Iterable[Global___FrozenDelivery] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["kafka", b"kafka", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farms", b"farms", "kafka", b"kafka", "point_tables", b"point_tables", "projections", b"projections", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farms", b"farms", "history", b"history", "kafka", b"kafka", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

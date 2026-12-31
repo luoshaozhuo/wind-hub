@@ -31,6 +31,7 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
+from core.domain.history_batch import partition
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
@@ -72,7 +73,7 @@ def _historical_readable_points(table: pb.RuntimePointTable) -> frozenset[str]:
     return frozenset(
         point.point_name
         for point in table.points
-        if historical_point_readable(table.protocol, point)
+        if "acquisition" in point.point_groups and historical_point_readable(table.protocol, point)
     )
 
 
@@ -122,6 +123,9 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._data_level = delivery.data_level
         self._archive = archive
         self._columns: dict[tuple[str, str], _HistoryColumns] = {}
+        self._sources: dict[tuple[str, str], tuple[str, str, str]] = {}
+        for layout in (layouts or {}).values():
+            self._preload(layout.device_config_id, layout.point_table_id)
         self._config_hash = source.config_hash
         settings = source.service_settings
         super().__init__(self)
@@ -170,7 +174,28 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             / (delivery.options["source_interval_ms"] * delivery.options["sampling_multiplier"])
         )
         self.buffer = HistoryBuffer(Budget.allocate(settings, self.demand, self.demand))
+        count = ext.get("partitions", 3)
+        self._batch = ext.get("batch", 128)
+        self._batch_bytes = ext.get("max_batch_bytes", 131072)
+        self._linger_ms = ext.get("linger_ms", 5)
+        if any(
+            type(x) is not int for x in (count, self._batch, self._batch_bytes, self._linger_ms)
+        ) or not (
+            1 <= self._batch <= 65535
+            and 1024 <= self._batch_bytes <= 1048576
+            and 0 <= self._linger_ms <= 60000
+        ):
+            raise ValueError("历史合批参数无效")
+        order = delivery.device_order
+        if len(set(order)) != len(order) or not points_by_device.keys() <= set(order):
+            raise ValueError("历史设备索引无效")
+        self._indices = {name: i for i, name in enumerate(order)}
+        self._selector["partitions"] = {
+            name: partition(source.farm_id, name, count) for name in order
+        }
         self._adapter = KafkaOutput(
+            partitions=count,
+            max_batch_size=self._batch_bytes + 128,
             servers=bootstrap,
             topic=self._topic,
             timeout_ms=int(ext["write_timeout_ms"]),
@@ -444,8 +469,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 or self._selector["point_group"] in point.point_groups
             )
         )
-        if historical_group != physical_points:
-            projected = delivery_table(binding.point_table, self._selector["point_group"])
+        projected = delivery_table(binding.point_table, self._selector["point_group"])
+        if projected is not binding.point_table:
             point_types = {k: v for k, v in point_types.items() if k in historical_group}
             device_config_id = device_config_identity(binding.device, projected)
             table_id = point_table_identity(projected)
@@ -458,14 +483,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             physical_points, point_types, tuple(point_types), device_config_id, table_id, projection
         )
 
-    async def _encode_kafka_wide(
-        self, batch: SampleBatch, items: tuple[SampleItem, ...]
-    ) -> tuple[bytes, ...]:
-        """One complete record, with exact historic semantic pin before Kafka write."""
-        if items != batch.samples:
-            raise ValueError("reliable Kafka cannot split a source device cycle")
+    def _preload(self, device_config_id: str, point_table_id: str) -> None:
+        """发布时验证不可变归档，编译列序与来源。加载失败不能进入就绪态。"""
         try:
-            binding = self._archive.load(batch.device_config_id, batch.point_table_id)
+            binding = self._archive.load(device_config_id, point_table_id)
         except (
             FileNotFoundError,
             IsADirectoryError,
@@ -481,23 +502,29 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             # transient I/O fault (EIO/EBUSY/ENOSPC) must stay on the NAK
             # path rather than be misread as corrupt history.
             raise ValueError("historical semantic binding is missing or invalid") from exc
-        if (
-            binding.device.device_id != batch.device_id
-            or binding.device.device_type != batch.device_type
-            or binding.device.farm_id != batch.wind_farm_id
-        ):
-            raise ValueError("source SampleBatch device identity conflicts with archive")
-        # 每次都读取并核验归档。历史重放不能借用当前设备的点表。
+        key = device_config_id, point_table_id
+        self._columns[key] = self._compile_columns(binding, *key)
+        self._sources[key] = (
+            binding.device.device_id,
+            binding.device.device_type,
+            binding.device.farm_id,
+        )
+
+    async def _encode_kafka_wide(
+        self, batch: SampleBatch, items: tuple[SampleItem, ...]
+    ) -> tuple[bytes, ...]:
+        """One complete record, with exact historic semantic pin before Kafka write."""
+        if items != batch.samples:
+            raise ValueError("reliable Kafka cannot split a source device cycle")
         key = batch.device_config_id, batch.point_table_id
         columns = self._columns.get(key)
         if columns is None:
-            columns = self._compile_columns(binding, *key)
-            if len(self._columns) >= 16:
-                del self._columns[next(iter(self._columns))]
-            self._columns[key] = columns
+            raise ValueError("historical semantic binding is missing or invalid")
+        if self._sources[key] != (batch.device_id, batch.device_type, batch.wind_farm_id):
+            raise ValueError("source SampleBatch device identity conflicts with archive")
         if frozenset(item.point_id for item in items) != columns.physical:
             raise ValueError("Kafka source batch is missing historical physical columns")
-        if len(columns.names) != len(columns.physical):
+        if columns.device_config_id != batch.device_config_id:
             if columns.types.keys() != self._selector["points_by_device"][batch.device_id]:
                 raise ValueError("分发列与历史绑定不一致")
             items = tuple(item for item in items if item.point_id in columns.types)
@@ -525,15 +552,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             physical_points=columns.names,
             point_types=columns.types,
             delivery_id=self._definition.delivery_id,
+            device_index=self._indices[batch.device_id],
         )
         # The Kafka Producer's physical Builder has a stricter ceiling than
         # the Collector's source NATS batch. Detect a permanently impossible
         # atomic record BEFORE any Broker submission. The application engine
         # transfers the complete original message to durable DLQ on ValueError.
-        if (
-            len(payload) + len(batch.wind_farm_id.encode()) + len(batch.device_id.encode()) + 65
-            > self._reliable["max_record_bytes"]
-        ):
+        if len(payload) + len(self._definition.delivery_id.encode()) + 4 > self._batch_bytes:
             raise ValueError("permanent Kafka device Record exceeds physical Builder capacity")
         return (payload,)
 

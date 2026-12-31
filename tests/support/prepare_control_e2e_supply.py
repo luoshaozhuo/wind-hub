@@ -56,6 +56,7 @@ def _database(
     """以既有一机可工作实例为权威来源，派生十套真实链路。"""
     if reactive_unit not in (None, "var", "kvar"):
         raise ValueError("unknown DCEMS reactive unit")
+    pending_routes = []
     model = _get(db, "inst_device", "id", "WTG_SIM01")
     device_ext = _get(db, "inst_dev_ext_modbus", "device_id", "WTG_SIM01")
     g1 = _get(db, "task_gateway", "id", "gateway:gw-g1-wtg")
@@ -63,7 +64,7 @@ def _database(
     cmd = _get(db, "task_commander", "device_id", "WTG_SIM01")
     target = _get(db, "inst_sink", "id", "gateway_view")
     target_ext = _get(db, "inst_sink_ext_gateway", "sink_id", "gateway_view")
-    delivery = _get(db, "task_delivery", "id", "gateway_meter_sim-wtg_sim_physical")
+    delivery = _get(db, "task_delivery", "id", "gateway_meter_sim-wtg_sim_physical-acq")
     base = _get(db, "task_data_generator", "id", "data-generator-sim:wind-plant-physical")
     baseline = _object(base["scenario"])
     parameters = _object(base["model_parameters"])
@@ -229,7 +230,7 @@ def _database(
                 }
             )
         route["target_mappings"] = json.dumps(mappings, separators=(",", ":"))
-        _add(db, "task_delivery", route)
+        pending_routes.append(route)
 
         device = copy.deepcopy(wtg_source)
         device.update(device_id=device_id, controller_mode="local")
@@ -283,6 +284,15 @@ def _database(
         != _COUNT
     ):
         raise ValueError("control device routes are incomplete")
+
+    from configuration_service.offline import delivery_catalog
+    from tests.support.simulation_tasks import publish_simulation
+
+    publish_simulation(db, interval=100)
+    for route in pending_routes:
+        route["collector_task_id"] = "simulation:wtg_sim_physical"
+        _add(db, "task_delivery", route)
+    delivery_catalog(db, register=True)
 
 
 def vendor_data(source: Path, *, count: int) -> dict[str, Any]:
@@ -353,9 +363,6 @@ def create(
             db.execute("BEGIN IMMEDIATE")
             try:
                 _database(db, reactive_unit=reactive_unit, steady_wind=steady_wind)
-                from tests.support.simulation_tasks import publish_simulation
-
-                publish_simulation(db, interval=100)
                 if db.execute("PRAGMA foreign_key_check").fetchall():
                     raise ValueError("test control configuration has FK violations")
                 db.commit()

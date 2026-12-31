@@ -23,7 +23,6 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
-from core.infrastructure.control_archive import ControlArchive
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -87,7 +86,6 @@ class EnergyService:
         directory = Path(
             os.environ.get("WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager")
         )
-        self._archive = ControlArchive("EM", prepared.dto.farm_id)
         self.trials = TrialController(
             TrialStore(directory / "trials.sqlite3", prepared.dto.farm_id), self.inputs
         )
@@ -298,7 +296,6 @@ class EnergyService:
             password=password,
             db_index=binding.db_index if binding else 0,
         )
-        reader.trace_inputs = self._archive.mode in ("full", "incident")
         self._redis = reader
         self._commander = CommanderClient(
             dto.service.commander_endpoint,
@@ -314,9 +311,6 @@ class EnergyService:
         self.trials.observe = self._operation_sample
         await self.trials.open()
         self.trials.instance = identity
-        self._archive.instance = identity
-        self._archive.start()
-        self._commander.archive = self._archive
         self._commander.trials = self.trials
         self._started = True
         self._poll_task = asyncio.create_task(self._poll_loop(), name="energy-dependency-poll")
@@ -339,6 +333,10 @@ class EnergyService:
         runner = EnergyCycleRunner(
             record=self.record,
             read_snapshot=self._read_snapshot,
+            read_counts=lambda: (
+                len(self._redis_points),
+                self._redis.nil_count if self._redis else None,
+            ),
             engine=engine,
             inputs=self.inputs,
             mode_signals=prepared.new_signals(),
@@ -346,7 +344,6 @@ class EnergyService:
             commander=self._commander,
             manual=self._commander.manual,
             trials=self.trials,
-            archive=self._archive,
             commands=prepared.device_config.commands,
             farm_id=prepared.dto.farm_id,
             farm_units=prepared.farm_units(),
@@ -683,11 +680,8 @@ class EnergyService:
             if self._watch is not None:
                 await self._watch.close()
         finally:
-            try:
-                if self._commander is not None:
-                    await self._commander.close()
-            finally:
-                await self._archive.close()
+            if self._commander is not None:
+                await self._commander.close()
         if self.trials.opened:
             await self.trials.book.close()
             self.trials.opened = False

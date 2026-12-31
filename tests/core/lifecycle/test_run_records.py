@@ -60,10 +60,37 @@ def test_mapping(tmp_path: Path) -> None:
     old = history(tmp_path, task.layout().key)
     assert old.devices == ("a", "b") and old.key[2] == newer.layout().key[2]
     assert old.key[3] != newer.layout().key[3]
-    row = old.encode(100, 2, 101, (None, 1, 2, 0.0, 100, None, None, None, 1, 0))
+    row = old.encode(
+        100,
+        2,
+        101,
+        (
+            None,
+            7,
+            100,
+            1,
+            0,
+            0,
+            1,
+            0,
+            None,
+            None,
+            None,
+            None,
+            (8,),
+            (1,),
+            (2,),
+            (0.0,),
+            (None,),
+            (None,),
+            (None,),
+            (1,),
+            (0,),
+        ),
+    )
     with pytest.raises(ValueError):
         newer.layout().decode(row)
-    assert old.decode(row)["device_index"] == 1
+    assert old.decode(row)["device_index"] == (1,)
     with pytest.raises(ValueError):
         publish(tmp_path, Catalog(farm="b", tasks=(task,)))
 

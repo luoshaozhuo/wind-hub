@@ -36,12 +36,13 @@ class BufferedJournal:
         maximum_events: int = 100_000,
         initial_sequence: int = 0,
         metrics: CommandMetrics | None = None,
-        observe: Callable[[CommandResult], None] | None = None,
+        observe: Callable[[tuple[CommandResult, ...]], None] | None = None,
     ) -> None:
         if maximum_events <= 0 or initial_sequence < 0:
             raise ValueError("invalid buffer capacity or receive sequence")
         self._maximum = maximum_events
         self._observe = observe
+        self._remaining: dict[tuple[str, str], int] = {}
         self._metrics = metrics
         self._sequence = initial_sequence
         self._identity = uuid4().int
@@ -67,13 +68,18 @@ class BufferedJournal:
     def pending_count(self) -> int:
         return len(self._pending)
 
-    def _notify(self, result: CommandResult) -> None:
+    def _notify(self, key: tuple[str, str]) -> None:
+        """每次终态转移只减一次，最后一项到达后按请求原序取快照。"""
+        self._remaining[key] -= 1
+        if self._remaining[key]:
+            return
+        del self._remaining[key]
         if self._observe:
             try:
-                self._observe(result)
+                self._observe(tuple(self._results[i] for i in self._requests[key]))
             except Exception:
                 self._observe = None
-                logging.getLogger(__name__).exception("Commander timing observer disabled")
+                logging.getLogger(__name__).exception("Commander request observer disabled")
 
     def _capacity(self, amount: int) -> None:
         if self._closed:
@@ -112,6 +118,7 @@ class BufferedJournal:
         if self._sequence + len(specs) > (1 << 63) - 1:
             raise OverflowError("command receive sequence exhausted")
         request = self._requests[(caller_id, request_id)]
+        self._remaining[caller_id, request_id] = len(specs)
         now = utc_now()
         accepted: list[AcceptedCommand] = []
         for spec in specs:
@@ -129,7 +136,6 @@ class BufferedJournal:
             self._results[command.command_id] = CommandResult(
                 command, CommandState.ACCEPTED, None, None, None, None, now
             )
-            self._notify(self._results[command.command_id])
             request.append(command.command_id)
             if not continuous:
                 self._add(self._results[command.command_id])
@@ -183,16 +189,13 @@ class BufferedJournal:
                 previous.dispatched_at,
                 previous.response_at,
             )
-            if state is CommandState.EXECUTING or state in TERMINAL_STATES:
-                self._notify(self._results[command_id])
             if state in TERMINAL_STATES:
                 key = (previous.command.caller_id, previous.command.request_id)
+                self._notify(key)
                 if key not in self._cycles or state is CommandState.UNKNOWN:
                     self._add(self._results[command_id])
-                elif all(
-                    self._results[item].state in TERMINAL_STATES
-                    and item not in self._pending_counts
-                    for item in self._requests[key]
+                elif key not in self._remaining and all(
+                    item not in self._pending_counts for item in self._requests[key]
                 ):
                     self._evictable_requests.append(key)
                     self._trim()

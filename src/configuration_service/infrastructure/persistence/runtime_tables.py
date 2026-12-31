@@ -133,3 +133,40 @@ def devices(db: sqlite3.Connection, farm_id: str, groups: set[str]) -> list[sqli
         return []
     selected = [row for row in all_rows if row["group"] in groups]
     return selected
+
+
+def device(db: sqlite3.Connection, row: sqlite3.Row, target: pb.RuntimeDevice) -> None:
+    target.device_id = row["id"]
+    target.farm_id = row["farm_id"]
+    target.group = (
+        row["group"]
+        if "group" in tuple(row.keys())
+        # 非采集服务还会引用未启用采集的接口设备，只从同场成员中补全显示组。
+        else one(
+            db,
+            """SELECT COALESCE(NULLIF(v."group", ''), (
+                   SELECT MIN(g.device_group) FROM dev_group_member g
+                   WHERE g.farm_id=v.farm_id AND g.device_id=v.id
+               ), '') FROM inst_device_view v WHERE v.id=?""",
+            row["id"],
+        )[0]
+    )
+    target.model_id = row["model_id"]
+    target.protocol = row["protocol"]
+    target.ip = row["ip"]
+    target.port = row["port"]
+    target.enabled = bool(row["enabled"])
+    model = one(db, "SELECT * FROM dev_model WHERE id=?", target.model_id)
+    target.device_type = model["device_type"]
+    target.point_table_name = model["point_table_name"]
+    extension = {
+        "ads": "inst_dev_ext_ads",
+        "iec104": "inst_dev_ext_iec104",
+        "modbus": "inst_dev_ext_modbus",
+    }.get(target.protocol)
+    if extension is None:
+        raise ValueError("unsupported device protocol")
+    detail = one(db, f'SELECT * FROM "{extension}" WHERE device_id=?', target.device_id)
+    for column in sorted(detail.keys()):
+        if column != "device_id" and detail[column] is not None:
+            scalar(target.protocol_parameters.add(), column, detail[column])

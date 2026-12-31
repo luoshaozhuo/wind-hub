@@ -16,6 +16,7 @@ from configuration_service.infrastructure.persistence.domain_policy import runti
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from configuration_service.infrastructure.persistence.evaluation_runtime import assemble_evaluator
 from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
+from configuration_service.infrastructure.persistence.runtime_tables import device as _device
 from configuration_service.infrastructure.persistence.runtime_tables import devices as _devices
 from configuration_service.infrastructure.persistence.runtime_tables import one as _one
 from configuration_service.infrastructure.persistence.runtime_tables import (
@@ -65,43 +66,6 @@ def _farm(db: sqlite3.Connection, farm_id: str, target: pb.RuntimeFarm) -> None:
     row = _one(db, "SELECT id, enabled FROM dev_farm WHERE id=?", farm_id)
     target.farm_id = row["id"]
     target.enabled = bool(row["enabled"])
-
-
-def _device(db: sqlite3.Connection, row: sqlite3.Row, target: pb.RuntimeDevice) -> None:
-    target.device_id = row["id"]
-    target.farm_id = row["farm_id"]
-    target.group = (
-        row["group"]
-        if "group" in tuple(row.keys())
-        # 非采集服务还会引用未启用采集的接口设备，只从同场成员中补全显示组。
-        else _one(
-            db,
-            """SELECT COALESCE(NULLIF(v."group", ''), (
-                   SELECT MIN(g.device_group) FROM dev_group_member g
-                   WHERE g.farm_id=v.farm_id AND g.device_id=v.id
-               ), '') FROM inst_device_view v WHERE v.id=?""",
-            row["id"],
-        )[0]
-    )
-    target.model_id = row["model_id"]
-    target.protocol = row["protocol"]
-    target.ip = row["ip"]
-    target.port = row["port"]
-    target.enabled = bool(row["enabled"])
-    model = _one(db, "SELECT * FROM dev_model WHERE id=?", target.model_id)
-    target.device_type = model["device_type"]
-    target.point_table_name = model["point_table_name"]
-    extension = {
-        "ads": "inst_dev_ext_ads",
-        "iec104": "inst_dev_ext_iec104",
-        "modbus": "inst_dev_ext_modbus",
-    }.get(target.protocol)
-    if extension is None:
-        raise ValueError("unsupported device protocol")
-    detail = _one(db, f'SELECT * FROM "{extension}" WHERE device_id=?', target.device_id)
-    for column in sorted(detail.keys()):
-        if column != "device_id" and detail[column] is not None:
-            _scalar(target.protocol_parameters.add(), column, detail[column])
 
 
 def _broker(db: sqlite3.Connection, broker_id: str, target: pb.RuntimeBroker) -> None:
@@ -162,7 +126,10 @@ def _assemble(
             if point.commander_point_id and point.expected_commander_revision == "@config_hash":
                 point.expected_commander_revision = response.config_hash
         return response
+    from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
     validate_bindings(db)
+    frozen = catalog(db) if service_type in (pb.SERVICE_SINK, pb.SERVICE_STORAGE) else {}
     config = getattr(response, branch)
     _base(config.service, service)
     _parameters(config.service_parameters, table, service)
@@ -192,18 +159,10 @@ def _assemble(
         for device in devices:
             _device(db, device, config.devices.add())
         _point_tables(db, devices, config.point_tables)
-        for device_id, group, delivery_id in db.execute(
-            """SELECT i.id,d.point_group,d.id
-            FROM task_delivery_view d JOIN task_collector t ON t.id=d.collector_task_id
-            JOIN serv_collector c ON c.id=t.collector_id
-            JOIN inst_device_view i ON i.farm_id=c.farm_id AND i.model_id=t.model_id
-              AND i."group"=t.device_group
-            JOIN serv_storage_farm sf ON i.farm_id=sf.farm_id
-            WHERE sf.storage_id=? AND d.sink_id=? AND d.effective_enabled
-              AND NOT d.retired AND d.point_group<>'all' ORDER BY i.id,d.id""",
-            (service_id, service["kafka_sink_id"]),
-        ):
-            config.projections.add(device_id=device_id, point_group=group, delivery_id=delivery_id)
+        farms = {f.farm_id for f in config.farms}
+        config.history.extend(
+            t for t in frozen.values() if t.farm_id in farms and t.sink_id == config.kafka.id
+        )
     else:
         _farm(db, service["farm_id"], config.farm)
         tasks = _rows(
@@ -273,6 +232,7 @@ def _assemble(
                 item.point_group = row["point_group"] or ""
                 item.data_level = row["data_level"]
                 item.delivery_mode = row["delivery_mode"]
+                item.device_order.extend(d.device_id for d in frozen[item.id].devices)
                 binding = _one(
                     db,
                     "SELECT * FROM task_collector_view WHERE id=? AND NOT retired",

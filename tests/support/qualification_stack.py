@@ -257,8 +257,14 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys=ON")
             _levels(conn)
+            from configuration_service.offline import delivery_catalog
+
+            delivery_catalog(conn, register=True)
         if profile == "storage_quality":
             conn.execute("UPDATE inst_device SET ip='192.168.40.11' WHERE id='WTG_I104_SIM'")
+            from scripts.deployment.rebind import rebind
+
+            rebind(conn, "-quality")
     view = ConfigurationReader(db).get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g2")
     (world / "config_hash.txt").write_text(view.config_hash + "\n")
     scope = world / "dcems-scope.json"
@@ -303,9 +309,11 @@ async def prepare_streams(url: str) -> None:
         await client.close()
 
 
-def prepare_broker(container: str) -> None:
+def prepare_broker(container: str, database: Path) -> None:
     """Kafka 禁止自动建主题。等待真实 broker 可以接受管理操作后再启动消费者。"""
-    for topic in ("windhub-history", "control_trace"):
+    from scripts.deployment.prepare_history import plan
+
+    for topic, count in plan(database).items():
         docker(
             "exec",
             container,
@@ -317,7 +325,7 @@ def prepare_broker(container: str) -> None:
             "--topic",
             topic,
             "--partitions",
-            "3",
+            str(count),
             "--replication-factor",
             "1",
         )
@@ -524,7 +532,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                     "http://" + entries["tdengine"]["endpoint"] + "/rest/sql"
                 )
                 os.environ[prefix + "TDENGINE_BASIC"] = base64.b64encode(b"root:taosdata").decode()
-                prepare_broker(entries["kafka"]["container"])
+                prepare_broker(entries["kafka"]["container"], world / "configuration.sqlite3")
                 asyncio.run(prepare_streams(os.environ[prefix + "NATS_URL"]))
         for role in roles - set(INFRA) - {"quality_source"}:
             with grpc.insecure_channel(entries[role]["endpoint"]) as channel:

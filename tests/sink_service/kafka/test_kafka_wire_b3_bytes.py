@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
-from core.domain.ordered_record import OrderedRecord
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 from tests.support.frame import roundtrip
+from tests.support.kafka_wire import decoded
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -66,6 +66,7 @@ def _encoded(batch: SampleBatch) -> bytes:
     return encode_kafka_wide(
         project_cycle(batch, batch.samples, "protocol"),
         delivery_id="history",
+        device_index=0,
         device_config_id=DEVICE_CONFIG,
         physical_points=tuple(item.point_id for item in batch.samples),
         point_types={item.point_id: _point_type(item.value) for item in batch.samples},
@@ -76,15 +77,15 @@ def _encoded(batch: SampleBatch) -> bytes:
 def test_all_points_form_exactly_one_complete_wide_record(size: int) -> None:
     batch = _batch(size)
     encoded = _encoded(batch)
-    data = OrderedRecord.decode(encoded)
+    data = decoded(encoded, batch)
     assert data.identity.data_level.value == "protocol"
     assert data.values(size) == ((1.0,) * size, ("good",) * size)
     assert len(data.body) == 5 + size * 9
-    decoded = WideRecord.from_wire(
-        encoded,
-        physical_points=tuple(item.point_id for item in batch.samples),
+    row = WideRecord.from_ordered(
+        data,
+        tuple(item.point_id for item in batch.samples),
     )
-    assert len(decoded.values) == size
+    assert len(row.values) == size
 
 
 def test_subset_is_rejected_instead_of_emitting_partial_history() -> None:
@@ -93,6 +94,7 @@ def test_subset_is_rejected_instead_of_emitting_partial_history() -> None:
         encode_kafka_wide(
             project_cycle(batch, batch.samples[:2], "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=DEVICE_CONFIG,
             physical_points=tuple(item.point_id for item in batch.samples),
             point_types={item.point_id: "float64" for item in batch.samples},
@@ -105,6 +107,7 @@ def test_empty_device_row_is_rejected() -> None:
         encode_kafka_wide(
             project_cycle(batch, (), "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=DEVICE_CONFIG,
             physical_points=(),
             point_types={},
@@ -114,7 +117,7 @@ def test_empty_device_row_is_rejected() -> None:
 def test_wide_record_is_deterministic_for_repeated_encoding() -> None:
     batch = _batch(128)
     assert _encoded(batch) == _encoded(batch)
-    parsed = OrderedRecord.decode(_encoded(batch))
+    parsed = decoded(_encoded(batch), batch)
     assert parsed.identity.wind_farm_id == FARM and parsed.identity.device_id == DEVICE
 
 

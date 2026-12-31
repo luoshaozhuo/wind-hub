@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import math
-import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -111,12 +110,13 @@ class RedisPoint:
 class RedisStateReader(RedisReader):
     """Read business samples from the configured logical database."""
 
-    trace_inputs = False
+    nil_count: int | None = None
     _bindings: tuple[RedisPoint, ...] = ()
     _keys: tuple[str, ...] = ()
     _reported: tuple[str, ...] = ()
 
     async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
+        self.nil_count = None
         if not bindings:
             return {}
         if bindings is not self._bindings:
@@ -126,11 +126,8 @@ class RedisStateReader(RedisReader):
                 b.device_id for b in bindings if b.device_id and b.role == "comm_state_rep"
             )
         keys = self._keys
-        started = time.time_ns() if self.trace_inputs else 0
-        mono = time.monotonic_ns() if self.trace_inputs else 0
         blobs = await self.mget(keys)
-        elapsed = time.monotonic_ns() - mono if self.trace_inputs else 0
-        received = time.time_ns() if self.trace_inputs else 0
+        self.nil_count = blobs.count(None)
         result: dict[tuple[str, str], Sample] = {}
         for binding, blob in zip(bindings, blobs, strict=True):
             if blob is None:
@@ -160,13 +157,10 @@ class RedisStateReader(RedisReader):
                     source_timestamp=original.timestamp(),
                     quality=quality,
                     valid_for_s=min(binding.valid_for_s, 0.5),
-                    sample_id=str(payload.get("sample_id") or "") if self.trace_inputs else "",
+                    sample_id=str(payload.get("sample_id") or ""),
                     batch_id=str(payload.get("batch_id") or ""),
                     source_device=str(payload.get("device_id") or ""),
-                    device_time=str(payload.get("source_time") or "") if self.trace_inputs else "",
-                    read_ns=started,
-                    received_ns=received,
-                    read_duration_ns=elapsed,
+                    device_time=str(payload.get("source_time") or ""),
                 )
             except (KeyError, ValueError, TypeError, OverflowError, UnicodeDecodeError) as exc:
                 raise RedisStateError(

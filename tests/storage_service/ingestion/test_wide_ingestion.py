@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from core.domain.kafka_wire import WideDataLevel, WideIdentity
+from core.domain.ordered_record import Route
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import IngestionBlockedError, KafkaRecord
 from storage_service.application.offsets import PartitionOffsets
@@ -47,6 +48,9 @@ def _mapping() -> TypeMapping:
     )
 
 
+_ROUTES: dict[str, tuple[Route, ...]] = {}
+
+
 def _record(
     offset: int,
     *,
@@ -76,11 +80,21 @@ def _record(
         sample_time=f"2026-11-25T12:00:{second:02d}Z",
         publish_time=f"2026-11-25T12:00:{second:02d}Z",
     )
+    name = payload["task_id"] + "-" + device + "-" + device_config_id
+    payload["delivery_id"] = name
+    _ROUTES[name] = (
+        Route(
+            WideIdentity("farm", device_config_id, device, WideDataLevel.PROTOCOL),
+            "collector",
+            payload["task_id"],
+            2,
+        ),
+    )
     return KafkaRecord(
         topic="history",
         partition=2,
         offset=offset,
-        key=f"farm:{device}".encode(),
+        key=None,
         value=encode_record(payload),
     )
 
@@ -95,6 +109,7 @@ def _service(*, writer_count: int = 1) -> tuple[WideIngestionService, Mock, Mock
     backend, resolver, evidence, metrics = Mock(), Mock(), Mock(), Mock()
     backend.ensure_wide_table = AsyncMock()
     backend.insert_wide_batch = AsyncMock()
+    resolver.routes = _ROUTES
     resolver.resolve_wide_schema = AsyncMock(return_value=schema)
     resolver.wide_device_type.return_value = "wind"
     # 与 MetadataStore 相同的冻结 record_id 内容栅栏语义。
@@ -281,6 +296,7 @@ async def test_physical_byte_budget_splits_rows_even_when_json_is_small() -> Non
         max_row_bytes=65536,
     )
     assert schema.declared_row_bytes > 2000
+    resolver.routes = _ROUTES
     resolver.resolve_wide_schema = AsyncMock(return_value=schema)
     resolver.wide_device_type.return_value = "wind"
     service = WideIngestionService(
@@ -322,6 +338,7 @@ async def test_single_physical_row_exceeding_batch_limit_blocks_offset() -> None
         ),
         max_row_bytes=65536,
     )
+    resolver.routes = _ROUTES
     resolver.resolve_wide_schema = AsyncMock(return_value=schema)
     resolver.wide_device_type.return_value = "wind"
     service = WideIngestionService(
@@ -739,7 +756,7 @@ async def test_slow_page_yields_before_flush_without_committing(
     observed = []
     resolve = service._resolve
 
-    async def delayed(source, bindings):
+    async def delayed(source, parsed, bindings):
         if source.offset == 0:
             asyncio.get_running_loop().call_soon(
                 lambda: observed.append(
@@ -747,7 +764,7 @@ async def test_slow_page_yields_before_flush_without_committing(
                 )
             )
         time.sleep(0.001)
-        return await resolve(source, bindings)
+        return await resolve(source, parsed, bindings)
 
     monkeypatch.setattr(service, "_resolve", delayed)
     result = await service.process(generation=4, offsets=offsets, records=rows)
@@ -771,3 +788,33 @@ async def test_binding_reuse_stops_at_flush_and_rechecks_next_page() -> None:
     with pytest.raises(IngestionBlockedError):
         await service.process(generation=4, offsets=offsets, records=[_record(128, value=2)])
     assert offsets.next_commit_offset == 128
+
+
+@pytest.mark.asyncio
+async def test_partial_physical_batch_replays_without_early_commit() -> None:
+    """同一消息的第二次物理写入失联时，保留整个 Kafka 位点。"""
+    from core.domain.history_batch import batches, unpack
+
+    service, backend, evidence, metrics = _service()
+    service._max_rows = 1
+    first = _record(0, value=1, batch_id="multi")
+    second = _record(0, value=2, second=1, batch_id="multi")
+    delivery, items = unpack(first.value)
+    payload, _ = next(
+        batches(delivery, [items[0].encode(), unpack(second.value)[1][0].encode()], 2, 16384)
+    )
+    message = KafkaRecord(topic="history", partition=2, offset=0, key=None, value=payload)
+    offsets = PartitionOffsets(partition=2, generation=7, next_commit_offset=0)
+    backend.insert_wide_batch.side_effect = [None, TimeoutError()]
+    with pytest.raises(IngestionBlockedError):
+        await service.process(generation=7, offsets=offsets, records=[message])
+    assert offsets.next_commit_offset == 0
+    assert backend.insert_wide_batch.await_count == 2
+    evidence.block_partition.assert_called_once()
+    metrics.record_unknown.assert_called_once()
+    backend.insert_wide_batch.side_effect = None
+    replay = PartitionOffsets(partition=2, generation=8, next_commit_offset=0)
+    result = await service.process(generation=8, offsets=replay, records=[message])
+    assert result.next_commit_offset == 1
+    assert result.accepted_records == 2
+    assert backend.insert_wide_batch.await_count == 4

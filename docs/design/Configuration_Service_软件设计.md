@@ -682,6 +682,12 @@ flowchart TD
 
 # 2. 用例视图
 
+**解释字典。** `delivery_catalog.id` 引用 `task_delivery.id`，`definition` 为确定性序列化的 `FrozenDelivery`。只允许在发布事务中新增，禁止覆盖、删除及在线恢复回退。配置服务将历史任务完整下发给对应 Storage，Sink 只取当前任务设备序列。Storage 将任务及物理设备绑定登记在实例账本中，随备份恢复。设备开关不改变索引。采集周期、采样倍数、等级、源点组、分发点组和完整协议点表决定列映射。分区参数按部署核验，不进入永久任务身份。
+
+**任务发布。** 型号完整点表通过 `pt_point_group` 多对多关联保留组 `acquisition`。采集组只含可读点。分发的 `all` 展开为采集组，普通组须为其非空子集，可靠历史同样适用。
+
+发布事务为每个文本型 `delivery_id` 固定风场、采集实例与任务、有序设备索引、型号、协议、配置身份、点组、点序、类型、质量码、单位与转换、数据等级、采样周期及倍数、目标超级表、子表和列。共享主题内拒绝重号或同号异义。停用与退役保留完整目录。变更解释规则时新建身份，备注、启停和批量上限不影响解释。存量迁移先归档并核验旧定义，再停用、退役和新建，禁止覆盖快照或绕过触发器。
+
 **设备控制任务。** 每个任务直接绑定同场 Commander 和设备。`control_points` 为非空点名到 continuous（连续设定）或 discrete（离散操作）的 JSON 对象，停用任务允许空对象。
 
 启用时逐项核对设备点表、协议可写性与权限，拒绝重复授权、越权与跨场。ADS 只接受明确列出的有效符号。旧库仅在副本迁移，从合法同设备映射提取授权，无依据的任务停用，校验外键和数据后发布。运行期不兼容旧结构，不自动沿用旧启停意图。
@@ -1893,6 +1899,7 @@ message RuntimeDeliveryTask {
   string model_id = 13;
   string source_point_group = 14;
   bool source_requires_ack = 15;
+  repeated string device_order = 16;
 }
 message RuntimeGatewayTask {
   string id = 1;
@@ -1943,10 +1950,20 @@ message SinkRuntimeConfig {
   repeated RuntimePointTable point_tables = 7;
   repeated RuntimeDevice devices = 8;
 }
-message StorageProjection {
-  string device_id = 1;
-  string point_group = 2;
-  string delivery_id = 3;
+// 按分发任务永久保存的解释字典，设备顺序即零基索引。
+message FrozenDelivery {
+  string delivery_id = 1;
+  string farm_id = 2;
+  string collector_id = 3;
+  string collector_task_id = 4;
+  string point_group = 5;
+  string data_level = 6;
+  uint32 interval_ms = 7;
+  uint32 sampling_multiplier = 8;
+  repeated RuntimeDevice devices = 9;
+  RuntimePointTable point_table = 10;
+  string source_point_group = 11;
+  string sink_id = 12;
 }
 message StorageRuntimeConfig {
   RuntimeServiceBase service = 1;
@@ -1955,7 +1972,8 @@ message StorageRuntimeConfig {
   RuntimeSinkTarget kafka = 4;
   repeated RuntimeDevice devices = 5;
   repeated RuntimePointTable point_tables = 6;
-  repeated StorageProjection projections = 7;
+  reserved 7;
+  repeated FrozenDelivery history = 8;
 }
 message CommanderRuntimeConfig {
   RuntimeServiceBase service = 1;
@@ -2230,13 +2248,13 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `RuntimeBroker` | `1: string id`；`2: string hostname`；`3: uint32 port`；`4: bool enabled` |
 | `RuntimeSinkTarget` | `1: string id`；`2: string target_type`；`3: string hostname`；`4: string ip`；`5: uint32 port`；`6: bool enabled`；`7: repeated ScalarField target_parameters` |
 | `RuntimeCollectorTask` | `1: string id`；`2: string collector_id`；`3: string device_group`；`4: string point_group`；`5: uint32 interval_ms`；`6: bool enabled`；`7: bool effective_enabled`；`8: string model_id`；`9: bool requires_ack` |
-| `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters`；`12: string collector_task_id`；`13: string model_id`；`14: string source_point_group`；`15: bool source_requires_ack` |
+| `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters`；`12: string collector_task_id`；`13: string model_id`；`14: string source_point_group`；`15: bool source_requires_ack`；`16: repeated string device_order` |
 | `RuntimeGatewayTask` | `1: string id`；`2: string gateway_id`；`3: string device_id`；`4: string listen_host`；`5: uint32 listen_port`；`6: bool enabled`；`7: bool effective_enabled`；`8: repeated ScalarField control_parameters`；`9: string gateway_hostname`；`10: uint32 gateway_port` |
 | `RuntimeCommanderTask` | `1: string id`；`2: string commander_id`；`3: string device_id`；`7: map<string,string> control_points`；`5: bool enabled`；`6: bool effective_enabled` |
 | `RuntimeGeneratorTask` | `1: string id`；`2: string generator_id`；`3: string scenario_json`；`4: string model_parameters_json`；`5: bool enabled`；`6: bool effective_enabled` |
 | `CollectorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeCollectorTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
 | `SinkRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeDeliveryTask deliveries`；`6: repeated RuntimeSinkTarget targets`；`7: repeated RuntimePointTable point_tables`；`8: repeated RuntimeDevice devices` |
-| `StorageRuntimeConfig` | `1: RuntimeServiceBase service`；`2: repeated RuntimeFarm farms`；`3: ResourceRecord service_parameters`；`4: RuntimeSinkTarget kafka`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`7: repeated StorageProjection projections` |
+| `StorageRuntimeConfig` | `1: RuntimeServiceBase service`；`2: repeated RuntimeFarm farms`；`3: ResourceRecord service_parameters`；`4: RuntimeSinkTarget kafka`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`8: repeated FrozenDelivery history` |
 | `CommanderRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeCommanderTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
 | `GatewayRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGatewayTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
 | `DataGeneratorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGeneratorTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`7: repeated RuntimeGatewayTask gateway_tasks` |
@@ -2439,6 +2457,8 @@ Proto3 标量字段在无 `optional` 时不能仅凭默认值判断是否显式�
 | `StorageRuntimeConfig.kafka` (4) | `RuntimeSinkTarget` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `StorageRuntimeConfig.devices` (5) | `repeated RuntimeDevice` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `StorageRuntimeConfig.point_tables` (6) | `repeated RuntimePointTable` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
+| `StorageRuntimeConfig.history` (8) | `repeated FrozenDelivery` | — | 当前授权风场和目标下的全部任务，包括停用和退役任务 | 非法索引、跨场或既有任务重解释均拒绝 |
+| `RuntimeDeliveryTask.device_order` (16) | `repeated string` | — | 首次发布按设备 ID 的 UTF-8 字节升序固化，包括停用设备 | 不得重复、遗漏或重新排序 |
 | `CommanderRuntimeConfig.service` (1) | `RuntimeServiceBase` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `CommanderRuntimeConfig.farm` (2) | `RuntimeFarm` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `CommanderRuntimeConfig.service_parameters` (3) | `ResourceRecord` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
@@ -3086,7 +3106,10 @@ erDiagram
 | `acks` | `TEXT` | 否 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `enable_idempotence` | `INTEGER` | 否 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `write_timeout_ms` | `INTEGER` | 否 | — | `—` | 以毫秒为单位的配置参数 |
-| `key_field` | `TEXT` | 是 | — | `'wind_farm_device'` | 业务配置字段，具体合法范围见 DDL |
+| `batch` | `INTEGER` | 是 | — | `128` | 逻辑记录数上限 |
+| `max_batch_bytes` | `INTEGER` | 是 | — | `131072` | 含公共头的字节上限 |
+| `linger_ms` | `INTEGER` | 是 | — | `5` | 从首条入队开始计时的最长等待毫秒数 |
+| `partitions` | `INTEGER` | 是 | — | `3` | 实际分区数，切换前须排空旧映射 |
 | `business_duplicate_policy` | `TEXT` | 是 | — | `'allow_at_least_once'` | 业务配置字段，具体合法范围见 DDL |
 | `dedup_identity_fields` | `TEXT` | 是 | — | `'["wind_farm_id","device_id","data_level","sample_time"]'` | 业务配置字段，具体合法范围见 DDL |
 
@@ -3170,9 +3193,8 @@ topic TEXT NOT NULL,
 acks TEXT CHECK(acks IN ('all','0','1')),
 enable_idempotence INTEGER CHECK(enable_idempotence IN (0,1)),
 write_timeout_ms INTEGER CHECK(write_timeout_ms>0),
-key_field TEXT NOT NULL DEFAULT 'wind_farm_device' CHECK(key_field='wind_farm_device'),
 business_duplicate_policy TEXT NOT NULL DEFAULT 'allow_at_least_once' CHECK(business_duplicate_policy IN ('allow_at_least_once','require_dedup')),
-dedup_identity_fields TEXT NOT NULL DEFAULT '["wind_farm_id","device_id","data_level","sample_time"]' CHECK(json_valid(dedup_identity_fields) AND json_type(dedup_identity_fields)='array'),
+dedup_identity_fields TEXT NOT NULL DEFAULT '["wind_farm_id","device_id","data_level","sample_time"]' CHECK(json_valid(dedup_identity_fields) AND json_type(dedup_identity_fields)='array'), batch INTEGER NOT NULL DEFAULT 128 CHECK(batch BETWEEN 1 AND 65535), max_batch_bytes INTEGER NOT NULL DEFAULT 131072 CHECK(max_batch_bytes BETWEEN 1024 AND 1048576), linger_ms INTEGER NOT NULL DEFAULT 5 CHECK(linger_ms BETWEEN 0 AND 60000), partitions INTEGER NOT NULL DEFAULT 3 CHECK(partitions BETWEEN 1 AND 65535),
 FOREIGN KEY(sink_id) REFERENCES inst_sink(id) ON DELETE RESTRICT);
 CREATE TABLE "inst_sink_ext_modbus" (sink_id TEXT PRIMARY KEY,
 unit_id INTEGER NOT NULL CHECK(unit_id BETWEEN 1 AND 247),
@@ -3707,7 +3729,7 @@ CREATE VIEW dev_farm_view AS
             count(CASE WHEN d.enabled=1 THEN 1 END) AS enabled_device_count
             FROM dev_farm f LEFT JOIN inst_device d ON d.farm_id=f.id
             GROUP BY f.id;
-CREATE VIEW inst_sink_view AS SELECT s.id AS sink_id,s.target_type,s.hostname,s.ip,s.port,s.enabled,k.bootstrap_servers,k.topic,k.acks,k.enable_idempotence,k.write_timeout_ms AS kafka_write_timeout_ms,k.key_field,k.business_duplicate_policy,k.dedup_identity_fields,r.db_index,r.key_prefix,r.write_timeout_ms AS redis_write_timeout_ms,g.gateway_id,g.write_timeout_ms AS gateway_write_timeout_ms,g.lease_ms,g.max_batch_size,b.unit_id,b.register_start,b.value_encoding,b.quality_register_start,b.quality_encoding,b.quality_codes,b.write_timeout_ms AS modbus_write_timeout_ms,s.description FROM inst_sink s LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=s.id AND s.target_type='kafka' LEFT JOIN inst_sink_ext_redis r ON r.sink_id=s.id AND s.target_type='redis' LEFT JOIN inst_sink_ext_gateway g ON g.sink_id=s.id AND s.target_type='gateway' LEFT JOIN inst_sink_ext_modbus b ON b.sink_id=s.id AND s.target_type='modbus_tcp';
+CREATE VIEW inst_sink_view AS SELECT s.id AS sink_id,s.target_type,s.hostname,s.ip,s.port,s.enabled,k.bootstrap_servers,k.topic,k.acks,k.enable_idempotence,k.write_timeout_ms AS kafka_write_timeout_ms,k.batch,k.max_batch_bytes,k.linger_ms,k.partitions,k.business_duplicate_policy,k.dedup_identity_fields,r.db_index,r.key_prefix,r.write_timeout_ms AS redis_write_timeout_ms,g.gateway_id,g.write_timeout_ms AS gateway_write_timeout_ms,g.lease_ms,g.max_batch_size,b.unit_id,b.register_start,b.value_encoding,b.quality_register_start,b.quality_encoding,b.quality_codes,b.write_timeout_ms AS modbus_write_timeout_ms,s.description FROM inst_sink s LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=s.id AND s.target_type='kafka' LEFT JOIN inst_sink_ext_redis r ON r.sink_id=s.id AND s.target_type='redis' LEFT JOIN inst_sink_ext_gateway g ON g.sink_id=s.id AND s.target_type='gateway' LEFT JOIN inst_sink_ext_modbus b ON b.sink_id=s.id AND s.target_type='modbus_tcp';
 CREATE VIEW pt_table_view AS
 SELECT m.table_name AS table_name,p.name AS point_name,p.set_id AS point_set_id,p.protocol,p.raw_dtype,b.dtype,
  p.business_point_name,p.raw_unit,b.unit,u.symbol AS unit_symbol,
@@ -4064,6 +4086,10 @@ CREATE VIEW inst_device_view AS
         FROM inst_device d JOIN dev_farm f ON f.id=d.farm_id JOIN dev_model m ON m.id=d.model_id;
 CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
                   CHECK(version='wind-hub')) STRICT;
+
+CREATE TABLE delivery_catalog (id TEXT PRIMARY KEY NOT NULL REFERENCES task_delivery(id), definition BLOB NOT NULL CHECK(length(definition)>0));
+CREATE TRIGGER delivery_catalog_immutable BEFORE UPDATE ON delivery_catalog BEGIN SELECT RAISE(ABORT,'immutable delivery'); END;
+CREATE TRIGGER delivery_catalog_retain BEFORE DELETE ON delivery_catalog BEGIN SELECT RAISE(ABORT,'retain delivery'); END;
 ```
 
 ### 8.1.12 meta_：源表详细结构及完整 DDL（8）

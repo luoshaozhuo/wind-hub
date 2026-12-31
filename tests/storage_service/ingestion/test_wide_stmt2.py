@@ -11,7 +11,7 @@ from storage_service.infrastructure.adapters.outbound.wide_stmt2 import (
     bind_wide_columns,
     write_wide_stmt2,
 )
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, fixture_row, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
@@ -40,8 +40,9 @@ def _record(schema: WideSchema, second: int, *, device: str = "wtg_001") -> Wide
         sample_time=f"2026-11-25T12:00:{second:02d}Z",
         publish_time=f"2026-11-25T12:00:{second:02d}Z",
     )
-    return WideRecord.from_wire(
+    return fixture_row(
         encode_record(payload),
+        payload,
         physical_points=tuple(column.point_id for column in schema.columns),
     )
 

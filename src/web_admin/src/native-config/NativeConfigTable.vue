@@ -558,7 +558,7 @@ function start(row?: Row, trigger?: EventTarget | null) {
   groupChoices.value = []
   if (!row && nativeDraft.value.version === 'wind-hub') {
     if (table.value === 'task_delivery') form.value.sampling_multiplier = '1'
-    if (table.value === 'task_collector') form.value.point_group = 'all'
+    if (table.value === 'task_collector') form.value.point_group = 'acquisition'
   }
   deliveryPairs.value = []
   deliveryOutputs.value = []

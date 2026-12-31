@@ -4,8 +4,7 @@ import pytest
 
 from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
-from storage_service.domain.wide_record import WideRecord
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, fixture_row, point_entry
 
 _COLUMNS = ("active_power", "rotor_speed", "wind_speed")
 
@@ -31,7 +30,7 @@ def _payload() -> dict[str, object]:
 
 
 def test_record_is_one_complete_device_row_in_physical_column_order() -> None:
-    row = WideRecord.from_wire(encode_record(_payload()), physical_points=_COLUMNS)
+    row = fixture_row(encode_record(_payload()), _payload(), physical_points=_COLUMNS)
     assert row.data_level is WideDataLevel.PROTOCOL
     assert row.point_ids == _COLUMNS and row.values == (None, 12.3, 8.2)
     assert unpack_quality_bitmap(row.quality_bitmap, 3) == (2, 1, 1)
@@ -43,7 +42,7 @@ def test_record_is_one_complete_device_row_in_physical_column_order() -> None:
 )
 def test_inconsistent_physical_layout(columns: tuple[str, ...]) -> None:
     with pytest.raises(ValueError):
-        WideRecord.from_wire(encode_record(_payload()), physical_points=columns)
+        fixture_row(encode_record(_payload()), _payload(), physical_points=columns)
 
 
 @pytest.mark.parametrize(
@@ -60,7 +59,7 @@ def test_inconsistent_physical_layout(columns: tuple[str, ...]) -> None:
 )
 def test_reject_unbound_payload(bad: bytes) -> None:
     with pytest.raises(ValueError):
-        WideRecord.from_wire(bad, physical_points=_COLUMNS)
+        fixture_row(bad, _payload(), physical_points=_COLUMNS)
 
 
 @pytest.mark.parametrize("level", ["engineering", "", None, "Protocol", 1, False])
@@ -68,7 +67,7 @@ def test_invalid_level(level: object) -> None:
     record = _payload()
     record["data_level"] = level
     with pytest.raises(ValueError):
-        WideRecord.from_wire(encode_record(record), physical_points=_COLUMNS)
+        fixture_row(encode_record(record), record, physical_points=_COLUMNS)
 
 
 @pytest.mark.parametrize(
@@ -76,7 +75,7 @@ def test_invalid_level(level: object) -> None:
 )
 def test_invalid_body(change: str) -> None:
     raw = bytearray(encode_record(_payload()))
-    pos = 6 + int.from_bytes(raw[4:6], "big")
+    pos = 20 + int.from_bytes(raw[:2], "big")
     if change == "tail":
         raw.extend(b"x")
     elif change == "short":
@@ -94,4 +93,4 @@ def test_invalid_body(change: str) -> None:
 
         raw[-8:] = struct.pack(">d", float("nan" if change == "nan" else "inf"))
     with pytest.raises(ValueError):
-        WideRecord.from_wire(bytes(raw), physical_points=_COLUMNS)
+        fixture_row(bytes(raw), _payload(), physical_points=_COLUMNS)

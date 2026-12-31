@@ -108,6 +108,7 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
                     update={
                         "bootstrap_servers": stack.kafka,
                         "topic": topic,
+                        "partitions": 1,
                         "group_id": group,
                         "max_partition_workers": 1,
                         "commit_timeout_ms": 100,

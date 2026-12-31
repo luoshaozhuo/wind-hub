@@ -3857,9 +3857,9 @@ Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLO
 
 | Input | Output |
 |---|---|
-| `input_roles`:B[][]、`input_offsets`:i[][]、`p_target`:d、`q_target`:d、mode:I、state:d[] | `p_allocation`:d[]、`q_allocation`:d[]、`dispatch_offsets`:i[]、`dispatch_results`:B[]、`compute_us`:I |
+| 周期号、计划时间、读起止、输入及缺值数、质量、目标和输入偏移 | 有功与无功计算及分配耗时、分配数组、请求身份、命令数、提交结果、停轮原因、结束时间 |
 
-每个计算周期一次。按测点和设备分别保存相对采样时间，外部目标和不可回放状态保存原值。控制提交与结果查询解耦，未决留空。不直接向 Storage 写入周期证据，故障不改变控制状态。
+每个 200 ms 计划周期只形成一条记录，包含双轴、无候选、读超时和缺值安全停轮。异步查询不得阻塞下一轮，未决留空。保存外部目标和不可回放状态原值，不直接写入 Storage。
 
 `input_offsets` 按场站、设备顺序逐行存储，`input_roles` 同形保存字典下标，缺失不导致后续错位。时间偏移为周期开始减样本 UTC 微秒。每行最多 32 点，设备至多 256 台。提交结果未知时留空，禁止补造协议应答。
 

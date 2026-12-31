@@ -103,10 +103,6 @@ def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
             trace.read(Mock(query=db.execute), Mock(), query, "other", False)
     assert seen == [1, 5, 3, 4, 2]
     query.ClearField("cursor")
-    query.timing_only = True
-    empty = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
-    assert isinstance(empty, pb.TracePage) and not empty.records
-    query.timing_only = False
     query.stage = "output"
     page = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
     assert isinstance(page, pb.TracePage)
@@ -124,14 +120,14 @@ def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
     db.close()
 
 
-def test_diagnostic_insert_combines_device_tables() -> None:
+def test_control_insert_combines_device_tables() -> None:
     trace = ControlTrace("simulation", "30d", b"test")
     db = Mock()
     db.query.return_value = []
     batch = pb.ControlBatch()
     for i in range(1, 4):
         item = record(i, i)
-        item.stage = "em_timing"
+        item.stage = "output"
         item.device_id = f"d{i}"
         batch.records.append(item)
     db.execute.return_value = 3
@@ -188,7 +184,7 @@ def test_trace_splits_large_table_at_sql_byte_limit() -> None:
     assert all(sum(s.count(r.evidence_id) for s in sql) == 1 for r in batch.records)
 
 
-def test_timing_page_groups_lookups_by_farm_and_isolates_instances() -> None:
+def test_control_page_groups_lookups_by_farm_and_isolates_instances() -> None:
     trace = ControlTrace("simulation", "30d", b"test")
     db = Mock()
     db.query.side_effect = lambda sql: [(64,)] if "MAX(seq)" in sql else []
@@ -196,7 +192,7 @@ def test_timing_page_groups_lookups_by_farm_and_isolates_instances() -> None:
     for seq in range(1, 65):
         for instance in ("a", "b"):
             item = record(seq, seq)
-            item.stage = "em_timing"
+            item.stage = "output"
             item.instance_id = instance
             item.evidence_id = sha256(f"{instance}:{seq}:p".encode()).hexdigest()
             batch.records.append(item)
@@ -232,67 +228,16 @@ def test_control_rejects_unconfirmed_affected_rows(affected: object) -> None:
     assert list(trace.append(db, Mock(), batch).item_status) == ["duplicate", "stored"]
 
 
-def test_timing_watermark_skips_only_fresh_and_rechecks_unknown() -> None:
-    """顺序页免历史查重，写入结果不明后重建水位，重放仍判冲突。"""
-    trace = ControlTrace("timing", "30d", b"test")
-    db = Mock()
-    db.query.side_effect = [[], [(0,)]]
-    db.execute.return_value = 1
-
-    def page(seq: int, value: int) -> pb.ControlBatch:
-        row = record(seq, value)
-        row.stage = "em_timing"
-        return pb.ControlBatch(records=[row])
-
-    for seq in (1, 2):
-        assert list(trace.append(db, Mock(), page(seq, seq)).item_status) == ["stored"]
-    assert db.query.call_count == 2
-    db.execute.side_effect = TimeoutError()
-    with pytest.raises(TimeoutError):
-        trace.append(db, Mock(), page(3, 3))
-    row = page(3, 3).records[0]
-    known = [
-        (
-            row.instance_id,
-            row.evidence_id,
-            sha256(row.SerializeToString(deterministic=True)).hexdigest(),
-        )
-    ]
-    db.query.side_effect = [[(3,)], known, known]
-    assert list(trace.append(db, Mock(), page(3, 3)).item_status) == ["duplicate"]
-    assert list(trace.append(db, Mock(), page(3, 4)).item_status) == ["conflict"]
-    assert db.query.call_count == 5
-
-
-def test_interleaved_timing_pages_recheck_replays_and_evicted_numbers() -> None:
-    """分区乱序不重复扫描，滑窗边界和大跳号仍须判重。"""
-    trace = ControlTrace("timing", "30d", b"test")
-    db = Mock()
-    known: dict[str, str] = {}
-    db.query.side_effect = lambda sql: [("inst", k, v) for k, v in known.items() if k in sql]
-    db.execute.return_value = 1
-    for seq in (3, 1, 2, 65537, 2, 1, 2**63 - 1, 3):
-        item = record(seq, seq)
-        item.stage = "em_timing"
-        batch = pb.ControlBatch(records=[item])
-        expected = "duplicate" if item.evidence_id in known else "stored"
-        assert list(trace.append(db, Mock(), batch).item_status) == [expected]
-        known[item.evidence_id] = sha256(item.SerializeToString(deterministic=True)).hexdigest()
-    assert sum("evidence_id IN" in c.args[0] for c in db.query.call_args_list) == 3
-
-
-def test_timing_lookup_isolates_farms_and_returned_instance() -> None:
+def test_control_lookup_isolates_farms_and_returned_instance() -> None:
     trace = ControlTrace("simulation", "30d", b"test")
     db = Mock()
     item = record(1, 1)
-    item.stage = "em_timing"
+    item.stage = "output"
     batch = pb.ControlBatch(records=[item, item])
     batch.records[1].farm_id = "other"
     digest = sha256(item.SerializeToString(deterministic=True)).hexdigest()
     db.query.side_effect = [
         [],
-        [(1,)],
-        [(1,)],
         [("inst", item.evidence_id, digest)],
         [("other", item.evidence_id, digest)],
     ]
@@ -330,7 +275,7 @@ def test_prepared_trace_keeps_digest_and_fields_together() -> None:
     db.query.return_value = []
     db.execute.return_value = 1
     source = record(1, 1)
-    source.stage = "em_timing"
+    source.stage = "output"
     first = ArchiveItem.prepare(source)
     source.device_id = "other"
     second = ArchiveItem.prepare(source)

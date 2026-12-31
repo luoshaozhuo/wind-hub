@@ -13,7 +13,7 @@ from sink_service.infrastructure.adapters.outbound import realtime_adapters
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
 
 TOPIC = "wind-hub-test"
-KEY = b"farm-a:collector-1:WT001"
+KEY = b"\0\3"
 STRIPE = 7
 
 
@@ -67,8 +67,11 @@ class _FakeClient:
         self.producer = producer
         self.cluster = _FakeCluster()
 
-    async def _wait_on_metadata(self, _topic: str) -> None:
+    async def _wait_on_metadata(self, _topic: str) -> set[int]:
         self.producer.metadata_waits += 1
+        if self.producer.flags["partition_fails"]:
+            raise RuntimeError("partition unavailable")
+        return set(range(5))
 
 
 class _FakeProducer:
@@ -132,7 +135,7 @@ def _payloads(count: int) -> tuple[bytes, ...]:
 
 
 def _output() -> KafkaOutput:
-    return KafkaOutput(servers=["127.0.0.1:9092"], topic=TOPIC, timeout_ms=10000)
+    return KafkaOutput(partitions=5, servers=["127.0.0.1:9092"], topic=TOPIC, timeout_ms=10000)
 
 
 def build_producer_env(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:

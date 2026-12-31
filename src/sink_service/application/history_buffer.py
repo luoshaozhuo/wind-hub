@@ -1,8 +1,9 @@
 """普通历史遥测的内存预算、回放调度与过载处置。"""
 
 import logging
+import time
 from collections import Counter, OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil
 from typing import Any
 
@@ -21,6 +22,7 @@ class Record:
     sample: str
     points: int
     source: ReliableMessagePort | None = None
+    queued_at: float = field(default_factory=time.monotonic, compare=False)
 
     @property
     def stream_sequence(self) -> int:
@@ -57,10 +59,10 @@ class Budget:
     @classmethod
     def allocate(cls, settings: dict[str, Any], demand: float, total: float) -> "Budget":
         """按有效记录速率分摊实例预算，不能给每个任务各发一份全额。"""
-        for field in FIELDS:
-            value = settings.get(field)
+        for name in FIELDS:
+            value = settings.get(name)
             if type(value) is not int or not 0 < value <= 2**53 - 1:
-                raise ValueError(f"invalid serv_sink.{field}")
+                raise ValueError(f"invalid serv_sink.{name}")
         if settings["max_age_seconds"] < settings["buffer_seconds"] or not 0 < demand <= total:
             raise ValueError("invalid Sink retention or task rate")
         share = demand / total
@@ -179,7 +181,7 @@ class HistoryBuffer:
         limit = min(16, max(1, int(self.budget.rate / 10))) if replay and not draining else 128
         while pending and len(self.flight) < limit:
             seq, r = next(iter(pending.items()))
-            # 积压按设备键分批，正常供数按窗口并行。
+            # 积压按目标分区分批，正常供数按窗口并行。
             if replay and self.flight and r.key != next(iter(self.flight.values())).key:
                 break
             pending.popitem(last=False)

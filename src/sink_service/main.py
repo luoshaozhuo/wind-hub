@@ -38,7 +38,6 @@ from sink_service.infrastructure.service import (
     SinkCommonService,
     SinkRpcService,
 )
-from sink_service.infrastructure.timing_bridge import run_bridge
 
 _LOG = logging.getLogger(__name__)
 
@@ -154,7 +153,6 @@ async def serve() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
-    timing = asyncio.create_task(run_bridge(source.config.sink.farm.farm_id), name="timing-bridge")
     bound = False
     try:
         await runtime.start()
@@ -172,7 +170,6 @@ async def serve() -> None:
         del source, sink_service  # 热更新后由运行时持有当前配置。
         await stopped.wait()
     finally:
-        timing.cancel()
         try:
             if bound:
                 await grpc_server.stop(grace=5)
@@ -180,7 +177,6 @@ async def serve() -> None:
             # Runtime.start() may have launched one child before raising.
             # Always settle any owned process, even after partial startup.
             await runtime.stop()
-            await asyncio.wait({timing}, timeout=0.1)
 
 
 @background(bridge)

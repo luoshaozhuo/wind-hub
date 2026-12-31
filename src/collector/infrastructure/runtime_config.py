@@ -50,7 +50,7 @@ def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
     for entry in table.points:
         if table.protocol == "iec104" and not _iec104_monitoring(entry):
             continue
-        if selected_group not in ("all", "") and selected_group not in entry.point_groups:
+        if selected_group not in entry.point_groups:
             continue
         if entry.point_name in points:
             raise ValueError("duplicate protocol point identity in selected table")
@@ -107,8 +107,8 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         task_ids.add(task.id)
         if task.collector_id != config.service.service_id:
             raise ValueError("Collector Task references a different Service")
-        if not task.model_id or task.point_group != "all":
-            raise ValueError("Collector requires one model and complete readable PointTable")
+        if not task.model_id or task.point_group != "acquisition":
+            raise ValueError("Collector requires one model and the acquisition group")
         if task.interval_ms <= 0:
             raise ValueError("Collector Task requires a positive interval")
         tasks[task.device_group].append(task)
@@ -139,13 +139,8 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 enabled=bool(item.enabled),
             )
             readable_table = _points(point_table, task.point_group)
-            if requires_ack:
-                expected = sum(
-                    point_table.protocol != "iec104" or _iec104_monitoring(point)
-                    for point in point_table.points
-                )
-                if len(readable_table.points) != expected:
-                    raise ValueError("Reliable wide rows require the complete readable PointTable")
+            if not readable_table.points:
+                raise ValueError("empty acquisition point group")
             devices.append(
                 DevicePlan(
                     device=device,
@@ -169,10 +164,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     data_types={
                         point.point_name: DataType(point.dtype).value
                         for point in point_table.points
-                        if (
-                            task.point_group in ("all", "")
-                            or task.point_group in point.point_groups
-                        )
+                        if task.point_group in point.point_groups
                         and (point_table.protocol != "iec104" or _iec104_monitoring(point))
                     },
                 )

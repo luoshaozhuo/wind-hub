@@ -8,11 +8,23 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from contracts.ordered_values import Scalar, decode_values, encode_values, instant
+from contracts.ordered_values import Scalar, decode_values, encode_values
+from core.domain.history_batch import Member, unpack
 from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel, WideIdentity
 
-PREFIX = b"WHKR"
-MAX_BYTES = 16 * 1024 * 1024
+
+class UnknownDeliveryError(ValueError):
+    """仅未知任务可触发一次配置刷新。"""
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    """启动时解析的分发任务设备绑定。"""
+
+    identity: WideIdentity
+    collector: str
+    task: str
+    partition: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,43 +63,24 @@ class OrderedRecord:
             separators=(",", ":"),
         ).encode()
 
-    def encode(self) -> bytes:
-        header = self._header()
-        if len(header) > 4096 or len(header) + len(self.body) + 6 > MAX_BYTES:
-            raise ValueError("Kafka 设备记录超限")
-        return PREFIX + len(header).to_bytes(2, "big") + header + self.body
-
     @classmethod
-    def decode(cls, raw: bytes) -> OrderedRecord:
-        if not raw.startswith(PREFIX) or not 6 < len(raw) <= MAX_BYTES:
-            raise ValueError("无效 Kafka 有序记录")
-        end = int.from_bytes(raw[4:6], "big") + 6
-        if end > 4102 or end >= len(raw):
-            raise ValueError("无效 Kafka 路由头长度")
-        try:
-            data = json.loads(raw[6:end].decode())
-        except RecursionError as exc:
-            raise ValueError("无效 Kafka 路由头") from exc
-        if (
-            not isinstance(data, list)
-            or len(data) != 8
-            or any(
-                not isinstance(x, str)
-                or not x.strip()
-                or len(x.encode()) > 256
-                or any(ord(c) < 32 for c in x)
-                for x in data[:7]
+    def decode_batch(
+        cls, raw: bytes, routes: Mapping[str, tuple[Route, ...]], partition: int
+    ) -> list[OrderedRecord]:
+        delivery, members = unpack(raw)
+        devices = routes.get(delivery)
+        if not devices:
+            raise UnknownDeliveryError("历史分发任务未登记")
+        result = []
+        for item in members:
+            if item.index >= len(devices):
+                raise ValueError("历史分发设备索引越界")
+            route = devices[item.index]
+            if route.partition != partition:
+                raise ValueError("历史分发设备分区错误")
+            result.append(
+                cls(route.identity, delivery, route.collector, route.task, item.at, item.body)
             )
-        ):
-            raise ValueError("缺少 Kafka 路由身份")
-        farm, device, revision, level, delivery, collector, task, at = data
-        instant(at)
-        if ":" in farm or ":" in device:
-            raise ValueError("无效设备分区键")
-        h = WideIdentity(farm, revision, device, WideDataLevel(level))
-        result = cls(h, delivery, collector, task, at, raw[end:])
-        if result._header() != raw[6:end]:
-            raise ValueError("非规范 Kafka 路由头")
         return result
 
     def values(self, count: int) -> tuple[tuple[Scalar, ...], tuple[str, ...]]:
@@ -130,15 +123,7 @@ class OrderedRecord:
 
 
 def ordered_payload(
-    identity: WideIdentity,
-    delivery: str,
-    collector: str,
-    task: str,
-    at: int,
-    values: Sequence[Scalar],
-    qualities: Sequence[str],
+    index: int, at: int, values: Sequence[Scalar], qualities: Sequence[str]
 ) -> bytes:
-    """业务值已由源端不可变点表完成换算。"""
-    return OrderedRecord(
-        identity, delivery, collector, task, at, encode_values(values, qualities)
-    ).encode()
+    """编码单条设备成员，不重复传递配置字段。"""
+    return Member(index, at, encode_values(values, qualities)).encode()

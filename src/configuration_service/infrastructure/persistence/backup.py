@@ -66,6 +66,14 @@ def _task_guards(db: sqlite3.Connection) -> dict[str, str]:
     digest = hashlib.sha256("\0".join(guards.values()).encode()).hexdigest()
     if digest != "f018b33fd962a3b2f283f4f1bf27905a5ee502a8b6174988e108adfa0aba94be":
         raise ValueError("task history trigger differs from release schema")
+    from configuration_service.infrastructure.persistence.delivery_catalog import DDL
+
+    for sql in DDL:
+        name = sql.split()[2]
+        row = db.execute("SELECT sql FROM sqlite_schema WHERE name=?", (name,)).fetchone()
+        if not row or row[0] != sql:
+            raise ValueError(f"invalid delivery catalog schema: {name}")
+        guards[name] = sql
     return guards
 
 

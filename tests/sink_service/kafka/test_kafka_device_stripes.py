@@ -25,7 +25,6 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
-    encode_kafka_wide_key,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     KafkaOutput,
@@ -57,8 +56,8 @@ class _Client:
     def __init__(self) -> None:
         self.cluster = _Cluster()
 
-    async def _wait_on_metadata(self, topic: str) -> None:
-        return None
+    async def _wait_on_metadata(self, topic: str) -> set[int]:
+        return {0, 1, 2}
 
 
 class _BatchBuilder:
@@ -113,8 +112,8 @@ class _BatchProducer:
     async def stop(self) -> None:
         self.stopped = True
 
-    async def _wait_on_metadata(self, topic: str) -> None:
-        return None
+    async def _wait_on_metadata(self, topic: str) -> set[int]:
+        return {0, 1, 2}
 
     def _partition(
         self,
@@ -131,7 +130,8 @@ class _BatchProducer:
         return _BatchBuilder()
 
     async def send_batch(self, builder: _BatchBuilder, topic: str, partition: Any) -> _Future:
-        device = builder.records[0][0].decode().split(":")[-1] if builder.records else "?"
+        assert all(key is None for key, _ in builder.records)
+        device = ("DEV-A", "DEV-B")[partition]
         self._sends += 1
         if self.fail_after is not None and self._sends > self.fail_after:
             raise RuntimeError("produce refused")
@@ -187,6 +187,7 @@ def _encoded(device: str, count: int = 1) -> tuple[bytes, ...]:
             encode_kafka_wide(
                 project_cycle(batch, batch.samples, "protocol"),
                 delivery_id="history",
+                device_index=0,
                 device_config_id=DEVICE_CONFIG,
                 physical_points=("power",),
                 point_types={"power": "float64"},
@@ -196,7 +197,7 @@ def _encoded(device: str, count: int = 1) -> tuple[bytes, ...]:
 
 
 def _route(device: str) -> tuple[bytes, int]:
-    key = encode_kafka_wide_key(FARM, device)
+    key = (int(device == "DEV-B")).to_bytes(2, "big")
     return key, crc32(key) % STRIPES
 
 
@@ -353,12 +354,12 @@ async def test_prequeue_timeout_is_not_a_native_confirmation(
     original = producer.send_batch
     try:
         monkeypatch.setattr(producer, "send_batch", AsyncMock(side_effect=KafkaTimeoutError()))
-        outcome = await writer.write_encoded_batch((b"a",), key=b"dev", stripe=1)
+        outcome = await writer.write_encoded_batch((b"a",), key=b"\0\1", stripe=1)
         assert outcome.error and not outcome.delivered and not outcome.native_unknown
         result = asyncio.get_running_loop().create_future()
         result.set_exception(KafkaTimeoutError())
         monkeypatch.setattr(producer, "send_batch", AsyncMock(return_value=result))
-        outcome = await writer.write_encoded_batch((b"b",), key=b"dev", stripe=1)
+        outcome = await writer.write_encoded_batch((b"b",), key=b"\0\1", stripe=1)
         assert outcome.native_unknown and not outcome.delivered
     finally:
         monkeypatch.setattr(producer, "send_batch", original)
@@ -382,7 +383,7 @@ async def test_owned_late_confirmation_refreshes_route_without_resubmit(
     monkeypatch.setattr(
         producer.client, "force_metadata_update", Mock(side_effect=refreshed.set), raising=False
     )
-    task = asyncio.create_task(writer.write_encoded_batch((b"data",), key=b"d", stripe=1))
+    task = asyncio.create_task(writer.write_encoded_batch((b"data",), key=b"\0\1", stripe=1))
     try:
         await asyncio.wait_for(refreshed.wait(), 2)
         assert not task.done() and not future.cancelled()
@@ -413,7 +414,7 @@ async def test_leader_outage_before_enqueue_retains_retry_eligibility(
     monkeypatch.setattr(producer.client, "force_metadata_update", refresh, raising=False)
     confirmed = asyncio.get_running_loop().create_future()
     confirmed.set_result(Mock(offset=123))
-    monkeypatch.setenv("WIND_HUB_TRACE_LOG_ACK", "1")
+    monkeypatch.setenv("WIND_HUB_LOG_ACK", "1")
     caplog.set_level("INFO")
     send = AsyncMock(return_value=confirmed)
     monkeypatch.setattr(producer, "send_batch", send)
@@ -421,11 +422,11 @@ async def test_leader_outage_before_enqueue_retains_retry_eligibility(
     await writer.open()
     try:
         assert factory.call_args.kwargs["request_timeout_ms"] >= 40000
-        refused = await writer.write_encoded_batch((b"data",), key=b"d", stripe=1)
+        refused = await writer.write_encoded_batch((b"data",), key=b"\0\1", stripe=1)
         assert not refused.native_unknown and not refused.delivered and refused.error
         refresh.assert_called_once()
         send.assert_not_awaited()
-        settled = await writer.write_encoded_batch((b"data",), key=b"d", stripe=1)
+        settled = await writer.write_encoded_batch((b"data",), key=b"\0\1", stripe=1)
         assert settled.delivered == (0,)
         assert caplog.text.count("Kafka confirmed") == 1
         assert "base_offset=123 sha256=3a6eb0790f39" in caplog.text
@@ -452,7 +453,7 @@ async def test_route_lost_between_identity_and_native_enqueue(monkeypatch, chang
     await writer.open()
     try:
         assert await writer.topic_identity() == ("cluster", "original")
-        result = await writer.write_encoded_batch((b"one",), key=b"d", stripe=1)
+        result = await writer.write_encoded_batch((b"one",), key=b"\0\1", stripe=1)
         send.assert_not_awaited()
         assert result.error and not result.delivered and not result.native_unknown
     finally:

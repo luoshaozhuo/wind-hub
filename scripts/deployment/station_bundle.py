@@ -136,6 +136,7 @@ def _point(
         ),
     )
     db.execute("INSERT INTO pt_point_group VALUES(?,?,'all')", (key, group))
+    db.execute("INSERT INTO pt_point_group VALUES(?,?,'acquisition')", (key, group))
     for table in ("modbus", "modbus_" + group):
         db.execute("INSERT INTO pt_member VALUES(?,?,?)", (table, key, group))
 
@@ -419,7 +420,7 @@ def _tasks(db: sqlite3.Connection) -> None:
             _copy(
                 db,
                 "task_delivery",
-                source + model,
+                source + model + "-acq",
                 id=task + "-" + sink,
                 collector_task_id=task,
                 enabled=1,
@@ -604,7 +605,7 @@ def _gateway(db: sqlite3.Connection, device: str, index: int, *, simulate_remote
         _copy(
             db,
             "task_delivery",
-            "gateway_meter_sim-wtg_sim_physical",
+            "gateway_meter_sim-wtg_sim_physical-acq",
             id=task if src == device else task + "-" + src,
             collector_task_id="station-"
             + (source_group(src) if src in SOURCES else _GRID_MODEL if station else _MODEL),
@@ -767,7 +768,10 @@ def configure(
             db, devices, "station-" + _MODEL + "-redis", managed=managed, review=review
         )
     evaluator(db, devices, managed=managed)
+    from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
     validate_bindings(db)
+    catalog(db, register=True)
     if (
         db.execute("PRAGMA foreign_key_check").fetchone()
         or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"

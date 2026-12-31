@@ -56,9 +56,9 @@ def _add_kafka_target(db: sqlite3.Connection, sink_id: str, brokers: list[str]) 
     )
     db.execute(
         "INSERT INTO inst_sink_ext_kafka (sink_id, bootstrap_servers, topic, acks, "
-        "enable_idempotence, write_timeout_ms, key_field, business_duplicate_policy, "
+        "enable_idempotence, write_timeout_ms, business_duplicate_policy, "
         "dedup_identity_fields) VALUES (?, ?, 'windhub-history', 1, 1, 2000, "
-        "'wind_farm_device', 'allow_at_least_once', ?)",
+        "'allow_at_least_once', ?)",
         (sink_id, json.dumps(brokers), json.dumps(["wind_farm_id", "device_id"])),
     )
 
@@ -154,7 +154,7 @@ def test_disjoint_bootstrap_subsets_of_one_cluster_still_coexist(
             "enabled,collector_task_id) "
             "VALUES ('hist-a2', 'sink-main', 'collector', 'simulation', "
             "'all', 'kafka-a2', 'protocol', 'reliable', 1,"
-            "'collector:simulation_all-wtg_sim_physical')"
+            "'collector:simulation_all-wtg_sim_physical-acq')"
         )
         connection.commit()
         # kafka:9092 与 kafka2:9092 互不重叠但可为同一集群：静态校验无法证明
@@ -272,7 +272,7 @@ def test_restore_rejects_collector_group_without_devices(tmp_path: Path) -> None
         connection.execute(
             "INSERT INTO task_collector (id, collector_id, device_group, point_group, "
             "interval_ms, enabled,model_id,point_snapshot) SELECT 'b8-no-device', 'collector', "
-            "'b8-empty', 'all', 1000, 1,model_id,point_snapshot "
+            "'b8-empty', 'acquisition', 1000, 1,model_id,point_snapshot "
             "FROM task_collector WHERE enabled LIMIT 1"
         )
         connection.commit()

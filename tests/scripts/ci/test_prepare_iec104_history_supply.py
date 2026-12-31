@@ -62,7 +62,7 @@ def test_history_supply_adds_reliable_path_without_disabling_realtime() -> None:
         assert db.execute(
             "SELECT collector_id, device_group, point_group FROM task_collector "
             "WHERE id='simulation:wtg_i104_twin'"
-        ).fetchone() == ("collector", "simulation", "all")
+        ).fetchone() == ("collector", "simulation", "acquisition")
         assert db.execute(
             "SELECT collector_id, device_group, delivery_mode FROM task_delivery "
             "WHERE id='int_i104_history'"

@@ -276,7 +276,17 @@ def test_restore_requires_task_guards(
     chunks[0].header.sha256_hex = hashlib.sha256(data).hexdigest()
     chunks[0].header.total_size_bytes = len(data)
     with pytest.raises(ValueError, match="task history trigger"):
-        transfer.restore(iter([chunks[0], pb.DatabaseChunk(data=data)]))
+        transfer.restore(
+            iter(
+                [
+                    chunks[0],
+                    *(
+                        pb.DatabaseChunk(data=data[i : i + backup_module._BLOCK_SIZE])
+                        for i in range(0, len(data), backup_module._BLOCK_SIZE)
+                    ),
+                ]
+            )
+        )
     assert isolated_seed.read_bytes() == original
 
 
@@ -300,5 +310,15 @@ def test_restore_rejects_identical_corruption_of_both_trigger_sets(
     chunks[0].header.sha256_hex = hashlib.sha256(data).hexdigest()
     chunks[0].header.total_size_bytes = len(data)
     with pytest.raises(ValueError, match="task history trigger"):
-        transfer.restore(iter([chunks[0], pb.DatabaseChunk(data=data)]))
+        transfer.restore(
+            iter(
+                [
+                    chunks[0],
+                    *(
+                        pb.DatabaseChunk(data=data[i : i + backup_module._BLOCK_SIZE])
+                        for i in range(0, len(data), backup_module._BLOCK_SIZE)
+                    ),
+                ]
+            )
+        )
     assert isolated_seed.read_bytes() == data

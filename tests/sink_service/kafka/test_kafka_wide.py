@@ -6,15 +6,14 @@ import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.domain.identities import BusinessPointId, PointTableId
-from core.domain.ordered_record import OrderedRecord
 from core.domain.point import Point, PointTable
 from core.domain.value_objects import PointAccess, Protocol
 from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
-    encode_kafka_wide_key,
 )
+from tests.support.kafka_wire import decoded
 from tests.support.units import KILOWATT_UNIT
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
@@ -65,11 +64,12 @@ def test_one_device_record_with_complete_points() -> None:
     raw = encode_kafka_wide(
         project_cycle(batch, batch.samples, "protocol"),
         delivery_id="history",
+        device_index=0,
         device_config_id=_DEVICE_CONFIG_ID,
         physical_points=("active_power", "wind_speed"),
         point_types=_POINT_TYPES,
     )
-    data = OrderedRecord.decode(raw)
+    data = decoded(raw, batch)
     assert data.identity.device_config_id == _DEVICE_CONFIG_ID and data.delivery == "history"
     assert data.values(2) == ((None, 8.2), ("bad", "good"))
     assert b"active_power" not in raw and b"wind_speed" not in raw
@@ -81,6 +81,7 @@ def test_partial_device_record_is_rejected() -> None:
         encode_kafka_wide(
             project_cycle(batch, batch.samples[:1], "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
@@ -97,6 +98,7 @@ def test_mixed_logical_times_are_rejected() -> None:
         encode_kafka_wide(
             project_cycle(mixed, mixed.samples, "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
@@ -109,6 +111,7 @@ def test_raw_requires_original_capture() -> None:
         encode_kafka_wide(
             project_cycle(batch, batch.samples, "raw"),
             delivery_id="history",
+            device_index=0,
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
@@ -124,13 +127,14 @@ def test_business_columns_keep_source_point_id_with_business_identity() -> None:
     raw = encode_kafka_wide(
         project_cycle(batch, batch.samples, "business", projected),
         delivery_id="history",
+        device_index=0,
         device_config_id=_DEVICE_CONFIG_ID,
         # point_id 保持源物理点身份；业务身份进入 business_point_id/unit。
         physical_points=("active_power", "wind_speed"),
         point_types=_POINT_TYPES,
     )
     points = list(
-        OrderedRecord.decode(raw)
+        decoded(raw, batch, "business")
         .business(
             {
                 "active_power": ("grid_active_power", "kw"),
@@ -174,10 +178,14 @@ def test_business_mapping_rejects_non_bijective_point_identities() -> None:
         )
 
 
-def test_kafka_key_uses_only_wind_farm_and_device() -> None:
-    assert encode_kafka_wide_key("farm_a", "wtg_001") == b"farm_a:wtg_001"
-    with pytest.raises(ValueError, match="source device identity"):
-        encode_kafka_wide_key("farm:a", "wtg_001")
+def test_partition_uses_framed_farm_and_device() -> None:
+    from zlib import crc32
+
+    from core.domain.history_batch import partition
+
+    assert partition("farm_a", "wtg_001", 8) == crc32(b"\x00\x06farm_a\x00\x07wtg_001") % 8
+    with pytest.raises(ValueError):
+        partition("", "wtg_001", 3)
 
 
 @pytest.mark.parametrize("invalid", ["", "0", "123", "AA", "0g"])
@@ -191,6 +199,7 @@ def test_raw_encoder_rejects_noncanonical_source_bytes(invalid: str) -> None:
         encode_kafka_wide(
             project_cycle(corrupted, corrupted.samples, "raw"),
             delivery_id="history",
+            device_index=0,
             device_config_id=batch.device_config_id,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
@@ -218,6 +227,7 @@ def test_wide_encoder_rejects_unpinned_device_version() -> None:
         encode_kafka_wide(
             project_cycle(batch, batch.samples, "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=_OTHER_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
@@ -235,6 +245,7 @@ def test_wide_encoder_rejects_timestamp_mismatch_with_batch() -> None:
         encode_kafka_wide(
             project_cycle(inconsistent, inconsistent.samples, "protocol"),
             delivery_id="history",
+            device_index=0,
             device_config_id=batch.device_config_id,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
@@ -249,6 +260,7 @@ def test_business_uses_physical_columns_across_sample_ids() -> None:
         return encode_kafka_wide(
             project_cycle(source, source.samples, "business", values),
             delivery_id="history",
+            device_index=0,
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=tuple(_POINT_TYPES),
             point_types=_POINT_TYPES,

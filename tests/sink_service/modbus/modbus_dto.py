@@ -91,7 +91,8 @@ def modbus_sink_source(
         table_name=TABLE,
         protocol="modbus",
         points=[
-            config.RuntimePoint(point_name=name, point_groups=[point_group]) for name in points
+            config.RuntimePoint(point_name=name, point_groups=["acquisition", point_group])
+            for name in points
         ],
     )
     device = config.RuntimeDevice(
@@ -111,7 +112,7 @@ def modbus_sink_source(
             id=f"delivery-{index}",
             collector_task_id="collect",
             model_id="model-1",
-            source_point_group=point_group,
+            source_point_group="acquisition",
             sink_service_id=SINK_ID,
             collector_id=COLLECTOR,
             sink_id=TARGET,

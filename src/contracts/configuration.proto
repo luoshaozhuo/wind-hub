@@ -424,6 +424,7 @@ message RuntimeDeliveryTask {
   string model_id = 13;
   string source_point_group = 14;
   bool source_requires_ack = 15;
+  repeated string device_order = 16;
 }
 message RuntimeGatewayTask {
   string id = 1;
@@ -474,10 +475,20 @@ message SinkRuntimeConfig {
   repeated RuntimePointTable point_tables = 7;
   repeated RuntimeDevice devices = 8;
 }
-message StorageProjection {
-  string device_id = 1;
-  string point_group = 2;
-  string delivery_id = 3;
+// 按分发任务永久保存的解释字典，设备顺序即零基索引。
+message FrozenDelivery {
+  string delivery_id = 1;
+  string farm_id = 2;
+  string collector_id = 3;
+  string collector_task_id = 4;
+  string point_group = 5;
+  string data_level = 6;
+  uint32 interval_ms = 7;
+  uint32 sampling_multiplier = 8;
+  repeated RuntimeDevice devices = 9;
+  RuntimePointTable point_table = 10;
+  string source_point_group = 11;
+  string sink_id = 12;
 }
 message StorageRuntimeConfig {
   RuntimeServiceBase service = 1;
@@ -486,7 +497,8 @@ message StorageRuntimeConfig {
   RuntimeSinkTarget kafka = 4;
   repeated RuntimeDevice devices = 5;
   repeated RuntimePointTable point_tables = 6;
-  repeated StorageProjection projections = 7;
+  reserved 7;
+  repeated FrozenDelivery history = 8;
 }
 message CommanderRuntimeConfig {
   RuntimeServiceBase service = 1;

@@ -55,6 +55,9 @@ async def bridge(root: Path, catalog: Catalog) -> None:
                     messages = await sub.fetch(16, timeout=1)
                 except TimeoutError:
                     continue
+                # 先按拉取顺序交给同一个幂等生产者，再并行等待回执。
+                # 同轮最多 16 个在途批次，一个失败不提前取消其他确认。
+                pending = []
                 for msg in messages:
                     try:
                         frames(verified(msg.data, msg.subject, keys[msg.subject]))
@@ -62,8 +65,19 @@ async def bridge(root: Path, catalog: Catalog) -> None:
                         logging.getLogger(__name__).warning("拒绝非法记录批次")
                         await msg.term()
                         continue
-                    await producer.send_and_wait(msg.subject, msg.data, key=msg.subject.encode())
-                    await msg.ack_sync()
+                    pending.append(
+                        (msg, await producer.send(msg.subject, msg.data, key=msg.subject.encode()))
+                    )
+                replies = await asyncio.gather(*(f for _, f in pending), return_exceptions=True)
+                confirmed = [
+                    msg.ack_sync()
+                    for (msg, _), reply in zip(pending, replies, strict=True)
+                    if not isinstance(reply, BaseException)
+                ]
+                acknowledgements = await asyncio.gather(*confirmed, return_exceptions=True)
+                for result in (*replies, *acknowledgements):
+                    if isinstance(result, BaseException):
+                        raise result
         finally:
             # 幂等发送可能持续重试。未获 Kafka 确认的消息仍由 JetStream 持有。
             timer = asyncio.timeout(0.5)

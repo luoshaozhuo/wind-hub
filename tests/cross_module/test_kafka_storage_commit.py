@@ -7,7 +7,6 @@ import threading
 import time
 from pathlib import Path
 from uuid import uuid4
-from zlib import crc32
 
 import pytest
 from aiokafka import TopicPartition
@@ -68,10 +67,15 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
     driver.execute_hook = hold_statement
     async with _environment(stack, driver, tmp_path, [schema], farms) as env:
         admin = AIOKafkaAdminClient(bootstrap_servers=stack.kafka)
-        producer = KafkaOutput(servers=[stack.kafka], topic=topic, timeout_ms=15000)
+        producer = KafkaOutput(servers=[stack.kafka], topic=topic, timeout_ms=15000, partitions=1)
         cfg = env.config
         kafka = cfg.kafka.model_copy(
-            update={"bootstrap_servers": stack.kafka, "topic": topic, "group_id": group}
+            update={
+                "bootstrap_servers": stack.kafka,
+                "topic": topic,
+                "partitions": 1,
+                "group_id": group,
+            }
         )
         consumer = KafkaStorageConsumer(
             configuration=cfg.model_copy(update={"kafka": kafka}),
@@ -94,14 +98,13 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
                     farm=farm,
                     device="wtg001",
                     offset=offset,
+                    partition=0,
                     timestamp_us=SAMPLE_TIME_US,
                     base=10000 + 1000 * offset,
                 )
-                assert record.key and record.value
-                original.append((record.key, record.value))
-                ack = await producer.write_encoded_batch(
-                    (record.value,), key=record.key, stripe=crc32(record.key) % 128
-                )
+                assert record.key is None and record.value
+                original.append(record.value)
+                ack = await producer.write_encoded_batch((record.value,), key=bytes(2), stripe=0)
                 assert ack.delivered == (0,) and not ack.error
             assert not entered.is_set()
             await consumer.start()
@@ -124,23 +127,21 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
                 missing.set_exception(TimeoutError("confirmation lost after append"))
                 return missing
 
-            key, payload = original[0]
+            payload = original[0]
             with monkeypatch.context() as patch:
                 patch.setattr(producer._producer, "send_batch", lost_ack)
-                uncertain = await producer.write_encoded_batch(
-                    (payload,), key=key, stripe=crc32(key) % 128
-                )
+                uncertain = await producer.write_encoded_batch((payload,), key=bytes(2), stripe=0)
             assert uncertain.native_unknown and not uncertain.delivered and not uncertain.settled
             assert "confirmation lost after append" in uncertain.error
             await _wait_offset(admin, group, partition, 3)
             # 允许跨生产者产生重复记录，只按消费位点和 TDengine 最终行核实下游幂等性。
             await producer.close()
-            producer = KafkaOutput(servers=[stack.kafka], topic=topic, timeout_ms=15000)
+            producer = KafkaOutput(
+                servers=[stack.kafka], topic=topic, timeout_ms=15000, partitions=1
+            )
             await producer.open()
-            for key, payload in original:
-                replay = await producer.write_encoded_batch(
-                    (payload,), key=key, stripe=crc32(key) % 128
-                )
+            for payload in original:
+                replay = await producer.write_encoded_batch((payload,), key=bytes(2), stripe=0)
                 assert replay.delivered == (0,) and not replay.error
             await _wait_offset(admin, group, partition, 5)
             for offset, farm in enumerate(farms):
@@ -238,7 +239,7 @@ async def test_kafka_all_requires_full_isr_and_recovers(tmp_path: Path) -> None:
             await asyncio.sleep(1)
 
     servers = [f"127.0.0.1:{port}" for port in sorted(ports)]
-    output = KafkaOutput(servers=servers, topic=topic, timeout_ms=15000)
+    output = KafkaOutput(servers=servers, topic=topic, timeout_ms=15000, partitions=1)
     try:
         await compose("up", "-d")
         deadline = time.monotonic() + 120
@@ -264,12 +265,12 @@ async def test_kafka_all_requires_full_isr_and_recovers(tmp_path: Path) -> None:
         follower = min(nodes - {1, leader})
         await output.open()
         try:
-            first = await output.write_encoded_batch((b"before",), key=b"d", stripe=0)
+            first = await output.write_encoded_batch((b"before",), key=bytes(2), stripe=0)
             assert first.delivered == (0,) and not first.error
             await compose("stop", f"k{follower}")
             assert await wait_isr(nodes - {follower}) == leader
             pending = asyncio.create_task(
-                output.write_encoded_batch((b"during",), key=b"d", stripe=0)
+                output.write_encoded_batch((b"during",), key=bytes(2), stripe=0)
             )
             try:
                 done, _ = await asyncio.wait({pending}, timeout=3)
@@ -283,7 +284,7 @@ async def test_kafka_all_requires_full_isr_and_recovers(tmp_path: Path) -> None:
             await wait_isr(nodes)
             resumed = await asyncio.wait_for(pending, timeout=45)
             assert resumed.delivered == (0,) or (not resumed.delivered and resumed.error)
-            last = await output.write_encoded_batch((b"after",), key=b"d", stripe=0)
+            last = await output.write_encoded_batch((b"after",), key=bytes(2), stripe=0)
             assert last.delivered == (0,) and not last.error
             reader = AIOKafkaConsumer(bootstrap_servers=servers, enable_auto_commit=False)
             await reader.start()

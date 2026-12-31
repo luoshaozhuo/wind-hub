@@ -1081,14 +1081,29 @@ class TDengineBackend:
         ]
         if query.after_time_us is not None:
             filters.append(f"ts > {query.after_time_us}")
-        sql = (
-            f"SELECT ts, {column_sql}, quality FROM {name} "
-            f"WHERE {' AND '.join(filters)} ORDER BY ts ASC LIMIT {query.limit}"
-        )
+        # 限制每次原生查询的结果集。物理子表的微秒主键唯一，续页不使用 OFFSET。
+        budget = max(1, min(256, 1048576 // schema.declared_row_bytes))
         indexes = {column.point_id: index for index, column in enumerate(schema.columns)}
+        records: list[Any] = []
         with self._borrow_connection(lease=lease) as (connection, _driver):
-            lease.remaining()
-            records = list(connection.query(sql))
+            while len(records) < query.limit:
+                lease.remaining()
+                limit = min(budget, query.limit - len(records))
+                extra = f" AND ts > {self._datetime_us(records[-1][0])}" if records else ""
+                sql = (
+                    f"SELECT ts, {column_sql}, quality FROM {name} "
+                    f"WHERE {' AND '.join(filters)}{extra} ORDER BY ts ASC LIMIT {limit}"
+                )
+                page = list(connection.query(sql))
+                if len(page) > limit or (
+                    page
+                    and records
+                    and self._datetime_us(page[0][0]) <= self._datetime_us(records[-1][0])
+                ):
+                    raise TDengineSchemaConflictError("历史查询分页边界无效")
+                records.extend(page)
+                if len(page) < limit:
+                    break
         result: list[WideHistoryRow] = []
         for raw in records:
             if len(raw) != len(projected) + 2:

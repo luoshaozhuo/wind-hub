@@ -62,7 +62,7 @@ from storage_service.infrastructure.instance_recovery_stage import (
 from tests.fixtures.services import r5_stack
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, point_entry, routed
 
 pytestmark = [
     pytest.mark.module,
@@ -154,7 +154,12 @@ def target() -> Iterator[_Target]:
         subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=60)
 
 
+_ROUTES: dict[str, Any] = {}
+
+
 class _Resolver:
+    routes = _ROUTES
+
     def __init__(self, schemas: dict[str, WideSchema]) -> None:
         self._schemas = schemas
 
@@ -253,8 +258,8 @@ def _record_payload(
         topic="WILL_BE_REPLACED",
         partition=0,
         offset=offset,
-        key=f"{farm}:{device.device_id}".encode(),
-        value=encode_record(payload),
+        key=None,
+        value=routed(payload, _ROUTES, 0),
     )
 
 
@@ -920,8 +925,8 @@ async def test_storage_target_load_capacity_probe(
                             topic="capacity",
                             partition=0,
                             offset=offset,
-                            key=f"{farm}:{probe_device}".encode(),
-                            value=encode_record(payload),
+                            key=None,
+                            value=routed(payload, _ROUTES, 0),
                         )
                     )
                     offset += 1

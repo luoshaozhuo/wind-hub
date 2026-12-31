@@ -200,7 +200,11 @@ class Workspace:
     def edit(
         self, expected: str, actor: str, *, approval: bool = False
     ) -> Iterator[sqlite3.Connection]:
-        from configuration_service.offline import check_policy_transition, validate_policies
+        from configuration_service.offline import (
+            check_policy_transition,
+            delivery_catalog,
+            validate_policies,
+        )
 
         self.check(expected)
         with self.candidate() as candidate:
@@ -212,6 +216,7 @@ class Workspace:
                 db.execute("PRAGMA defer_foreign_keys=ON")
                 before = validate_policies(db)
                 yield db
+                delivery_catalog(db, register=True)
                 check_policy_transition(before, validate_policies(db), restore=not approval)
             self.validate(candidate)
             self.switch(candidate, expected, actor, "approve" if approval else "edit")
@@ -250,7 +255,9 @@ def apply_change(
     values: dict[str, Any],
 ) -> None:
     require(
-        kind in tables and not kind.startswith("meta_") and kind != "serv_configuration",
+        kind in tables
+        and not kind.startswith("meta_")
+        and kind not in {"serv_configuration", "delivery_catalog"},
         Reason.FORBIDDEN,
     )
     table = quote(kind)

@@ -182,6 +182,10 @@ class MetadataStore:
                 point_table_id TEXT NOT NULL,
                 PRIMARY KEY (wind_farm_id, device_id, device_config_id)
             );
+            CREATE TABLE IF NOT EXISTS delivery_pins (
+                delivery_id TEXT PRIMARY KEY,
+                definition BLOB NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS retry_requests (
                 request_id TEXT PRIMARY KEY,
                 topic TEXT NOT NULL,
@@ -684,6 +688,31 @@ class MetadataStore:
                 raise MetadataConflictError("wide subtable full identity is incomplete")
             result.append(ObjectRegistration(name, digest, identity_json, schema, state))
         return tuple(result)
+
+    def register_deliveries(self, definitions: dict[str, bytes]) -> None:
+        """原子登记完整字典，数据库重启后仍能拒绝同名异义的任务。"""
+        if not definitions:
+            return
+        with self._mutex:
+            db = self._db()
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                for name, data in definitions.items():
+                    row = db.execute(
+                        "SELECT definition FROM delivery_pins WHERE delivery_id=?", (name,)
+                    ).fetchone()
+                    if row is None:
+                        db.execute("INSERT INTO delivery_pins VALUES (?,?)", (name, data))
+                    elif row[0] != data:
+                        raise MetadataConflictError("历史分发定义冲突")
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+
+    def list_deliveries(self) -> dict[str, bytes]:
+        with self._mutex:
+            return dict(self._db().execute("SELECT delivery_id,definition FROM delivery_pins"))
 
     def register_semantic_binding(self, binding: SemanticBinding) -> None:
         """Persist exact immutable source identity before any Kafka acceptance."""

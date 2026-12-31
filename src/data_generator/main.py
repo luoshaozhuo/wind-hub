@@ -19,7 +19,6 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
-from core.infrastructure.control_archive import start_timing, timing_sink
 from core.infrastructure.process_gc import freeze_startup_objects
 from core.infrastructure.record_runtime import producing
 from core.infrastructure.runtime_config import (
@@ -90,29 +89,10 @@ async def serve() -> None:
         gateway_token_env=str(output["gateway_token_env"]),
     )
 
-    def observe(
-        generation: str, device: str, request: str, step: int, received: int, installed: int
-    ) -> None:
-        if trace := timing_sink("GENERATOR"):
-            trace.timing(
-                device=device,
-                signal="model_input",
-                at=received,
-                revision=initial.config_hash,
-                command=request,
-                detail={
-                    "G03": str(received),
-                    "G04": str(installed),
-                    "step": step,
-                    "generation_id": generation,
-                },
-            )
-
     runtime = Runtime(
         settings,
         writer,
         history_reader=CsvHistoryReader(),
-        observe_input=observe,
     )
 
     async def fetch() -> CurrentRuntimeConfig:
@@ -164,18 +144,13 @@ async def serve() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, stopped.set)
-    archive = start_timing("GENERATOR")
     try:
         await server.start()
         _LOG.info("Data Generator started: %s", bootstrap.service_id)
         await stopped.wait()
     finally:
         await server.stop(grace=5)
-        try:
-            await runtime.shutdown()
-        finally:
-            if archive:
-                await archive.close()
+        await runtime.shutdown()
 
 
 @producing("data-generator")

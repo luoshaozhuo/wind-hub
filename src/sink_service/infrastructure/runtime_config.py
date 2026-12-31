@@ -54,6 +54,7 @@ class RuntimeDelivery:
     collector_task_id: str
     model_id: str
     source_group: str
+    device_order: tuple[str, ...] = ()
 
     def layouts(self, dto: pb.SinkRuntimeConfig) -> dict[str, frame.Layout]:
         """在启动时解析来源点序，控制列不进入监测帧。"""
@@ -71,7 +72,7 @@ class RuntimeDelivery:
                         p.point_name
                         for p in table.points
                         if historical_point_readable(table.protocol, p)
-                        and (self.source_group == "all" or self.source_group in p.point_groups)
+                        and (self.source_group in p.point_groups)
                     ),
                     key=str.encode,
                 )
@@ -146,7 +147,7 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
             or interval < 1
             or not task.collector_task_id
             or not task.model_id
-            or not task.source_point_group
+            or task.source_point_group != "acquisition"
             or options.get("period_ms") is not None
         ):
             raise ValueError("invalid sampling multiplier or source")
@@ -184,6 +185,7 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
                 collector_task_id=task.collector_task_id,
                 model_id=task.model_id,
                 source_group=task.source_point_group,
+                device_order=tuple(task.device_order),
             )
         )
     return RuntimeSinkPlan(

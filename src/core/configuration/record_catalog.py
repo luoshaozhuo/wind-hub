@@ -18,16 +18,18 @@ SCHEMAS = {
     "energy-manager": (
         "input_roles:B** input_offsets:i** p_target:d q_target:d mode:I state:d* "
         "p_allocation:d* q_allocation:d* dispatch_offsets:i* "
-        "dispatch_results:B* compute_us:I"
+        "dispatch_results:B* compute_us:I "
+        "wake_ns:q snapshot_start_ns:q snapshot_end_ns:q execute_start_ns:q execute_end_ns:q "
+        "snapshot_unavailable:B slot_index:q skipped_before:I due_ns:q input_count:I nil_count:I "
+        "reason:I command_count:I"
     ),
     "commander": (
-        "parent_record_id:q device_index:I axis:B value:d received_us:q "
-        "deadline_us:q sent_us:q response_us:q result:B error_code:i"
+        "parent_record_id:q request_id:q received_us:q count:I succeeded:I failed:I "
+        "expired:I unknown:I first_send_us:q last_send_us:q first_reply_us:q last_reply_us:q "
+        "command_id:q* device_index:I* axis:B* value:d* deadline_us:q* sent_us:q* "
+        "response_us:q* result:B* error_code:i*"
     ),
-    "data-generator": (
-        "step:q model_us:q installed:I* input_points:I* inputs:d* "
-        "output_points:I* outputs:d* state:B elapsed_us:I"
-    ),
+    "data-generator": "step:q model_us:q devices:I installed:I* overwritten:I elapsed_us:I",
     "energy-evaluator": (
         "event_id:q from_us:q to_us:q device_index:I score:d " "sample_count:I result:B"
     ),
@@ -79,16 +81,16 @@ class Task(BaseModel):
                 shape = (n + 1, 32)
             elif fmt.endswith("*"):
                 shape = (
-                    {
-                        "outputs": 3584,
-                        "output_points": 3584,
-                        "input_points": 1024,
-                        "inputs": 1024,
-                        "state": 256,
-                        "request_digest": 32,
-                        "dispatch_results": 2 * n,
-                        "dispatch_offsets": 2 * n,
-                    }.get(name, n),
+                    (2 * n,)
+                    if self.role == "commander"
+                    else (
+                        {
+                            "state": 256,
+                            "request_digest": 32,
+                            "dispatch_results": 2 * n,
+                            "dispatch_offsets": 2 * n,
+                        }.get(name, n),
+                    )
                 )
             fields.append(Field(name, fmt[0], shape))
         # 布局上限不随设备排列变化。

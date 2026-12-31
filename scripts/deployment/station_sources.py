@@ -97,6 +97,7 @@ def split_sources(db: sqlite3.Connection, scene: dict[str, Any], models: dict[st
                 )
             db.execute("INSERT INTO pt_member VALUES(?,?,?)", (table, key, model))
             db.execute("INSERT INTO pt_point_group VALUES(?,?,'all')", (key, model))
+            db.execute("INSERT INTO pt_point_group VALUES(?,?,'acquisition')", (key, model))
             for relation in ("pt_member", "pt_point_group", "pt_point_ext_modbus"):
                 db.execute(
                     f"DELETE FROM {relation} WHERE point_name=? AND point_set_id='grid_sim'", (key,)

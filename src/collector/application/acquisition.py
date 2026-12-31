@@ -9,7 +9,6 @@ import logging
 import math
 import time
 from collections.abc import Awaitable, Callable
-from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TypeVar
@@ -37,10 +36,6 @@ from .telemetry import CollectorTelemetry
 T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
-event_timing: ContextVar[int | None] = ContextVar("event_timing", default=None)
-read_timing: ContextVar[tuple[int, int, int, int, int, int, int] | None] = ContextVar(
-    "read_timing", default=None
-)
 
 
 DriverFactory = Callable[[Device, PointTable], ProtocolPort]
@@ -356,12 +351,7 @@ class DeviceWorker:
         self.actual_state = "RUNNING"
 
     async def _on_event(self, samples: tuple[ProtocolSample, ...]) -> None:
-        """记录驱动回调入口，不能将它当作主动读取或设备时刻。"""
-        token = event_timing.set(time.time_ns())
-        try:
-            await self._on_samples(samples)
-        finally:
-            event_timing.reset(token)
+        await self._on_samples(samples)
 
     async def _on_samples(
         self, samples: tuple[ProtocolSample, ...], *, sample_time: datetime | None = None
@@ -453,21 +443,7 @@ class DeviceWorker:
             read_end_ns: int,
             duration_ns: int,
         ) -> None:
-            token = read_timing.set(
-                (
-                    read_start_ns,
-                    read_end_ns,
-                    duration_ns,
-                    skipped,
-                    max(0, round((started - scheduled) * 1e9)),
-                    round(scheduled * 1e9),
-                    round(read_finished * 1e9),
-                )
-            )
-            try:
-                await self._on_samples(values, sample_time=stamp)
-            finally:
-                read_timing.reset(token)
+            await self._on_samples(values, sample_time=stamp)
             ended = time.monotonic()
             if skipped or read_finished >= deadline or ended >= deadline:
                 logging.getLogger(__name__).warning(

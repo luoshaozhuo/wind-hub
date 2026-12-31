@@ -115,6 +115,7 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
 
     delivery = dto.deliveries.add()
     delivery.id = "delivery-rel"
+    delivery.device_order.append("device-1")
     delivery.collector_id = "collector"
     delivery.sink_service_id = "sink-main"
     delivery.sink_id = "kafka-main"
@@ -127,6 +128,8 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
 
     device = dto.devices.add()
     device.device_id = "device-1"
+    device.ip = "127.0.0.1"
+    device.port = 502
     device.model_id = "model-1"
     device.device_type = "turbine"
     device.farm_id = "farm-a"
@@ -140,17 +143,23 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
     table.protocol = "modbus"
     point = table.points.add()
     point.point_name = "p1"
+    point.protocol = "modbus"
+    point.raw_dtype = "float64"
+    point.business_unit = "watt"
+    point.business_quantity = "power"
+    point.business_scale_to_base = 1.0
+    point.business_unit_symbol = point.raw_unit_symbol = "W"
     point.business_point_name = "bp1"
     point.dtype = "float64"
     point.raw_unit = "watt"
     point.raw_quantity = "power"
     point.raw_scale_to_base = 1.0
     point.scale = 1.0
-    point.point_groups.append("all")
+    point.point_groups.extend(("all", "acquisition"))
     for task in dto.deliveries:
         task.collector_task_id = "collect"
         task.model_id = "model-1"
-        task.source_point_group = "all"
+        task.source_point_group = "acquisition"
         if task.delivery_mode == "reliable":
             task.delivery_parameters.add(column="sampling_multiplier").value.sint64_value = 1
             task.delivery_parameters.add(column="source_interval_ms").value.sint64_value = 1000

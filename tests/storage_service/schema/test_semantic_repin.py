@@ -60,6 +60,7 @@ def test_repin_retains_old_and_new_semantic_device_versions(tmp_path: Path) -> N
     for device, table in ((new_device, new_table), (old_device, old_table)):
         with MetadataStore(tmp_path / "metadata.sqlite3") as reopened:
             cold = CurrentStorageResolver(tmp_path / "semantic-bindings", reopened)
+            cold.preload_history()
             cold.pin_current((device,), (table,), frozenset({"farm-a"}))
             assert set(reopened.list_device_bindings()) == set(bindings)
             for version, expected_table in ((old_id, old_table), (new_id, new_table)):

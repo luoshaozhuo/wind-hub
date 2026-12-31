@@ -18,6 +18,7 @@ from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.frame import unpack
+from tests.support.kafka_wire import decoded
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -63,6 +64,7 @@ def _wire(
     return encode_kafka_wide(
         project_cycle(batch, items, level, projection),
         delivery_id="history",
+        device_index=0,
         device_config_id=_DEVICE_ID,
         # point_id 保持源物理点身份；BUSINESS 业务身份只进 business_point_id。
         physical_points=(_POINT,),
@@ -71,7 +73,7 @@ def _wire(
 
 
 def _decode(wire: bytes, *, level: WideDataLevel) -> WideRecord:
-    row = WideRecord.from_wire(wire, physical_points=(_POINT,))
+    row = WideRecord.from_ordered(decoded(wire, _batch(), level.value), (_POINT,))
     assert row.data_level is level
     assert row.device_config_id == _DEVICE_ID
     assert row.device_id == "WTG-f6"
@@ -97,7 +99,7 @@ def test_business_roundtrip_requires_verified_projection() -> None:
     }
     wire = _wire(batch, batch.samples, level="business", projection=projection)
     entry = (
-        OrderedRecord.decode(wire)
+        decoded(wire, batch, "business")
         .business({_POINT: ("bp.active_power", "kW")}, batch.point_table_id, batch.device_type)
         .points[_POINT]
     )
@@ -168,8 +170,5 @@ def test_old_point_record_and_engineering_level_are_rejected() -> None:
     batch = _batch()
     with pytest.raises(ValueError, match="data level"):
         _wire(batch, batch.samples, level="engineering")
-    with pytest.raises(ValueError, match="无效 Kafka 有序记录"):
-        WideRecord.from_wire(
-            b'{"schema_version":2,"wind_farm_id":"farm"}',
-            physical_points=(_POINT,),
-        )
+    with pytest.raises(ValueError, match="历史批次"):
+        OrderedRecord.decode_batch(b'{"schema_version":2,"wind_farm_id":"farm"}', {}, 0)

@@ -41,6 +41,7 @@ def _work_modes(db: sqlite3.Connection) -> None:
             (point, group, protocol, point),
         )
         db.execute("INSERT INTO pt_point_group VALUES (?,?,'all')", (point, group))
+        db.execute("INSERT INTO pt_point_group VALUES (?,?,'acquisition')", (point, group))
     db.execute("INSERT INTO pt_point_ext_modbus VALUES (?,'wtg_sim','input',60,2,1)", (point,))
     db.execute("INSERT INTO pt_point_ext_ads VALUES (?,'int_ads_twin',?,NULL,NULL)", (point, point))
     db.execute(
@@ -150,7 +151,10 @@ def prepare(output: Path, *, manager: bool, internal: str = "") -> None:
             "replace(kafka_delivery_id,'evaluation_sim-','business_history_sim-') "
             "WHERE kafka_delivery_id GLOB 'evaluation_sim-*'"
         )
-        db.execute("UPDATE task_delivery SET enabled=0,retired=1 WHERE id GLOB 'evaluation_sim-*'")
+        db.execute(
+            "UPDATE task_delivery SET enabled=0,retired=1 "
+            "WHERE NOT retired AND id GLOB 'evaluation_sim-*'"
+        )
         if manager:
             _frequency_modes(db, internal)
         if len(check_listeners(db, "gateway-g2", ["192.168.40.10"])) != 7:

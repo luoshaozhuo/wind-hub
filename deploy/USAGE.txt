@@ -167,7 +167,7 @@ install 并追加 --digest 本次计划摘要。install 只创建停止容器。
 安装 EE 前设置 WIND_HUB_ENABLE_EE=1 及独立结果卷、权限和分发来源。
 未启用试验写入、控制归档、执行订阅或回放时，相关凭据应留空。
 归档开关和凭据见 env.example。仅在启用同版本采样周期解析时填写
-WIND_HUB_TRACE_EM_ID。缺少明确轮询任务时只报告实测覆盖。
+WIND_HUB_CONTROL_EM_ID。缺少明确轮询任务时只报告实测覆盖。
 
 八、升级、备份、删除
 ------------------
@@ -276,3 +276,17 @@ compose 使用 doc、nodes、baseline，另配 images 与 topology。各 binding
 候选库须先经 python scripts/rehearse_configuration_schema.py --source NEW 验证，再核对配置装配、权限和启用任务。切换失败停服恢复原程序和原库。
 
 普通历史仅保留 Kafka 代次绑定与进程互斥锁。保留原 Durable。旧版本未决目录只读封存，独立核实后切换。禁止删除旧围栏或在线替换锁文件。
+
+历史批次切换（停机、单 Kafka 集群）
+1. 停止新采集与控制，旧版本排空 JetStream、Sink 持久缓冲和全部 Kafka 分区，
+   核对 TDengine 末样本、位点和运行记录。备份配置、存储元数据、历史定义及位点。
+   旧消息不可交给新解码器。新集群直接使用发布配置，不重复迁移。
+2. 旧库只对离线副本执行 PYTHONPATH=src python scripts/deployment/migrate_acquisition.py 副本路径。
+   核对采集点、分发子集和评估引用。后续修改设备、点序、单位、采样或物理解释须新建任务。
+3. 在可解析 broker 广告地址的网络执行
+   PYTHONPATH=src python scripts/deployment/prepare_history.py 配置库路径 --broker kafka:9092
+   启用运行记录时附加 --records 任务目录。按集群设置 --replicas，单节点默认 1。
+   禁止自动建主题。调整分区先停源排空，再切换新主题、消费者位点及两端映射。
+4. 实时 Redis 必须独占实例，禁用 AOF、RDB；需要持久化的业务另用实例。
+   先启动配置和 Storage，再启动 Sink、采集与控制。核验首次回读、新鲜度和提交位点。
+   回退前停源隔离新格式数据，恢复配套旧镜像、配置、元数据和位点，禁止混用。

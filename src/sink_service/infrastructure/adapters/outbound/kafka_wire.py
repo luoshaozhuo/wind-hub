@@ -9,7 +9,6 @@ from operator import attrgetter
 from typing import cast
 
 from contracts.ordered_values import Scalar, micros
-from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from core.domain.ordered_record import ordered_payload
 from sink_service.application.delivery_point import DeliveryCycle, original_payload
 
@@ -23,19 +22,6 @@ _RANGES = {
     "int64": (-(2**63), 2**63 - 1),
     "uint64": (0, 2**64 - 1),
 }
-
-
-def encode_kafka_wide_key(wind_farm_id: str, device_id: str) -> bytes:
-    """Stable partition routing across all levels for one device."""
-    for identity in (wind_farm_id, device_id):
-        if (
-            not isinstance(identity, str)
-            or not identity
-            or ":" in identity
-            or len(identity.encode()) > 256
-        ):
-            raise ValueError("invalid Kafka source device identity")
-    return f"{wind_farm_id}:{device_id}".encode()
 
 
 def _typed_value(value: float | int | bool | str | None, declared_type: str) -> Scalar:
@@ -79,6 +65,7 @@ def encode_kafka_wide(
     physical_points: tuple[str, ...],
     point_types: Mapping[str, str],
     delivery_id: str,
+    device_index: int,
 ) -> bytes:
     """One immutable device-cycle record; always retain original point IDs."""
     batch = cycle.batch
@@ -86,7 +73,6 @@ def encode_kafka_wide(
     data_level = cycle.data_level
     if device_config_id != batch.device_config_id or not device_config_id:
         raise ValueError("source device configuration identity mismatch")
-    encode_kafka_wide_key(batch.wind_farm_id, batch.device_id)
     names = set(physical_points)
     if not items or len(names) != len(physical_points) or len(items) != len(names):
         raise ValueError("Kafka requires one entire immutable device source batch")
@@ -116,14 +102,4 @@ def encode_kafka_wide(
         else:
             raise ValueError("unknown Delivery data level")
         qualities.append(item.quality)
-    return ordered_payload(
-        WideIdentity(
-            batch.wind_farm_id, device_config_id, batch.device_id, WideDataLevel(data_level)
-        ),
-        delivery_id,
-        batch.collector_id,
-        batch.task_id,
-        micros(batch.sample_time),
-        ordered,
-        qualities,
-    )
+    return ordered_payload(device_index, micros(batch.sample_time), ordered, qualities)

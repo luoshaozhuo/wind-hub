@@ -7,10 +7,14 @@ import contextlib
 import logging
 import time
 from collections import deque
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 from contracts import acquisition_frame as frame
+from core.application import records as run_records
+from core.configuration.run_records import identity
+from core.domain.history_batch import batches
 from sink_service.application.delivery_point import original_payload
 from sink_service.application.history_buffer import HistoryBuffer, Record
 from sink_service.application.latency_window import LatencyWindow
@@ -25,6 +29,9 @@ logger = logging.getLogger(__name__)
 class ReliableDeliveryEngine:
     """每个分发任务只持有一条编码和输出路径。"""
 
+    _batch: int
+    _batch_bytes: int
+    _linger_ms: int
     _definition: DeliveryDefinition
     _selector: dict[str, Any]
     _reliable: dict[str, Any]
@@ -121,7 +128,8 @@ class ReliableDeliveryEngine:
             if self._data_level == "raw":
                 for sample in selected.items:
                     original_payload(sample)
-            self.received_total += selected.count
+            point_count = len(self._selector["points_by_device"][batch.device_id])
+            self.received_total += point_count
             started = time.monotonic()
             try:
                 records = await self._io._encode_kafka_wide(batch, selected.items)
@@ -137,7 +145,7 @@ class ReliableDeliveryEngine:
                 batch.sample_time.timestamp(),
                 batch.device_id,
                 selected.items[0].sample_id,
-                selected.count,
+                point_count,
                 source=message,
             )
         except ValueError as exc:
@@ -204,8 +212,7 @@ class ReliableDeliveryEngine:
                 )
             finally:
                 self._admitting = False
-                if self._stop.is_set():
-                    self._wake.set()
+                self._wake.set()
             ok = all(results) and ok
         if ok:
             self.last_error = ""
@@ -262,8 +269,43 @@ class ReliableDeliveryEngine:
         errors: list[str] = []
 
         async def send(key: bytes, stripe: int, indices: list[int]) -> BatchOutcome:
-            return await self._adapter.write_encoded_batch(
-                tuple(records[i].payload for i in indices), key=key, stripe=stripe
+            grouped = list(
+                batches(
+                    self._definition.delivery_id,
+                    [records[i].payload for i in indices],
+                    self._batch,
+                    self._batch_bytes,
+                )
+            )
+            observe = run_records.enabled()
+            if observe:
+                begin = time.monotonic_ns()
+                at = time.time_ns() // 1000
+            success = 0
+            try:
+                outcome = await self._adapter.write_encoded_batch(
+                    tuple(payload for payload, _ in grouped), key=key, stripe=stripe
+                )
+                classify_settlement(outcome, len(grouped), kafka=True)
+                success = int(not outcome.error and len(outcome.delivered) == len(grouped))
+            finally:
+                if observe:
+                    run_records.capture(
+                        lambda target: target.submit(
+                            at,
+                            (
+                                identity(self._definition.delivery_id, 31),
+                                identity(self._definition.sink_id, 31),
+                                len(indices),
+                                success,
+                                (time.monotonic_ns() - begin) // 1000,
+                            ),
+                        )
+                    )
+            return replace(
+                outcome,
+                delivered=tuple(j for i in outcome.delivered for j in grouped[i][1]),
+                settled=tuple(j for i in outcome.settled for j in grouped[i][1]),
             )
 
         self._active_io = True
@@ -277,7 +319,7 @@ class ReliableDeliveryEngine:
             for j, r in enumerate(records):
                 groups.setdefault((r.key, r.stripe), []).append(j)
             self._submitted = True
-            # 每个设备一个有序批次。分区队列由适配器串行排空，全部返回后再核对代次。
+            # 每个分区一组有序批次。分区队列由适配器串行排空，全部返回后再核对代次。
             results = await asyncio.gather(
                 *(send(key, stripe, indices) for (key, stripe), indices in groups.items()),
                 return_exceptions=True,
@@ -334,6 +376,22 @@ class ReliableDeliveryEngine:
             self._last_replay = time.monotonic()
         return ok
 
+    def _coalesce_delay(self, now: float) -> float:
+        """仅等待同一拉取窗口尚在接纳的成员，空闲时立即交付。"""
+        current = self.buffer.current
+        if not self._admitting or not current or not self._linger_ms or self._batch == 1:
+            return 0
+        first = next(iter(current.values()))
+        remaining = first.queued_at + self._linger_ms / 1000 - now
+        if remaining <= 0 or len(current) >= min(128, self._batch):
+            return 0
+        size = 4 + len(self._definition.delivery_id.encode())
+        for item in current.values():
+            size += len(item.payload)
+            if size >= self._batch_bytes:
+                return 0
+        return remaining
+
     async def _write_loop(self) -> None:
         """目标重连退避不占用源拉取任务。每轮回放前重新检查当前队列。"""
         buf = self.buffer
@@ -352,6 +410,10 @@ class ReliableDeliveryEngine:
                 continue
             if stop and not buf:
                 return
+            if not stop and (delay := self._coalesce_delay(now)) > 0:
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._wake.wait(), timeout=delay)
+                continue
             replay = buf.take(time.monotonic(), time.time(), draining=stop)
             if not buf.flight:
                 if stop:

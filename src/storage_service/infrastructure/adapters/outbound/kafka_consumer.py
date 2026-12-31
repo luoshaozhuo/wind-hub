@@ -126,6 +126,9 @@ class KafkaStorageConsumer:
                     topics=[self._config.kafka.topic], listener=_PartitionListener(self)
                 )
                 await self._consumer.start()
+                kafka = self._config.kafka
+                if self._consumer.partitions_for_topic(kafka.topic) != set(range(kafka.partitions)):
+                    raise ValueError("Kafka 分区与冻结分发配置不一致")
                 return
             except BaseException as exc:
                 await self._close_consumer()

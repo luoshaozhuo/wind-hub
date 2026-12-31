@@ -21,7 +21,7 @@ from contracts.sampling import selected_slot
 from core.application import ProtocolSample
 from core.configuration.semantic_identity import point_table_identity
 from core.domain.kafka_wire import WideDataLevel, WideIdentity
-from core.domain.ordered_record import OrderedRecord, ordered_payload
+from core.domain.ordered_record import OrderedRecord, Route, ordered_payload
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from energy_evaluator.infrastructure.adapters.inbound.business import (
     bind_source,
@@ -31,6 +31,7 @@ from sink_service.domain.services.reliable_policy import select_reliable
 from sink_service.infrastructure.worker_process import SinkDataWorker
 from storage_service.domain.wide_record import WideRecord
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
+from tests.support.kafka_wire import single
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 
@@ -52,10 +53,19 @@ def test_immutable_definitions(config: Path) -> None:
             "DELETE FROM task_delivery",
             "UPDATE task_collector SET point_snapshot=x'11'",
             "UPDATE task_delivery SET data_level='raw'",
+            "UPDATE delivery_catalog SET definition=x'11'",
         ):
             with pytest.raises(sqlite3.IntegrityError, match="immutable"):
                 db.execute(sql)
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        with pytest.raises(sqlite3.IntegrityError, match="retain delivery"):
+            db.execute("DELETE FROM delivery_catalog")
+        assert (
+            db.execute(
+                "SELECT id FROM task_delivery EXCEPT SELECT id FROM delivery_catalog"
+            ).fetchall()
+            == []
+        )
 
 
 def test_typed_vectors() -> None:
@@ -88,7 +98,7 @@ async def test_single_publish_dual_consumers(
             db.row_factory = sqlite3.Row
             task = dict(
                 db.execute(
-                    "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical'"
+                    "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical-acq'"
                 ).fetchone()
             )
             db.execute("UPDATE task_delivery SET enabled=0 WHERE id=?", (task["id"],))
@@ -102,6 +112,9 @@ async def test_single_publish_dual_consumers(
                 f"INSERT INTO task_delivery VALUES({','.join('?' for _ in task)})",
                 tuple(task.values()),
             )
+            from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
+            catalog(db, register=True)
             db.commit()
     reader = ConfigurationReader(config)
     c = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
@@ -169,7 +182,22 @@ async def test_single_publish_dual_consumers(
             nonempty
         )
         (encoded,) = await runtime._encode_kafka_wide(batch, batch.samples)
-        record = OrderedRecord.decode(encoded)
+        from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
+
+        storage = reader.get_runtime_config(pb.SERVICE_STORAGE, "storage-main").storage
+        with MetadataStore(tmp_path / "meta.db") as meta:
+            resolver = CurrentStorageResolver(tmp_path / "storage", meta)
+            resolver.pin_current(
+                storage.devices,
+                storage.point_tables,
+                frozenset(f.farm_id for f in storage.farms),
+                tuple(storage.history),
+            )
+            (record,) = OrderedRecord.decode_batch(
+                single(encoded, runtime._definition.delivery_id),
+                resolver.routes,
+                runtime._selector["partitions"][device],
+            )
         names = layout.names
         if subset:
             assert select_reliable(batch, runtime._selector).items
@@ -180,7 +208,7 @@ async def test_single_publish_dual_consumers(
                 storage.devices,
                 storage.point_tables,
                 frozenset(f.farm_id for f in storage.farms),
-                tuple(storage.projections),
+                tuple(storage.history),
             )
             projected = [
                 t for d, t in bindings if d.device_id == device and len(t.points) < len(names)
@@ -227,8 +255,10 @@ def test_ordered_business_preserves_source_and_timestamp() -> None:
     identity = WideIdentity("farm", "dev_" + "a" * 64, "wtg", WideDataLevel.BUSINESS)
     at = 1760000000123456
     for delivery, task in (("dist", "task"), ("other", "task"), ("dist", "old")):
-        raw = ordered_payload(identity, delivery, "collector", task, at, [12.5], ["good"])
-        record = OrderedRecord.decode(raw)
+        raw = single(ordered_payload(0, at, [12.5], ["good"]), delivery)
+        (record,) = OrderedRecord.decode_batch(
+            raw, {delivery: (Route(identity, "collector", task, 0),)}, 0
+        )
         assert record.delivery == delivery
         row = record.business({"p": ("power", "kW")}, "table", "wind")
         assert row.sample_time_us == at and row.task_id == task
@@ -253,7 +283,7 @@ def test_default_bootstrap_and_history(
             check_history(current, candidate)
         current.rollback()
         candidate.execute("DROP TRIGGER task_collector_immutable")
-        candidate.execute("UPDATE task_collector SET interval_ms=interval_ms+1")
+        candidate.execute("UPDATE task_collector SET interval_ms=interval_ms+1 WHERE NOT retired")
         with pytest.raises(ValueError, match="覆盖"):
             check_history(current, candidate)
     damaged = tmp_path / "damaged.sqlite3"
@@ -279,6 +309,14 @@ def test_invalid_sampling_multiplier(config: Path, multiple: float) -> None:
             )
         assert not db.execute("select 1 from task_delivery where id='invalid'").fetchall()
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        with pytest.raises(sqlite3.IntegrityError, match="retain delivery"):
+            db.execute("DELETE FROM delivery_catalog")
+        assert (
+            db.execute(
+                "SELECT id FROM task_delivery EXCEPT SELECT id FROM delivery_catalog"
+            ).fetchall()
+            == []
+        )
 
 
 def test_web_template_matches_runtime(config: Path) -> None:
@@ -292,7 +330,9 @@ def test_web_template_matches_runtime(config: Path) -> None:
 def test_generator_group_without_active_collector(config: Path) -> None:
     """停采设备仍保留真实组，不能因此使整个发生器拒绝启动。"""
     with closing(sqlite3.connect(config)) as db:
-        db.execute("UPDATE task_collector SET enabled=0 WHERE model_id='wtg_sim_physical'")
+        db.execute(
+            "UPDATE task_collector SET enabled=0 WHERE NOT retired AND model_id='wtg_sim_physical'"
+        )
         db.commit()
     reader = ConfigurationReader(config)
     runtime = reader.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
@@ -304,9 +344,13 @@ def test_disabled_collector_preserves_one_stop_per_device(config: Path) -> None:
     """两个停用定义不得让设备消失或下发两次 STOP。"""
     with closing(sqlite3.connect(config)) as db:
         db.row_factory = sqlite3.Row
-        db.execute("UPDATE task_collector SET enabled=0 WHERE model_id='wtg_sim_physical'")
+        db.execute(
+            "UPDATE task_collector SET enabled=0 WHERE NOT retired AND model_id='wtg_sim_physical'"
+        )
         task = dict(
-            db.execute("SELECT * FROM task_collector WHERE model_id='wtg_sim_physical'").fetchone()
+            db.execute(
+                "SELECT * FROM task_collector WHERE NOT retired AND model_id='wtg_sim_physical'"
+            ).fetchone()
         )
         task["id"] = "inactive-copy"
         db.execute(
@@ -370,16 +414,11 @@ def test_actual_receipt_preserves_history_without_refreshing_live_data(
             observations.record(db, "farm", batch, {"p"}, "v")
             measurement = Sample(42, at.timestamp(), "GOOD", 0.4)
             assert measurement.valid_at(at.timestamp() + age / 1000) == (age < 400)
-            record = OrderedRecord.decode(
-                ordered_payload(
-                    identity,
-                    "dist",
-                    "cc",
-                    "task",
-                    micros(batch.sample_time),
-                    [item.value],
-                    [item.quality],
-                )
+            raw = single(
+                ordered_payload(0, micros(batch.sample_time), [item.value], [item.quality]), "dist"
+            )
+            (record,) = OrderedRecord.decode_batch(
+                raw, {"dist": (Route(identity, "cc", "task", 0),)}, 0
             )
             rows.append(WideRecord.from_ordered(record, ("p",)).sample_time_us)
         assert rows == [micros(start) + n for n in (127000, 168000, 130000)]

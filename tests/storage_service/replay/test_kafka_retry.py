@@ -1475,6 +1475,10 @@ async def test_progress_rejects_owner_change_during_end_query(
 
 
 class _Bootstrap(_Consumer):
+    def partitions_for_topic(self, topic: str) -> set[int]:
+        assert topic == TOPIC
+        return set(range(build_storage_config().kafka.partitions))
+
     def __init__(self, failure: Exception | None = None) -> None:
         super().__init__([])
         self.failure = failure
@@ -1547,3 +1551,13 @@ async def test_stop_during_kafka_join(monkeypatch: pytest.MonkeyPatch) -> None:
     consumer.request_stop()
     await asyncio.wait_for(task, 1)
     assert broker.stopped and not broker.commits
+
+
+@pytest.mark.asyncio
+async def test_partition_mismatch_closes_without_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _Bootstrap()
+    consumer = _build(monkeypatch, client, object())
+    monkeypatch.setattr(client, "partitions_for_topic", lambda topic: {0, 2})
+    with pytest.raises(ValueError, match="分区"):
+        await consumer.start()
+    assert client.stopped and not client.commits

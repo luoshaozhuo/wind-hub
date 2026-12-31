@@ -128,6 +128,44 @@ def capture_partitions(metadata: list[dict[str, Any]]) -> list[TopicPartition]:
 
 
 async def kafka(end: float) -> None:
+    from contracts.scalar_codec import decode_scalar
+    from core.configuration.semantic_identity import delivery_table, device_config_identity
+    from core.domain.history_batch import partition
+    from core.domain.kafka_wire import WideDataLevel, WideIdentity
+    from core.domain.ordered_record import Route
+
+    dto = (
+        ConfigurationReader(Path("/world/configuration.sqlite3"))
+        .get_runtime_config(pb.SERVICE_STORAGE, "storage-main")
+        .storage
+    )
+    count = int(
+        next(
+            decode_scalar(f.value) for f in dto.kafka.target_parameters if f.column == "partitions"
+        )
+    )
+    routes = {}
+    for task in dto.history:
+        table = (
+            task.point_table
+            if task.source_point_group == "all" and task.point_group == "all"
+            else delivery_table(task.point_table, task.point_group)
+        )
+        routes[task.delivery_id] = tuple(
+            Route(
+                WideIdentity(
+                    d.farm_id,
+                    device_config_identity(d, table),
+                    d.device_id,
+                    WideDataLevel(task.data_level),
+                ),
+                task.collector_id,
+                task.collector_task_id,
+                partition(d.farm_id, d.device_id, count),
+            )
+            for d in task.devices
+        )
+
     client = AIOKafkaConsumer(
         bootstrap_servers="kafka:9092",
         group_id=None,
@@ -159,31 +197,33 @@ async def kafka(end: float) -> None:
                 for row in records:
                     if ends is not None and row.offset >= ends[tp]:
                         break
-                    record = OrderedRecord.decode(row.value)
-                    identity = record.identity
-                    route = frame.subject(
-                        identity.wind_farm_id, record.collector, record.task, identity.device_id
-                    )
-                    v = {
-                        "device_id": identity.device_id,
-                        "data_level": identity.data_level.value,
-                        "batch_id": frame.origin(route, record.at),
-                        "sample_time": utc_stamp(record.at).isoformat(),
-                        "record_id": record.record_id,
-                    }
-                    print(
-                        "K",
-                        tp.topic,
-                        tp.partition,
-                        row.offset,
-                        hashlib.sha256(row.value).hexdigest(),
-                        v["device_id"],
-                        v["data_level"],
-                        v["batch_id"],
-                        v["sample_time"],
-                        row.timestamp,
-                        v["record_id"],
-                    )
+                    if row.key is not None:
+                        raise ValueError("历史批次包含非预期 Kafka 键")
+                    for record in OrderedRecord.decode_batch(row.value, routes, tp.partition):
+                        identity = record.identity
+                        route = frame.subject(
+                            identity.wind_farm_id, record.collector, record.task, identity.device_id
+                        )
+                        v = {
+                            "device_id": identity.device_id,
+                            "data_level": identity.data_level.value,
+                            "batch_id": frame.origin(route, record.at),
+                            "sample_time": utc_stamp(record.at).isoformat(),
+                            "record_id": record.record_id,
+                        }
+                        print(
+                            "K",
+                            tp.topic,
+                            tp.partition,
+                            row.offset,
+                            hashlib.sha256(row.value).hexdigest(),
+                            v["device_id"],
+                            v["data_level"],
+                            v["batch_id"],
+                            v["sample_time"],
+                            row.timestamp,
+                            v["record_id"],
+                        )
             sys.stdout.flush()
             if ends is not None:
                 positions = [await client.position(p) for p in partitions]

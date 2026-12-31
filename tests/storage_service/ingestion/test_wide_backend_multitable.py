@@ -22,7 +22,7 @@ from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
     _OperationLease,
 )
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, fixture_row, point_entry
 
 pytestmark = pytest.mark.module
 
@@ -53,8 +53,9 @@ def _record(schema: WideSchema, device: str, second: int) -> WideRecord:
         sample_time=f"2026-11-25T12:00:{second:02d}Z",
         publish_time=f"2026-11-25T12:00:{second:02d}Z",
     )
-    return WideRecord.from_wire(
+    return fixture_row(
         encode_record(payload),
+        payload,
         physical_points=tuple(column.point_id for column in schema.columns),
     )
 

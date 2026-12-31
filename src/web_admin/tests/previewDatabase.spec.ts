@@ -29,10 +29,12 @@ it('原生配置库 预览模板和正式设计的全部 SQL 一致', () => {
       .trim(),
   )
   expect(ddl).not.toContain('serv_commander_nats_urls_')
+  expect(ddl).toContain('CREATE TRIGGER delivery_catalog_immutable')
+  expect(ddl).toContain('CREATE TRIGGER delivery_catalog_retain')
   for (const [kind, count] of [
-    ['TABLE', 60],
+    ['TABLE', 61],
     ['VIEW', 30],
-    ['TRIGGER', 62],
+    ['TRIGGER', 64],
   ] as const)
     expect(ddl.match(new RegExp('CREATE ' + kind + ' ', 'gi'))).toHaveLength(count)
 })

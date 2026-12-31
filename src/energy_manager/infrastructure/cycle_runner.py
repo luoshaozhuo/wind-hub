@@ -17,7 +17,6 @@ from contracts import commander_pb2 as cmd
 from contracts import energy_manager_pb2 as em
 from core.application import records
 from core.configuration.run_records import identity
-from core.infrastructure.control_archive import ControlArchive
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 from energy_manager.application.dto.control_input import (
     Mode,
@@ -44,15 +43,20 @@ from energy_manager.infrastructure.adapters.inbound.observations import (
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
-from energy_manager.infrastructure.control_timing import record_cycle
 from energy_manager.infrastructure.cycle_history import Outcome, Summary
 from energy_manager.infrastructure.trials import TrialController
 
 
 def _capture_cycle(
-    result: ControlCycleResult[cmd.GetRequestResultResponse], start: int, elapsed: int
+    result: ControlCycleResult[cmd.GetRequestResultResponse],
+    start: int,
+    elapsed: int,
+    clocks: tuple[int, int | None, int | None, int, int],
+    unavailable: bool,
+    read_counts: Callable[[], tuple[int, int | None]] | None,
 ) -> None:
     def snapshot(receiver: records.Receiver) -> None:
+        counts = read_counts() if read_counts else (0, None)
         offsets = []
         roles = []
         targets: dict[str, float] = {}
@@ -86,6 +90,9 @@ def _capture_cycle(
         def axis(name: str) -> tuple[float | None, ...]:
             return tuple(allocations.get(name, {}).get(d) for d in receiver.devices)
 
+        decision = result.decisions[0] if result.decisions else None
+        slot = decision.slot if decision else {}
+        due = slot.get("due_monotonic")
         receiver.submit(
             start,
             (
@@ -102,6 +109,14 @@ def _capture_cycle(
                 else (),
                 (int(req.accepted),) * len(req.command_devices) if req else (),
                 elapsed,
+                *clocks,
+                int(unavailable),
+                slot.get("slot_index"),
+                slot.get("skipped_before"),
+                round(float(due) * 1e9) if due is not None else None,
+                *counts,
+                identity(decision.reason, 31) if decision else None,
+                len(req.command_devices) if req else 0,
             ),
             identity(result.current_request) if result.current_request else None,
         )
@@ -171,16 +186,15 @@ class EnergyCycleRunner:
         targets: ControlTargetsUseCase,
         manual: ManualJournal | None = None,
         trials: TrialController | None = None,
-        archive: ControlArchive | None = None,
         record: Callable[[str, str], None] | None = None,
+        read_counts: Callable[[], tuple[int, int | None]] | None = None,
         read_snapshot: Callable[[float], Awaitable[Mapping[tuple[str, str], Sample] | None]]
         | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
-        self._archive = archive
+        self._read_counts = read_counts
         self._read_snapshot = read_snapshot
-        self._state_ns = 0
         self._trials = trials
         if trials:
             trials.engine = engine
@@ -374,8 +388,8 @@ class EnergyCycleRunner:
                 if trials:
                     await trials.tick()
                 deadline = self._engine.control_deadline(time.monotonic())
-                unavailable = False
                 snapshot_start = snapshot_end = None
+                unavailable = False
                 if deadline is not None and self._read_snapshot is not None:
                     snapshot_start = time.monotonic_ns()
                     readings = await self._read_snapshot(deadline)
@@ -403,42 +417,15 @@ class EnergyCycleRunner:
                     elapsed = (execution_end - began) // 1000
                     start = round(now_utc * 1e6)
 
-                    _capture_cycle(result, start, elapsed)
-                now_utc = result.captured_at
-                if result.state_ns:
-                    self._state_ns = result.state_ns
-                for decision in result.decisions:
-                    if not self._archive:
-                        break
-                    self._archive.timing(
-                        device=self._farm,
-                        signal="decision",
-                        at=decision.at_ns,
-                        revision=self._engine.config_hash(),
-                        request=decision.request,
-                        detail={
-                            "decision": decision.reason,
-                            # 本轮调度区间，不将上一槽的异步回执当作本轮发帧。
-                            "wake_ns": wake_ns,
-                            "snapshot_start_ns": snapshot_start,
-                            "snapshot_end_ns": snapshot_end,
-                            "snapshot_unavailable": unavailable,
-                            "execute_start_ns": began,
-                            "execute_end_ns": execution_end,
-                            **decision.slot,
-                            **(decision.failure or {}),
-                            "errors": [scope for scope, _ in result.errors],
-                            "missed": dict(self._engine.missed_slots()),
-                        },
-                        abnormal=decision.reason
-                        in {
-                            "IN_FLIGHT",
-                            "DROPPED_EXPIRED",
-                            "SAFETY_BLOCKED",
-                            "SEND_ERROR",
-                            "CANDIDATE_SUPERSEDED",
-                        },
+                    _capture_cycle(
+                        result,
+                        start,
+                        elapsed,
+                        (wake_ns, snapshot_start, snapshot_end, began, execution_end),
+                        unavailable,
+                        self._read_counts,
                     )
+                now_utc = result.captured_at
                 if (
                     trials
                     and trials.active
@@ -516,8 +503,6 @@ class EnergyCycleRunner:
         selected = out.selected
         calculation = out.calculation
         candidate = out.allocation
-        if self._archive and self._archive.timing_enabled and out.marks:
-            record_cycle(self._archive, out, self._engine.observed_slots, self._state_ns)
         watching = self._watch.has_subscribers("energy_manager.device_control")
         if not watching:
             return

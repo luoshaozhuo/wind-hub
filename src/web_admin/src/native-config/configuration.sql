@@ -49,9 +49,8 @@ topic TEXT NOT NULL,
 acks TEXT CHECK(acks IN ('all','0','1')),
 enable_idempotence INTEGER CHECK(enable_idempotence IN (0,1)),
 write_timeout_ms INTEGER CHECK(write_timeout_ms>0),
-key_field TEXT NOT NULL DEFAULT 'wind_farm_device' CHECK(key_field='wind_farm_device'),
 business_duplicate_policy TEXT NOT NULL DEFAULT 'allow_at_least_once' CHECK(business_duplicate_policy IN ('allow_at_least_once','require_dedup')),
-dedup_identity_fields TEXT NOT NULL DEFAULT '["wind_farm_id","device_id","data_level","sample_time"]' CHECK(json_valid(dedup_identity_fields) AND json_type(dedup_identity_fields)='array'),
+dedup_identity_fields TEXT NOT NULL DEFAULT '["wind_farm_id","device_id","data_level","sample_time"]' CHECK(json_valid(dedup_identity_fields) AND json_type(dedup_identity_fields)='array'), batch INTEGER NOT NULL DEFAULT 128 CHECK(batch BETWEEN 1 AND 65535), max_batch_bytes INTEGER NOT NULL DEFAULT 131072 CHECK(max_batch_bytes BETWEEN 1024 AND 1048576), linger_ms INTEGER NOT NULL DEFAULT 5 CHECK(linger_ms BETWEEN 0 AND 60000), partitions INTEGER NOT NULL DEFAULT 3 CHECK(partitions BETWEEN 1 AND 65535),
 FOREIGN KEY(sink_id) REFERENCES inst_sink(id) ON DELETE RESTRICT);
 CREATE TABLE "inst_sink_ext_modbus" (sink_id TEXT PRIMARY KEY,
 unit_id INTEGER NOT NULL CHECK(unit_id BETWEEN 1 AND 247),
@@ -586,7 +585,7 @@ CREATE VIEW dev_farm_view AS
             count(CASE WHEN d.enabled=1 THEN 1 END) AS enabled_device_count
             FROM dev_farm f LEFT JOIN inst_device d ON d.farm_id=f.id
             GROUP BY f.id;
-CREATE VIEW inst_sink_view AS SELECT s.id AS sink_id,s.target_type,s.hostname,s.ip,s.port,s.enabled,k.bootstrap_servers,k.topic,k.acks,k.enable_idempotence,k.write_timeout_ms AS kafka_write_timeout_ms,k.key_field,k.business_duplicate_policy,k.dedup_identity_fields,r.db_index,r.key_prefix,r.write_timeout_ms AS redis_write_timeout_ms,g.gateway_id,g.write_timeout_ms AS gateway_write_timeout_ms,g.lease_ms,g.max_batch_size,b.unit_id,b.register_start,b.value_encoding,b.quality_register_start,b.quality_encoding,b.quality_codes,b.write_timeout_ms AS modbus_write_timeout_ms,s.description FROM inst_sink s LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=s.id AND s.target_type='kafka' LEFT JOIN inst_sink_ext_redis r ON r.sink_id=s.id AND s.target_type='redis' LEFT JOIN inst_sink_ext_gateway g ON g.sink_id=s.id AND s.target_type='gateway' LEFT JOIN inst_sink_ext_modbus b ON b.sink_id=s.id AND s.target_type='modbus_tcp';
+CREATE VIEW inst_sink_view AS SELECT s.id AS sink_id,s.target_type,s.hostname,s.ip,s.port,s.enabled,k.bootstrap_servers,k.topic,k.acks,k.enable_idempotence,k.write_timeout_ms AS kafka_write_timeout_ms,k.batch,k.max_batch_bytes,k.linger_ms,k.partitions,k.business_duplicate_policy,k.dedup_identity_fields,r.db_index,r.key_prefix,r.write_timeout_ms AS redis_write_timeout_ms,g.gateway_id,g.write_timeout_ms AS gateway_write_timeout_ms,g.lease_ms,g.max_batch_size,b.unit_id,b.register_start,b.value_encoding,b.quality_register_start,b.quality_encoding,b.quality_codes,b.write_timeout_ms AS modbus_write_timeout_ms,s.description FROM inst_sink s LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=s.id AND s.target_type='kafka' LEFT JOIN inst_sink_ext_redis r ON r.sink_id=s.id AND s.target_type='redis' LEFT JOIN inst_sink_ext_gateway g ON g.sink_id=s.id AND s.target_type='gateway' LEFT JOIN inst_sink_ext_modbus b ON b.sink_id=s.id AND s.target_type='modbus_tcp';
 CREATE VIEW pt_table_view AS
 SELECT m.table_name AS table_name,p.name AS point_name,p.set_id AS point_set_id,p.protocol,p.raw_dtype,b.dtype,
  p.business_point_name,p.raw_unit,b.unit,u.symbol AS unit_symbol,
@@ -943,3 +942,7 @@ CREATE VIEW inst_device_view AS
         FROM inst_device d JOIN dev_farm f ON f.id=d.farm_id JOIN dev_model m ON m.id=d.model_id;
 CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
                   CHECK(version='wind-hub')) STRICT;
+
+CREATE TABLE delivery_catalog (id TEXT PRIMARY KEY NOT NULL REFERENCES task_delivery(id), definition BLOB NOT NULL CHECK(length(definition)>0));
+CREATE TRIGGER delivery_catalog_immutable BEFORE UPDATE ON delivery_catalog BEGIN SELECT RAISE(ABORT,'immutable delivery'); END;
+CREATE TRIGGER delivery_catalog_retain BEFORE DELETE ON delivery_catalog BEGIN SELECT RAISE(ABORT,'retain delivery'); END;

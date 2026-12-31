@@ -16,7 +16,6 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
-from core.infrastructure.control_archive import timing_sink
 
 
 class ProtocolSession:
@@ -66,25 +65,10 @@ class ProtocolSession:
         if self._protocol == "iec104":
             write = replace(write, before_execute=before_send)
         started = datetime.now(UTC)
-        begin_ns = time.time_ns()
         handed = time.monotonic()
         try:
             result = await self._driver.write_one(write)
         finally:
-            if archive := timing_sink("COMMANDER"):
-                archive.timing(
-                    device=self._device_id,
-                    signal="protocol_write",
-                    at=begin_ns,
-                    revision=spec.config_reference,
-                    request=command.request_id,
-                    command=command.command_id,
-                    detail={
-                        "T22": str(begin_ns),
-                        "T23": str(time.time_ns()),
-                        "point": spec.point_id,
-                    },
-                )
             logging.getLogger(__name__).debug(
                 "Protocol write device=%s command=%s point=%s prepare_ms=%.3f driver_ms=%.3f",
                 self._device_id,

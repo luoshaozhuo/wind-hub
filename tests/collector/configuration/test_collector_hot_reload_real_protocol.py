@@ -330,6 +330,7 @@ def _wire_plan(port: int):
     for name, address in (("speed", 100), ("power", 102)):
         point = table.points.add(
             point_name=name,
+            point_groups=["acquisition"],
             business_point_name=name,
             protocol="modbus",
             raw_dtype="float32",
@@ -360,7 +361,7 @@ def _wire_plan(port: int):
         collector_id=config.service.service_id,
         device_group=device.group,
         model_id=device.model_id,
-        point_group="all",
+        point_group="acquisition",
         interval_ms=60000,
         enabled=True,
         effective_enabled=True,

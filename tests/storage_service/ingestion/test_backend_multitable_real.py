@@ -21,6 +21,7 @@ from contracts import configuration_pb2 as configuration_pb
 from core.configuration.semantic_archive import SemanticBinding
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.domain.kafka_wire import WideDataLevel, WideIdentity
+from core.domain.ordered_record import OrderedRecord
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import IngestionBlockedError, KafkaRecord
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -35,7 +36,7 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import Meta
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, point_entry, routed
 
 _SEMANTIC_TABLES: dict[str, configuration_pb.RuntimePointTable] = {}
 
@@ -128,7 +129,12 @@ class _DriverProbe:
         return getattr(self.real, name)
 
 
+_ROUTES: dict[str, Any] = {}
+
+
 class _Resolver:
+    routes = _ROUTES
+
     def __init__(self, schemas: Mapping[str, WideSchema]) -> None:
         self._schemas = schemas
 
@@ -294,6 +300,7 @@ def _record(
     base: int,
     quality_shift: int = 0,
     task: str = "task",
+    partition: int = 7,
 ) -> KafkaRecord:
     entries = []
     for index, column in enumerate(schema.columns):
@@ -323,10 +330,10 @@ def _record(
     )
     return KafkaRecord(
         topic="history",
-        partition=7,
+        partition=partition,
         offset=offset,
-        key=f"{farm}:{device}".encode(),
-        value=encode_record(payload),
+        key=None,
+        value=routed(payload, _ROUTES, partition),
     )
 
 
@@ -773,16 +780,20 @@ async def test_concurrent_connections_never_share_cached_statement(
             )
         driver.execute_hook = synchronized_execute
         rows = [
-            WideRecord.from_wire(
-                _record(
-                    schema,
-                    farm=farm,
-                    device=device,
-                    offset=index,
-                    timestamp_us=SAMPLE_TIME_US + index,
-                    base=10_000 + index,
-                ).value,
-                physical_points=tuple(column.point_id for column in schema.columns),
+            WideRecord.from_ordered(
+                OrderedRecord.decode_batch(
+                    _record(
+                        schema,
+                        farm=farm,
+                        device=device,
+                        offset=index,
+                        timestamp_us=SAMPLE_TIME_US + index,
+                        base=10_000 + index,
+                    ).value,
+                    _ROUTES,
+                    7,
+                )[0],
+                tuple(column.point_id for column in schema.columns),
             )
             for index, device in enumerate(("wtg001", "wtg002"))
         ]

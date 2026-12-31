@@ -894,7 +894,7 @@ def test_evaluator_requires_business_delivery(
             )
         db.execute(
             """INSERT INTO task_evaluation VALUES
-            ('task','ee-01','rule','power_history_sim-wtg_sim_physical',0,0,?)""",
+            ('task','ee-01','rule','power_history_sim-wtg_sim_physical-acq',0,0,?)""",
             (task.SerializeToString(),),
         )
         db.commit()
@@ -905,7 +905,7 @@ def test_evaluator_requires_business_delivery(
         db.row_factory = sqlite3.Row
         delivery = dict(
             db.execute(
-                "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical'"
+                "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical-acq'"
             ).fetchone()
         )
         delivery.update(id="evaluation-history", data_level="business")
@@ -916,6 +916,9 @@ def test_evaluator_requires_business_delivery(
         db.execute(
             "UPDATE task_evaluation SET kafka_delivery_id='evaluation-history' WHERE id='task'"
         )
+        from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
+        catalog(db, register=True)
         db.commit()
         dto = configuration.GetServiceRuntimeConfig(request, timeout=5).energy_evaluator
         assert dto.tasks[0].options == task

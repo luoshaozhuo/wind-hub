@@ -24,7 +24,10 @@ _HISTORY_ROUTE = "int_i104_history"
 
 def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str, str]:
     """复用唯一采集任务，只为缺少协议历史分发的独立 IEC104 设备增加出口。"""
+    from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
     validate_bindings(database)
+    catalog(database, register=True)
     rows = database.execute(
         """
         SELECT d.farm_id,c.id,t.id,t.device_group FROM inst_device d
@@ -33,7 +36,7 @@ def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str, str]
         JOIN task_collector t ON t.model_id=d.model_id AND t.device_group=g.device_group
             AND t.collector_id=c.id
         WHERE d.id=? AND d.protocol='iec104' AND d.enabled AND c.enabled
-            AND t.enabled AND NOT t.retired AND t.point_group='all'
+            AND t.enabled AND NOT t.retired AND t.point_group='acquisition'
         """,
         (_DEVICE,),
     ).fetchall()
@@ -57,7 +60,10 @@ def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str, str]
     database.execute(
         f"INSERT INTO task_delivery VALUES ({','.join('?' for _ in route)})", tuple(route.values())
     )
+    from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
     validate_bindings(database)
+    catalog(database, register=True)
     return farm, collector, task
 
 

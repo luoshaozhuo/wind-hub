@@ -29,9 +29,6 @@ _SCOPE = (
 _FINAL = re.compile(
     r"Control archive final instance=(\w+) produced=(\d+) confirmed=(\d+) dropped=(\d+)"
 )
-_TIMING = re.compile(
-    r"Timing final role=(\w+) instance=(\w+) attempted=(\d+) confirmed=(\d+) dropped=(\d+)"
-)
 _ACK = re.compile(r"Control archive ack instance=(\w+) items=(\S+)")
 
 
@@ -41,8 +38,7 @@ def export_trace(begin: int, end: int, scene: str) -> Iterator[pb.ControlRecord]
     with grpc.insecure_channel("storage-main:51110") as channel:
         client = rpc.StorageServiceStub(channel)
         # EM 的并网点读数以 farm 为归档对象，A 只有 Commander 的设备记录。
-        extra = os.getenv("AR120_TRACE_ALL") == "1"
-        devices = _SCOPE if extra else (_SCOPE[1:4] if scene == "dcems" else _SCOPE[:4])
+        devices = _SCOPE[1:4] if scene == "dcems" else _SCOPE[:4]
         for device in devices:
             query = pb.TraceQuery(
                 farm_id="simulation",
@@ -50,7 +46,6 @@ def export_trace(begin: int, end: int, scene: str) -> Iterator[pb.ControlRecord]
                 from_ns=begin,
                 to_ns=end,
                 limit=500,
-                include_timing=True,
             )
             seen: set[str] = set()
             while True:
@@ -90,16 +85,9 @@ def verify(
     final: dict[str, int] = {}
     ack: dict[str, set[int]] = defaultdict(set)
     attempts: dict[str, set[int]] = defaultdict(set)
-    timing: dict[str, str] = {}
     for line in logs:
         if "Control evidence gap" in line or "unresolved in-flight device I/O" in line:
             raise ValueError("unsafe shutdown or publisher gap")
-        if match := _TIMING.search(line):
-            role, key, total, confirmed, dropped = match.groups()
-            if total != confirmed or int(dropped) or key in final:
-                raise ValueError(f"timing gap {key}")
-            final[key] = int(total)
-            timing[key] = role.lower() + "_timing"
         if match := _FINAL.search(line):
             key, total, confirmed, dropped = match.groups()
             if total != confirmed or int(dropped) or key in final:
@@ -125,8 +113,6 @@ def verify(
         digest = hashlib.sha256(f"{key}:{row.seq}:{row.signal_id}".encode()).hexdigest()
         if (
             key not in final
-            or (key in timing and row.stage != timing[key])
-            or (row.stage.endswith("_timing") and key not in timing)
             or row.farm_id != "simulation"
             or row.device_id not in _SCOPE
             or digest != row.evidence_id
@@ -138,10 +124,6 @@ def verify(
         raise ValueError(f"absent producers {sorted(required-stages)}")
     for key, count in final.items():
         expected = set(range(1, count + 1))
-        if key in timing:
-            if stored[key] != expected:
-                raise ValueError(f"unmatched timing {key}")
-            continue
         if not expected == attempts[key] == ack[key] == stored[key]:
             raise ValueError(
                 f"{key} expected={count} ack={len(ack[key])} stored={len(stored[key])}"
@@ -171,29 +153,14 @@ if __name__ == "__main__":
         for record in export_trace(args.begin_ns, args.end_ns, args.scene):
             print(MessageToJson(record, indent=None, preserving_proto_field_name=True))
     else:
-        full = os.getenv("AR120_TRACE_ALL") == "1"
-        required = {
-            "collector_timing",
-            "sink_timing",
-            "commander_timing",
-            "gateway_timing",
-            "generator_timing",
-        }
-        if args.scene == "em":
-            required.add("em_timing")
-        if not full and len(args.logs) != (2 if args.scene == "em" else 1):
+        if len(args.logs) != (2 if args.scene == "em" else 1):
             raise ValueError("one complete log per required producer")
         for path in args.logs:
-            if not any(
-                ((m := _FINAL.search(line)) and int(m[2]))
-                or (full and (t := _TIMING.search(line)) and int(t[3]))
-                for line in _lines([path])
-            ):
+            if not any(((m := _FINAL.search(line)) and int(m[2])) for line in _lines([path])):
                 raise ValueError(f"no completed production in {path}")
         print(
             verify(
                 _lines(args.logs),
                 (Parse(line, pb.ControlRecord()) for line in _lines([args.trace])),
-                required=frozenset(required) if full else frozenset(),
             )
         )

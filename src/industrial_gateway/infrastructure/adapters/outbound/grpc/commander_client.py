@@ -14,7 +14,6 @@ from contracts import commander_pb2 as pb
 from contracts import commander_pb2_grpc as rpc
 from contracts import common_pb2 as common
 from contracts.scalar_codec import encode_scalar
-from core.infrastructure.control_archive import timing_sink
 from core.infrastructure.service_endpoint import validate_service_endpoint
 from industrial_gateway.application.forwarding import (
     CommandQuery,
@@ -74,7 +73,7 @@ class CommanderRpcClient:
     ) -> SubmissionReceipt:
         stamp = Timestamp()
         stamp.FromDatetime(expires_at)
-        sent = time_ns()
+        time_ns()
         request = pb.SubmitCommandRequest(
             device_id=device_id,
             point_id=point_id,
@@ -104,21 +103,6 @@ class CommanderRpcClient:
             raise
         if response.request_id != request_id:
             raise UnverifiedReceiptError("Commander receipt request identity mismatch")
-        if archive := timing_sink("GATEWAY"):
-            archive.timing(
-                device=device_id,
-                signal="external_submit",
-                at=sent,
-                command=response.command_id,
-                request=request_id,
-                revision=expected_revision,
-                detail={
-                    "T18": str(sent),
-                    "accepted": response.accepted,
-                    "returned_ns": str(time_ns()),
-                    "source": "G1",
-                },
-            )
         return SubmissionReceipt(
             accepted=response.accepted,
             command_id=response.command_id,

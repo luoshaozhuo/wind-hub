@@ -18,6 +18,7 @@ class _StrictModel(BaseModel):
 
 
 class KafkaConfig(_StrictModel):
+    partitions: int = Field(default=3, strict=True, ge=1, le=65535)
     bootstrap_servers: str = Field(min_length=1, max_length=2048)
     topic: str = Field(min_length=1, max_length=256)
     group_id: str = Field(min_length=1, max_length=256)

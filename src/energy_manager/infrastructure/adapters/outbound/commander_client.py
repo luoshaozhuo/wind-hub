@@ -26,7 +26,6 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
-from core.infrastructure.control_archive import ControlArchive
 from energy_manager.application.dto.commander import (
     CommandBinding,
     TrackedRequest,
@@ -111,7 +110,6 @@ class CommanderClient:
         if not endpoint or not token or not math.isfinite(timeout_s) or timeout_s <= 0:
             raise CommanderAdapterError("Commander connection requires endpoint, token and timeout")
         self.trials: TrialController | None = None
-        self.archive: ControlArchive | None = None
         self.validate_submission: Callable[[JointCandidate, float], None] | None = None
         self._endpoint = endpoint
         self._metadata = (("authorization", f"Bearer {token}"),)
@@ -642,29 +640,12 @@ class CommanderClient:
                 self._ordinary_sending[request_key] = asyncio.Event()
         try:
             try:
-                try:
-                    if trace:
-                        trace.enter("COMMAND_RPC")
-                        trace.rpc_started = True
-                    receipt = await _rpc_reply(
-                        stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
-                    )
-                finally:
-                    if self.archive and self.archive.timing_enabled:
-                        for child, axis in zip(request.commands, channels, strict=True):
-                            self.archive.timing(
-                                device=child.device_id,
-                                signal="submit",
-                                at=submitted_ns,
-                                revision=joint.config_hash,
-                                cycle=pending.cycle_for(axis),
-                                request=request_key,
-                                detail={
-                                    "T18": str(submitted_ns),
-                                    "returned_ns": str(time.time_ns()),
-                                    "channel": axis,
-                                },
-                            )
+                if trace:
+                    trace.enter("COMMAND_RPC")
+                    trace.rpc_started = True
+                receipt = await _rpc_reply(
+                    stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
+                )
             except grpc.aio.AioRpcError as exc:
                 # 仅结算明确绑定本批载荷的接纳前拒绝。传输失败仍需查询原请求。
                 fingerprint = hashlib.sha256(
@@ -708,18 +689,6 @@ class CommanderClient:
                     self._persist(tracked)
                 if manual:
                     self.manual.acknowledge(request_key, manual.receipt)
-                if self.archive and self.archive.timing_enabled:
-                    for child, channel, ident in zip(request.commands, channels, ids, strict=True):
-                        self.archive.timing(
-                            device=child.device_id,
-                            signal="binding",
-                            at=submitted_ns,
-                            revision=joint.config_hash,
-                            cycle=tracked.cycle_for(channel),
-                            request=request_key,
-                            command=ident,
-                            detail={"channel": channel},
-                        )
             else:
                 if not periodic:
                     self._settle(request_key, "ISOLATED" if manual else None)

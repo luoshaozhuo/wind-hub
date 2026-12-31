@@ -78,7 +78,7 @@ class CommanderService:
         protocol_registry: ProtocolRegistry,
         journal_factory: Callable[[ServiceSettings], JournalPort],
         operation_check: OperationCheck | None = None,
-        observe: Callable[[CommandResult], None] | None = None,
+        observe: Callable[[tuple[CommandResult, ...]], None] | None = None,
         session_factory: Callable[[str], WriteSession] | None = None,
         configuration_manager: CurrentCommanderConfigManager,
     ) -> None:

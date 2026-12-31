@@ -15,7 +15,7 @@ from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
 
 from contracts import acquisition_frame as frame
 from contracts.ordered_values import micros
-from core.domain.ordered_record import OrderedRecord
+from core.domain.history_batch import Member, unpack
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.reliable_message import BoundedPull
 from tests.sink_service.delivery.ack_observation import observed_ack
@@ -30,9 +30,12 @@ pytestmark = [pytest.mark.module, pytest.mark.functional]
 @pytest.fixture
 def engine(tmp_path, monkeypatch):
     monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path))
-    runtime = _worker()._reliable["delivery-rel"]
+    runtime = _worker(partitions=5)._reliable["delivery-rel"]
     binding = _runtime(_table())
-    runtime._archive = binding._archive
+    runtime._indices = binding._indices
+    runtime._selector["partitions"] = {"WTG_I104_SIM": 0}
+    runtime._columns = binding._columns
+    runtime._sources = binding._sources
     runtime._data_level = "protocol"
     source = _batch()
     runtime._selector.update(
@@ -71,6 +74,7 @@ async def send_one(engine):
 
 
 async def test_one_device_one_submit_partial_confirmations(engine):
+    engine._batch = 1
     messages = [_source(i) for i in range(3)]
     engine._adapter.write_encoded_batch = AsyncMock(
         return_value=BatchOutcome((0, 2), (0, 2), "missing 1")
@@ -361,9 +365,10 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
         while engine.buffer:
             assert await send_one(engine)
         ids = [
-            OrderedRecord.decode(record).at
+            item.at
             for builder, _, _ in env["producer"].submissions
             for _, record in builder.records
+            for item in unpack(record)[1]
         ]
         assert ids == [micros(source.sample_time) - (1024 - i) * 1000 for i in range(1024)]
         assert engine.delivered_total == engine.acknowledged_batches_total == 1024
@@ -632,10 +637,22 @@ async def test_interleaved_device_window_is_ordered_and_settled_per_key(engine):
 
     engine._adapter.write_encoded_batch = write
     for i, key in enumerate((b"a", b"b", b"a")):
-        record = Record(key, int(key == b"b"), bytes([i]), time.time(), key.decode(), str(i), 1)
+        engine._batch = 1
+        record = Record(
+            key,
+            int(key == b"b"),
+            Member(i, 1, bytes([i])).encode(),
+            time.time(),
+            key.decode(),
+            str(i),
+            1,
+        )
         assert engine.buffer.admit(record, time.monotonic())
     assert not await send_one(engine)
-    assert calls == {b"a": (bytes([0]), bytes([2])), b"b": (bytes([1]),)}
+    assert {key: tuple(unpack(v)[1][0].body for v in values) for key, values in calls.items()} == {
+        b"a": (bytes([0]), bytes([2])),
+        b"b": (bytes([1]),),
+    }
     assert [r.sample for r in engine.buffer.history.values()] == ["1"]
     assert engine.delivered_total == 2
 
@@ -693,3 +710,34 @@ async def test_shutdown_drains_group_already_in_validation(engine):
     await asyncio.wait_for(asyncio.gather(group, writer), 3)
     message.ack.assert_awaited_once()
     assert not engine.buffer
+
+
+@pytest.mark.parametrize("batch,linger", [(1, 0), (16, 1), (32, 5), (64, 10), (128, 5)])
+async def test_ready_batch_thresholds_and_logical_ack(engine, batch, linger):
+    """仍在接纳时限时合并，窗口完结立即提交，逻辑确认逐源展开。"""
+    from dataclasses import replace
+
+    engine.buffer.budget = replace(engine.buffer.budget, count=128, memory=1048576)
+    engine._batch = batch
+    engine._linger_ms = linger
+    engine._batch_bytes = 131072
+    messages = [_source(i) for i in range(65)]
+    assert await engine._process_window(messages[:1], 0.1)
+    engine._admitting = True
+    first = next(iter(engine.buffer.current.values()))
+    assert engine._coalesce_delay(first.queued_at) == pytest.approx(linger / 1000)
+    assert engine._coalesce_delay(first.queued_at + 0.011) == 0
+    engine._admitting = False
+    assert engine._coalesce_delay(first.queued_at) == 0
+    assert await engine._process_window(messages[1:], 0.1)
+    sizes = []
+
+    async def send(payloads, *, key, stripe):
+        sizes.extend(len(unpack(data)[1]) for data in payloads)
+        indexes = tuple(range(len(payloads)))
+        return BatchOutcome(indexes, indexes)
+
+    engine._adapter.write_encoded_batch = send
+    assert await send_one(engine)
+    assert sizes == [min(batch, 65 - i) for i in range(0, 65, batch)]
+    assert all(m.ack.await_count == 1 for m in messages)

@@ -77,9 +77,11 @@ def _validate_point_identity(db: sqlite3.Connection) -> None:
 
 def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
     """Reject resource graphs that satisfy FKs but violate service boundaries."""
+    from configuration_service.infrastructure.persistence.delivery_catalog import catalog
     from configuration_service.infrastructure.persistence.task_revision import validate_bindings
 
     validate_bindings(db)
+    catalog(db, register=db.in_transaction)
     validate_infrastructure(db)
     validate_sink_ownership(db)
     checks = (

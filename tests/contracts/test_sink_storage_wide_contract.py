@@ -9,6 +9,7 @@ from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideRecord
+from tests.support.kafka_wire import decoded
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
@@ -52,13 +53,14 @@ def test_sink_storage_wide_contract() -> None:
     wire = encode_kafka_wide(
         project_cycle(batch, batch.samples, "protocol"),
         delivery_id="history",
+        device_index=0,
         device_config_id=_DEVICE_CONFIG_ID,
         physical_points=columns,
         point_types={"active_power": "float64", "wind_speed": "float64"},
     )
-    decoded = WideRecord.from_wire(wire, physical_points=columns)
-    assert decoded.values == (None, 8.2)
-    assert decoded.point_ids == columns
-    assert decoded.sample_time_us == 1795608000100000
-    assert tuple(unpack_quality_bitmap(decoded.quality_bitmap, 2)) == (2, 1)
-    assert decoded.device_config_id == _DEVICE_CONFIG_ID
+    row = WideRecord.from_ordered(decoded(wire, batch), columns)
+    assert row.values == (None, 8.2)
+    assert row.point_ids == columns
+    assert row.sample_time_us == 1795608000100000
+    assert tuple(unpack_quality_bitmap(row.quality_bitmap, 2)) == (2, 1)
+    assert row.device_config_id == _DEVICE_CONFIG_ID

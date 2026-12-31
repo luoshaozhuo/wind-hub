@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import NoReturn, Protocol
 
 from core.domain.kafka_wire import WideIdentity
-from core.domain.ordered_record import OrderedRecord
+from core.domain.ordered_record import OrderedRecord, Route, UnknownDeliveryError
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import (
     ConfigHistoryUnavailableError,
@@ -31,6 +31,9 @@ from storage_service.domain.wide_schema import WideSchema
 
 
 class WideSchemaResolver(Protocol):
+    @property
+    def routes(self) -> dict[str, tuple[Route, ...]]: ...
+
     async def resolve_wide_schema(
         self,
         record: WideIdentity,
@@ -72,6 +75,7 @@ class BlockedRecordEvidence(Protocol):
 @dataclass(frozen=True, slots=True)
 class _Validated:
     source: KafkaRecord
+    content: bytes
     record_id: str
     row: WideRecord
     schema: WideSchema
@@ -127,15 +131,14 @@ class WideIngestionService:
         )
 
     async def _resolve(
-        self, source: KafkaRecord, bindings: dict[WideIdentity, tuple[WideSchema, str]]
+        self,
+        source: KafkaRecord,
+        parsed: OrderedRecord,
+        bindings: dict[WideIdentity, tuple[WideSchema, str]],
     ) -> _Validated:
-        parsed = OrderedRecord.decode(source.value)
         identity = parsed.identity
         if identity.wind_farm_id not in self._allowed_wind_farms:
             raise ValueError("Kafka wind farm is not authorized for Storage")
-        key = f"{identity.wind_farm_id}:{identity.device_id}".encode()
-        if source.key != key:
-            raise ValueError("Kafka device key differs from immutable routing identity")
         resolved = bindings.get(identity)
         if resolved is None:
             resolved = await self._load_binding(identity, bindings)
@@ -143,7 +146,7 @@ class WideIngestionService:
         schema, device_type = resolved
         row = WideRecord.from_ordered(parsed, schema.point_ids)
         bind_wide_row(row, schema)
-        return _Validated(source, parsed.record_id, row, schema, device_type)
+        return _Validated(source, parsed.body, parsed.record_id, row, schema, device_type)
 
     async def _load_binding(
         self, identity: WideIdentity, bindings: dict[WideIdentity, tuple[WideSchema, str]]
@@ -181,7 +184,7 @@ class WideIngestionService:
         identity_batch = [
             (
                 entry.record_id,
-                entry.source.value,
+                entry.content,
                 entry.source.topic,
                 entry.source.partition,
                 entry.source.offset,
@@ -231,8 +234,13 @@ class WideIngestionService:
                         device_id=identity.row.device_id,
                         device_type=identity.device_type,
                     )
-                ordered = tuple(row for _position, row in sorted(latest_by_device_time.values()))
-                await self._storage.insert_wide_batch(first.schema, ordered)
+                ordered = tuple(latest_by_device_time[k][1] for k in sorted(latest_by_device_time))
+                # 单个 Kafka 批次也可跨多个 STMT2 操作。最后一段确认后才能推进位点。
+                limit = min(self._max_rows, self._max_bytes // first.schema.declared_row_bytes)
+                for start in range(0, len(ordered), limit):
+                    await self._storage.insert_wide_batch(
+                        first.schema, ordered[start : start + limit]
+                    )
                 return len(ordered), len(first.schema.columns)
 
         # Await every in-flight physical write even if one fails. Canceling
@@ -263,8 +271,8 @@ class WideIngestionService:
             raise errors[0]
 
         # Commit no source offset until ALL physical groups have persisted.
-        for entry in pending:
-            offsets.confirm(generation=generation, offset=entry.source.offset)
+        for offset in dict.fromkeys(entry.source.offset for entry in pending):
+            offsets.confirm(generation=generation, offset=offset)
         for result in results:
             if not isinstance(result, tuple):
                 raise RuntimeError("wide batch returned an invalid physical result")
@@ -307,25 +315,41 @@ class WideIngestionService:
             if len(source.value) > self._max_bytes:
                 self._block(source, "KAFKA_WIDE_RECORD_EXCEEDS_BATCH_BUDGET")
             try:
-                validated = await self._resolve(source, bindings)
+                if source.key is not None:
+                    raise ValueError("显式分区批次不携带 Kafka 键")
+                try:
+                    members = OrderedRecord.decode_batch(
+                        source.value, self._resolver.routes, source.partition
+                    )
+                except UnknownDeliveryError:
+                    if self._refresh_semantics is None or not await self._refresh_semantics():
+                        raise
+                    bindings.clear()
+                    members = OrderedRecord.decode_batch(
+                        source.value, self._resolver.routes, source.partition
+                    )
+                validated = [await self._resolve(source, item, bindings) for item in members]
             except (ConfigHistoryUnavailableError, ValueError, TypeError, KeyError) as exc:
                 if pending:
                     accepted += await self._flush(pending, offsets=offsets, generation=generation)
                 self._block(source, f"WIDE_RECORD_INVALID: {exc}")
             # Kafka payload size is not the STMT2 in-memory column budget.
             # Use the worst-case physical width from the pinned TDengine schema.
-            row_bytes = validated.schema.declared_row_bytes
-            if row_bytes > self._max_bytes:
+            row_bytes = sum(item.schema.declared_row_bytes for item in validated)
+            if any(item.schema.declared_row_bytes > self._max_bytes for item in validated):
                 if pending:
                     accepted += await self._flush(pending, offsets=offsets, generation=generation)
                 self._block(source, "TDENGINE_WIDE_ROW_EXCEEDS_BATCH_BUDGET")
-            if pending and pending_physical_bytes + row_bytes > self._max_bytes:
+            if pending and (
+                pending_physical_bytes + row_bytes > self._max_bytes
+                or len(pending) + len(validated) > self._max_rows
+            ):
                 accepted += await self._flush(pending, offsets=offsets, generation=generation)
                 pending.clear()
                 bindings.clear()
                 pending_bytes = 0
                 pending_physical_bytes = 0
-            pending.append(validated)
+            pending.extend(validated)
             pending_bytes += len(source.value)
             pending_physical_bytes += row_bytes
         if pending:

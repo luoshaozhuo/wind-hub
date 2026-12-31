@@ -61,6 +61,14 @@ def current_storage_config(
             "kafka": {
                 "bootstrap_servers": ",".join(plan.kafka_servers),
                 "topic": plan.kafka_topic,
+                "partitions": next(
+                    (
+                        decode_scalar(f.value)
+                        for f in dto.kafka.target_parameters
+                        if f.column == "partitions"
+                    ),
+                    3,
+                ),
                 "group_id": plan.kafka_group,
                 "max_poll_records": values["max_poll_records"],
                 "max_partition_workers": values["max_partition_workers"],

@@ -28,6 +28,7 @@ _REQUIRED = {
     "storage_objects",
     "semantic_pins",
     "device_binding_pins",
+    "delivery_pins",
     "retry_requests",
     "tasks",
 }

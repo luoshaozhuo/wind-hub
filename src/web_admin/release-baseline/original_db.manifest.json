@@ -1,14 +1,14 @@
 {
   "schema_version": "wind-hub",
-  "source_revision": "421c25b2355e7ae2efd122f55a4bab19e35e20b8+AR414-429",
+  "source_revision": "6d2a5bbe26e20e5874f0183f3f017ed42614e81f+AR484-488",
   "source_path": "deploy/windhub_configuration.sqlite3",
-  "source_sha256": "16522d201ab64b939ff2745fb0ab32eec4a2b2017c090b1ebe42b9b1ce5e0f3f",
-  "original_db_sha256": "84206762ed7580b71a664657b96a15eff3f7546c22d20c3c45e02a8a46b0bb22",
-  "original_db_size": 737280,
+  "source_sha256": "4455f71ec8519ced362e3d9a29d86a03ff817ca8ea4302567a042299435f59b9",
+  "original_db_sha256": "e4c156ea7ddef39f5f2cc2785a4b1e9e0cdacb75780c69bb912070dbae56ad82",
+  "original_db_size": 745472,
   "schema_objects": {
-    "table": 60,
+    "table": 61,
     "view": 30,
-    "trigger": 62,
+    "trigger": 64,
     "index": 3
   },
   "seed_rows": {
@@ -23,9 +23,11 @@
     "pt_business_point": 449
   },
   "bootstrap_rows": {
-    "serv_configuration": 1
+    "serv_configuration": 1,
+    "pt_group": 1
   },
   "empty_tables": [
+    "delivery_catalog",
     "dev_farm",
     "dev_group",
     "dev_group_member",
@@ -44,7 +46,6 @@
     "inst_sink_ext_kafka",
     "inst_sink_ext_modbus",
     "inst_sink_ext_redis",
-    "pt_group",
     "pt_member",
     "pt_point",
     "pt_point_ext_ads",

@@ -263,7 +263,8 @@ def _clone_feedback_delivery(
     template = _row(
         db,
         "SELECT * FROM task_delivery WHERE id IN "
-        "('gateway_meter_sim-wtg_sim_physical','gateway_meter_int') AND enabled AND NOT retired",
+        "('gateway_meter_sim-wtg_sim_physical-acq','gateway_meter_int') AND enabled "
+        "AND NOT retired",
     )
     target = _row(db, "SELECT * FROM inst_sink WHERE id=?", template["sink_id"])
     if (
@@ -488,7 +489,7 @@ def provision(
     base_meter = _row(
         db,
         "SELECT target_mappings FROM task_delivery WHERE id IN "
-        "('gateway_meter_sim-wtg_sim_physical','gateway_meter_int') AND enabled=1",
+        "('gateway_meter_sim-wtg_sim_physical-acq','gateway_meter_int') AND enabled=1",
     )
     mappings = json.loads(base_meter["target_mappings"])
     mapped = [mapping for mapping in mappings if mapping["variable_id"] in known]
@@ -498,7 +499,7 @@ def provision(
         route = dict(
             _row(
                 db,
-                "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical' "
+                "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical-acq' "
                 "AND enabled=1",
             )
         )
@@ -601,6 +602,10 @@ def provision(
             "UPDATE task_gateway SET control=? WHERE id=?",
             (json.dumps(modbus_control, separators=(",", ":"), sort_keys=True), modbus_task),
         )
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='delivery_catalog'").fetchone():
+        from configuration_service.infrastructure.persistence.delivery_catalog import catalog
+
+        catalog(db, register=True)
     if db.execute("PRAGMA foreign_key_check").fetchall():
         raise ValueError("E2E control configuration has invalid foreign keys")
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
