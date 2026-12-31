@@ -1,6 +1,6 @@
 <h1 class="title">Web Server 软件设计</h1>
 
-<p class="subtitle">20261230</p>
+<p class="subtitle">20261231</p>
 
 <style>
 body {
@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -216,6 +214,7 @@ pre code {
   - 3.3 状态机
   - 3.4 错误类设计
   - 3.5 组件协作
+  - 3.6 通路边界
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
@@ -240,6 +239,10 @@ pre code {
     - 7.2.1 请求、确认与回执
     - 7.2.2 浏览器观测流
   - 7.3 公共接口实现和错误映射
+  - 7.4 控制历史查询
+  - 7.5 部署与人工控制
+  - 7.6 运行记录权限与导出
+  - 7.7 管理接口的权限与副作用
 - 8. 专题技术设计
   - 8.1 工作库、字典与首次启动
     - 8.1.1 工作快照与切换
@@ -251,6 +254,7 @@ pre code {
   - 8.4 试验、评价与配置提示
   - 8.5 身份、审计与故障隔离
   - 8.6 运行状态与故障恢复
+  - 8.7 操作恢复
 - 9. 配置设计
   - 9.1 Service 配置
   - 9.2 业务配置
@@ -268,12 +272,9 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
-
-
-
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
 任务写入校验不可变引用和启用冲突，提供关联分发与历史任务查询。实时观测订阅统一数据源，按原任务解析。
 
@@ -323,7 +324,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| base_digest | 工作库变更 | SHA-256 小写十六进制 | 必填 | 提交时 |
+| `base_digest` | 工作库变更 | SHA-256 小写十六进制 | 必填 | 提交时 |
 
 #### 1.1.1.6 异常及处理
 
@@ -375,7 +376,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| target_ids | 通知 | 非空唯一服务 ID 集 | 显式选择 | 通知时 |
+| `target_ids` | 通知 | 非空唯一服务 ID 集 | 显式选择 | 通知时 |
 
 #### 1.1.2.6 异常及处理
 
@@ -427,7 +428,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| restart_policy | 受管应用 | always、no、on-failure、unless-stopped | always | 首次启动 |
+| `restart_policy` | 受管应用 | always、no、on-failure、unless-stopped | always | 首次启动 |
 
 #### 1.1.3.6 异常及处理
 
@@ -479,7 +480,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| farm_id | 业务请求 | 授权范围内非空 ID | 用户所选 | 每次请求 |
+| `farm_id` | 业务请求 | 授权范围内非空 ID | 用户所选 | 每次请求 |
 
 #### 1.1.4.6 异常及处理
 
@@ -531,7 +532,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| session_idle_min | 实例 | 整数 1 至 1440 分钟 | 30 | 新会话 |
+| `session_idle_min` | 实例 | 整数 1 至 1440 分钟 | 30 | 新会话 |
 
 #### 1.1.5.6 异常及处理
 
@@ -617,7 +618,7 @@ UR-06-E01 来源中断、磁盘不足或计算超限时记录受影响对象及�
 
 发布与回退均核验源、目标、单位、协议地址和反馈审批摘要，保留操作者及生效代次。应用失败不可仅按数据库写入判发布成功。
 
-**本阶段验收约定**
+**验收约定**
 
 服务端对多组设备、采集任务和分发引用执行完整校验。按配置修订拒绝过时发布。接口返回的成功须与实际配置和运行状态分别核对。验收覆盖并发编辑、拒绝、回滚和部署失败，禁止以页面提示代替服务端证据。
 
@@ -735,32 +736,49 @@ UC-06-S01 值班员授权范围内的有效样本持续越限，按 BR-06 生成
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-    P1(["1.0 验证请求"])
-    P2(["2.0 执行操作"])
-    P3(["3.0 核对结果"])
+P1(["1.0 验证请求"])
+P2(["2.0 执行操作"])
+P3(["3.0 核对结果"])
     E1["边界流 F01"] -->|"F01 会话、对象与操作意图"| P1
     P3 -->|"F02 页面数据、提示和回执"| E2["边界流 F02"]
+    P1 -->|校验后的上下文| P2
+    P1 -->|授权查询| P3
+    P2 -->|处理结果| P3
+    P3 -->|持久化记录| D1[("D1 操作台账")]
+    D1 -->|已有记录| P3
+```
+
+<p class="figure-caption">图 3-1 Level 1 业务处理与存储 · 入口与结果核对</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+P2(["2.0 执行操作"])
     P2 -->|"F03 检查、导出与整库发布"| E3["边界流 F03"]
     E4["边界流 F04"] -->|"F04 数据库、检查结果与正式摘要"| P2
     P2 -->|"F05 受管计划和操作"| E5["边界流 F05"]
     E6["边界流 F06"] -->|"F06 逐实例事实"| P2
     P2 -->|"F07 授权查询、任务或试验请求"| E7["边界流 F07"]
     E8["边界流 F08"] -->|"F08 业务数据与执行状态"| P2
+    P2 -->|本地事务| D2[("D2 工作库")]
+    D2 -->|已验证快照| P2
+```
+
+<p class="figure-caption">图 3-2 Level 1 业务处理与存储 · 业务操作与事务</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+P2(["2.0 执行操作"])
+P3(["3.0 核对结果"])
     I9["边界流 F09"] -->|"F09 样本、质量、源时标"| P4(["4.0 监控与分析"])
     P4 <-->|"F10 限额缓存读写"| O10["边界流 F10"]
     P2 -->|"授权范围与正式规则"| P4
     P4 <-->|"事件、录波和结果"| D3[("D3 业务库及文件")]
     P4 -->|"状态、结果与缺口"| P3
-    P1 -->|校验后的上下文| P2
-    P1 -->|授权查询| P3
-    P2 -->|处理结果| P3
-    P2 -->|本地事务| D2[("D2 工作库")]
-    D2 -->|已验证快照| P2
-    P3 -->|持久化记录| D1[("D1 操作台账")]
-    D1 -->|已有记录| P3
 ```
 
-<p class="figure-caption">图 3-1 Level 1 业务处理与存储</p>
+<p class="figure-caption">图 3-3 Level 1 业务处理与存储 · 观测数据与缓存</p>
 
 <p class="table-caption">表 3-1 逻辑处理与所有权</p>
 
@@ -783,9 +801,13 @@ flowchart TB
 | 计划项 | 部署域、角色、实例 ID | 主机、归属、镜像、资源和启动选项 | 限定模块角色唯一，中间件按实例区分，外部实例仅登记与探测 |
 | 操作台账 | 部署域、操作 ID | 主体、作用域、动作、载荷摘要、下游标识、结果 | 状态变更追加记录，敏感字段不入库 |
 
-**状态所有权。** 管理库位于 audit_dir，持久化用户、授权、会话撤销、项目指针、计划、确认和操作台账。工作库保存准备发布的正式结构数据。部署清单确定主机、容器与服务地址，Configuration 确定正式配置，各进程报告实际生效值。页面按来源分别展示，任何一方的成功都不能代替另一方的回执。风场偏好按用户保存，请求显式带范围，切换当前风场不能改变其他标签页已经确认的操作目标。
+**状态所有权。** 管理库位于 `audit_dir`，持久化用户、授权、会话撤销、项目指针、计划、确认和操作台账。工作库保存准备发布的正式结构数据。
 
-操作记录按部署域和 operation_id 唯一，调用方仅能读取授权范围内的记录。分项键由操作 ID、动作和目标组成，另存不可变请求摘要、下游请求标识、实例身份、受理时间及核验时间。每次状态变化追加顺序号，更新当前投影与写入证据使用同一管理库事务。整库导入不替换管理库。
+部署清单确定主机、容器与服务地址，Configuration 确定正式配置，各进程报告实际生效值。页面按来源分别展示，任何一方的成功都不能代替另一方的回执。
+
+风场偏好按用户保存，请求显式带范围，切换当前风场不能改变其他标签页已经确认的操作目标。
+
+操作记录按部署域和 `operation_id` 唯一，调用方仅能读取授权范围内的记录。分项键由操作 ID、动作和目标组成，另存不可变请求摘要、下游请求标识、实例身份、受理时间及核验时间。每次状态变化追加顺序号，更新当前投影与写入证据使用同一管理库事务。整库导入不替换管理库。
 
 ## 3.3 状态机
 
@@ -806,7 +828,7 @@ stateDiagram-v2
     Confirmed --> [*]
 ```
 
-<p class="figure-caption">图 3-2 业务状态与恢复路径</p>
+<p class="figure-caption">图 3-4 业务状态与恢复路径</p>
 
 ## 3.4 错误类设计
 
@@ -824,6 +846,10 @@ stateDiagram-v2
 
 先认证并登记操作意图，再调用工作库或远程端口。远端回执和本地状态分别持久化。发布流程按快照独立追踪，用户继续编辑会产生新草稿，旧确认不能覆盖新草稿。读操作只返回授权投影，不触发控制或部署。
 
+## 3.6 通路边界
+
+控制通路的角色边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 3 章。
+
 # 4. 进程视图
 
 ## 4.1 模块生命周期状态机
@@ -831,6 +857,7 @@ stateDiagram-v2
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
 stateDiagram-v2
+    direction LR
     [*] --> STARTING
     STARTING --> WAITING_LOCAL : 引导可用
     STARTING --> FAILED : 引导非法
@@ -850,7 +877,11 @@ stateDiagram-v2
 
 ### 4.2.1 冷启动流程
 
-独立加载本机引导、认证密钥、审计卷及工作卷。状态为 Web 进程内部状态。只要本地安全管理能力就绪即可提供恢复入口，即使工作库损坏或 Configuration 尚未部署。临时依赖的只读探测按 1、2、4 秒退避至 30 秒上限。不得按该退避策略重试写操作。GET /health/live 只报告进程可响应，GET /health/ready 按本地管理能力返回 200 或 503。两者均不返回项目、用户或下游地址。工作库损坏时关闭常规项目写入，保留授权恢复和不依赖该库的管理操作。
+独立加载本机引导、认证密钥、审计卷及工作卷。状态为 Web 进程内部状态。只要本地安全管理能力就绪即可提供恢复入口，即使工作库损坏或 Configuration 尚未部署。
+
+临时依赖的只读探测按 1、2、4 秒退避至 30 秒上限。不得按该退避策略重试写操作。GET /health/live 只报告进程可响应，GET /health/ready 按本地管理能力返回 200 或 503。
+
+两者均不返回项目、用户或下游地址。工作库损坏时关闭常规项目写入，保留授权恢复和不依赖该库的管理操作。
 
 ### 4.2.2 退出流程
 
@@ -887,7 +918,11 @@ stateDiagram-v2
 | FAILED、CANCELLED | 明确失败或确认尚未发出即取消 | 保留原因及已知副作用，不自动重试 |
 | UNKNOWN | 连接中断或证据不足 | 保留原标识和查证入口。仅凭超时或一次未找到不能转为失败 |
 
-同一分项在管理库中以条件更新从 ACCEPTED 进入 DISPATCHING，只有成功更新的执行者可调用下游。不得假定两个数据库或网络操作能共同提交。未决变更阻止相同目标的冲突操作，安全中止单独仲裁。全部分项完成后，有成功也有失败或取消时汇总为 PARTIAL。存在未知项时优先显示 UNKNOWN，并保留每项状态。试验启动成功只表明 EM 已确认受理，试验结果和现场执行仍按各自状态展示。
+同一分项在管理库中以条件更新从 ACCEPTED 进入 DISPATCHING，只有成功更新的执行者可调用下游。不得假定两个数据库或网络操作能共同提交。
+
+未决变更阻止相同目标的冲突操作，安全中止单独仲裁。全部分项完成后，有成功也有失败或取消时汇总为 PARTIAL。存在未知项时优先显示 UNKNOWN，并保留每项状态。
+
+试验启动成功只表明 EM 已确认受理，试验结果和现场执行仍按各自状态展示。
 
 # 5. 开发视图
 
@@ -897,11 +932,23 @@ stateDiagram-v2
 
 运行任务查询在锁内固定工作库路径，锁外另开只读连接，回传前复核授权、工作库路径和摘要。指令提交、配置恢复和服务重载等待期间不持有管理事务，返回后复核会话及工作库代次。历史补读落库前再次核对来源、版本和订阅有效期。作业取消和归档使用互斥条件更新，迟到计算不能覆盖取消结果。
 
-入站将业务拒绝原因 Reason 映射到 HTTP 状态，应用用例负责账户授权、工作库切换、补读资格、指令、部署校验、作业终结、发布和确认。写操作先持久化幂等键、授权范围及载荷指纹，确认单须绑定未决操作、用户、会话、目标、载荷和有效期。异常退出遗留的未决操作和发布在启动时转为待核对，不自动重发。指令回执以原请求号核实，正式配置提交和各实例生效分列记录。多机部署重新采集每台主机计划，执行前消耗校验资格。
+入站将业务拒绝原因 Reason 映射到 HTTP 状态，应用用例负责账户授权、工作库切换、补读资格、指令、部署校验、作业终结、发布和确认。
 
-HTTP 入口只做鉴权接入、解码、用例调用与错误映射。应用层负责身份与范围复核、幂等、确认单消费、工作库切换、配置发布、部署和命令回执；告警迁移由领域规则裁决。按资源协调短事务，不在数据库写锁内等待远端。远端副作用前记录意图，完成后核对权限和代次，取消、掉线与未知回执保留可核查状态，禁止自动重发。监控断流后重新授权并补取状态。分析子进程适配器负责 Arrow 通道，领域计算只接收本地数据。归档前从冻结输入独立核对，校验失败不产生可下载结果。
+写操作先持久化幂等键、授权范围及载荷指纹，确认单须绑定未决操作、用户、会话、目标、载荷和有效期。异常退出遗留的未决操作和发布在启动时转为待核对，不自动重发。
 
-按功能组织模块化单体。Identity 管理身份和会话，Project 管理工作库和发布，Deployment 调用部署公共接口，Monitoring 获取现场观测，Alarm 判定告警，Fault 处理故障关联，Recording 冻结录波，Energy 协调控制和评价，Exploration 管理分析与归档，Governance 管理治理任务，Audit 留存操作证据。审批决策独立于消息编码，归档以冻结载荷复核循环谱和损伤。共享写连接的事务不得交错，当前会话、用户列表与角色列表在锁内完成鉴权和必要的数据读取，释放锁后只处理请求快照。其他使用共享连接的操作仍串行执行。数据库初始化和既有库检查归持久化层。
+指令回执以原请求号核实，正式配置提交和各实例生效分列记录。多机部署重新采集每台主机计划，执行前消耗校验资格。
+
+HTTP 入口只做鉴权接入、解码、用例调用与错误映射。应用层负责身份与范围复核、幂等、确认单消费、工作库切换、配置发布、部署和命令回执；
+
+告警迁移由领域规则裁决。按资源协调短事务，不在数据库写锁内等待远端。远端副作用前记录意图，完成后核对权限和代次，取消、掉线与未知回执保留可核查状态，禁止自动重发。
+
+监控断流后重新授权并补取状态。分析子进程适配器负责 Arrow 通道，领域计算只接收本地数据。归档前从冻结输入独立核对，校验失败不产生可下载结果。
+
+按功能组织模块化单体。Identity 管理身份和会话，Project 管理工作库和发布，Deployment 调用部署公共接口，Monitoring 获取现场观测，Alarm 判定告警，Fault 处理故障关联，Recording 冻结录波，Energy 协调控制和评价，Exploration 管理分析与归档，Governance 管理治理任务，Audit 留存操作证据。
+
+审批决策独立于消息编码，归档以冻结载荷复核循环谱和损伤。共享写连接的事务不得交错，当前会话、用户列表与角色列表在锁内完成鉴权和必要的数据读取，释放锁后只处理请求快照。
+
+其他使用共享连接的操作仍串行执行。数据库初始化和既有库检查归持久化层。
 
 Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入口，`bootstrap.py` 组装资源和路由。
 
@@ -972,11 +1019,17 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 
 # 7. 对外接口与通信契约
 
-**场站配置和运行操作。** Web Server 通过 Configuration Service 完成候选预览、关联校验和发布，通过 Deployment 执行已授权的部署操作，通过 EM 的正式控制接口执行运行投退。预览返回基线摘要、影响对象、逐点错误和待核验项。应用时复查基线、权限和实际设备范围，拒绝过期预览。请求去重，记录操作人、目标、时间、变更前后摘要与实际结果。权限分离覆盖读、编辑、发布和控制。禁止直接修改厂商库或 Redis 值。
+**场站配置和运行操作。** Web Server 通过 Configuration Service 完成候选预览、关联校验和发布，通过 Deployment 执行已授权的部署操作，通过 EM 的正式控制接口执行运行投退。
+
+预览返回基线摘要、影响对象、逐点错误和待核验项。应用时复查基线、权限和实际设备范围，拒绝过期预览。请求去重，记录操作人、目标、时间、变更前后摘要与实际结果。
+
+权限分离覆盖读、编辑、发布和控制。禁止直接修改厂商库或 Redis 值。
 
 ## 7.1 接口分类与责任
 
-浏览器入口统一为 /api。Web Server 以受控服务身份调用下游，独立校验最终用户和目标范围。对下游记录的服务身份与 Web 记录的个人身份，按请求 ID 建立关联。禁止把客户端自报身份作为操作者。服务地址通过已批准的部署清单解析，不接受浏览器传递任意 RPC 目标、方法名、SQL 或可执行命令。静态页面与本地健康入口独立。
+浏览器入口统一为 /api。Web Server 以受控服务身份调用下游，独立校验最终用户和目标范围。对下游记录的服务身份与 Web 记录的个人身份，按请求 ID 建立关联。
+
+禁止把客户端自报身份作为操作者。服务地址通过已批准的部署清单解析，不接受浏览器传递任意 RPC 目标、方法名、SQL 或可执行命令。静态页面与本地健康入口独立。
 
 ## 7.2 专用接口契约
 
@@ -1014,21 +1067,57 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 | POST /project/approvals、POST /project/recovery | 审批与恢复 | 核对主体、版本和授权，记录失败与成功 |
 | GET /health/live、GET /health/ready（根路径） | 进程存活与依赖就绪 | 分别验证，禁止暴露凭据或业务数据 |
 
-资源 ID 为非空字符串。涉及风场必须带 farm_id，整库操作单独验证全部受影响风场的权限。时间为 UTC RFC 3339，区间左闭右开。游标绑定身份、风场、过滤、排序与快照。页大小默认 100、上限 500。本地分页返回 items、total、next_cursor 和 snapshot，total 为授权过滤后的总数。代理分页保留下游的完整性和覆盖范围，无法提供精确总数时 total 为空。Storage.QuerySamples 的 groups 逐组保留，传递 complete 与封装后的下一页标识，不能以当前页长度推断完整性。跨快照分页要求重新读取，禁止忽略末页。
+资源 ID 为非空字符串。涉及风场必须带 `farm_id`，整库操作单独验证全部受影响风场的权限。时间为 UTC RFC 3339，区间左闭右开。
 
-建立会话校验来源，其他变更请求携带操作 ID 和防跨站请求凭据。同一部署域内复用操作标识须先核对主体、作用域、动作及规范化请求指纹，内容相同返回原进度，冲突返回 409。异步响应 202 只表示受理，包含 operation_id、state、items 与下一次查询入口。错误体含 code、message、trace_id、可选 missing、destination、retryable。下载仅经认证的短期访问，响应禁止共享缓存。
+游标绑定身份、风场、过滤、排序与快照。页大小默认 100、上限 500。本地分页返回 items、total、`next_cursor` 和 snapshot，total 为授权过滤后的总数。
 
-**HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。按已发布任务创建重算或删除，分别调用 StartReplay、DeleteResults。查询调用 ListOperations、GetOperation，取消调用 CancelOperation。评价任务通过 GET /admin/runtime/tasks 与 POST /admin/runtime/tasks 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
+代理分页保留下游的完整性和覆盖范围，无法提供精确总数时 total 为空。Storage.QuerySamples 的 groups 逐组保留，传递 complete 与封装后的下一页标识，不能以当前页长度推断完整性。跨快照分页要求重新读取，禁止忽略末页。
 
-POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。GET /trials 与 GET /trials/{id}/rounds 均调用 EM.ListTrialRounds，分别省略和提供 trial_id。启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetOperation 的 start_request_id 分支。取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。重算、删除和试验的分项标识稳定映射到下游 request_id，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
+建立会话校验来源，其他变更请求携带操作 ID 和防跨站请求凭据。同一部署域内复用操作标识须先核对主体、作用域、动作及规范化请求指纹，内容相同返回原进度，冲突返回 409。
 
-**控制时序。** GET /observations 使用各自的 Common.Watch 流订阅 energy_manager.device_control 与 energy_manager.control_execution，保留 runtime_instance_id、sequence、Gap、config_hash 和业务时标。对象变更先取消旧订阅，再重建授权范围。面向浏览器的慢连接只能丢弃并明示缺口或终止连接。历史详情显示已存的 timing_evidence，不能通过重新订阅恢复丢失帧。
+异步响应 202 只表示受理，包含 `operation_id`、state、items 与下一次查询入口。错误体含 code、message、`trace_id`、可选 missing、destination、retryable。下载仅经认证的短期访问，响应禁止共享缓存。
 
-**风场和任务。** 以下路径相对 /api，Mock 与正式服务共用请求校验、状态码及响应模型。POST /admin/farms 使用 If-Match 传工作库摘要，正文 id、name 为非空字符串，basis 为 blank 或 current，source 分别为空字符串或有权读取的当前场 ID。201 返回 application/vnd.sqlite3 一致工作副本和 ETag，仅全面授权可下载整库，超范围拒绝。重复 ID 或基准冲突 409，非法引用 400。复制先分配全套新键，按风场、组、设备、服务、任务、角色和策略拓扑重写外键及强类型载荷；共享字典只引用，禁止复制运行记录、授权和凭据。新任务禁自动启动，冲突或悬空引用整笔回滚。
+**HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。
 
-GET /admin/runtime/tasks 查询参数 farm、table、hash 分别表示风场、任务源表、工作摘要。POST 同一地址同一查询参数，正文 id 和 action（start 或 stop），需确认时附 confirmation_id。此两路以 farm 代替 farm_id。服务端从核对单或读取快照校验目标实例与业务版本。查询 200 返回 items，操作 202 返回 operation_id、state、items、Location。每项含 id、service_id、runtime_instance_id、enabled、desired、actual、ready、running、reason、observed_at、actions，缺失事实为 null。版本漂移 409、未满足依赖 412，禁止乐观置为运行。写请求遵循幂等及防伪约束。
+按已发布任务创建重算或删除，分别调用 StartReplay、DeleteResults。查询调用 ListOperations、GetOperation，取消调用 CancelOperation。
 
-**领域接口。** 下表除路径参数外沿用统一身份、分页、错误和确认契约。范围指 farm_id、device_ids、point_ids、from、to，按资源取所需子集。列表使用 cursor、page_size，快照返回 observed_at、config_hash、quality、gaps。新建资源 201，后台操作 202，读取与同步变更 200。未知字段拒绝。
+评价任务通过 GET /admin/runtime/tasks 与 POST /admin/runtime/tasks 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
+
+POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。
+
+GET /trials 与 GET /trials/{id}/rounds 均调用 EM.ListTrialRounds，分别省略和提供 `trial_id`。
+
+启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetOperation 的 `start_request_id` 分支。
+
+取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。
+
+重算、删除和试验的分项标识稳定映射到下游 `request_id`，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
+
+**控制时序。** GET /observations 使用各自的 Common.Watch 流订阅 `energy_manager.device_control` 与 `energy_manager.control_execution`，保留 `runtime_instance_id`、sequence、Gap、`config_hash` 和业务时标。
+
+对象变更先取消旧订阅，再重建授权范围。面向浏览器的慢连接只能丢弃并明示缺口或终止连接。历史详情显示已存的 `timing_evidence`，不能通过重新订阅恢复丢失帧。
+
+**风场和任务。** 以下路径相对 /api，Mock 与正式服务共用请求校验、状态码及响应模型。POST /admin/farms 使用 If-Match 传工作库摘要，正文 id、name 为非空字符串，basis 为 blank 或 current，source 分别为空字符串或有权读取的当前场 ID。
+
+201 返回 application/vnd.sqlite3 一致工作副本和 ETag，仅全面授权可下载整库，超范围拒绝。重复 ID 或基准冲突 409，非法引用 400。
+
+复制先分配全套新键，按风场、组、设备、服务、任务、角色和策略拓扑重写外键及强类型载荷；共享字典只引用，禁止复制运行记录、授权和凭据。新任务禁自动启动，冲突或悬空引用整笔回滚。
+
+GET /admin/runtime/tasks 查询参数 farm、table、hash 分别表示风场、任务源表、工作摘要。
+
+POST 同一地址同一查询参数，正文 id 和 action（start 或 stop），需确认时附 `confirmation_id`。
+
+此两路以 farm 代替 `farm_id`。服务端从核对单或读取快照校验目标实例与业务版本。查询 200 返回 items，操作 202 返回 `operation_id`、state、items、Location。
+
+每项含 id、`service_id`、`runtime_instance_id`、enabled、desired、actual、ready、running、reason、`observed_at`、actions，缺失事实为 null。
+
+版本漂移 409、未满足依赖 412，禁止乐观置为运行。写请求遵循幂等及防伪约束。
+
+**领域接口。** 下表除路径参数外沿用统一身份、分页、错误和确认契约。范围指 `farm_id`、`device_ids`、`point_ids`、from、to，按资源取所需子集。
+
+列表使用 cursor、`page_size`，快照返回 `observed_at`、`config_hash`、quality、gaps。
+
+新建资源 201，后台操作 202，读取与同步变更 200。未知字段拒绝。
 
 <p class="table-caption">表 7-2 领域动作与数据来源</p>
 
@@ -1038,48 +1127,124 @@ GET /admin/runtime/tasks 查询参数 farm、table、hash 分别表示风场、�
 | GET /alarms、GET /faults、GET /alarms/{id} | 事件读，范围、等级、确认与恢复过滤 | 事件页或规则快照、迁移与故障、录波引用 |
 | POST /alarms/{id}/ack | 确认权，version、comment | 确认人、时间和新版本，冲突 409 |
 | GET /recordings/{id}、GET /files/{id} | 原对象读取及下载权 | 录波范围、采样缺口、文件标识，文件返回流、摘要和有效期 |
-| POST /commands、GET /commands/{id} | 设备操作或查询权，device_id、operation_id、value、expires_at、config_hash、confirmation_id | Commander.SubmitCommand 与 GetCommandResult，协议结果与反馈分列，业务操作码与 HTTP 幂等键分开 |
-| GET /energy、POST /energy/enable、POST /energy/target | 控制读、使能、调节分权，按 EM 同名请求的 snake_case 字段及确认单 | Watch 快照、SetControlEnabled 或 SetControlTarget 回执，release 解除单机覆盖 |
+| POST /commands、GET /commands/{id} | 设备操作或查询权，`device_id`、`operation_id`、value、`expires_at`、`config_hash`、`confirmation_id` | Commander.SubmitCommand 与 GetCommandResult，协议结果与反馈分列，业务操作码与 HTTP 幂等键分开 |
+| GET /energy、POST /energy/enable、POST /energy/target | 控制读、使能、调节分权，按 EM 同名请求的 `snake_case` 字段及确认单 | Watch 快照、SetControlEnabled 或 SetControlTarget 回执，release 解除单机覆盖 |
 | GET /trials、GET /trials/{id}/rounds、GET /control/history | 调试读，试验或范围、游标 | EM.ListTrialRounds 或 Storage.QueryControl，五阶段证据与缺口 |
-| GET /analysis/plans、POST /analysis/plans | 分析读取或保存权，name、method、params、范围 | 授权方案列表或不可变 plan_id 和版本 |
-| POST /analysis/jobs、GET /analysis/jobs/{id}、POST /analysis/jobs/{id}/cancel | 运行、结果读或取消权，plan_id、版本、输入范围 | 任务状态、进度、摘要、文件和限制，终态取消冲突 |
-| GET /quality、GET /lineage | 治理读，范围、delivery_id | 质量事件、QueryCoverage、实际回执和配置关系分栏 |
-| POST /exports、GET /exports/{id} | 导出权，范围、kind、format | 历史用 CreateExport、GetExportTask、ReadExport，分析和治理用本地快照，完成返回 file_id |
+| GET /analysis/plans、POST /analysis/plans | 分析读取或保存权，name、method、params、范围 | 授权方案列表或不可变 `plan_id` 和版本 |
+| POST /analysis/jobs、GET /analysis/jobs/{id}、POST /analysis/jobs/{id}/cancel | 运行、结果读或取消权，`plan_id`、版本、输入范围 | 任务状态、进度、摘要、文件和限制，终态取消冲突 |
+| GET /quality、GET /lineage | 治理读，范围、`delivery_id` | 质量事件、QueryCoverage、实际回执和配置关系分栏 |
+| POST /exports、GET /exports/{id} | 导出权，范围、kind、format | 历史用 CreateExport、GetExportTask、ReadExport，分析和治理用本地快照，完成返回 `file_id` |
 | GET /logs、GET /diagnostics/{id} | 诊断读，目标、时间、级别或诊断编号 | 脱敏事件、日志页或检测明细，过期显式标识 |
-| GET /roles、PUT /users/{id}/roles | 授权管理，role_ids、farm_ids、version | 有效授权和会话撤销结果，禁止自行提权 |
+| GET /roles、PUT /users/{id}/roles | 授权管理，`role_ids`、`farm_ids`、version | 有效授权和会话撤销结果，禁止自行提权 |
 | PATCH /sessions/current/preferences | 本人，theme、language、layout | 当前偏好，禁止提交角色和权限 |
 
-POST /diagnostics 的 kind 为 host、port 或 protocol，参数仅接受已登记受管目标及批准的只读诊断配置。写验证独立调用 /commands。SSE 查询 topic 限 telemetry、alarm、energy、job，附授权对象列表，事件 id 为连接内序号，data 含 source、runtime_instance_id、sequence、observed_at、payload。15 秒注释心跳，重连先给缺口或新快照，禁止借用服务凭据直连。
+POST /diagnostics 的 kind 为 host、port 或 protocol，参数仅接受已登记受管目标及批准的只读诊断配置。
+
+写验证独立调用 /commands。SSE 查询 topic 限 telemetry、alarm、energy、job，附授权对象列表，事件 id 为连接内序号，data 含 source、`runtime_instance_id`、sequence、`observed_at`、payload。15 秒注释心跳，重连先给缺口或新快照，禁止借用服务凭据直连。
 
 ### 7.2.1 请求、确认与回执
 
-浏览器普通请求使用 UTF-8 JSON，文件上传使用受限二进制流。路径标识、正文和查询参数中重复声明的对象必须一致。读取请求用查询参数传递 farm_id，写请求在正文携带，二进制上传以查询参数传递范围。登录以外的变更使用 Idempotency-Key 传递 operation_id，使用 X-CSRF-Token 传递会话防伪值。登录也校验来源，成功后轮换会话。访问日志不写入 Cookie、口令或防伪令牌。
+浏览器普通请求使用 UTF-8 JSON，文件上传使用受限二进制流。路径标识、正文和查询参数中重复声明的对象必须一致。读取请求用查询参数传递 `farm_id`，写请求在正文携带，二进制上传以查询参数传递范围。
 
-**确认。** 按《Web App 页面设计规范》第 7.8 节识别需确认的操作。POST /confirmations 对实际动作执行只读预检，返回 confirmation_id、expires_at、受影响风场、对象清单、数量、版本和关键差异。确认绑定登录主体、会话、动作、目标、基准与业务载荷摘要。最终请求引用 confirmation_id。按字段名排序规范化对象，保持有序数组顺序，无序对象集合按唯一键排序。省略、空值及零值分开，文件按已验证字节摘要绑定。过期、目标漂移或重复用于另一操作返回 409。首次受理与消耗确认同事务。核对单生成不需要递归确认。现有试验的安全中止按第 8.5 节独立鉴权，不能因确认存储不可写而阻断。同一操作重试先鉴权并查既有记录，匹配时直接返回原回执，不再消耗确认。
+登录以外的变更使用 Idempotency-Key 传递 `operation_id`，使用 X-CSRF-Token 传递会话防伪值。
 
-**本地编辑。** POST /project/changes 的 base_digest 和非空 changes 为必填。每项由 kind、action、key、values 组成，action 限 create、update、delete。创建由服务端按模型生成代理键，业务自然键显式提供。修改只传实际变更字段，删除不携带 values。按资源白名单、复合主键与关联风场逐项授权，整批校验外键及业务引用。未知字段、越权或任一项失败整笔回滚，错误标明项序号和字段。成功返回新 base_digest 和受影响键。新增风场统一走 /admin/farms，禁止通过普通批改重复开放创建入口。
+登录也校验来源，成功后轮换会话。访问日志不写入 Cookie、口令或防伪令牌。
 
-**异步操作。** 受理返回 Location 指向 /api/operations/{id}。每个分项返回 target_id、state、observed_at 和可用的下游标识、原因及实际状态。下游没有请求 ID 字段时只在本地关联，不伪造协议字段。受理后超时由操作状态报告 UNKNOWN，禁止把 HTTP 超时作为重新提交许可。GET 只查证并返回已知进度，不发起新的业务变更。
+**确认。** 按《Web App 页面设计规范》第 7.8 节识别需确认的操作。POST /confirmations 对实际动作执行只读预检，返回 `confirmation_id`、`expires_at`、受影响风场、对象清单、数量、版本和关键差异。
+
+确认绑定登录主体、会话、动作、目标、基准与业务载荷摘要。最终请求引用 `confirmation_id`。按字段名排序规范化对象，保持有序数组顺序，无序对象集合按唯一键排序。
+
+省略、空值及零值分开，文件按已验证字节摘要绑定。过期、目标漂移或重复用于另一操作返回 409。首次受理与消耗确认同事务。核对单生成不需要递归确认。
+
+现有试验的安全中止按第 8.5 节独立鉴权，不能因确认存储不可写而阻断。同一操作重试先鉴权并查既有记录，匹配时直接返回原回执，不再消耗确认。
+
+**本地编辑。** POST /project/changes 的 `base_digest` 和非空 changes 为必填。
+
+每项由 kind、action、key、values 组成，action 限 create、update、delete。创建由服务端按模型生成代理键，业务自然键显式提供。
+
+修改只传实际变更字段，删除不携带 values。按资源白名单、复合主键与关联风场逐项授权，整批校验外键及业务引用。未知字段、越权或任一项失败整笔回滚，错误标明项序号和字段。
+
+成功返回新 `base_digest` 和受影响键。新增风场统一走 /admin/farms，禁止通过普通批改重复开放创建入口。
+
+**异步操作。** 受理返回 Location 指向 /api/operations/{id}。每个分项返回 `target_id`、state、`observed_at` 和可用的下游标识、原因及实际状态。
+
+下游没有请求 ID 字段时只在本地关联，不伪造协议字段。受理后超时由操作状态报告 UNKNOWN，禁止把 HTTP 超时作为重新提交许可。GET 只查证并返回已知进度，不发起新的业务变更。
 
 ### 7.2.2 浏览器观测流
 
-GET /observations 使用同源 SSE，按订阅对象授权。事件类型为 snapshot、data、gap、closed。服务端保留每个来源的服务 ID、运行实例、主题及序号，64 位序号用十进制字符串传输。不同主题序号不能合并排序。实例切换、WatchGap、浏览器队列溢出或重连无法续接时显式标缺口并重建快照。Last-Event-ID 只用于核验连续性，不能承诺历史补发。取消、撤权和风场切换立即释放关联订阅，旧连接迟到数据不得写入新对象视图。
+GET /observations 使用同源 SSE，按订阅对象授权。事件类型为 snapshot、data、gap、closed。
 
-**分析请求。** method 枚举 spectrum、distribution、identification、association、prediction、clustering、anomaly、attribution、comparison、regime、residual、fatigue，params 只允许对应方法字段。依次为窗长与重叠、箱宽与分位列表、输入输出角色与阶次、相关方法与滞后上限、目标与分类或回归、主成分数及簇数、基准窗与阈值、故障 ID 与候选点、参考设备、分箱边界与载荷角色、曲线版本、材料曲线版本与应力单位。窗口和阶次为正，重叠小于窗长，分位限 0～1，分箱递增。超范围返回 400 和字段位置。任务状态限 queued、running、succeeded、failed、cancelled，progress 为 0～1，结果含 summary、file_id、coverage、gaps 与 engine。下载按原对象与当前权限重新鉴权。
+服务端保留每个来源的服务 ID、运行实例、主题及序号，64 位序号用十进制字符串传输。不同主题序号不能合并排序。实例切换、WatchGap、浏览器队列溢出或重连无法续接时显式标缺口并重建快照。
+
+Last-Event-ID 只用于核验连续性，不能承诺历史补发。取消、撤权和风场切换立即释放关联订阅，旧连接迟到数据不得写入新对象视图。
+
+**分析请求。** method 枚举 spectrum、distribution、identification、association、prediction、clustering、anomaly、attribution、comparison、regime、residual、fatigue，params 只允许对应方法字段。
+
+依次为窗长与重叠、箱宽与分位列表、输入输出角色与阶次、相关方法与滞后上限、目标与分类或回归、主成分数及簇数、基准窗与阈值、故障 ID 与候选点、参考设备、分箱边界与载荷角色、曲线版本、材料曲线版本与应力单位。
+
+窗口和阶次为正，重叠小于窗长，分位限 0～1，分箱递增。超范围返回 400 和字段位置。任务状态限 queued、running、succeeded、failed、cancelled，progress 为 0～1，结果含 summary、`file_id`、coverage、gaps 与 engine。下载按原对象与当前权限重新鉴权。
 
 **采集质量。** 历史展示保留实际采集时刻。实时质量按原始采集时间和有效期判断，到期即失效。迟到但仍新鲜的合格数据可用，较旧的事件不得回退监控水位。
 
-**缓存边界。** 页面缓存按授权主体与过滤条件隔离，命中不绕过授权。录波按采集源和点表版本使用有界时间环，分析仅复用相同快照、质量掩码和参数摘要的只读结果。每个写入以资源绑定的 ttl_ms、quota_bytes 和 rate_limit 校验，超额直接降级，不允许全库驱逐。共享 Redis 时独立凭据和连接池，生产键只读，禁止 Web 执行管理命令。
+**缓存边界。** 页面缓存按授权主体与过滤条件隔离，命中不绕过授权。录波按采集源和点表版本使用有界时间环，分析仅复用相同快照、质量掩码和参数摘要的只读结果。
+
+每个写入以资源绑定的 `ttl_ms`、`quota_bytes` 和 `rate_limit` 校验，超额直接降级，不允许全库驱逐。共享 Redis 时独立凭据和连接池，生产键只读，禁止 Web 执行管理命令。
 
 ## 7.3 公共接口实现和错误映射
 
-Web Server 作为 Common 客户端使用九项能力，浏览器接口不注册为业务 CommonService。身份、能力、就绪、诊断、指标和事件分别调用 GetServiceInfo、GetCapabilities、GetServiceStatus、Diagnose、GetMetrics 和 GetEvents。服务 ID 与 runtime_instance_id 只从 GetServiceInfo 读取，运行状态与 config_hash 由 GetServiceStatus 提供。加载与确认分用 ReloadConfig、GetConfig 和 GetServiceStatus，Watch 仅转发受限主题。无效请求 400，未认证 401，无权 403，对象不存在 404，冲突 409，依赖未满足 412，超额 429，下游不可用 503，超时 504。下游超时保留未知副作用。
+Web Server 作为 Common 客户端使用九项能力，浏览器接口不注册为业务 CommonService。身份、能力、就绪、诊断、指标和事件分别调用 GetServiceInfo、GetCapabilities、GetServiceStatus、Diagnose、GetMetrics 和 GetEvents。
+
+服务 ID 与 `runtime_instance_id` 只从 GetServiceInfo 读取，运行状态与 `config_hash` 由 GetServiceStatus 提供。
+
+加载与确认分用 ReloadConfig、GetConfig 和 GetServiceStatus，Watch 仅转发受限主题。
+
+无效请求 400，未认证 401，无权 403，对象不存在 404，冲突 409，依赖未满足 412，超额 429，下游不可用 503，超时 504。下游超时保留未知副作用。
+
+## 7.4 控制历史查询
+
+控制历史接口沿用风场授权、时间及设备约束、签名游标和快照。支持命令、请求、周期和阶段过滤，禁止跨风场关联。纳秒用十进制字符串，明确未同步、截断、无证据及归档延迟。只读历史查询不获得控制凭据。
+
+## 7.5 部署与人工控制
+
+单机部署范围、引擎归属与隔离取证按[Deployment 设计](Deployment_软件设计.md)第 10 章执行。
+
+设备人工控制按[EnergyManager 设计](EnergyManager_软件设计.md)第 1 章逐轴互斥。以服务端裁决为准，展示拒绝原因，不允许绕过授权。
+
+## 7.6 运行记录权限与导出
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 7-3 运行记录权限与导出</p>
+
+| Input | Output |
+|---|---|
+| actor:q、action:I、`object_id`:q、`request_digest`:B[] | result:B、`elapsed_us`:I |
+
+规定的特权操作逐次保留脱敏副本。先完成本地安全审计，不可写时拒绝特权变更。副本失败只告警。任务管理沿用权限校验，历史读取限定风场。
+
+运行记录查询中父记录、事件、对象等长整型身份以十进制字符串返回。保留空值与测量数值类型，禁止经浮点中转。
+
+## 7.7 管理接口的权限与副作用
+
+<p class="table-caption">表 7-4 管理接口的权限与副作用</p>
+
+| 操作 | 审查入口 | 失败边界 |
+| --- | --- | --- |
+| 读取任务 | 风场、任务定义、查询权限 | 拒绝跨域对象或不匹配定义 |
+| 启停任务 | 动作权限、对象范围、确认标识 | 迟到结果绑定原意图，不自动重发 |
+| 项目修改 | 基准摘要、事务、发布与工作库隔离 | 并发基准变化拒绝覆盖 |
+| 导出与历史 | 授权对象、分页与响应尺寸 | 不能用截断结果声明完整 |
+| 风场切换 | 会话和对象归属 | 旧会话的结果不得覆盖新状态 |
 
 # 8. 专题技术设计
 
 ## 8.1 工作库、字典与首次启动
 
-构建时从批准的 deploy/windhub_configuration.sqlite3 只读副本按 Configuration 离线迁移流程在隔离构建目录生成目标版本，校验成功后封装镜像内必备的 original_db，记录结构版本与文件摘要。禁止在源文件上初始化、迁移、建索引或写测试数据。服务运行不依赖宿主仓库路径。工作卷已有库优先，否则在排他初始化锁内复制原始库至同目录临时文件，验证后原子重命名。Mock 使用隔离副本复现相同生命周期。无设备与风场时返回空选择，有风场时恢复本人仍获授权的有效选择，否则在授权集合中按稳定主键选首项，集合为空时不暴露其他风场。新增风场以核验唯一的请求主键追加，保留全部既有记录。
+构建时从批准的 deploy/windhub_configuration.sqlite3 只读副本按 Configuration 离线迁移流程在隔离构建目录生成目标版本，校验成功后封装镜像内必备的 `original_db`，记录结构版本与文件摘要。
+
+禁止在源文件上初始化、迁移、建索引或写测试数据。服务运行不依赖宿主仓库路径。工作卷已有库优先，否则在排他初始化锁内复制原始库至同目录临时文件，验证后原子重命名。
+
+Mock 使用隔离副本复现相同生命周期。无设备与风场时返回空选择，有风场时恢复本人仍获授权的有效选择，否则在授权集合中按稳定主键选首项，集合为空时不暴露其他风场。新增风场以核验唯一的请求主键追加，保留全部既有记录。
 
 字典按正式结构枚举单位、物理量、业务点、协议、点表及关联。基础记录作为主集，禁止因无实例、未映射、缺可选关联或默认风场而丢失全局记录。按主键消除连接扩行，保留全部关联明细。对每类数据同快照比对源记录数、主键集合与分页并集。批改所属测点集或分组必须校验整个引用闭包。
 
@@ -1087,11 +1252,21 @@ Web Server 作为 Common 客户端使用九项能力，浏览器接口不注册�
 
 ### 8.1.1 工作快照与切换
 
-一个部署域只有一个活动工作库。管理库保存活动代号、快照文件、文件摘要、来源、创建者与时间。工作库和旧版本使用不同文件，现场编辑在私有副本中完成，不直接改动正在被读取的已提交版本。写者锁内比较 base_digest，编辑验证通过后生成一致单文件、关闭写连接、同步文件并在同目录原子改名，确认目录持久化后，在一次管理库事务内切换活动指针、保存变更回执与审计。提交后才向读取者公布新版本。后台备份和下载持有只读版本引用，释放后才能回收旧文件。
+一个部署域只有一个活动工作库。管理库保存活动代号、快照文件、文件摘要、来源、创建者与时间。工作库和旧版本使用不同文件，现场编辑在私有副本中完成，不直接改动正在被读取的已提交版本。
 
-首次初始化必须同时满足管理库无历史项目、工作路径不存在活动库或遗留恢复文件、原始库可验证。已有受管工作卷首次接入时先验证现有工作库并登记，不能创建空库遮蔽。若已有历史但文件丢失、摘要不符或存在未完成切换，进入恢复流程。指针提交前崩溃仍以旧版为准，已落盘的孤立候选仅隔离；指针提交后崩溃按回执返回已提交版本。不得按文件修改时间猜测活动版本。
+写者锁内比较 `base_digest`，编辑验证通过后生成一致单文件、关闭写连接、同步文件并在同目录原子改名，确认目录持久化后，在一次管理库事务内切换活动指针、保存变更回执与审计。
 
-POST /project/imports 接收上传流，或以 JSON 指定从已登记 Configuration 的 ExportDatabase 取得副本，两种来源互斥。校验通过返回 import_id、字节数、候选摘要、结构版本和风场差异。POST /project/import 绑定暂存主体、候选摘要、base_digest 与确认标识，重新验证全部受影响范围再切换。普通上传不能绕过旧库基准。损坏或丢失时，恢复入口按管理库记录的最后基准、故障标识和备份摘要单独确认，保留故障原件。导入、编辑、下载均不触发正式发布。
+提交后才向读取者公布新版本。后台备份和下载持有只读版本引用，释放后才能回收旧文件。
+
+首次初始化必须同时满足管理库无历史项目、工作路径不存在活动库或遗留恢复文件、原始库可验证。已有受管工作卷首次接入时先验证现有工作库并登记，不能创建空库遮蔽。
+
+若已有历史但文件丢失、摘要不符或存在未完成切换，进入恢复流程。指针提交前崩溃仍以旧版为准，已落盘的孤立候选仅隔离；指针提交后崩溃按回执返回已提交版本。不得按文件修改时间猜测活动版本。
+
+POST /project/imports 接收上传流，或以 JSON 指定从已登记 Configuration 的 ExportDatabase 取得副本，两种来源互斥。
+
+校验通过返回 `import_id`、字节数、候选摘要、结构版本和风场差异。POST /project/import 绑定暂存主体、候选摘要、`base_digest` 与确认标识，重新验证全部受影响范围再切换。
+
+普通上传不能绕过旧库基准。损坏或丢失时，恢复入口按管理库记录的最后基准、故障标识和备份摘要单独确认，保留故障原件。导入、编辑、下载均不触发正式发布。
 
 ### 8.1.2 字典资源与完整性
 
@@ -1101,15 +1276,17 @@ POST /project/imports 接收上传流，或以 JSON 指定从已登记 Configura
 
 | 资源 | 源表与完整主键 | 读取约束 |
 | --- | --- | --- |
-| 单位、物理量、数据类型 | meta_unit(unit)、meta_quantity(name)、meta_datatype(dtype) | 分别计数，不用被引用次数替代 |
-| 协议与类型映射 | meta_protocol(protocol)、meta_protocol_datatype(protocol, raw_dtype) | 无类型映射的协议仍可见 |
-| IEC 104 类型与传送原因 | meta_iec104_type(name)、meta_iec104_cot(code) | 按源表键展示全部记录 |
-| 业务点、测点集与测点 | pt_business_point(name)、pt_set(id)、pt_point(name, set_id) | 同名不同集的测点独立返回 |
-| 测点分组及成员 | pt_group(group)、pt_point_group(point_name, point_set_id, group) | 允许空组和一对多归属 |
-| 点表及成员 | pt_table(name)、pt_member(table_name, point_name, point_set_id) | 空点表可见，成员数单列 |
-| 协议扩展 | pt_point_ext_ads、pt_point_ext_iec104、pt_point_ext_modbus，均以 (point_name, point_set_id) 定位 | 缺少扩展不删除基础测点，扩展分协议核对 |
+| 单位、物理量、数据类型 | `meta_unit`(unit)、`meta_quantity`(name)、`meta_datatype`(dtype) | 分别计数，不用被引用次数替代 |
+| 协议与类型映射 | `meta_protocol`(protocol)、`meta_protocol_datatype`(protocol, `raw_dtype`) | 无类型映射的协议仍可见 |
+| IEC 104 类型与传送原因 | `meta_iec104_type`(name)、`meta_iec104_cot`(code) | 按源表键展示全部记录 |
+| 业务点、测点集与测点 | `pt_business_point`(name)、`pt_set`(id)、`pt_point`(name, `set_id`) | 同名不同集的测点独立返回 |
+| 测点分组及成员 | `pt_group`(group)、`pt_point_group`(`point_name`, `point_set_id`, group) | 允许空组和一对多归属 |
+| 点表及成员 | `pt_table`(name)、`pt_member`(`table_name`, `point_name`, `point_set_id`) | 空点表可见，成员数单列 |
+| 协议扩展 | `pt_point_ext_ads`、`pt_point_ext_iec104`、`pt_point_ext_modbus`，均以 (`point_name`, `point_set_id`) 定位 | 缺少扩展不删除基础测点，扩展分协议核对 |
 
-无筛选时按完整主键稳定分页，用户排序追加完整主键作为同值排序依据。先取主集页，再按页内键批量取关联，不在展开行上分页。全局字典读权限独立于风场选择，限定风场的设备、分组和任务另行过滤。批改测点集须在同一事务同步核对点表成员、分组、协议扩展及任务引用，目标集重名或任一引用不合法时全部拒绝。替换分组列表与追加、移除分别表达，未提交字段保持原值。
+无筛选时按完整主键稳定分页，用户排序追加完整主键作为同值排序依据。先取主集页，再按页内键批量取关联，不在展开行上分页。全局字典读权限独立于风场选择，限定风场的设备、分组和任务另行过滤。
+
+批改测点集须在同一事务同步核对点表成员、分组、协议扩展及任务引用，目标集重名或任一引用不合法时全部拒绝。替换分组列表与追加、移除分别表达，未提交字段保持原值。
 
 ## 8.2 发布与对账
 
@@ -1136,24 +1313,30 @@ sequenceDiagram
 
 <p class="figure-caption">图 8-1 发布与运行实例确认</p>
 
-工作摘要取冻结的一致性备份文件 SHA-256。相同工作快照复用同一备份，无变更不得通过再次序列化产生伪冲突，冻结副本后以该文件为发布输入。正式摘要仅由 Configuration 按全局业务 View 算法给出。备份、实际提交前及完成后分别检查目标身份、结构及正式摘要。预检不具备跨客户端原子比较交换能力，整库恢复仅在独占维护窗口执行，无法排除并发写入则阻止发布。第三方变更或超时后先回读，无法归属则人工复核。
+工作摘要取冻结的一致性备份文件 SHA-256。相同工作快照复用同一备份，无变更不得通过再次序列化产生伪冲突，冻结副本后以该文件为发布输入。
 
-通知前核对发布记录所引用的冻结快照和当前正式目标。后续工作草稿与发布版本分列，禁止将新草稿的摘要或目标列表套用到旧发布。每个实例保留 RELOAD_APPLIED、RELOAD_UNCHANGED、RELOAD_FAILED 或 RELOAD_RESTART_REQUIRED 原始枚举，回读服务 ID、运行实例、就绪及有效摘要后才计确认。操作员必须另行批准重启。恢复旧版也走独立发布流程。
+正式摘要仅由 Configuration 按全局业务 View 算法给出。备份、实际提交前及完成后分别检查目标身份、结构及正式摘要。
+
+预检不具备跨客户端原子比较交换能力，整库恢复仅在独占维护窗口执行，无法排除并发写入则阻止发布。第三方变更或超时后先回读，无法归属则人工复核。
+
+通知前核对发布记录所引用的冻结快照和当前正式目标。后续工作草稿与发布版本分列，禁止将新草稿的摘要或目标列表套用到旧发布。每个实例保留 `RELOAD_APPLIED`、`RELOAD_UNCHANGED`、`RELOAD_FAILED` 或 `RELOAD_RESTART_REQUIRED` 原始枚举，回读服务 ID、运行实例、就绪及有效摘要后才计确认。操作员必须另行批准重启。恢复旧版也走独立发布流程。
 
 <p class="table-caption">表 8-2 发布依据与确认条件</p>
 
 | 阶段 | 读取或执行 | 阻断条件 |
 | --- | --- | --- |
 | 冻结候选 | 锁定工作文件摘要及结构，按《Configuration Service 软件设计》表 7-2 的全局业务 View 规范化算法生成预期业务摘要 | 版本、必需对象、外键、业务闭包或内容校验失败 |
-| 正式预检 | GetDatabaseInfo 取得 ready、schema_version 和 config_hash。CheckDatabase 只检查当前正式库 | 实例不符、正式基准漂移、结构或完整性异常 |
+| 正式预检 | GetDatabaseInfo 取得 ready、`schema_version` 和 `config_hash`。CheckDatabase 只检查当前正式库 | 实例不符、正式基准漂移、结构或完整性异常 |
 | 独占与备份 | 取得域内发布锁，确认其他写入口已隔离，ExportDatabase 后校验备份及正式基准 | 缺少可恢复备份、独占条件丧失或目标漂移 |
-| 提交 | 最后复查实例与基准，再发送 RestoreDatabase，记录 restored、schema_version、message | 数据流中断或结果未知时禁止重发 |
+| 提交 | 最后复查实例与基准，再发送 RestoreDatabase，记录 restored、`schema_version`、message | 数据流中断或结果未知时禁止重发 |
 | 正式确认 | 回读 GetDatabaseInfo 与 CheckDatabase，核对正式摘要和预期业务摘要 | 物理文件摘要不能替代业务摘要，结果无法归属时保留 UNKNOWN |
 | 实例确认 | GetServiceInfo、GetServiceStatus、GetConfig，再查 GetServiceInfo | 前后实例不同、角色不匹配、未 READY 或两份生效摘要任一不符时不计入已确认 |
 
-导出和恢复均以一帧 DatabaseFileHeader 开始，随后仅传 data 分块。核对 total_size_bytes、sha256_hex、schema_version，拒绝重复头、截断、超限和散列不符。导出文件摘要只验证传输和备份完整性。候选预期业务摘要只用于对照，正式生效事实仍由 Configuration 返回。工作库与正式库业务摘要相同也不能据此断定所有源表字节一致。
+导出和恢复均以一帧 DatabaseFileHeader 开始，随后仅传 data 分块。核对 `total_size_bytes`、`sha256_hex`、`schema_version`，拒绝重复头、截断、超限和散列不符。
 
-ReloadConfigRequest 只携带 request_id，无法指定历史版本。通知发出前和发出后均检查当前正式摘要。若期间正式版本变化，逐项保留实际版本并标待核对。下游未返回时不伪造四态结果。对重启后的新实例重新取证，旧实例的加载回执只能作为历史记录。发布成功、通知完成和当前全部生效是三个独立事实。
+导出文件摘要只验证传输和备份完整性。候选预期业务摘要只用于对照，正式生效事实仍由 Configuration 返回。工作库与正式库业务摘要相同也不能据此断定所有源表字节一致。
+
+ReloadConfigRequest 只携带 `request_id`，无法指定历史版本。通知发出前和发出后均检查当前正式摘要。若期间正式版本变化，逐项保留实际版本并标待核对。下游未返回时不伪造四态结果。对重启后的新实例重新取证，旧实例的加载回执只能作为历史记录。发布成功、通知完成和当前全部生效是三个独立事实。
 
 ## 8.3 部署计划、服务与任务
 
@@ -1161,15 +1344,23 @@ EE 的 GetTaskState 与 SetTaskState 分别使用查询及任务身份。服务�
 
 服务器及基础设施只在应用部署维护。主机记录标识、地址、受控凭据引用及连通性。固定模块角色清单来自 Deployment，两个网关角色分别占位。EE 可选，同一角色不重复分配。中间件按实例 ID 绑定，外部应用只能登记与探测。Compose 导入仅形成经校验的计划，逐项检查镜像、主机、端口冲突、卷、网络、CPU 和内存。
 
-单项和全部部署使用同一操作模型。Configuration 优先创建，受管依赖失败只阻断相关项。部署阶段调用 Deployment.create_stopped 只创建停止的容器，不执行启动。首次显式启动调用 Deployment.start_managed 并落实重启策略，核对容器与业务 READY。主机失联时子项标为不可达并保留最后观测时间。应用删除、停止或重建需标明对象与影响范围。
+单项和全部部署使用同一操作模型。Configuration 优先创建，受管依赖失败只阻断相关项。部署阶段调用 Deployment.create_stopped 只创建停止的容器，不执行启动。
+
+首次显式启动调用 Deployment.start_managed 并落实重启策略，核对容器与业务 READY。主机失联时子项标为不可达并保留最后观测时间。应用删除、停止或重建需标明对象与影响范围。
 
 采集、分发、网关、指令、生成及评价任务分别解析所属服务与能力。配置许可、运行意图、实际状态分列。服务未就绪时禁用其启停动作，执行前重查实例、权限、任务与生效配置。编辑或删除活动任务前先核实对应任务已停止，禁止以删除配置代替现场中止。
 
 ### 8.3.1 部署执行范围
 
-保存计划生成 plan_digest，绑定主机、角色、实例、镜像摘要、端口、卷、网络、资源上限、重启策略和受控输入文件。单项与全部动作均以确认时展开的目标集执行。执行前如有漂移，拒绝受影响操作并要求重新核对。先按主机和项目隔离，再按依赖顺序创建。外部实例无容器操作权限，探测失败只影响依赖项。两个 Redis 可使用相同类型，但必须以不同实例 ID 选择，禁止按类型取首项。
+保存计划生成 `plan_digest`，绑定主机、角色、实例、镜像摘要、端口、卷、网络、资源上限、重启策略和受控输入文件。单项与全部动作均以确认时展开的目标集执行。
 
-已存在且配置一致的容器直接报告现状，不强制停机或重建。Docker 已运行与业务就绪分别读取。全部部署不自动启动。对支持单服务停止的业务对象，调用 Deployment.operate_service，限定已确认的服务和动作。仅在明确请求停止整个业务项目、核对全部受影响对象并取得域权限时才调用 Deployment.down。不得用项目级停止模拟单项停止。当前适配器不能提供的单项操作返回能力缺失，不扩大执行范围。
+执行前如有漂移，拒绝受影响操作并要求重新核对。先按主机和项目隔离，再按依赖顺序创建。外部实例无容器操作权限，探测失败只影响依赖项。
+
+两个 Redis 可使用相同类型，但必须以不同实例 ID 选择，禁止按类型取首项。
+
+已存在且配置一致的容器直接报告现状，不强制停机或重建。Docker 已运行与业务就绪分别读取。全部部署不自动启动。对支持单服务停止的业务对象，调用 Deployment.operate_service，限定已确认的服务和动作。
+
+仅在明确请求停止整个业务项目、核对全部受影响对象并取得域权限时才调用 Deployment.down。不得用项目级停止模拟单项停止。当前适配器不能提供的单项操作返回能力缺失，不扩大执行范围。
 
 ### 8.3.2 任务绑定与实际状态
 
@@ -1177,14 +1368,16 @@ EE 的 GetTaskState 与 SetTaskState 分别使用查询及任务身份。服务�
 
 | 配置资源 | 读取依据 | 可执行动作和边界 |
 | --- | --- | --- |
-| task_collector | Collector.GetTask | StartTask、StopTask，实时与可靠实例分别绑定 |
-| task_delivery | Sink.GetDelivery | StartDelivery、StopDelivery，按分发目标定位 |
-| task_gateway | Industrial Gateway.GetGateway | StartGateway、StopGateway，按已批准角色解析 G1 或 G2 |
-| task_commander | Commander.GetTaskState | SetTaskState 设定意图，DRAINING 时继续核对未决项，禁止用进程启停代替 |
-| task_data_generator | Data Generator.ListScenarios、GetGeneration | StartGeneration 使用 scenario_id，StopGeneration 使用受理后绑定的 generation_id |
-| task_evaluation | EnergyEvaluator.GetTaskState | SetTaskState 明确填写 start，通过运行评价入口操作 |
+| `task_collector` | Collector.GetTask | StartTask、StopTask，实时与可靠实例分别绑定 |
+| `task_delivery` | Sink.GetDelivery | StartDelivery、StopDelivery，按分发目标定位 |
+| `task_gateway` | Industrial Gateway.GetGateway | StartGateway、StopGateway，按已批准角色解析 G1 或 G2 |
+| `task_commander` | Commander.GetTaskState | SetTaskState 设定意图，DRAINING 时继续核对未决项，禁止用进程启停代替 |
+| `task_data_generator` | Data Generator.ListScenarios、GetGeneration | StartGeneration 使用 `scenario_id`，StopGeneration 使用受理后绑定的 `generation_id` |
+| `task_evaluation` | EnergyEvaluator.GetTaskState | SetTaskState 明确填写 start，通过运行评价入口操作 |
 
-任务查询与操作遵循第 7.2 节的 farm、table、hash 和 id 契约。实际端点由服务端解析。先核对当前工作项与服务已加载的任务定义，未发布的新任务只展示配置。重新读取身份、能力和 RUNTIME_READY，核验唯一归属、许可、运行状态与授权。无可信修订时不得伪造 expected_revision，也不能以文件摘要替代。调用后回读任务事实，accepted 不代表已经启动或停止。
+任务查询与操作遵循第 7.2 节的 farm、table、hash 和 id 契约。实际端点由服务端解析。先核对当前工作项与服务已加载的任务定义，未发布的新任务只展示配置。
+
+重新读取身份、能力和 `RUNTIME_READY`，核验唯一归属、许可、运行状态与授权。无可信修订时不得伪造 `expected_revision`，也不能以文件摘要替代。调用后回读任务事实，accepted 不代表已经启动或停止。
 
 页面每秒刷新可见任务，合并同范围的并发只读请求，拒绝旧实例或旧风场返回的延迟结果。失联时显示未知和最后观测时刻，不推断已停。缺少任务级能力时禁用相应动作并说明原因。无可独立停止接口的绑定变更须先确认业务已退出或按所属模块的维护条件隔离。Mock 的状态接口只用于隔离预览，不作为正式 RPC 实现证据。
 
@@ -1206,25 +1399,49 @@ EE 的 GetTaskState 与 SetTaskState 分别使用查询及任务身份。服务�
 
 只在确认配置缺失时返回引导，区分未配置、空结果、无权、失联和真实执行失败。有权用户可定位对应对象，无权用户只显示可联系的管理角色。
 
-**页面能力。** GET /project 和业务页面可用的摘要响应携带 capabilities。每项给出 action、available、reason_code、missing、destination。missing 是有权查看的缺项对象列表，destination 是登记的页面标识和定位键，由前端解析为站内入口，不接受外部跳转地址。多项缺失时先列能解除后续阻塞的上游项，保留已填写内容。读取能正常完成时返回 200，空结果 items 为空数组。写请求到达时若依赖已变化，服务端返回 412 并沿用相同引导结构。权限不足不泄露对象及配置详情，依赖失联保留最后观测时间，禁止把通信故障提示成要求重新配置。
+**页面能力。** GET /project 和业务页面可用的摘要响应携带 capabilities。每项给出 action、available、`reason_code`、missing、destination。
 
-**调试与评价边界。** 试验启动传递 plan_id、farm_id、config_hash、expires_at 和 confirmed_device_ids，方案内容由 EM 读取已生效版本。原请求 ID 用于断线查证。中止按 trial_id 和原因独立授权，不要求 EE、Storage、原启动方案或新的进入条件可用。评价规则编辑走工作库事务，历史试算只引用已发布版本。没有 Storage 时仍可查询结果、证据和按范围删除。试算和重算必须读取真实历史。启动回执丢失时按方法和原请求号回查。
+missing 是有权查看的缺项对象列表，destination 是登记的页面标识和定位键，由前端解析为站内入口，不接受外部跳转地址。
+
+多项缺失时先列能解除后续阻塞的上游项，保留已填写内容。读取能正常完成时返回 200，空结果 items 为空数组。写请求到达时若依赖已变化，服务端返回 412 并沿用相同引导结构。
+
+权限不足不泄露对象及配置详情，依赖失联保留最后观测时间，禁止把通信故障提示成要求重新配置。
+
+**调试与评价边界。** 试验启动传递 `plan_id`、`farm_id`、`config_hash`、`expires_at` 和 `confirmed_device_ids`，方案内容由 EM 读取已生效版本。
+
+原请求 ID 用于断线查证。中止按 `trial_id` 和原因独立授权，不要求 EE、Storage、原启动方案或新的进入条件可用。
+
+评价规则编辑走工作库事务，历史试算只引用已发布版本。没有 Storage 时仍可查询结果、证据和按范围删除。试算和重算必须读取真实历史。启动回执丢失时按方法和原请求号回查。
 
 ## 8.5 身份、审计与故障隔离
 
 账户 ID 服务端生成。凭据只保留带盐的自适应口令摘要，登录限速，使用 Secure、HttpOnly、SameSite 会话 Cookie，写操作验证来源与防伪令牌。会话撤销时终止订阅、导出下载及未发请求。管理权限、试验权限、评价复核和发布权限分别授予。整库下载需域级授权，普通风场读取不含其他风场。
 
-审计对象包括登录、用户权限、配置文件、数据治理、部署、任务、试验和重算。记录请求及结果时间、对象、动作、操作者、操作 ID 和变更摘要，禁止记录口令、会话或明文密钥。审计不可写时禁止新特权变更，安全中止走独立应急路径。只有当前身份、试验归属和中止权限均可验证时，才能以稳定请求 ID 转交 EM.AbortTrial。该路径不依赖不可写的 Web 审计记录，不突破 EM 鉴权。恢复后按原标识和可得的 EM 证据补记，证据不足保持 UNKNOWN。后端服务不得依赖 Web 审计成功才执行自身安全保护。
+审计对象包括登录、用户权限、配置文件、数据治理、部署、任务、试验和重算。记录请求及结果时间、对象、动作、操作者、操作 ID 和变更摘要，禁止记录口令、会话或明文密钥。
 
-**账户与会话。** 首位管理员通过部署侧一次性受控引导建立，成功即关闭初始化入口。禁止内置通用口令。个人资料仅允许修改姓名、联系方式及本人密码，账号 ID、角色与授权范围不可自改。变更本人密码先校验当前身份凭据，受限管理员不得授出超出本人管理范围的权限。禁止停用最后一位有效域管理员。注销、停用、密码或授权变化使旧会话失效。授权判断覆盖读写、操作进度、订阅、审计和文件领取，每次实际发送前复核。
+审计不可写时禁止新特权变更，安全中止走独立应急路径。只有当前身份、试验归属和中止权限均可验证时，才能以稳定请求 ID 转交 EM.AbortTrial。
 
-**审计和下载。** 按主体、操作 ID、时间和对象检索。配置变更记录工作摘要、变更键与脱敏差异，控制类操作记录确认范围、下游请求及实际回执。导出按授权范围冻结过滤条件和时间，生成及领取分别核验权限。导出文件放在非静态目录，访问绑定主体和期限，撤权或到期立即阻止后续访问并清理临时文件。审计按部署域内单调序号追加，记录前条摘要和本条规范内容的 SHA-256，重启核验顺序和摘要连续性。该检查用于发现缺段或损坏，不能单独证明不可篡改。管理库和工作卷分别备份，只有恢复基准可对应时才能恢复写入。
+该路径不依赖不可写的 Web 审计记录，不突破 EM 鉴权。恢复后按原标识和可得的 EM 证据补记，证据不足保持 UNKNOWN。后端服务不得依赖 Web 审计成功才执行自身安全保护。
+
+**账户与会话。** 首位管理员通过部署侧一次性受控引导建立，成功即关闭初始化入口。禁止内置通用口令。个人资料仅允许修改姓名、联系方式及本人密码，账号 ID、角色与授权范围不可自改。
+
+变更本人密码先校验当前身份凭据，受限管理员不得授出超出本人管理范围的权限。禁止停用最后一位有效域管理员。注销、停用、密码或授权变化使旧会话失效。
+
+授权判断覆盖读写、操作进度、订阅、审计和文件领取，每次实际发送前复核。
+
+**审计和下载。** 按主体、操作 ID、时间和对象检索。配置变更记录工作摘要、变更键与脱敏差异，控制类操作记录确认范围、下游请求及实际回执。
+
+导出按授权范围冻结过滤条件和时间，生成及领取分别核验权限。导出文件放在非静态目录，访问绑定主体和期限，撤权或到期立即阻止后续访问并清理临时文件。
+
+审计按部署域内单调序号追加，记录前条摘要和本条规范内容的 SHA-256，重启核验顺序和摘要连续性。该检查用于发现缺段或损坏，不能单独证明不可篡改。管理库和工作卷分别备份，只有恢复基准可对应时才能恢复写入。
 
 **诊断和凭据。** 诊断仅允许部署域批准的主机或网段与登记能力，限制范围及并发，结果独立授权。浏览器不能提交任意执行参数。上传的部署计划不得携带明文密钥或改变凭据归属。只有适配器在调用时解析凭据引用，不向页面回显秘密。
 
-**模块化单体。** Identity 校验身份，Project 维护工作库与正式快照，Deployment 调用部署库，Monitoring 用 nats-py 独立订阅 Collector 样本并用 redis-py 读取 Sink 业务值，Alarm 判定事件，Fault 关联厂家代码与停机，Recording 冻结录波，Energy 代理控制与评价，Exploration 调度分析，Governance 计算覆盖与血缘，Audit 记录授权和结果。FastAPI 与 Uvicorn 单进程持有单写队列，阻塞文件操作交有界线程池。计算子进程只读隔离的列式输入，禁止持有服务连接。按风场串行更新状态，页面订阅与常驻消费独立。
+**模块化单体。** Identity 校验身份，Project 维护工作库与正式快照，Deployment 调用部署库，Monitoring 用 nats-py 独立订阅 Collector 样本并用 redis-py 读取 Sink 业务值，Alarm 判定事件，Fault 关联厂家代码与停机，Recording 冻结录波，Energy 代理控制与评价，Exploration 调度分析，Governance 计算覆盖与血缘，Audit 记录授权和结果。
 
-**管理库。** management.sqlite3 位于 audit_dir。两库分别初始化、备份和恢复，均以 user_version 1、外键开启、WAL、FULL 同步和单写者运行。时间整数为 UTC 毫秒。快照及明细 BLOB 使用对应接口的规范 UTF-8 JSON，禁止存明文凭据。
+FastAPI 与 Uvicorn 单进程持有单写队列，阻塞文件操作交有界线程池。计算子进程只读隔离的列式输入，禁止持有服务连接。按风场串行更新状态，页面订阅与常驻消费独立。
+
+**管理库。** management.sqlite3 位于 `audit_dir`。两库分别初始化、备份和恢复，均以 `user_version` 1、外键开启、WAL、FULL 同步和单写者运行。时间整数为 UTC 毫秒。快照及明细 BLOB 使用对应接口的规范 UTF-8 JSON，禁止存明文凭据。
 
 ```sql
 PRAGMA user_version=1;
@@ -1249,7 +1466,7 @@ CREATE TABLE audit(id TEXT PRIMARY KEY,seq INTEGER NOT NULL CHECK(seq>0),previou
 CREATE INDEX audit_range ON audit(farm_id,at_ms,id);
 ```
 
-**业务库。** business.sqlite3 位于 business_dir。关联管理库只用稳定操作键和主体快照，文件路径相对受管根目录。
+**业务库。** business.sqlite3 位于 `business_dir`。关联管理库只用稳定操作键和主体快照，文件路径相对受管根目录。
 
 ```sql
 PRAGMA user_version=1;
@@ -1274,23 +1491,59 @@ CREATE INDEX job_pending ON analysis_job(state,created_ms);
 CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,summary BLOB NOT NULL,file_id TEXT REFERENCES artifact,engine TEXT NOT NULL,digest TEXT NOT NULL) STRICT;
 ```
 
-**监控事务。** 汇总量优先采用计量差，复位分段，缺失标空。状态变更同事务关闭旧区间并新开，停机原因关联故障。规则按事件时刻选版，水位、持续计时、事件、迁移、故障与录波意图同事务提交。确认只追加 acknowledgement，恢复只写闭合时间与 recovered 原因，确认与闭合各自原子递增 version，先恢复仍可确认。新版本按生效边界切换，旧开放事件以规则退役原因终止跟踪，禁止伪报设备恢复。重启按未结键和游标续算，离线段仅用同版 Storage 实存样本按源序去重补算，标注历史补算且不重发通知。无覆盖时登记 quality_event 并重置连续计时，首次新样本重新判定，禁止推断离线段正常。录波在限额环形缓冲按源时钟截取，同设备同方案触发在合并窗内延长至最大时长，超出拆段，缓存失效记缺口。
+**监控事务。** 汇总量优先采用计量差，复位分段，缺失标空。状态变更同事务关闭旧区间并新开，停机原因关联故障。规则按事件时刻选版，水位、持续计时、事件、迁移、故障与录波意图同事务提交。
 
-**计算与治理。** Polars 按源时标排序、去重、对齐和单位核验。冻结点表、窗口、质量掩码、随机种子、算法参数与库版本。时频分析用 SciPy Welch，明确采样率、窗和重叠；概率统计输出样本量、分位和直方；系统辨识用 Statsmodels ARX 按时间留出验证，输出阶次和残差；关联分析选 Pearson 或 Spearman 并报告滞后；判别与回归用分类混淆矩阵或回归误差；降维聚类用标准化 PCA 和 KMeans，报告解释率与簇数。后两类用 scikit-learn。缺样分段，常量、样本不足、非等间隔频谱输入返回原因。异常识别用稳健残差阈值，故障归因按先后及相关性列候选，对比验证对齐同工况，工况归集按边界分箱并给载荷谱，模型偏差对照指定曲线，疲劳损伤用 rainflow 和适用 S-N 曲线累计 Miner 损伤，缺材料参数只出循环谱。相关性不得定性为因果。结果用 PyArrow 保存，表格导出用 XlsxWriter 禁公式解析。队列满返回 429，超限终止子进程并清理临时文件，重启中断任务标失败，既有结果可查。
+确认只追加 acknowledgement，恢复只写闭合时间与 recovered 原因，确认与闭合各自原子递增 version，先恢复仍可确认。
 
-**生命周期。** 角色撤销与会话作废同事务。管理操作先存意图，业务提交后按 op_id 补记审计。缓存键含风场、授权摘要、正式版本、输入及算法摘要，权限变更立即失效。页面缓存故障回源并限流，分析缓存失败重读结果库，录波缓存失败仅保留可证明片段。默认告警、故障、统计及审计 730 天，分析结果 30 天，录波按方案，下载按导出期限。按总体架构逐库备份、恢复与容量治理，人工保全和未结优先。文件先令索引不可下载，再删除并核查孤儿，失败可重试。
+新版本按生效边界切换，旧开放事件以规则退役原因终止跟踪，禁止伪报设备恢复。重启按未结键和游标续算，离线段仅用同版 Storage 实存样本按源序去重补算，标注历史补算且不重发通知。
 
-**点位审核。** POST /project/approvals 要求点位审核权限、farm_id、非空 policy_ids、base_digest 和 confirmation_id。服务端重读当前工作副本、核对依赖和用途、逐项计算绑定摘要，取本次会话主体与 UTC 毫秒写入策略。成功返回 200、base_digest 与审核键，版本冲突 409，缺少元数据 412，整批失败不落部分结果。禁止 /project/changes 直接写入审核字段，审计保留原摘要、对象、用途和新摘要。发布前逐项核对，批量导入不自动授信。
+无覆盖时登记 `quality_event` 并重置连续计时，首次新样本重新判定，禁止推断离线段正常。录波在限额环形缓冲按源时钟截取，同设备同方案触发在合并窗内延长至最大时长，超出拆段，缓存失效记缺口。
 
-**一致性与授权。** domain_grant 只授权部署域动作，空项目初始化不依赖风场。grant_scope 只授权指定风场，禁止空串或通配表达全域。替换工作库时不得沿用同名新对象的旧权限，核对项目归属后重新授权。导入、发布、备份与返回整库的新增操作都先核对全域动作和全部现存对象的访问许可，未通过不得提交。受控 Web 身份的个人操作由认证会话提供，禁止从浏览器透传下游凭据或自由指定操作点。/commands 的 operation_id 是业务策略键，HTTP 幂等键独立保存为 operation.id，生成稳定 request_id。按设备、任务、操作版本解析 Commander 点与 expected_revision，拒绝客户端覆盖；有功无功独立目标和解除仅走 /energy/target。
+**计算与治理。** Polars 按源时标排序、去重、对齐和单位核验。冻结点表、窗口、质量掩码、随机种子、算法参数与库版本。
 
-管理库单写事务按 domain 取 audit 与 audit_anchor 两处最高序号加一，自 1 开始，首条 previous_hash 为 64 个零，后续等于前条 entry_hash。按表列顺序排除 entry_hash，将 id、seq、previous_hash 及业务列组成 UTF-8 JSON 数组，整数十进制，空值用 null，detail 按原字节标准 Base64，无额外空白，取 SHA-256 小写十六进制。归档文件写入、同步及回读成功后，才在清理事务内将连续前缀末序号及摘要写入 audit_anchor，禁止直接删除中段。管理操作只在审计与授权事务成功后对外执行。TC-05 校验断号、重号与正文篡改。
+时频分析用 SciPy Welch，明确采样率、窗和重叠；概率统计输出样本量、分位和直方；系统辨识用 Statsmodels ARX 按时间留出验证，输出阶次和残差；
 
-历史下载由 Web 按授权的 operation_item 解析 Storage 任务及工件，ReadExport 接收至受限暂存区，逐块检查偏移和容量，验证最终长度及摘要后才登记 artifact 并发放 file_id。无共享卷也必须可用。领取再次验证当前主体、原范围与时效；中断清除半文件。关闭原规则仅以 retired 结束跟踪，查询显式区分退役与真实恢复，不计入设备恢复率。
+关联分析选 Pearson 或 Spearman 并报告滞后；判别与回归用分类混淆矩阵或回归误差；降维聚类用标准化 PCA 和 KMeans，报告解释率与簇数。
+
+后两类用 scikit-learn。缺样分段，常量、样本不足、非等间隔频谱输入返回原因。异常识别用稳健残差阈值，故障归因按先后及相关性列候选，对比验证对齐同工况，工况归集按边界分箱并给载荷谱，模型偏差对照指定曲线，疲劳损伤用 rainflow 和适用 S-N 曲线累计 Miner 损伤，缺材料参数只出循环谱。
+
+相关性不得定性为因果。结果用 PyArrow 保存，表格导出用 XlsxWriter 禁公式解析。队列满返回 429，超限终止子进程并清理临时文件，重启中断任务标失败，既有结果可查。
+
+**生命周期。** 角色撤销与会话作废同事务。管理操作先存意图，业务提交后按 `op_id` 补记审计。缓存键含风场、授权摘要、正式版本、输入及算法摘要，权限变更立即失效。
+
+页面缓存故障回源并限流，分析缓存失败重读结果库，录波缓存失败仅保留可证明片段。默认告警、故障、统计及审计 730 天，分析结果 30 天，录波按方案，下载按导出期限。
+
+按总体架构逐库备份、恢复与容量治理，人工保全和未结优先。文件先令索引不可下载，再删除并核查孤儿，失败可重试。
+
+**点位审核。** POST /project/approvals 要求点位审核权限、`farm_id`、非空 `policy_ids`、`base_digest` 和 `confirmation_id`。
+
+服务端重读当前工作副本、核对依赖和用途、逐项计算绑定摘要，取本次会话主体与 UTC 毫秒写入策略。成功返回 200、`base_digest` 与审核键，版本冲突 409，缺少元数据 412，整批失败不落部分结果。
+
+禁止 /project/changes 直接写入审核字段，审计保留原摘要、对象、用途和新摘要。发布前逐项核对，批量导入不自动授信。
+
+**一致性与授权。** `domain_grant` 只授权部署域动作，空项目初始化不依赖风场。`grant_scope` 只授权指定风场，禁止空串或通配表达全域。
+
+替换工作库时不得沿用同名新对象的旧权限，核对项目归属后重新授权。导入、发布、备份与返回整库的新增操作都先核对全域动作和全部现存对象的访问许可，未通过不得提交。
+
+受控 Web 身份的个人操作由认证会话提供，禁止从浏览器透传下游凭据或自由指定操作点。/commands 的 `operation_id` 是业务策略键，HTTP 幂等键独立保存为 operation.id，生成稳定 `request_id`。
+
+按设备、任务、操作版本解析 Commander 点与 `expected_revision`，拒绝客户端覆盖；有功无功独立目标和解除仅走 /energy/target。
+
+管理库单写事务按 domain 取 audit 与 `audit_anchor` 两处最高序号加一，自 1 开始，首条 `previous_hash` 为 64 个零，后续等于前条 `entry_hash`。
+
+按表列顺序排除 `entry_hash`，将 id、seq、`previous_hash` 及业务列组成 UTF-8 JSON 数组，整数十进制，空值用 null，detail 按原字节标准 Base64，无额外空白，取 SHA-256 小写十六进制。
+
+归档文件写入、同步及回读成功后，才在清理事务内将连续前缀末序号及摘要写入 `audit_anchor`，禁止直接删除中段。管理操作只在审计与授权事务成功后对外执行。TC-05 校验断号、重号与正文篡改。
+
+历史下载由 Web 按授权的 `operation_item` 解析 Storage 任务及工件，ReadExport 接收至受限暂存区，逐块检查偏移和容量，验证最终长度及摘要后才登记 artifact 并发放 `file_id`。
+
+无共享卷也必须可用。领取再次验证当前主体、原范围与时效；中断清除半文件。关闭原规则仅以 retired 结束跟踪，查询显式区分退役与真实恢复，不计入设备恢复率。
 
 ## 8.6 运行状态与故障恢复
 
-**Sink 容量发布。** 复用现有服务配置读写和发布接口，按风场及服务实例校验读写权限和工作库摘要。按 Configuration §8.4 的单位和字段契约读写，服务端复核字节值及资源预算。通过现有运行查询返回活动摘要、实际容量、占用和观测时刻。只有目标实例回读与发布值一致才显示生效，丢失回执先查询。回退走同一流程，不另设缓存配置库。
+**Sink 容量发布。** 复用现有服务配置读写和发布接口，按风场及服务实例校验读写权限和工作库摘要。按 Configuration §8.4 的单位和字段契约读写，服务端复核字节值及资源预算。
+
+通过现有运行查询返回活动摘要、实际容量、占用和观测时刻。只有目标实例回读与发布值一致才显示生效，丢失回执先查询。回退走同一流程，不另设缓存配置库。
 
 <p class="table-caption">表 8-5 运行状态、处置与验证</p>
 
@@ -1308,6 +1561,10 @@ CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,sum
 
 **实现取舍。** 删除重复组装配置和隐式回退路径，保留权限、审计、回读和历史定义。
 
+## 8.7 操作恢复
+
+**操作恢复。** 人工和试验入口检查授权、自动控制停用及设备闭锁，异步等待后再次核验。协议应答和状态到达分别返回。页面断开不视为撤权或操作结束，重新连接按原操作身份恢复，不代发命令。评价接口必须保留等待、失败、缺数和完整空事件的区别。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -1316,17 +1573,17 @@ CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,sum
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| original_path | 镜像 | 只读库绝对路径 | 构建指定 | 启动 |
-| work_dir、audit_dir、business_dir、artifact_dir | 部署域 | 互相隔离的可写目录 | 必填 | 启动 |
-| identity_secret_ref | 实例 | 受管密钥引用 | 必填 | 启动 |
-| compute_workers、queue_limit、job_timeout_s | 正整数，进程、任务、秒 | 2、16、300 | 重启 |
-| max_inflight | 实例 | 正整数，请求数 | 64 | 重启 |
-| upload_limit_mib | 实例 | 正整数，MiB | 256 | 重启 |
-| confirmation_ttl_s | 实例 | 正整数秒，达到期限失效 | 120 | 新确认 |
-| import_ttl_min | 部署域 | 正整数分钟，仅约束未提交候选 | 30 | 新暂存 |
-| export_ttl_min | 部署域 | 正整数分钟，从生成完成起算 | 10 | 新导出 |
-| stream_queue_frames | 订阅 | 正整数帧，超过时标缺口或断开 | 256 | 新订阅 |
-| backup_dir、staging_dir | 部署域 | 独立于静态目录，工作候选最终落在工作卷 | 必填 | 启动 |
+| `original_path` | 镜像 | 只读库绝对路径 | 构建指定 | 启动 |
+| `work_dir`、`audit_dir`、`business_dir`、`artifact_dir` | 部署域 | 互相隔离的可写目录 | 必填 | 启动 |
+| `identity_secret_ref` | 实例 | 受管密钥引用 | 必填 | 启动 |
+| `compute_workers`、`queue_limit`、`job_timeout_s` | 实例 | 正整数，进程、任务、秒 | 2、16、300 | 重启 |
+| `max_inflight` | 实例 | 正整数，请求数 | 64 | 重启 |
+| `upload_limit_mib` | 实例 | 正整数，MiB | 256 | 重启 |
+| `confirmation_ttl_s` | 实例 | 正整数秒，达到期限失效 | 120 | 新确认 |
+| `import_ttl_min` | 部署域 | 正整数分钟，仅约束未提交候选 | 30 | 新暂存 |
+| `export_ttl_min` | 部署域 | 正整数分钟，从生成完成起算 | 10 | 新导出 |
+| `stream_queue_frames` | 订阅 | 正整数帧，超过时标缺口或断开 | 256 | 新订阅 |
+| `backup_dir`、`staging_dir` | 部署域 | 独立于静态目录，工作候选最终落在工作卷 | 必填 | 启动 |
 
 ## 9.2 业务配置
 
@@ -1334,21 +1591,23 @@ CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,sum
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| base_digest | 工作库变更 | SHA-256 小写十六进制 | 必填 | 提交时 |
-| target_ids | 通知 | 非空唯一服务 ID 集 | 显式选择 | 通知时 |
-| restart_policy | 受管应用 | always、no、on-failure、unless-stopped | always | 首次启动 |
-| farm_id | 业务请求 | 授权范围内非空 ID | 用户所选 | 每次请求 |
-| session_idle_min | 实例 | 整数 1 至 1440 分钟 | 30 | 新会话 |
+| `base_digest` | 工作库变更 | SHA-256 小写十六进制 | 必填 | 提交时 |
+| `target_ids` | 通知 | 非空唯一服务 ID 集 | 显式选择 | 通知时 |
+| `restart_policy` | 受管应用 | always、no、on-failure、unless-stopped | always | 首次启动 |
+| `farm_id` | 业务请求 | 授权范围内非空 ID | 用户所选 | 每次请求 |
+| `session_idle_min` | 实例 | 整数 1 至 1440 分钟 | 30 | 新会话 |
 
 ## 9.3 配置模型与完整性
 
-引导由部署提供，缺失或无权读取密钥时关闭特权入口。首次启动验证路径及写权限，禁止原始库、管理库、工作库及暂存文件互相覆盖。上传同时遵守 Web 上限和目标服务公布的传输限制，采用较小值。确认、暂存、导出有效期互不延长，过期后不得复用。风场、设备、任务与评价设置沿用 Configuration 正式结构。管理计划、操作记录和工作库物理摘要不写入运行 View。工作库上传不覆盖用户、审计或凭据。路径和身份提供方变更需重启。
+引导由部署提供，缺失或无权读取密钥时关闭特权入口。首次启动验证路径及写权限，禁止原始库、管理库、工作库及暂存文件互相覆盖。上传同时遵守 Web 上限和目标服务公布的传输限制，采用较小值。
+
+确认、暂存、导出有效期互不延长，过期后不得复用。风场、设备、任务与评价设置沿用 Configuration 正式结构。管理计划、操作记录和工作库物理摘要不写入运行 View。工作库上传不覆盖用户、审计或凭据。路径和身份提供方变更需重启。
 
 # 10. 测试与验收
 
 ## 10.1 测试范围与环境
 
-记录源码、镜像、依赖锁、配置摘要、时区、时钟偏差及资源上限。隔离卷启动 Web Server 和真实接口客户端，验证无配置服务引导、两风场并发、下游部分可用及重新接入。单元可用确定性输入，正式全链遵循 NO_MOCK_FULL_CHAIN。原始库和 deploy 库只核对摘要，一律以独立卷及一次性副本执行破坏性用例。
+记录源码、镜像、依赖锁、配置摘要、时区、时钟偏差及资源上限。隔离卷启动 Web Server 和真实接口客户端，验证无配置服务引导、两风场并发、下游部分可用及重新接入。单元可用确定性输入，正式全链遵循 `NO_MOCK_FULL_CHAIN`。原始库和 deploy 库只核对摘要，一律以独立卷及一次性副本执行破坏性用例。
 
 ## 10.2 用例测试与验收
 
@@ -1424,7 +1683,9 @@ CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,sum
 
 ### 10.2.6 TC-06 监控、录波、分析与治理
 
-在隔离风场配置两级阈值、确认窗与录波，固定源序号和期望区间。UC-06-S01 无人登录触发后登录确认，检查仅一条开放事件、触发前后点数、独立恢复、统计与文件摘要。UC-06-S02 中断来源、耗尽缓存并取消计算，断言缺口可查、权限隔离、无生产键变更。UC-06-S03 重启并分别提供完整和残缺历史，按事件键对比去重、缺口、复算批次与原始判定，禁止重复通知。
+在隔离风场配置两级阈值、确认窗与录波，固定源序号和期望区间。UC-06-S01 无人登录触发后登录确认，检查仅一条开放事件、触发前后点数、独立恢复、统计与文件摘要。
+
+UC-06-S02 中断来源、耗尽缓存并取消计算，断言缺口可查、权限隔离、无生产键变更。UC-06-S03 重启并分别提供完整和残缺历史，按事件键对比去重、缺口、复算批次与原始判定，禁止重复通知。
 
 ## 10.3 非功能验收与能力探索
 
@@ -1456,35 +1717,3 @@ CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,sum
 ## 10.5 验收结果与证据要求
 
 逐场景登记可执行测试标识、输入、独立预期、实际观测、日志和裁决。任何跨场泄露、未授权写入或未证明即报告成功均判失败。未执行与被阻塞单列，正式结果仅进入独立验收报告。
-
-## 附录 AR283 运行与验证约束
-
-**操作恢复。** 人工和试验入口检查授权、自动控制停用及设备闭锁，异步等待后再次核验。协议应答和状态到达分别返回。页面断开不视为撤权或操作结束，重新连接按原操作身份恢复，不代发命令。评价接口必须保留等待、失败、缺数和完整空事件的区别。
-
-## 附录 AR112 控制链路追溯与安全边界
-
-控制历史接口沿用风场授权、时间及设备约束、签名游标和快照。支持命令、请求、周期和阶段过滤，禁止跨风场关联。纳秒用十进制字符串，明确未同步、截断、无证据及归档延迟。只读历史查询不获得控制凭据。
-
-## 单机验收与控制入口
-
-本阶段仅授予单机单 Docker Engine 的技术资格。手动、CLI 和 Web 部署分别取证。验证实际引擎标识、候选镜像、配置摘要、网络、端口、卷和容器归属。演练只准操作绑定本轮身份的独立项目。不得借用默认生产项目或覆盖已存在的资源。双引擎联合管理和跨管理机争用保留为扩展部署前的必验项，本阶段列为延期，不计入已通过。
-
-同一风场按有功与无功分别互斥。有功覆盖 AGC、PFR、INR，无功覆盖 AVC、PVR。操作员必须显式退出对应通道全部自动模式，待在途控制收束，再申请设备级人工设定或解除。启动时未投入、目标过期、输入中断及服务关闭均不等于人工许可。服务、设备使能、独立遥测、来源授权、联锁、有效期、限幅和斜率仍须有效。禁止隐式接管。存在人工占用、在途写、试验、隔离或状态不明时拒绝重新投入相应自动模式。完成解除与回读后须显式投入，并等待新目标。不同通道独立，仍受联合能力约束。保护、急停沿用专用安全路径。场级调度输入只在自动模式中消费，不能冒充人工直写。所有入口均以服务端裁决为准，展示拒绝原因，禁止绕过授权。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-本轮冻结于 2026 年 12 月 30 日。Commander 执行现场控制，Industrial Gateway 转换协议和转发，Collector 采集、标记质量并按原交付契约发布，Data Generator 仅提供调试和验收用模拟设备。四者均不维护本地业务历史，Commander 和模拟源可提交可选运行记录。业务证据由测试端按请求身份、设备、控制轴和实际时标独立关联。运行日志、故障计数与健康状态只服务于当前运行。其他模块不接收被取消的职责。
-
-生产控制周期仍为 200 ms，实时输入有效期仍为 500 ms。场景 B 由 EM 直接调用 Commander。现场发帧期限、协议应答和模拟器安装期限独立判定。协议未携带绝对时间时，不推造上游时间戳，不延长现有期限。断线只重建连接，不重发未知或过期控制。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| actor:q、action:I、object_id:q、request_digest:B[] | result:B、elapsed_us:I |
-
-规定的特权操作逐次保留脱敏副本。先完成本地安全审计，不可写时拒绝特权变更。副本失败只告警。任务管理沿用权限校验，历史读取限定风场。
-
-运行记录查询中父记录、事件、对象等长整型身份以十进制字符串返回。保留空值与测量数值类型，禁止经浮点中转。

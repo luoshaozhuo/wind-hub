@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -202,6 +200,7 @@ pre code {
   - 1.5 安全需求
   - 1.6 横切能力需求
   - 1.7 总—分一致性检查
+  - 1.8 自动控制与人工操作互斥
 - 2. 用例视图
   - 2.1 系统上下文图
   - 2.2 业务场景与完整用例
@@ -219,6 +218,7 @@ pre code {
   - 3.3 状态机
   - 3.4 错误类设计
   - 3.5 组件协作
+  - 3.6 控制边界
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
@@ -234,6 +234,8 @@ pre code {
     - 4.4.6 P/Q 提交串行化与冲突仲裁
   - 4.5 资源管理与故障恢复
     - 4.5.1 进程重启与未知指令的控制恢复
+  - 4.6 发送与未决隔离
+  - 4.7 控制槽与结果归属
 - 5. 开发视图
   - 5.1 工程目录结构
   - 5.2 分层职责及对应测试
@@ -253,6 +255,7 @@ pre code {
     - 7.3.2 EnergyManager 运行配置 Protobuf 结构
     - 7.3.3 设备模型与执行映射的权威来源
   - 7.4 关键接口交互与异常语义
+  - 7.5 周期运行记录
 - 8. 专题技术设计
   - 8.1 控制目标计算
     - 8.1.1 算法、数据及业务机制
@@ -289,6 +292,9 @@ pre code {
     - 8.9.4 配置、异常与验收
   - 8.10 主动试验与评价协作
   - 8.11 运行状态与故障恢复
+  - 8.12 控制时标与快照
+  - 8.13 控制周期与反馈
+  - 8.14 场站有功与无功的选源
 - 9. 配置设计
   - 9.1 Service 配置
   - 9.2 业务配置
@@ -307,23 +313,31 @@ pre code {
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
-
-
+  - 10.6 调度目标有效性
+  - 10.7 控制间断
+  - 10.8 周期完整性与共同等待
 
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
 内部 PFR 只使用有效、单调更新的滤波频率。频差为配置额定频率减实测频率，按绝对频差触发和释放，死区不大于释放阈值。超出死区的有符号频差乘以显式正增益（kW/Hz）形成事件增量，沿用既有事件基准、限幅及优先级。外部目标和内部来源互斥。INR 由滤波频率变化率触发。不得由外部绝对功率阶跃推断内部触发合格。
 
 分开记录目标、分配、机组回读、可用能力与并网点误差。恒风和扰动试验共用固定基准。内部 PFR、INR 与外部阶跃分别验收，比较激活和释放阈值时考虑频率表示精度。禁止用单次命令确认推断稳态达标。
 
-**全局配置 Hash 契约。** EnergyManager 从 Configuration 获取类型化业务配置及由全部正式业务 View 计算的唯一全局 `config_hash`；启动及显式 Reload 只有在配置和控制安全约束完整校验、资源安全切换成功后，才更新最后生效 Hash。失败或需重启时保留原配置和 Hash。全局 Hash 变化不必然代表本模块计算参数变化，但要求当前生效状态与 Configuration 权威状态明确区分。Common GetConfig/ReloadConfig/GetServiceStatus 均按《Common_接口设计.md》返回活动全局 Hash；业务控制命令的 Commander 设备修订号 `expected_revision` 独立存在，不得取消。Configuration 的数据库结构版本只由 `meta_db_version.version` 管理；不使用 `meta_config_revision`、全局配置修订号或模块专属 Hash，统一使用 Configuration 生成的全局 `config_hash`。
+**全局配置 Hash 契约。** EnergyManager 从 Configuration 获取类型化业务配置及由全部正式业务 View 计算的唯一全局 `config_hash`；
+
+启动及显式 Reload 只有在配置和控制安全约束完整校验、资源安全切换成功后，才更新最后生效 Hash。失败或需重启时保留原配置和 Hash。
+
+全局 Hash 变化不必然代表本模块计算参数变化，但要求当前生效状态与 Configuration 权威状态明确区分。Common GetConfig/ReloadConfig/GetServiceStatus 均按《Common_接口设计.md》返回活动全局 Hash；
+
+业务控制命令的 Commander 设备修订号 `expected_revision` 独立存在，不得取消。Configuration 的数据库结构版本只由 `meta_db_version.version` 管理；
+
+不使用 `meta_config_revision`、全局配置修订号或模块专属 Hash，统一使用 Configuration 生成的全局 `config_hash`。
 
 ## 1.1 原始需求
 
 全场与单设备控制量统一使用第 8.7 节的数学符号、单位及代码映射；需求不另立同义符号或代码别名。
-
 
 **原始需求索引与业务边界**
 
@@ -355,7 +369,15 @@ pre code {
 | Destination | 后续功率约束与设备功率分配模块 |
 | Output | $P_{\mathrm{ctrl}}$、$Q_{\mathrm{ctrl}}$、各自有效标志及当前模式；无效目标不得编码为零功率 |
 
-有功与无功并行计算且分别报告有效性。每个控制模式按配置选择**唯一指令来源**（gRPC、Redis 或该模式明确支持的内部计算来源）；gRPC 遥调目标及运行遥控使能保存在 D3，Redis 来源通过输入适配器写入有效目标快照。配置许可与运行使能共同决定控制准入。不得按消息先到、后到或输入可用性隐式切换来源。每次计算记录所选来源、实际输入、模式、控制律及有效性，并发布本轮关键中间量至 D3。有功内部优先级为**惯量响应 > PFR > AGC**；无功内部为**一次调压 > AVC**。频率响应优先级不直接导致无功通道闭锁。正常 AGC 与 PFR 分别拥有自己的目标计算路径，但共用可替换控制律接口；惯量采用专用快速控制路径。
+有功与无功并行计算且分别报告有效性。每个控制模式按配置选择**唯一指令来源**（gRPC、Redis 或该模式明确支持的内部计算来源）；
+
+gRPC 遥调目标及运行遥控使能保存在 D3，Redis 来源通过输入适配器写入有效目标快照。配置许可与运行使能共同决定控制准入。
+
+不得按消息先到、后到或输入可用性隐式切换来源。每次计算记录所选来源、实际输入、模式、控制律及有效性，并发布本轮关键中间量至 D3。
+
+有功内部优先级为**惯量响应 > PFR > AGC**；无功内部为**一次调压 > AVC**。频率响应优先级不直接导致无功通道闭锁。
+
+正常 AGC 与 PFR 分别拥有自己的目标计算路径，但共用可替换控制律接口；惯量采用专用快速控制路径。
 
 #### 1.1.1.2 业务流程
 
@@ -481,7 +503,11 @@ flowchart TB
 | Destination | 设备控制执行接口 |
 | Output | $\underline P_{\mathrm{set}}$、$\underline Q_{\mathrm{set}}$、各通道单机指令有效性、$\Delta P_{\mathrm{remain}}$、$\Delta Q_{\mathrm{remain}}$ 及诊断状态 |
 
-有功、无功分配算法独立，同槽调度；读取 D3 的整体、模式及设备通道运行授权，并记录实际采用的完整设备状态、全局配置 Hash、分配中间量、逐台设定值及有效性供 UR-05 订阅；共同使用 UR-03 发布的同时可行能力边界。每次触发采用一致的目标、状态及配置快照；快速控制模式可配置独立固定周期，但事件更新不允许重复执行同一时槽。UR-02 不重新计算 UR-01 控制律，不计算 UR-03 所负责的设备物理能力，不实现协议发送。
+有功、无功分配算法独立，同槽调度；读取 D3 的整体、模式及设备通道运行授权，并记录实际采用的完整设备状态、全局配置 Hash、分配中间量、逐台设定值及有效性供 UR-05 订阅；
+
+共同使用 UR-03 发布的同时可行能力边界。每次触发采用一致的目标、状态及配置快照；快速控制模式可配置独立固定周期，但事件更新不允许重复执行同一时槽。
+
+UR-02 不重新计算 UR-01 控制律，不计算 UR-03 所负责的设备物理能力，不实现协议发送。
 
 #### 1.1.2.2 业务流程
 
@@ -618,7 +644,7 @@ flowchart TB
 | 变流器可用容量比例 | $\gamma_i$ | `gamma` | — | 变流器设备；须明确其物理含义 |
 | 有功降额比例 | $\gamma_{i,P}$ | `gamma_p` | — | 设备报告或模型派生，不是固定配置 |
 | 设备报告运行状态 | $m_{i,\mathrm{run,rep}}$ | `run_state_rep` | — | 通用；按设备状态码映射 |
-| 待机、故障、检修、并网标志 | $b_{i,\mathrm{standby}}, b_{i,\mathrm{fault}}, b_{i,\mathrm{maintenance}}, b_{i,\mathrm{grid}}$ | `is_standby` / `is_fault` / `is_maintenance` / `is_grid_connected` | — | 通用；按设备测点或状态码派生 |
+| 待机、故障、检修、并网标志 | $b_{i,\mathrm{standby}}$、$b_{i,\mathrm{fault}}$、$b_{i,\mathrm{maintenance}}$、$b_{i,\mathrm{grid}}$ | `is_standby` / `is_fault` / `is_maintenance` / `is_grid_connected` | — | 通用；按设备测点或状态码派生 |
 | 就地或远程控制状态 | $m_{i,\mathrm{local,rep}}$ | `local_state_rep` | — | 通用；远程不自动等于本模块有权控制 |
 | 有功、无功控制使能 | $b_{i,P,\mathrm{enable}}, b_{i,Q,\mathrm{enable}}$ | `p_enabled` / `q_enabled` | — | 通用 |
 | 外部有功、无功限功率或接管 | $b_{i,P,\mathrm{ext}}, b_{i,Q,\mathrm{ext}}$ | `p_external` / `q_external` | — | 通用 |
@@ -679,7 +705,9 @@ flowchart TB
 | 样板机标志 | $b_{i,\mathrm{sample}}$ | `is_sample` | — | 有功样板机属性 |
 | 有功、无功调度属性 | $m_{i,P,\mathrm{dispatch}}, m_{i,Q,\mathrm{dispatch}}$ | `dispatch_policy` | — | 按通道配置参与、自由、固定、只读 |
 
-物理投影边界 $P_{i,\mathrm{phy,min}},P_{i,\mathrm{phy,max}},Q_{i,\mathrm{phy,min}},Q_{i,\mathrm{phy,max}}$、同时可行区间 $\mathcal B_i$、运行可能区间 $\mathcal I_{i,P},\mathcal I_{i,Q}$ 及各项新增有效标志均随 $\mathcal D_i$ 发布，字段和单位见表 8-24。运行可能区间由有效测量、回读、控制运行数据 D3 中尚未完成的指令及设备响应模型派生；UR-03 仅读取 D3，不生成指令。没有可信响应模型时采用能够证明的保守范围。
+物理投影边界 $P_{i,\mathrm{phy,min}}$、$P_{i,\mathrm{phy,max}}$、$Q_{i,\mathrm{phy,min}}$、$Q_{i,\mathrm{phy,max}}$、同时可行区间 $\mathcal B_i$、运行可能区间 $\mathcal I_{i,P},\mathcal I_{i,Q}$ 及各项新增有效标志均随 $\mathcal D_i$ 发布，字段和单位见表 8-25。
+
+运行可能区间由有效测量、回读、控制运行数据 D3 中尚未完成的指令及设备响应模型派生；UR-03 仅读取 D3，不生成指令。没有可信响应模型时采用能够证明的保守范围。
 
 #### 1.1.3.2 业务流程
 
@@ -703,7 +731,11 @@ flowchart TB
 
 设备状态按统一设备身份、数据时间、质量和有效期更新；原始测量、反馈、可控能力和运行授权分别保存语义，不将失效、未采集或未知状态转换为数值零。更新后的状态必须供控制周期使用并能完整追溯；状态字段、转换及有效性契约见第 8.3 节。
 
-状态更新以 `control_period_s` 固定时基开槽，同一时槽至多发布一次全场一致状态版本；Redis 新样本先进入最新值缓存，下一槽采纳全部已到达样本，不能因消息洪泛重复更新同一槽。发布耗时超过下一槽时跳过过期槽而不补跑。**时效不依赖等待周期结束**：每个样本始终按原始源时标及 `t_valid` 判定；控制权丧失、质量失效或断链等安全变化到达时立即使提交许可失效，待下一状态槽重算完整派生能力，禁止用上次发布的 GOOD 值延长授权。
+状态更新以 `control_period_s` 固定时基开槽，同一时槽至多发布一次全场一致状态版本；Redis 新样本先进入最新值缓存，下一槽采纳全部已到达样本，不能因消息洪泛重复更新同一槽。
+
+发布耗时超过下一槽时跳过过期槽而不补跑。**时效不依赖等待周期结束**：每个样本始终按原始源时标及 `t_valid` 判定；
+
+控制权丧失、质量失效或断链等安全变化到达时立即使提交许可失效，待下一状态槽重算完整派生能力，禁止用上次发布的 GOOD 值延长授权。
 
 #### 1.1.3.4 关键约束
 
@@ -763,7 +795,7 @@ UR-03 负责识别和发布异常设备状态，不执行设备恢复遥控、�
 | 设备标识及指令映射 | $d_{i,\mathrm{id}},\mathcal M_{i,\mathrm{cmd}}$ | `device_id` / `command_p/command_q` | D1 |
 | 设备状态及当前能力 | $\mathcal D_i$ | `device_state` | D2，含物理区间、权限、时标及有效性 |
 | 实际设定回读 | $P_{i,\mathrm{fb}},Q_{i,\mathrm{fb}}$ | `p_fb` / `q_fb` | D2 |
-| 当前控制运行使能 | $b_{\mathrm{serv,run}},b_{m,\mathrm{run}},b_{i,P,\mathrm{run}},b_{i,Q,\mathrm{run}}$ | `control_enabled` / `mode_enabled` / `p_control_enabled` / `q_control_enabled` | D3 |
+| 当前控制运行使能 | $b_{\mathrm{serv,run}}$、$b_{m,\mathrm{run}}$、$b_{i,P,\mathrm{run}}$、$b_{i,Q,\mathrm{run}}$ | `control_enabled` / `mode_enabled` / `p_control_enabled` / `q_control_enabled` | D3 |
 | 生效配置摘要 | $d_{\mathrm{config,hash}}$ | `config_hash` | D1 |
 | Commander 设备修订号 | $d_{i,\mathrm{rev}}$ | `expected_revision` | Commander |
 | 已受理及未完成指令 | $\mathcal E_i$ | `command_execution` | D3 |
@@ -793,7 +825,11 @@ flowchart TB
 
 有效单机控制设定值通过 Commander 提交；受理、执行、最终裁决和设备实际反馈分别追踪。提交失败、结果未知和重复提交必须按照指令身份及幂等规则处理，不能将协议 ACK 等同设备动作成功；详细指令关联契约见第 8.4 节。
 
-同一服务实例、控制时槽最多执行一次**批量提交决策**，同一 `request_id` 的结果查询不算新的提交决策。候选值只保留每设备、每通道的最新有效版本；跳过已错过的控制槽，不在下一槽集中补发历史批次。提交前必须重新验证设定值生成时间、目标原始有效期、设备源数据质量与有效期、最新控制权、P/Q 共同能力、点映射版本、全局配置 Hash 和 Commander 已知在途状态；有效截止时间为目标期限、设定值期限及任何更严格安全期限的最早者。已经过期的请求不得因网络超时、排队或重试而延期；即使在控制槽中准备完毕，越过截止时刻也必须拒绝实际提交。结果查询独立于批量提交节拍，不能阻塞下一周期的安全判断。
+同一服务实例、控制时槽最多执行一次**批量提交决策**，同一 `request_id` 的结果查询不算新的提交决策。候选值只保留每设备、每通道的最新有效版本；
+
+跳过已错过的控制槽，不在下一槽集中补发历史批次。提交前必须重新验证设定值生成时间、目标原始有效期、设备源数据质量与有效期、最新控制权、P/Q 共同能力、点映射版本、全局配置 Hash 和 Commander 已知在途状态；
+
+有效截止时间为目标期限、设定值期限及任何更严格安全期限的最早者。已经过期的请求不得因网络超时、排队或重试而延期；即使在控制槽中准备完毕，越过截止时刻也必须拒绝实际提交。结果查询独立于批量提交节拍，不能阻塞下一周期的安全判断。
 
 #### 1.1.4.4 关键约束
 
@@ -854,13 +890,13 @@ flowchart TB
     D <-->|gRPC| H[Configuration Service]
     D --> I[(D1 生效配置)]
     E --> J[(D3 控制运行数据)]
-    F --> J
-    J --> K[读取对应周期实际输入、中间量及输出]
     G --> K
+    J --> K[读取对应周期实际输入、中间量及输出]
+    E --> M
     K --> L[异步持续推送]
     D --> M[返回处理结果]
-    E --> M
     F --> M
+    F --> J
 ```
 
 <p class="figure-caption">图 1-7 服务管理与对外接口流程</p>
@@ -902,7 +938,6 @@ UR-05 异常按**配置与契约、通信与依赖、权限与安全、输入数
 | `UR-05-E10` |  订阅与时序 | P/Q 某通道无有效结果，UR-04 异步结果迟到，或某轮 UR-01 未触发 UR-02 | 保留实例、通道、目标/分配周期和请求 ID；按**原周期**发执行更新，不合成伪完整周期 | 订阅记录明确标出尚无分配/待执行/更新到达；相关原始记录可对齐后继续显示 | EM-SC-015、016、020 |
 
 每类错误应携带稳定错误代码、关联请求/周期标识及必要时间戳。遥调和遥控仅对运行期状态生效，不能通过异常重试形成持久化配置变更；业务 Payload 的空值应区分**未执行、不适用、无效、未授权、数值零**五种语义。
-
 
 ### 1.1.6 UR-06 服务运行生命周期
 
@@ -960,7 +995,7 @@ flowchart TB
 
 1. 运行状态内部允许 `WAIT_CONFIG`、`WAIT_DEPENDENCIES`，对外映射 Common 的既有运行状态；不得扩展 `common.proto` 的枚举。状态与依赖详情必须可查询。
 2. 等待依赖不得形成无限紧密循环；重试具有明确延迟、限流和取消路径。若配置本身非法，应反馈失败原因，不把永久错误当成暂时通信故障。
-3. 停止不代表 Commander 已受理的写入被撤销；执行状态未知必须保留 UNKNOWN，不能盲目更换 request_id 重放。
+3. 停止不代表 Commander 已受理的写入被撤销；执行状态未知必须保留 UNKNOWN，不能盲目更换 `request_id` 重放。
 4. Ready、控制授权、设备数据有效、指令实际执行属于不同事实；一项不能代替另一项。
 
 #### 1.1.6.5 可配置参数
@@ -1007,15 +1042,35 @@ flowchart TB
 
 ## 1.3 性能需求
 
-**状态更新与管理查询。** 按配置代复用 Redis 点绑定、键序、单位换算与角色映射。候选配置准备与运行中的状态更新隔离，切换后校验旧请求归属并释放旧绑定。实时读值、时标、质量、授权和状态版本逐次校验。查询未决数量直接读取计数，不复制未决集合。事件按有界队列保留，单次指标回复使用统一观测时间。独立进程按 Core 第 1.3 节管理启动对象。采集周期不能替代测点有效期或命令提交前的复核。
+**状态更新与管理查询。** 按配置代复用 Redis 点绑定、键序、单位换算与角色映射。候选配置准备与运行中的状态更新隔离，切换后校验旧请求归属并释放旧绑定。
 
-**机组通信与输入。** Collector 已有采样结果是机组在线判断依据。EM 按设备维护最近样本，接收与控制解耦，不另建 PLC 会话或每槽远程探测。已有通信报告时要求质量良好、未过期且明确在线。接受布尔真或文本 ONLINE，离线、未知和无效均不得参与控制。无通信报告时以有效的实测有功、无功判断采集链是否可用。刷新尚未返回时可用上一份仍有效的样本，不更新其原时标。首次无可信输入、故障、检修、脱网、就地、外部接管、撤控或失效立即收紧许可。在线不替代各测量和能力的有效期校验。
+实时读值、时标、质量、授权和状态版本逐次校验。查询未决数量直接读取计数，不复制未决集合。事件按有界队列保留，单次指标回复使用统一观测时间。
 
-**按配置代准备。** 启动与热更新准备阶段校验设备修订、可写点、单位和映射唯一性，复用设备索引、通道映射与命令固定字段。候选配置核验失败不污染当前绑定。普通自动控制不按槽调用 GetDevice 或 ListPoints，不把 Commander 的动态阻断状态作为分配条件。启动和切换不绕过配置许可。批次携带预期修订，最终写权限、设备阻断和协议执行由 Commander 强制判定。拒绝、受理未知及受理后执行失败分列，不按未知结果重发。手动指令和试验的独立安全约束保留。
+独立进程按 Core 第 1.3 节管理启动对象。采集周期不能替代测点有效期或命令提交前的复核。
 
-**周期与事件。** AGC、AVC 普通周期设定按本槽读取的有效输入计算，后续刷新含数值改变均留给下一槽。刷新不得延长本槽目标或样本的截止时间。快动作、事件标识变化、模式切换、撤权、设备投退、配置换代、能力收紧和安全输入变化使受影响候选失效。提交前按当前许可、原时限及安全版本复核，不能复用跨槽分配。保留结果异步查询，不增设计算抢占线程。
+**机组通信与输入。** Collector 已有采样结果是机组在线判断依据。EM 按设备维护最近样本，接收与控制解耦，不另建 PLC 会话或每槽远程探测。
 
-**周期下发与回执。** 每个 200 ms 控制槽最多生成一个整批请求。普通自动绝对设定使用 cycle- 前缀和独立随机请求号，命令截止取原有效期与本槽截止的较早者。禁止将已过期的请求带入下一槽。上一槽未发准备可取消，已经发出且等待回执的自动请求按原槽异步收取，保留在途 P/Q 安全范围，新槽独立计算和提交。回执和查询不得相互覆盖。受理未知、配置切换、人工和试验不绕过隔离。旧请求不补发、不恢复执行。停止时收束未决任务并发布已有结果。普通周期身份保留在内存，人工、试验和需要跨重启追踪的操作继续使用持久日志。
+已有通信报告时要求质量良好、未过期且明确在线。接受布尔真或文本 ONLINE，离线、未知和无效均不得参与控制。无通信报告时以有效的实测有功、无功判断采集链是否可用。
+
+刷新尚未返回时可用上一份仍有效的样本，不更新其原时标。首次无可信输入、故障、检修、脱网、就地、外部接管、撤控或失效立即收紧许可。在线不替代各测量和能力的有效期校验。
+
+**按配置代准备。** 启动与热更新准备阶段校验设备修订、可写点、单位和映射唯一性，复用设备索引、通道映射与命令固定字段。候选配置核验失败不污染当前绑定。
+
+普通自动控制不按槽调用 GetDevice 或 ListPoints，不把 Commander 的动态阻断状态作为分配条件。
+
+启动和切换不绕过配置许可。批次携带预期修订，最终写权限、设备阻断和协议执行由 Commander 强制判定。拒绝、受理未知及受理后执行失败分列，不按未知结果重发。手动指令和试验的独立安全约束保留。
+
+**周期与事件。** AGC、AVC 普通周期设定按本槽读取的有效输入计算，后续刷新含数值改变均留给下一槽。刷新不得延长本槽目标或样本的截止时间。
+
+快动作、事件标识变化、模式切换、撤权、设备投退、配置换代、能力收紧和安全输入变化使受影响候选失效。提交前按当前许可、原时限及安全版本复核，不能复用跨槽分配。保留结果异步查询，不增设计算抢占线程。
+
+**周期下发与回执。** 控制周期为 200 ms。5 Hz 和 10 Hz 采集共用同一控制计划，每槽最多生成一个整批请求。普通自动绝对设定使用 cycle- 前缀和独立随机请求号，命令截止取原有效期与本槽截止的较早者。
+
+禁止将已过期的请求带入下一槽。上一槽未发准备可取消，已经发出且等待回执的自动请求按原槽异步收取，保留在途 P/Q 安全范围，新槽独立计算和提交。
+
+回执和查询不得相互覆盖。受理未知、配置切换、人工和试验不绕过隔离。旧请求不补发、不恢复执行。停止时收束未决任务并发布已有结果。
+
+普通周期身份保留在内存，人工、试验和需要跨重启追踪的操作继续使用持久日志。
 
 **设备写入隔离。** 单设备写入等待不占用 EM 下一个控制槽。沿用原请求及设备结果识别未收敛设备，隔离范围以已核实的证据为准。迟到确认只用于核对原操作的收敛，不重开旧控制槽。跨槽回执和实际写入跨槽分别核对。
 
@@ -1035,9 +1090,15 @@ flowchart TB
 | `PR-04` | 运行生命周期 | 不可安全启动时禁止 READY；未安全终结的命令不得被误报已完成 | 测量启动／安全停止／重启／异常恢复的耗时分布、超时及未收敛数量，记录瓶颈 | UR-06 |
 | `PR-05` | 真实闭环持续能力 | 全链路安全不变量不得因高负载退化；任何未完成或未知执行须如实呈现 | 固定 Redis→EnergyManager→Commander→Gateway/设备链路，逐级提高设备数、控制频率、订阅并发，报告最高重复验证通过的持续负载与首个失效档位 | UR-01～UR-05 |
 
-**推荐探索预算（可按测试环境修订）**：每个固定工况最多 2 h；从基准安全负载开始逐级提升，首次失败后在预算内细分边界；候选档位预热 1 min、稳态运行 5 min、至少重复 3 次。该预算和时间窗口是**测试方法参数**，不是业务性能目标，也不等于长稳可靠性验收时长。硬性控制周期、输入有效期、能力约束与安全规则仍以第 1.1 节为准；不能由测量结果自动放宽。
+**推荐探索预算（可按测试环境修订）**：每个固定工况最多 2 h；从基准安全负载开始逐级提升，首次失败后在预算内细分边界；
 
-报告 $L_{\mathrm{pass}}$（最高已测且所有功能／安全／实时性判据通过的负载）及 $L_{\mathrm{fail}}$（已观测的最低失败档位，若有），并记录完整硬件、依赖、负载向量及置信证据；不存在可证的固定上限时应写“上限未收敛”。`MEASURED` 仅表示测得能力；只有事先获批准的数值指标才允许 `TARGET_PASS/FAIL`。
+候选档位预热 1 min、稳态运行 5 min、至少重复 3 次。该预算和时间窗口是**测试方法参数**，不是业务性能目标，也不等于长稳可靠性验收时长。
+
+硬性控制周期、输入有效期、能力约束与安全规则仍以第 1.1 节为准；不能由测量结果自动放宽。
+
+报告 $L_{\mathrm{pass}}$（最高已测且所有功能／安全／实时性判据通过的负载）及 $L_{\mathrm{fail}}$（已观测的最低失败档位，若有），并记录完整硬件、依赖、负载向量及置信证据；
+
+不存在可证的固定上限时应写“上限未收敛”。`MEASURED` 仅表示测得能力；只有事先获批准的数值指标才允许 `TARGET_PASS/FAIL`。
 
 ## 1.4 可靠性需求
 
@@ -1049,7 +1110,7 @@ flowchart TB
 |---|---|---|---|
 | `RR-01` | 来源质量与时效 | 数据过期、坏质量、乱序、量纲错误时即时撤销相关下发许可；不因定时状态刷新或重试延长源数据有效期 | UR-01、UR-03、UR-04 |
 | `RR-02` | 共同能力与快照 | P/Q 同一周期共同满足设备能力安全边界；新旧周期及配置不混合 | UR-02、UR-03 |
-| `RR-03` | 不确定执行 | 保留原 request_id，区分 accepted、执行终态、io_settled 与设备回读 | UR-04 |
+| `RR-03` | 不确定执行 | 保留原 `request_id`，区分 accepted、执行终态、`io_settled` 与设备回读 | UR-04 |
 | `RR-04` | 配置切换 | 配置变化不取消在途旧周期的执行追踪责任，应用失败不产生不同配置 Hash 混用的控制结果 | UR-05、UR-06 |
 | `RR-05` | 依赖故障恢复 | Redis、Commander、配置依赖故障与恢复期间禁止不安全写入 | UR-03～UR-06 |
 
@@ -1075,7 +1136,7 @@ flowchart TB
 | 编号 | 需求 | 可验证结果 | 来源 UR |
 |---|---|---|---|
 | `CR-01` | 周期可观测性 | 每轮记录时槽标识、计划／实际开始时间、输入快照标识、计算完成时间及超期／跳槽原因；保存设备状态、设定值与全局配置 Hash | UR-01～UR-05 |
-| `CR-02` | 关联追踪 | 周期 ID、控制通道、request_id、command_id 与设备回读可独立关联 | UR-04、UR-05 |
+| `CR-02` | 关联追踪 | 周期 ID、控制通道、`request_id`、`command_id` 与设备回读可独立关联 | UR-04、UR-05 |
 | `CR-03` | 异常诊断 | 每类异常记录具体对象、原因、输出影响与恢复时刻 | UR-01～UR-06 |
 | `CR-04` | 运行管理 | 具备配置、运行状态、健康、诊断及访问控制；真实能力由契约标明 | UR-05～UR-06 |
 
@@ -1096,12 +1157,21 @@ flowchart TB
 
 **控制执行与验证边界。** 连续调节按统一控制槽推进，协议终态和 I/O 收束独立追踪，实测功率仍参与闭环。人工控制与自动控制互斥。人工操作、释放及试验由本模块以批准的测点、业务期限、容差、配置和应答后新鲜良好样本验证。试验全员满足后开始保持。缺证、超时和恢复失败不得解除隔离或重复写入。
 
+## 1.8 自动控制与人工操作互斥
+
+同一风场按有功与无功分别互斥。有功覆盖 AGC、PFR、INR，无功覆盖 AVC、PVR。操作员必须显式退出对应通道全部自动模式，待在途控制收束，再申请设备级人工设定或解除。
+
+启动时未投入、目标过期、输入中断及服务关闭均不等于人工许可。服务、设备使能、独立遥测、来源授权、联锁、有效期、限幅和斜率仍须有效。
+
+禁止隐式接管。存在人工占用、在途写、试验、隔离或状态不明时拒绝重新投入相应自动模式。完成解除与回读后须显式投入，并等待新目标。
+
+不同通道独立，仍受联合能力约束。保护、急停沿用专用安全路径。场级调度输入只在自动模式中消费，不能冒充人工直写。
+
 # 2. 用例视图
 
 **调度与恢复。** 目标、分配、发送、查询分开观测。旧目标失效后，新有效目标和新鲜设备快照齐备应触发重新计算，不得沿用失效候选。按原期限完成提交前复核。持久记录不能阻塞周期事件循环。已安全隔离的请求查询不得占用健康设备发送机会，同一请求的迟到响应不得覆盖终态。未隔离的未知请求仍闭锁。停机交付最后一次查询及提交结果各一次。
 
-
-**本阶段验收约定**
+**验收约定**
 
 稳定输入无竞争的五段各四十五次有效请求，每次三台设备，逐段核对一百三十五条提交及反馈。竞争试验逐候选记录输入、分配、复核时刻、失效原因和最终处置。仅有更新输入证据且未启动 RPC 才认定提交前失效。验证最新有效请求按原时限推进，持续饥饿、重复执行或不明差额均失败。禁止补发旧目标凑数。
 
@@ -1113,7 +1183,9 @@ flowchart TB
 
 EnergyManager 的业务参与者是调度与监控系统、运维／管理客户端、进程管理系统。Redis、Configuration、Commander、Gateway 与现场设备是业务依赖／数据输出目标，不将其内部 Task 当作发起用例的参与者。下图仅表达系统边界，不代替第五章 Level 0/1 DFD。
 
-EnergyManager 的边界外包含六类直接交互实体：调度与运行管理端、Redis（Collector／Sink 数据的实际读取端）、Configuration、Commander、可选 Storage 和监控订阅客户端。Collector、Sink、现场设备与 DG 是上游或下游间接参与者，不作为本系统 DFD 的直接外部实体。
+EnergyManager 的边界外包含六类直接交互实体：调度与运行管理端、Redis（Collector／Sink 数据的实际读取端）、Configuration、Commander、独立观测出口（Core 负责异步交付） 和监控订阅客户端。
+
+Storage、Collector、Sink、现场设备与 DG 是上游或下游间接参与者，不作为本系统 DFD 的直接外部实体。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1133,13 +1205,17 @@ flowchart LR
     E04 -->|"命令受理、执行状态和恢复结果"| EM
     E05 -->|"订阅范围、设备及通道"| EM
     EM -->|"逐周期记录、执行更新及缺口"| E05
-    EM <-->|"周期证据与归档回执"| E06["E06 Storage"]
+    EM -->|"周期快照与链路时标"| E06["E06 独立观测出口"]
 ```
 
 <p class="figure-caption">图 2-1 EnergyManager Level 0 上下文数据流图</p>
 
 ## 2.2 业务场景与完整用例
-**业务用例按外部业务目标归并，不按控制模式、RPC、设备型号或单个异常建 UC。** 31 个业务场景及 50 条异常规则由 **5 个 UC** 覆盖；业务场景使用稳定编号 `EM-SC-001`～`EM-SC-031`，正常／异常／恢复分支保留为 `EM-SC-xxx-N`、`EM-SC-xxx-Eyy`。测试实施阶段将实际 TC 映射到稳定场景分支；设计验收分母不依赖预先规定的 TC 数量。
+**业务用例按外部业务目标归并，不按控制模式、RPC、设备型号或单个异常建 UC。** 31 个业务场景及 50 条异常规则由 **5 个 UC** 覆盖；
+
+业务场景使用稳定编号 `EM-SC-001`～`EM-SC-031`，正常／异常／恢复分支保留为 `EM-SC-xxx-N`、`EM-SC-xxx-Eyy`。
+
+测试实施阶段将实际 TC 映射到稳定场景分支；设计验收分母不依赖预先规定的 TC 数量。
 
 <p class="table-caption">表 2-1 业务用例总览</p>
 
@@ -1245,7 +1321,7 @@ flowchart TD
 | SC | 场景条件或业务变化 | 来源 UR | 测试与异常追溯 |
 |---|---|---|---|
 | `EM-SC-015` | 监控系统通过 Common.Watch 同时验证全场统计与全场逐轮控制记录 | UR-01,UR-02,UR-03,UR-04,UR-05 | 3 个已定义分支；详见 §2.4.1 |
-| `EM-SC-016` | 运维通过 device_control Topic 的强类型 Filter 仅观察授权设备 | UR-02,UR-03,UR-04,UR-05 | 4 个已定义分支；详见 §2.4.1 |
+| `EM-SC-016` | 运维通过 `device_control` Topic 的强类型 Filter 仅观察授权设备 | UR-02,UR-03,UR-04,UR-05 | 4 个已定义分支；详见 §2.4.1 |
 | `EM-SC-017` | 监控客户端 Watch 流断网、消费缓慢、Gap 或重新订阅 | UR-01,UR-02,UR-03,UR-04,UR-05 | 2 个已定义分支；详见 §2.4.1 |
 | `EM-SC-031` | 三个业务 Topic 的类型、周期关联与缺失语义边界 | UR-03,UR-04,UR-05 | 1 个已定义分支；详见 §2.4.1 |
 
@@ -1314,15 +1390,15 @@ sequenceDiagram
     participant R as Redis
     participant C as Commander
     participant M as 监控订阅者
-    D->>E: SetControlTarget(目标、来源、事件)
+    D->>E: SetControlTarget(<br/>目标、来源、事件)
     R-->>E: 设备状态和测量样本
-    E->>E: 固定本轮输入与能力快照
-    E->>E: UR-01 目标计算、UR-02 逐台分配
-    E-->>M: 本轮全场输入／逐机状态／中间量／最终设定值
-    E->>C: SubmitCommands(request_id, items)
-    C-->>E: 原子受理结果／command_ids
-    E->>C: GetRequestResult(request_id)
-    C-->>E: 逐条执行状态及 io_settled
+    E->>E: 固定本轮输入与能力<br/>快照
+    E->>E: UR-01 目标计算、<br/>UR-02 逐台分配
+    E-->>M: 本轮全场输入／逐机<br/>状态／中间量／最终<br/>设定值
+    E->>C: SubmitCommands(<br/>request_id, items)
+    C-->>E: 原子受理结果／<br/>command_ids
+    E->>C: GetRequestResult(<br/>request_id)
+    C-->>E: 逐条执行状态及<br/>io_settled
     E-->>M: 原周期关联执行更新
 ```
 
@@ -1389,7 +1465,6 @@ sequenceDiagram
 
 **静态映射总数**：50/50 条原始异常均保留场景分支；UC 数量为 5，细化场景为 31。仍须逐条核对各异常所含触发子条件、输出影响与恢复断言；真实执行状态见第十二章。
 
-
 ### 2.4.1 原始异常输入、禁止行为及恢复条件（UC 工况）
 
 下表按原始异常 ID 列出工况。保留输入、预期输出、禁止行为及恢复条件，属于已有五个 UC 的参数化工况，**不生成单独 TC 或测试文件**；多个场景归属以第 2.4 节表格为准。
@@ -1455,7 +1530,6 @@ sequenceDiagram
 
 ## 3.1 模块设计（含 Level 1 DFD）
 
-
 本图只显示 EnergyManager 内部 1.0～8.0 过程（分别对应逻辑组件 P01～P08）及 D01～D04 的运行数据存储。与 Level 0 的 E01～E05 对应的输入输出由无形边界端点保留，不在 Level 1 重复绘制外部实体；跨边界数据流逐项对应表 3-2。箭头仅表示数据流，不表示线程、锁或调用顺序。
 
 ```mermaid
@@ -1463,56 +1537,100 @@ sequenceDiagram
 flowchart TD
     subgraph EM["EnergyManager（内部过程）"]
         direction TD
-        P01["1.0 控制输入管理（P01）"]
-        P02["2.0 运行配置管理（P02）"]
-        P03["3.0 设备状态更新（P03）"]
-        P04["4.0 控制目标计算（P04）"]
-        P05["5.0 周期快照装配（P05）"]
-        P06["6.0 功率分配（P06）"]
-        P07["7.0 指令下发与结果关联（P07）"]
-        P08["8.0 控制数据发布（P08）"]
-        D01[("D01 已生效配置")]
-        D02[("D02 设备状态")]
-        D03[("D03 控制器状态")]
-        D04[("D04 指令关联记录")]
-        P02 -->|"生效配置"| D01
-        D01 -->|"模式及权限配置"| P01
-        D01 -->|"模式参数"| P04
-        D01 -->|"设备映射及有效性规则"| P03
-        D01 -->|"全局配置摘要及设备清单"| P05
-        D01 -->|"分配策略"| P06
-        D01 -->|"指令点映射及授权"| P07
-        P01 -->|"有效目标与使能"| P04
-        P01 -->|"目标及使能快照"| P05
-        P03 -->|"新设备状态"| D02
-        D02 -->|"一致设备状态"| P05
-        D03 -->|"控制器历史"| P04
-        P04 -->|"新控制器状态"| D03
-        P04 -->|"控制目标和中间量"| P05
-        P05 -->|"不可变周期快照"| P06
-        P06 -->|"逐设备 P/Q 设定及残差"| P07
-        P07 -->|"请求及执行更新"| D04
-        D04 -->|"指令关联状态"| P07
-        P04 -->|"目标计算记录"| P08
-        P05 -->|"周期输入记录"| P08
-        P06 -->|"分配记录"| P08
-        P07 -->|"指令执行更新"| P08
+P01["1.0<br/>控制输入管理"]
+P02["2.0<br/>运行配置管理"]
+P03["3.0<br/>设备状态更新"]
+P04["4.0<br/>控制目标计算"]
+P05["5.0<br/>周期快照装配"]
+P06["6.0<br/>功率分配"]
+P07["7.0<br/>指令下发与结果关联"]
+D01[("D01 已生效配置")]
+            P02 -->|"生效配置"| D01
+            D01 -->|"模式及权限配置"| P01
+            D01 -->|"模式参数"| P04
+            D01 -->|"设备映射及有效性规则"| P03
+            D01 -->|"全局配置摘要及设备清单"| P05
+            D01 -->|"分配策略"| P06
+            D01 -->|"指令点映射及授权"| P07
+    end
+    P02 -->|"服务状态"| OUT02["B"]:::boundary
+    P02 -->|"配置查询请求"| OUT03["B"]:::boundary
+    IN03["B"]:::boundary -->|"配置、全局 config_hash"| P02
+    classDef boundary fill:transparent,stroke:transparent,color:transparent;
+```
+
+<p class="figure-caption">图 3-1 EnergyManager Level 1 逻辑组件数据流图 · 配置、服务与运行依赖</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    subgraph EM["EnergyManager（内部过程）"]
+        direction TD
+P01["1.0 控制输入管理（P01）"]
+P03["3.0 设备状态更新（P03）"]
+P04["4.0 控制目标计算（P04）"]
+P05["5.0 周期快照装配（P05）"]
+D02[("D02 设备状态")]
+D03[("D03 控制器状态")]
+            P01 -->|"有效目标与使能"| P04
+            P01 -->|"目标及使能快照"| P05
+            P03 -->|"新设备状态"| D02
+            D02 -->|"一致设备状态"| P05
+            D03 -->|"控制器历史"| P04
+            P04 -->|"新控制器状态"| D03
+            P04 -->|"控制目标和中间量"| P05
     end
     IN01["B"]:::boundary -->|"控制使能及目标"| P01
     P01 -->|"受理反馈"| OUT01["B"]:::boundary
-    P02 -->|"服务状态"| OUT02["B"]:::boundary
     IN02["B"]:::boundary -->|"测量、质量、时标"| P03
-    P02 -->|"配置查询请求"| OUT03["B"]:::boundary
-    IN03["B"]:::boundary -->|"配置、全局 config_hash"| P02
+    classDef boundary fill:transparent,stroke:transparent,color:transparent;
+```
+
+<p class="figure-caption">图 3-2 EnergyManager Level 1 逻辑组件数据流图 · 输入与控制快照</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    subgraph EM["EnergyManager（内部过程）"]
+        direction TD
+P05["5.0 周期快照装配（P05）"]
+P06["6.0 功率分配（P06）"]
+P07["7.0 指令下发与结果关联（P07）"]
+D04[("D04 指令关联记录")]
+            P05 -->|"不可变周期快照"| P06
+            P06 -->|"逐设备 P/Q 设定及残差"| P07
+            P07 -->|"请求及执行更新"| D04
+            D04 -->|"指令关联状态"| P07
+    end
     P07 -->|"命令提交、结果查询"| OUT04["B"]:::boundary
     IN04["B"]:::boundary -->|"受理与执行结果"| P07
+    classDef boundary fill:transparent,stroke:transparent,color:transparent;
+```
+
+<p class="figure-caption">图 3-3 EnergyManager Level 1 逻辑组件数据流图 · 分配和执行关联</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    subgraph EM["EnergyManager（内部过程）"]
+        direction TD
+P04["4.0<br/>控制目标计算"]
+P05["5.0<br/>周期快照装配"]
+P06["6.0<br/>功率分配"]
+P07["7.0<br/>指令下发与结果关联"]
+P08["8.0<br/>控制数据发布"]
+            P04 -->|"目标计算记录"| P08
+            P05 -->|"周期输入记录"| P08
+            P06 -->|"分配记录"| P08
+            P07 -->|"指令执行更新"| P08
+    end
     IN05["B"]:::boundary -->|"订阅条件"| P08
-    P08 <-->|"周期证据与归档回执"| OUT06["归档边界"]
+    P08 -->|"周期快照与链路时标"| OUT06["独立观测出口"]
     P08 -->|"周期记录、执行更新、Gap"| OUT05["B"]:::boundary
     classDef boundary fill:transparent,stroke:transparent,color:transparent;
 ```
 
-<p class="figure-caption">图 3-1 EnergyManager Level 1 逻辑组件数据流图</p>
+<p class="figure-caption">图 3-4 EnergyManager Level 1 逻辑组件数据流图 · 观测与订阅</p>
 
 <p class="table-caption">表 3-1 内部逻辑组件职责及对应关系</p>
 
@@ -1527,9 +1645,7 @@ flowchart TD
 | `P07` | `CommandDispatcher` | 提交前校验、按设备仲裁 P/Q、调用 Commander、关联执行结果与恢复证据 | UR-04 |
 | `P08` | `ControlDataPublisher` | 订阅过滤、逐轮记录、异步执行更新及有界背压缺口通知 | UR-05 |
 
-`D01` 为唯一已生效内存配置，`D02` 为最新状态版本，`D03` 为模式控制器状态，`D04` 为内存指令关联记录。它们的所有者和读写路径已在图 3-1 中标明；其中 `D04` 不代替 Commander 的持久执行权威。具体字段和周期快照的一致性约束分别由第 7、10 章定义。
-
-
+`D01` 为唯一已生效内存配置，`D02` 为最新状态版本，`D03` 为模式控制器状态，`D04` 为内存指令关联记录。它们的所有者和读写路径已在图 3-1～图 3-4 中标明；其中 `D04` 不代替 Commander 的持久执行权威。具体字段和周期快照的一致性约束分别由第 7、10 章定义。
 
 <p class="table-caption">表 3-2 Level 0/1 边界数据流平衡</p>
 
@@ -1539,7 +1655,7 @@ flowchart TD
 | E02 Redis | P03 | 测量、质量、源时标；不制造 GOOD |
 | E03 Configuration | P02 | `GetServiceRuntimeConfig` 完整 DTO 与所有正式 View 的全局 Hash |
 | E04 Commander | P07 | 设备控制受理/执行结果及设备级并发修订 |
-| E06 Storage | P08 | 异步周期证据与逐项回执 |
+| E06 独立观测出口 | P08 | 经 Core 异步交接。业务任务不等待落库回执 |
 | E05 监控端 | P08 | Watch 周期帧/结果/Gap，不反向改变控制 |
 
 ## 3.2 领域数据模型
@@ -1578,7 +1694,7 @@ classDiagram
  AllocationResult "1" --> "0..*" DispatchRecord : submits
 ```
 
-<p class="figure-caption">图 3-2 EnergyManager 领域数据模型</p>
+<p class="figure-caption">图 3-5 EnergyManager 领域数据模型</p>
 
 <p class="table-caption">表 3-3 领域对象所有权与不变量</p>
 
@@ -1613,19 +1729,18 @@ stateDiagram-v2
  ISOLATED --> [*]
 ```
 
-<p class="figure-caption">图 3-3 控制请求业务状态机</p>
+<p class="figure-caption">图 3-6 控制请求业务状态机</p>
 
 <p class="table-caption">表 3-4 业务状态安全守卫</p>
 
 | 状态变化 | 守卫 | 禁止行为 |
 |---|---|---|
-| CREATED → READY_TO_SUBMIT | 控制许可、时效、状态质量、P/Q 约束合法 | 不得隐式开启控制 |
-| READY_TO_SUBMIT → SUBMITTED | 提交前复核映射、设备许可、能力 | 不得提交旧失效目标 |
+| CREATED → `READY_TO_SUBMIT` | 控制许可、时效、状态质量、P/Q 约束合法 | 不得隐式开启控制 |
+| `READY_TO_SUBMIT` → SUBMITTED | 提交前复核映射、设备许可、能力 | 不得提交旧失效目标 |
 | SUBMITTED → ACCEPTED/UNKNOWN | 依据 Commander 真实响应 | 不得把受理视作完成、超时视作失败 |
 | UNKNOWN → SETTLED/ISOLATED | 只按原 ID 查询，SETTLED 仅表示旧写已收敛 | 历史结果可继续为 UNKNOWN，不重发旧命令 |
 
 ## 3.4 错误类设计
-
 
 错误类在 Domain／Application 层具有稳定名称；基础设施异常由 Adapter 映射后抛出或转换为显式结果，**不得将异常名直接作为 gRPC 状态码**。外部错误码和响应格式统一由第 7 章规定。
 
@@ -1647,8 +1762,6 @@ stateDiagram-v2
 
 对于设备不参与、目标能力不足和 Commander 的 `UNKNOWN`，优先输出**可追踪业务结果**；仅在该处理路径不能正常形成结果时抛出异常，避免把预期边界事件当作系统故障。
 
-
-
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
@@ -1660,7 +1773,7 @@ flowchart TD
     U --> E
 ```
 
-<p class="figure-caption">图 3-4 错误分类、传播与安全恢复流程</p>
+<p class="figure-caption">图 3-7 错误分类、传播与安全恢复流程</p>
 
 ## 3.5 组件协作
 
@@ -1668,27 +1781,46 @@ flowchart TD
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
  actor O as 管理员
- participant EM as EnergyManager Common
- participant P02 as RuntimeConfigManager
- participant CFG as Configuration
+ participant EM as EM 接口
+ participant P02 as 配置管理
+ participant CFG as 配置服务
+ participant P05 as 快照
+ participant P07 as 派发器
+ O->>EM: ReloadConfig
+ EM->>P02: 串行重载
+ P02->>CFG: 按服务身份读取配置
+ CFG-->>P02: 完整类型化<br/>DTO和全局<br/>config_hash
+ P02->>P02: 校验配置引用与资源
+ alt Hash不变且原生效状态有效
+  P02-->>EM: RELOAD_UNCHANGED<br/>+ 原Hash
+ else 安全热更
+  P02->>P05: 安全边界发布配置
+  P05-->>P07: 新周期绑定与旧候选复核
+  P02-->>EM: RELOAD_APPLIED<br/>+ 新Hash
+ else 非法或需重启
+  P02-->>EM: 失败或需重启，保留原摘要
+ end
+ EM-->>O: 实际生效Hash与结果
+```
+
+<p class="figure-caption">图 3-8 配置应用与控制下发协作 · 配置读取与重载</p>
+
+- `EM 接口`　EnergyManager Common
+- `配置管理`　RuntimeConfigManager
+- `配置服务`　Configuration
+- `快照`　CycleSnapshotBuilder
+- `派发器`　CommandDispatcher
+- `按服务身份读取配置`　GetServiceRuntimeConfig(service_type, service_id)
+- `安全边界发布配置`　安全周期边界发布ActiveConfig
+- `新周期绑定与旧候选复核`　新周期绑定Hash，旧候选提交前复核
+- `失败或需重启，保留原摘要`　RELOAD_FAILED / RELOAD_RESTART_REQUIRED + 原Hash
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
  participant P05 as CycleSnapshotBuilder
  participant P07 as CommandDispatcher
  participant CMD as Commander
- O->>EM: ReloadConfig
- EM->>P02: 串行重载
- P02->>CFG: GetServiceRuntimeConfig(service_type, service_id)
- CFG-->>P02: 完整类型化DTO和全局config_hash
- P02->>P02: 校验配置引用与资源
- alt Hash不变且原生效状态有效
-  P02-->>EM: RELOAD_UNCHANGED + 原Hash
- else 安全热更
-  P02->>P05: 安全周期边界发布ActiveConfig
-  P05-->>P07: 新周期绑定Hash，旧候选提交前复核
-  P02-->>EM: RELOAD_APPLIED + 新Hash
- else 非法或需重启
-  P02-->>EM: RELOAD_FAILED / RELOAD_RESTART_REQUIRED + 原Hash
- end
- EM-->>O: 实际生效Hash与结果
  opt 合法控制候选
   P05->>P07: 周期目标和分配结果
   P07->>CMD: SubmitCommands(request_id)
@@ -1696,7 +1828,7 @@ sequenceDiagram
  end
 ```
 
-<p class="figure-caption">图 3-5 配置应用与控制下发协作</p>
+<p class="figure-caption">图 3-9 配置应用与控制下发协作 · 合法控制候选的下发</p>
 
 <p class="table-caption">表 3-6 关键协作和验收追溯</p>
 
@@ -1707,12 +1839,15 @@ sequenceDiagram
 | Commander 执行及未知结果 | P07 | EM-SC-019/020/028、EM-TC-04、EM-TC-01、EM-TC-05 |
 | Watch 订阅 | P08 | EM-SC-015/017/031、EM-TC-03 |
 
+## 3.6 控制边界
+
+控制通路的角色边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 3 章。
+
 # 4. 进程视图
 
 本章是 EnergyManager **进程生命周期、启动/关闭、线程/协程、并发同步和资源恢复的唯一规范**。第 3.3 节仅描述单条控制请求业务状态。
 
 ## 4.1 模块生命周期状态机
-
 
 服务内部状态区分**等待配置**与**等待必要运行依赖**。两者均不表示业务就绪，也不允许下发指令；依赖恢复后自动重试，不使用 `DEGRADED` 内部状态。配置语义错误与可重试的 Configuration 不可达不同：前者明确失败，不无限重试非法配置。
 
@@ -1720,21 +1855,44 @@ sequenceDiagram
 %%{init: {"state": {"useMaxWidth": true}}}%%
 stateDiagram-v2
     [*] --> STARTING
-    STARTING --> WAIT_CONFIG: Configuration 不可达/无配置响应
-    WAIT_CONFIG --> WAIT_CONFIG: 按退避周期重试
-    WAIT_CONFIG --> STARTING: 取得完整配置
-    STARTING --> WAIT_DEPENDENCIES: 配置有效、必要依赖未就绪
-    WAIT_DEPENDENCIES --> WAIT_DEPENDENCIES: 重试连接与健康检查
-    WAIT_DEPENDENCIES --> READY: 必要依赖就绪且控制恢复校验完成
-    STARTING --> READY: 配置有效、依赖就绪且恢复校验完成
-    READY --> WAIT_DEPENDENCIES: 必要依赖中断
+    STARTING --> WAIT_CONFIG: Configuration<br/>不可<br/>达/无<br/>配置响应
+    WAIT_CONFIG --> WAIT_CONFIG: 按退避<br/>周期重试
+    WAIT_CONFIG --> STARTING: 取得完<br/>整配置
+    STARTING --> WAIT_DEPENDENCIES: 配置有<br/>效、必<br/>要依赖<br/>未就绪
+    WAIT_DEPENDENCIES --> WAIT_DEPENDENCIES: 重试连<br/>接与健<br/>康检查
+    WAIT_DEPENDENCIES --> READY: 必要依<br/>赖就绪<br/>且控制<br/>恢复校<br/>验完成
+    STARTING --> READY: 配置有<br/>效、依<br/>赖就绪<br/>且恢复<br/>校验完成
+    READY --> WAIT_DEPENDENCIES: 必要依<br/>赖中断
+```
+
+<p class="figure-caption">图 4-1 EnergyManager 运行状态 · 启动与依赖恢复</p>
+
+```mermaid
+%%{init: {"state": {"useMaxWidth": true}}}%%
+stateDiagram-v2
     READY --> DISABLED: 服务运行使能被禁用
     DISABLED --> READY: 重新使能且就绪条件成立
     DISABLED --> WAIT_DEPENDENCIES: 重新使能但依赖未就绪
+```
+
+<p class="figure-caption">图 4-2 EnergyManager 运行状态 · 使能与依赖切换</p>
+
+```mermaid
+%%{init: {"state": {"useMaxWidth": true}}}%%
+stateDiagram-v2
+    direction LR
     STARTING --> FAILED: 配置非法/不可恢复初始化错误
     WAIT_CONFIG --> FAILED: 明确不可恢复配置错误
     WAIT_DEPENDENCIES --> FAILED: 不可恢复资源错误
     READY --> FAILED: 不可恢复内部错误
+```
+
+<p class="figure-caption">图 4-3 EnergyManager 运行状态 · 不可恢复故障</p>
+
+```mermaid
+%%{init: {"state": {"useMaxWidth": true}}}%%
+stateDiagram-v2
+    direction LR
     STARTING --> STOPPING: 停止请求
     WAIT_CONFIG --> STOPPING: 停止请求
     WAIT_DEPENDENCIES --> STOPPING: 停止请求
@@ -1745,7 +1903,7 @@ stateDiagram-v2
     STOPPED --> [*]
 ```
 
-<p class="figure-caption">图 4-1 EnergyManager 模块生命周期状态机</p>
+<p class="figure-caption">图 4-4 EnergyManager 运行状态 · 停止与资源收束</p>
 
 <p class="table-caption">表 4-1 内部状态、控制权限与 Common 状态映射</p>
 
@@ -1760,9 +1918,9 @@ stateDiagram-v2
 | `STOPPING` | 否 | `RUNTIME_STOPPING` | 禁止新控制，跟踪在途 I/O 并安全释放资源 |
 | `STOPPED` | 否 | 无 RPC 服务 | 资源已释放，进程终止 |
 
-**恢复边界：**从依赖故障恢复为 `READY` 前，设备数据必须重新满足质量与时效要求；Commander 重连须恢复控制安全状态。等待重试不要求无限等待单次 I/O，重试间隔与退出条件按第 4、11 章规定。`GetServiceStatus.health` 和 `dependencies` 报告实际观测，不以 `RUNTIME_STARTING` 掩盖故障事实。全局服务使能与业务模式／设备使能互不混淆。
+**恢复边界：**从依赖故障恢复为 `READY` 前，设备数据必须重新满足质量与时效要求；Commander 重连须恢复控制安全状态。
 
-
+等待重试不要求无限等待单次 I/O，重试间隔与退出条件按第 4、11 章规定。`GetServiceStatus.health` 和 `dependencies` 报告实际观测，不以 `RUNTIME_STARTING` 掩盖故障事实。全局服务使能与业务模式／设备使能互不混淆。
 
 ## 4.2 模块启动与关闭流程
 
@@ -1771,27 +1929,27 @@ stateDiagram-v2
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
- A(["启动 EnergyManager"]) --> B["读取 SERVICE_ID 和 CONFIGURATION_ENDPOINT（configuration:50051）"]
+ A(["启动<br/>EnergyManager"]) --> B["读取 SERVICE_ID<br/>和<br/>CONFIGURATION_ENDPOINT<br/>（configuration:<br/>50051）"]
  B --> C{"引导合法？"}
- C -->|否| F["FAILED：禁止控制并清理"]
- C -->|是| D["Configuration.GetServiceRuntimeConfig：完整 DTO 和全局 Hash"]
+ C -->|否| F["FAILED：禁止控制<br/>并清理"]
+ C -->|是| D["Configuration.Get<br/>Service<br/>Runtime<br/>Config：完整<br/>DTO 和全局 Hash"]
  D --> E{"读取结果？"}
- E -->|暂不可用| W["WAIT_CONFIG：有界请求和可取消退避"]
+ E -->|暂不可用| W["WAIT_CONFIG：<br/>有界请求和可取消<br/>退避"]
  W --> D
  E -->|明确非法| F
- E -->|有效| V["校验模式/设备/点映射/权限/资源"]
+ E -->|有效| V["校验模式/设备/<br/>点映射/权限/资源"]
  V --> G{"全部合法？"}
  G -->|否| F
- G -->|是| H["建立 ActiveConfig 和必要运行依赖"]
- H --> I{"Redis/Commander 和控制恢复可证明？"}
- I -->|暂不可用| R["WAIT_DEPENDENCIES：停止控制并重试"]
+ G -->|是| H["建立<br/>ActiveConfig<br/>和必要运行依赖"]
+ H --> I{"Redis/Commander<br/>和控制恢复可证明？"}
+ I -->|暂不可用| R["WAIT_DEPENDENCIES：<br/>停止控制并重试"]
  R --> I
  I -->|不可恢复| F
- I -->|是| J["启动固定时槽、Common/专属 RPC 和 Watch"]
- J --> K(["READY：控制授权仍须独立确认"])
+ I -->|是| J["启动固定时槽、<br/>Common/专属 RPC<br/>和 Watch"]
+ J --> K(["READY：控制授权<br/>仍须独立确认"])
 ```
 
-<p class="figure-caption">图 4-2 冷启动、配置等待与安全准入</p>
+<p class="figure-caption">图 4-5 冷启动、配置等待与安全准入</p>
 
 ### 4.2.2 退出流程
 
@@ -1808,7 +1966,7 @@ flowchart TD
  H --> I(["STOPPED：资源均已安全关闭"])
 ```
 
-<p class="figure-caption">图 4-3 退出与在途控制安全收敛</p>
+<p class="figure-caption">图 4-6 退出与在途控制安全收敛</p>
 
 <p class="table-caption">表 4-2 启停阶段与控制安全门禁</p>
 
@@ -1821,8 +1979,7 @@ flowchart TD
 
 ## 4.3 运行时执行单元与任务映射
 
-
-EnergyManager **一个服务进程**；生产业务由主线程中的 `asyncio` 事件循环调度，耗时控制律／优化求解仅在需要时送入进程内有界计算线程池，不为每个组件各起一个进程或线程。下图中 `P01～P08` 与图 3-1 的内部组件编号严格一致；外部服务为独立进程，非本模块线程。
+EnergyManager **一个服务进程**；生产业务由主线程中的 `asyncio` 事件循环调度，耗时控制律／优化求解仅在需要时送入进程内有界计算线程池，不为每个组件各起一个进程或线程。下列各图中 `P01～P08` 与图 3-1～图 3-4 的内部组件编号严格一致；外部服务为独立进程，非本模块线程。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1831,20 +1988,41 @@ flowchart TB
         direction TB
         subgraph MAIN["线程 T01：EnergyManager Runtime / asyncio Event Loop（bootstrap.py）"]
             direction TB
-            C01["协程 C01：RuntimeConfigManager P02
-初始化、Reload、依赖健康重试"]
-            C02["协程 C02：DeviceStateUpdater P03
-Redis 采样缓存、状态固定时槽"]
-            C03["协程 C03：ControlInputManager P01
-gRPC 遥控遥调、输入仲裁"]
+            C01["C01<br/>初始化、Reload、依赖健康重试"]
+            C02["C02<br/>Redis 采样缓存、状态固定时槽"]
+            C03["C03<br/>gRPC 遥控遥调、输入仲裁"]
+            C07["C07<br/>有界订阅、Gap 发布"]
+        end
+    end
+    EXT1["外部进程：Configuration Service"]
+    EXT2["外部进程：Redis"]
+    EXT4["外部进程：调度端 / 监控客户端"]
+    C01 <-->|"gRPC"| EXT1
+    C02 <-->|"Redis I/O"| EXT2
+    EXT4 <-->|"gRPC"| C03
+    C07 -->|"gRPC 流"| EXT4
+```
+
+<p class="figure-caption">图 4-7 EnergyManager 进程、线程、协程及逻辑组件部署关系 · 配置与数据入口</p>
+
+- `C01`　RuntimeConfigManager P02
+- `C02`　DeviceStateUpdater P03
+- `C03`　ControlInputManager P01
+- `C07`　ControlDataPublisher P08
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+    subgraph PROC["进程 EM-01：EnergyManager 服务进程"]
+        direction TB
+        subgraph MAIN["线程 T01：EnergyManager Runtime / asyncio Event Loop（bootstrap.py）"]
+            direction TB
             C04["协程 C04：P 通道调度
 ControlTargetCalculator P04 + CycleSnapshotBuilder P05 + PowerAllocator P06"]
             C05["协程 C05：Q 通道调度
 ControlTargetCalculator P04 + CycleSnapshotBuilder P05 + PowerAllocator P06"]
             C06["协程 C06：CommandDispatcher P07
 控制时槽、仲裁、结果查询"]
-            C07["协程 C07：ControlDataPublisher P08
-有界订阅、Gap 发布"]
         end
         subgraph WORK["线程池 T02+：Power Computation 有界工作线程（P04/P06，按需）"]
             direction TB
@@ -1854,22 +2032,17 @@ PowerAllocator P06；只处理不可变快照"]
         C04 -->|"提交纯计算"| W01
         C05 -->|"提交纯计算"| W01
     end
-    EXT1["外部进程：Configuration Service"]
-    EXT2["外部进程：Redis"]
     EXT3["外部进程：Commander Service"]
-    EXT4["外部进程：调度端 / 监控客户端"]
-    C01 <-->|"gRPC"| EXT1
-    C02 <-->|"Redis I/O"| EXT2
     C06 <-->|"gRPC"| EXT3
-    EXT4 <-->|"gRPC"| C03
-    C07 -->|"gRPC 流"| EXT4
 ```
 
-<p class="figure-caption">图 4-4 EnergyManager 进程、线程、协程及逻辑组件部署关系</p>
+<p class="figure-caption">图 4-8 EnergyManager 进程、线程、协程及逻辑组件部署关系 · 双轴调度与指令出口</p>
 
-**运行规则：**C04/C05 共用控制槽并分别维护控制器状态；C02 独占状态缓存发布，C01 独占生效配置原子指针，C06 独占提交账本及 Commander 请求协调。异步 gRPC 可由框架建立请求协程，图中的 C03/C07 为逻辑协程组，不要求每个客户端只用一个协程。计算工作不得直接访问 Redis、Commander、可变配置或执行控制副作用；线程池有界且拥塞时跳过过期周期，不无限排队。安全禁用通过 C06 的原子提交许可即时生效，独立于固定周期调度。
+**运行规则：**C04/C05 共用控制槽并分别维护控制器状态；C02 独占状态缓存发布，C01 独占生效配置原子指针，C06 独占提交账本及 Commander 请求协调。
 
+异步 gRPC 可由框架建立请求协程，图中的 C03/C07 为逻辑协程组，不要求每个客户端只用一个协程。计算工作不得直接访问 Redis、Commander、可变配置或执行控制副作用；
 
+线程池有界且拥塞时跳过过期周期，不无限排队。安全禁用通过 C06 的原子提交许可即时生效，独立于固定周期调度。
 
 <p class="table-caption">表 4-3 进程、线程、协程与组件任务映射</p>
 
@@ -1887,29 +2060,32 @@ PowerAllocator P06；只处理不可变快照"]
 
 ## 4.4 并发、同步与调度
 
-
 ### 4.4.1 固定时槽调度与状态更新、P/Q 同槽计算
 
-服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 以锚点和槽号推算绝对到期时刻。每槽只认领一次，通知仅唤醒处理结果或更新输入。滤波与积分遵从源时标，同一样本不得重复积分。设备调节窗口使用统一控制周期，通信超时与数据有效期单独校验。
+服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。
+
+状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 以锚点和槽号推算绝对到期时刻。
+
+每槽只认领一次，通知仅唤醒处理结果或更新输入。滤波与积分遵从源时标，同一样本不得重复积分。设备调节窗口使用统一控制周期，通信超时与数据有效期单独校验。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
     participant T as 固定时基调度器
     participant R as C02 状态更新 P03
-    participant P as C04 有功 P04/P05/P06
-    participant Q as C05 无功 P04/P05/P06
+    participant P as C04 有功<br/>P04/P05/P06
+    participant Q as C05 无功<br/>P04/P05/P06
     participant D as C06 提交 P07
     T->>R: 认领控制槽并冻结输入
     R->>P: 同一状态版本
     P-->>D: 本槽有功分配
     R->>Q: 同一状态版本
     Q-->>D: 本槽无功分配
-    D->>D: 联合校核后至多提交一次
-    Note over T,D: 前一任务未结束时跳过逾期槽，不补跑、不并发重入
+    D->>D: 联合校核后至多提交<br/>一次
+    Note over T,D: 前一任务未结束时跳<br/>过逾期槽，不补跑、<br/>不并发重入
 ```
 
-<p class="figure-caption">图 4-5 固定时槽下有功、无功计算及状态更新顺序</p>
+<p class="figure-caption">图 4-9 固定时槽下有功、无功计算及状态更新顺序</p>
 
 <p class="table-caption">表 4-4 固定时槽及超期处理规则</p>
 
@@ -1918,7 +2094,9 @@ sequenceDiagram
 | P03 至 P07 控制 | `control_period_s` | 一份快照、各通道一次计算和分配、至多一次提交 | 跳过逾期槽并计数，旧批次不重发 |
 | 执行结果查询 P07 | `query_period_s` | 每请求查询不并发重叠 | 使用原请求身份查询，不构造新控制提交 |
 
-**判定细则：**业务执行结束后只计算下一绝对到期槽，不从结束时刻加固定间隔；执行时长超过多个周期时一次跳过所有已过期槽并累计 `missed_slots`，后续只处理最新有效数据。周期完成晚于计划截止记录 `deadline_missed`；不允许通过延长周期声明准时。所有物理时间戳（源时标、指令截止）保持 UTC／设备时间语义，单调时钟仅用于本进程相对调度，不混用两种时间基准。
+**判定细则：**业务执行结束后只计算下一绝对到期槽，不从结束时刻加固定间隔；执行时长超过多个周期时一次跳过所有已过期槽并累计 `missed_slots`，后续只处理最新有效数据。
+
+周期完成晚于计划截止记录 `deadline_missed`；不允许通过延长周期声明准时。所有物理时间戳（源时标、指令截止）保持 UTC／设备时间语义，单调时钟仅用于本进程相对调度，不混用两种时间基准。
 
 ### 4.4.2 配置更新与固定时槽、在途周期竞争
 
@@ -1930,27 +2108,27 @@ sequenceDiagram
     participant M as 管理端
     participant C as C01 配置协调 P02
     participant T as 固定时槽调度器
-    participant P as C04/C05 周期 P04/P05/P06
+    participant P as C04/C05 周期<br/>P04/P05/P06
     participant D as C06 指令仲裁 P07
     M->>C: ReloadConfig
-    C->>C: 校验候选配置/准备资源
-    T->>P: 认领原配置 Hash 对应的 slot=n
-    P->>P: 固定完整旧配置/目标/状态快照
-    C->>C: 安全周期边界原子应用新配置
-    C-->>D: 新配置 Hash 与收紧后的控制许可立即可见
+    C->>C: 校验候选配置/<br/>准备资源
+    T->>P: 认领原配置 Hash<br/>对应的 slot=n
+    P->>P: 固定完整旧配置/<br/>目标/状态快照
+    C->>C: 安全周期边界原子应<br/>用新配置
+    C-->>D: 新配置 Hash<br/>与收紧后的控制许可<br/>立即可见
     P-->>D: 旧 slot=n 计算候选
-    D->>D: 校验当前生效 Hash、映射/权限/能力及有效期
+    D->>D: 校验当前生效 Hash、<br/>映射/权限/能力及有<br/>效期
     alt 旧候选不再安全或过期
-        D-->>P: SUPERSEDED/EXPIRED，保留原槽与版本记录
+        D-->>P: SUPERSEDED/EXPIRED，<br/>保留原槽与版本记录
     else 旧候选仍被证明安全
-        D->>D: 仅原槽内可提交，换代即丢弃
+        D->>D: 仅原槽内可提交，<br/>换代即丢弃
     end
-    T->>P: 新调度代际认领 slot=0 或后续有效槽
+    T->>P: 新调度代际认领<br/>slot=0 或后续有效槽
     P->>P: 仅以新配置构造新快照
-    Note over T,P: 原 slot 不重入，过期 slot 不补算
+    Note over T,P: 原 slot 不重入，<br/>过期 slot 不补算
 ```
 
-<p class="figure-caption">图 4-6 固定时槽与 Reload 在途版本仲裁</p>
+<p class="figure-caption">图 4-10 固定时槽与 Reload 在途版本仲裁</p>
 
 实现应使用单个配置引用的原子替换，不以分散可变对象更新造成跨配置快照混读。配置切换引起周期变更时，按新 `anchor`／新周期创建调度代际；旧代际停止认领，尚在途旧候选仍按提交前安全判据复核，不允许新旧代际共同执行同一时槽。调度器可重建代际，但不可将配置变更等价成重复执行一次旧业务周期。
 
@@ -1966,21 +2144,21 @@ sequenceDiagram
     participant C as Commander
     participant O as ControlDataPublisher
     A->>D: 本周期逐机设定值
-    D->>C: SubmitCommands(request_id)
+    D->>C: SubmitCommands(<br/>request_id)
     C-->>D: 受理与 command_id
     D->>O: 原周期受理更新
     par 下一控制周期
         A->>D: 新快照计算并分配
         D->>C: 联合校核后提交新请求
     and 异步查询
-        D->>C: GetRequestResult(request_id)
-        C-->>D: 执行状态与 io_settled
+        D->>C: GetRequestResult(<br/>request_id)
+        C-->>D: 执行状态与<br/>io_settled
         D->>O: 原周期结果更新
     end
-    Note over D,O: 不以受理替代物理反馈；UNKNOWN 保留关联
+    Note over D,O: 不以受理替代物理反<br/>馈；UNKNOWN<br/>保留关联
 ```
 
-<p class="figure-caption">图 4-7 控制计算与异步指令执行并发</p>
+<p class="figure-caption">图 4-11 控制计算与异步指令执行并发</p>
 
 ### 4.4.4 慢订阅客户端与背压隔离
 
@@ -2002,7 +2180,7 @@ sequenceDiagram
     B-->>C: 立即返回
 ```
 
-<p class="figure-caption">图 4-8 慢订阅与控制任务隔离</p>
+<p class="figure-caption">图 4-12 慢订阅与控制任务隔离</p>
 
 ### 4.4.5 资源、竞争与不变量矩阵
 
@@ -2035,10 +2213,7 @@ sequenceDiagram
 
 **调度规则：**同一通道的周期计算按时间单调串行更新其状态；迟到周期只作为可观测记录，不得覆盖最新可提交结果。处理目标变化、控制权丧失、设备能力骤降优先于下一普通周期；计算队列不允许无限积压，过时待计算任务应合并为最新有效输入，且保留被跳过周期计数。
 
-
-
 ## 4.5 资源管理与故障恢复
-
 
 <p class="table-caption">表 4-7 失效及资源处理</p>
 
@@ -2047,7 +2222,7 @@ sequenceDiagram
 | Redis 断联 | 旧值仍按其源时标逐点过期，禁止延长有效期 | 新有效状态恢复后重算，记检测和恢复时刻 |
 | Commander 超时 | 标记状态未知，查询原 `request_id`；不凭超时推断 I/O 结束 | `io_settled` 为准独立清理资源 |
 | 配置准备失败 | 保留生效配置和旧资源，拒绝新生效 | 返回 FAILED及原有效 hash |
-| 需要重启的端口变更 | 不隐式关闭重启容器 | 返回 RESTART_REQUIRED，人工按运维流程执行 |
+| 需要重启的端口变更 | 不隐式关闭重启容器 | 返回 `RESTART_REQUIRED`，人工按运维流程执行 |
 | 订阅中断 | 释放该客户端连接/缓冲，不中断控制 | 允许重新订阅，不承诺历史补发 |
 | 正常停机 | 先禁止新命令，跟踪在途 I/O 再释放资源 | 记录剩余 UNKNOWN 与安全隔离依据 |
 
@@ -2060,12 +2235,10 @@ sequenceDiagram
 | 进程启动 | 新建 `runtime_instance_id`，所有运行遥控使能初始化为关闭，重新读取 Configuration 完整配置 | 无配置、配置无效或依赖不就绪时禁止控制 |
 | 设备纳入控制 | 对每台可能存在旧指令的目标设备，依据 Commander 的设备状态和原请求查询结果核实 Fencing、当前授权及在途 I/O 的安全状态 | 未得到可信控制恢复证据前，设备对应通道保持不可控，不发新命令 |
 | 控制周期恢复 | 取得新的有效设备状态与 Commander 控制点修订，创建新的 `cycle_id` 和状态版本 | 不继承旧进程积分状态、事件基准、数据时标、旧控制使能和待提交候选 |
-| 旧请求追溯 | 对仍保有 `request_id` 的历史请求只通过 Commander 的权威结果查询确定状态 | UNKNOWN 不解释为失败或完成，也不以新 request_id 盲重试 |
+| 旧请求追溯 | 对仍保有 `request_id` 的历史请求只通过 Commander 的权威结果查询确定状态 | UNKNOWN 不解释为失败或完成，也不以新 `request_id` 盲重试 |
 | 重新授权 | 通过独立有效的运行遥控或明确批准的启动控制许可恢复输出 | 无授权时仅提供监控、Common 查询和状态订阅 |
 
 EnergyManager 不通过保存第二份配置或自行猜测失联的命令执行状态实现恢复。Commander 对旧执行的安全隔离及 Fencing 是新设备命令提交的先决条件；仅靠新进程已经 READY、Redis 已恢复或 `GetRequestResult` 超时都不足以放行。
-
-
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2079,7 +2252,31 @@ flowchart TD
  I --> F["必要时转 STOPPING 并安全释放资源"]
 ```
 
-<p class="figure-caption">图 4-9 故障、隔离与资源收敛</p>
+<p class="figure-caption">图 4-13 故障、隔离与资源收敛</p>
+
+## 4.6 发送与未决隔离
+
+跟踪从决策到提交的实际阶段。发送异常保留失败时刻、异常类型、提交阶段及是否进入命令 RPC，不记录凭据或原始异常内容。元数据等待后仍核对有效期、权限与候选，变更时停止发送。网络结果未知维持原责任，禁止盲重试。同值续期、变值、撤控及失权分别验证。输入通过分配引用的目标、计算周期、通道及 T13 精确关联。
+
+## 4.7 控制槽与结果归属
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+A["单调时钟开槽"] --> B["读取本槽快照"]
+ B --> C{"必要输入、权限与期限有效？"}
+ C -->|否| D["拒绝本次无效控制并记因"]
+ C -->|是| E["分轴计算、分配与联合校核"]
+ E --> F["按 Commander 合并提交"]
+ F --> G["下一槽独立调度"]
+ D --> G
+ F -.-> H["异步结果查询"]
+ H --> I["按原请求归属，未决保持隔离"]
+```
+
+<p class="figure-caption">图 4-14 控制槽与结果归属</p>
+
+查询不占用下一槽发送预算。新槽只使用新快照，未授权或未收束的设备仍受安全隔离。
 
 # 5. 开发视图
 
@@ -2119,7 +2316,11 @@ src/energy_manager/
 | Infrastructure | gRPC 实现、Redis/Commander/Configuration 客户端、配置解析 | 反向改变 Domain 不变量 |
 | Bootstrap | 容器进程、资源注入和生命周期装配 | 业务计算与隐含控制决策 |
 
-架构补充：PowerAllocator 由 Domain 的固定 AllocationPlanner、AllocationAlgorithm/Registry、OptimizationObjective/OptimizationSolver 及不可关闭的 Validator 协作实现；ControlTargetCalculator 使用 Domain 信号算子，Application 负责三个阶段管道实例及隔离状态生命周期。组件间的具体接口和调用图见 §8.8、§8.9，Port–Adapter 依赖方向不变。
+架构补充：PowerAllocator 由 Domain 的固定 AllocationPlanner、AllocationAlgorithm/Registry、OptimizationObjective/OptimizationSolver 及不可关闭的 Validator 协作实现；
+
+ControlTargetCalculator 使用 Domain 信号算子，Application 负责三个阶段管道实例及隔离状态生命周期。
+
+组件间的具体接口和调用图见 §8.8、§8.9，Port–Adapter 依赖方向不变。
 
 ## 5.2 分层职责及对应测试
 
@@ -2153,7 +2354,9 @@ flowchart TB
 
 <p class="figure-caption">图 5-1 模块静态依赖与契约边界</p>
 
-正式 `.proto` 与生成代码只归 `src/contracts/`；`energy_manager.proto` 引入 `contracts/common.proto`。各业务适配器完成 Protobuf DTO 与 Application DTO 的转换；Domain 不导入 `src/contracts`。公共 RPC 返回值只实现 Common 契约，不复制定义。
+正式 `.proto` 与生成代码只归 `src/contracts/`；`energy_manager.proto` 引入 `contracts/common.proto`。
+
+各业务适配器完成 Protobuf DTO 与 Application DTO 的转换；Domain 不导入 `src/contracts`。公共 RPC 返回值只实现 Common 契约，不复制定义。
 
 ### 5.3.1 端口输入输出与异常归属
 
@@ -2161,7 +2364,7 @@ flowchart TB
 
 | Port | 请求数据 | 返回数据 | 异常及副作用界限 |
 |---|---|---|---|
-| `RuntimeConfigurationPort` | `service_id` | 类型化配置、全局 config_hash | 读取一致快照，不持久化本模块配置；失败不更改 ActiveConfig |
+| `RuntimeConfigurationPort` | `service_id` | 类型化配置、全局 `config_hash` | 读取一致快照，不持久化本模块配置；失败不更改 ActiveConfig |
 | `DeviceStateInputPort` | 场站、设备/业务点集合、读取界限 | 含源时标、质量和缺失状态的点快照 | Redis 不可达不能合成 GOOD 数据；读取无业务写入 |
 | `CommanderPort` | `request_id`、设备、控制点、目标、预期修订 | 受理状态、命令 ID；按原请求获取最终状态 | 只封装正式 `SubmitCommands`/`GetRequestResult`；UNKNOWN 不重试为新请求 |
 | `ControlStreamPort` | 各 Topic 的强类型过滤条件、不可变周期/执行事件 | 发送或可检索的 Gap 状态 | 每订阅者有界缓存；慢订阅方不能阻塞控制任务 |
@@ -2187,7 +2390,11 @@ flowchart TB
 
 ## 5.5 模块文件命名及裁剪
 
-文件按业务职责命名，如 `control_target.py`、`power_allocation.py`、`device_state.py`、`command_dispatch.py`；不得创建 `current_*`、`*_v2.py`、弃用接口兼容层或没有消费者的抽象文件。上面的子目录是责任分配示例，不要求为未使用机制创建空目录。测试依总体设计统一位于 `tests/energy_manager/`，不是 `src/energy_manager/t/`。
+文件按业务职责命名，如 `control_target.py`、`power_allocation.py`、`device_state.py`、`command_dispatch.py`；
+
+不得创建 `current_*`、`*_v2.py`、弃用接口兼容层或没有消费者的抽象文件。上面的子目录是责任分配示例，不要求为未使用机制创建空目录。
+
+测试依总体设计统一位于 `tests/energy_manager/`，不是 `src/energy_manager/t/`。
 
 # 6. 物理视图（部署视图）
 
@@ -2226,7 +2433,11 @@ flowchart TB
 
 ## 6.2 网络、资源及故障域
 
-EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设备写入；控制指令只通过 Commander。数据面经过 Collector→Sink→Redis，配置面经过 Configuration，指令面经过 Commander；订阅客户端故障只影响该订阅连接。部署不持久化第二份配置或本地候选配置数据库。
+EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设备写入；控制指令只通过 Commander。
+
+数据面经过 Collector→Sink→Redis，配置面经过 Configuration，指令面经过 Commander；
+
+订阅客户端故障只影响该订阅连接。部署不持久化第二份配置或本地候选配置数据库。
 
 <p class="table-caption">表 6-2 进程资源与故障隔离</p>
 
@@ -2242,9 +2453,17 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.1 接口分类与责任
 
-每批按设备并行核实点表，一台设备的有功和无功共用同次读取，批次间不缓存。仅当 SubmitCommands 返回 PERMISSION_DENIED、RESOURCE_EXHAUSTED、FAILED_PRECONDITION 或 INVALID_ARGUMENT，且唯一 windhub-admission-denied 与当前请求摘要一致时按整批未接纳结算。下一有效周期独立决策，禁止重发原请求。超时、未匹配回执和恢复查询 NOT_FOUND 保持未决隔离，禁止自动补发。旧版遗留未决须按原请求和现场证据另行核对。
+每批按设备并行核实点表，一台设备的有功和无功共用同次读取，批次间不缓存。仅当 SubmitCommands 返回 `PERMISSION_DENIED`、`RESOURCE_EXHAUSTED`、`FAILED_PRECONDITION` 或 `INVALID_ARGUMENT`，且唯一 windhub-admission-denied 与当前请求摘要一致时按整批未接纳结算。
 
-**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→设备协议端点；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
+下一有效周期独立决策，禁止重发原请求。超时、未匹配回执和恢复查询 `NOT_FOUND` 保持未决隔离，禁止自动补发。重启时的未决请求须按原请求和现场证据另行核对。
+
+**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》第五章；业务专属实现表 7-3 所列六项 Unary。
+
+Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。
+
+Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。
+
+EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→设备协议端点；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
 <p class="table-caption">表 7-1 接口与契约归属（接口类别、契约归属）</p>
 
@@ -2254,11 +2473,13 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | EnergyManager 专用 RPC | `EnergyManagerService` | 请求/响应结构、字段类型、单位、时序、错误、副作用 |
 | 下游依赖 | Configuration、Commander 等正式接口契约 | 调用时机、数据转换、业务结果关联与失败处理 |
 
-公共接口和专用接口在统一 Contracts 仓库规范下生成代码；业务模块不得复制公共消息类型与字段号。具体接口字段由本章的目标 Proto 及约束表共同规范定义，不以现有代码文件代替设计。第三章表达需求和行为约束，不重复消息细节。
+公共接口和专用接口在统一 Contracts 仓库规范下生成代码；业务模块不得复制公共消息类型与字段号。具体接口字段由本章的目标 Proto 及约束表共同规范定义，不得依赖模块内部文件推断接口。第三章表达需求和行为约束，不重复消息细节。
 
 ## 7.2 服务管理及专用接口契约
 
-**（1）对外 gRPC 服务。** 本模块实现九项 Common RPC（含 Watch）和 EnergyManagerService 的六个专用 Unary RPC。通用接口的消息定义、字段号、统一错误与版本语义以《Common 接口设计》及 `src/contracts/common.proto` 为准；本模块只规定响应内容及数据来源。
+**（1）对外 gRPC 服务。** 本模块实现九项 Common RPC（含 Watch）和 EnergyManagerService 的六个专用 Unary RPC。
+
+通用接口的消息定义、字段号、统一错误与版本语义以《Common 接口设计》及 `src/contracts/common.proto` 为准；本模块只规定响应内容及数据来源。
 
 <p class="table-caption">表 7-2 EnergyManager CommonService 实现内容</p>
 
@@ -2274,7 +2495,11 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | `ReloadConfig` | 本模块对新配置的校验、准备和安全生效结果 | 不更新 Configuration 数据库；失败保持原有效配置 |
 | `Watch` | 必须支持 `service.status` 与已注册的 EnergyManager Topic；业务类型定义见本节 | 公共帧、Gap、鉴权和流控按 Common 契约 |
 
-业务专用 RPC 包括两项生产控制和三项试验接口（Unary）。所有实时观测统一通过 `CommonService.Watch`；EnergyManager 在业务 Proto 中定义 Topic、Filter 和 Payload，不能复制公共 Frame、Gap、序号和连接生命周期。业务消息仍保留真实控制周期和 Commander 结果关联。专属接口目标定义在本设计第 7.2.1 节，类型化配置目标定义在第 7.2.1 节；对应实现文件拟为 `src/contracts/energy_manager.proto` 和 `src/contracts/energy_manager_config.proto`，但现有文件不得作为设计依据。
+业务专用 RPC 包括两项生产控制和四项试验接口（Unary）。所有实时观测统一通过 `CommonService.Watch`；
+
+EnergyManager 在业务 Proto 中定义 Topic、Filter 和 Payload，不能复制公共 Frame、Gap、序号和连接生命周期。
+
+业务消息仍保留真实控制周期和 Commander 结果关联。专属接口目标定义在本设计第 7.2.1 节，类型化配置目标定义在第 7.2.1 节。
 
 **（2）专用接口输入输出及公共 Watch 的业务数据。** 试验状态按原标识查询；异步执行结果使用 Common.Watch 的控制执行 Topic 关联。
 
@@ -2283,7 +2508,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | RPC | Input | Response | 业务副作用及错误语义 |
 |---|---|---|---|
 | `SetControlEnabled` | `request_id`；`scope`（整体／模式／单机）；适用的 `control_mode` 或 `device_id`、`channel`；`enabled` | `request_id`、`accepted`、`effective_enabled`、`error_code`、`message`、`processed_at` | 修改 D3 运行使能，不改 D1 或 PLC；未授权、未知设备、非法通道或超出配置许可拒绝；在途 Commander 命令仍查询终局 |
-| `SetControlTarget` | `request_id`、`control_mode`、设备范围 device_id、解除标志 release、目标 `ControlTarget`（解除时省略，其他按表 7-7）、`event_id`、`action_active`、`target_timestamp`、`expires_at`；`target_source` 由服务端可信入口和已生效配置确定，非请求字段 | `request_id`、`accepted`、已受理目标/有效性、`error_code`、`message`、`processed_at` | 写入 UR-01 的运行目标输入，不直接产生设备写入；错误量纲、非有限数、来源不匹配、超时/乱序/增量重复拒绝或幂等，不把受理当作达标 |
+| `SetControlTarget` | `request_id`、`control_mode`、设备范围 `device_id`、解除标志 release、目标 `ControlTarget`（解除时省略，其他按表 7-7）、`event_id`、`action_active`、`target_timestamp`、`expires_at`；`target_source` 由服务端可信入口和已生效配置确定，非请求字段 | `request_id`、`accepted`、已受理目标/有效性、`error_code`、`message`、`processed_at` | 写入 UR-01 的运行目标输入，不直接产生设备写入；错误量纲、非有限数、来源不匹配、超时/乱序/增量重复拒绝或幂等，不把受理当作达标 |
 | `StartTrial` | TrialStart | TrialStatus | 仅受理已发布、已授权方案，重复请求回读原试验 |
 | `AbortTrial` | TrialAbort | TrialStatus | 阻止新一轮提交，进入受控退出，不撤销已发生的物理动作 |
 | `ListTrialRounds` | TrialPageRequest | TrialPage | 按场站分页查试验和轮次 |
@@ -2291,7 +2516,9 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 公共 `Watch` 的功能不在专属 RPC 表中计数，见表 7-2 和本节 Topic 契约。
 
-**专用接口详细字段来源：**遥控取表 7-6；遥调取表 7-7；订阅的结构及逐台记录取第三章相应业务数据定义、表 7-9。所有重要字段必须具备明确类型、单位、有效性/缺失语义。请求 `accepted` 只表示业务输入已受理；指令的 `ACCEPTED`、执行 `APPLIED/FAILED/UNKNOWN` 和物理测量达标相互独立。
+**专用接口详细字段来源：**遥控取表 7-6；遥调取表 7-7；订阅的结构及逐台记录取第三章相应业务数据定义、表 7-9。
+
+所有重要字段必须具备明确类型、单位、有效性/缺失语义。请求 `accepted` 只表示业务输入已受理；指令的 `ACCEPTED`、执行 `APPLIED/FAILED/UNKNOWN` 和物理测量达标相互独立。
 
 **Watch 业务 Topic 的类型化契约**
 
@@ -2304,7 +2531,9 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | `energy_manager.device_control` | `DeviceControlWatchFilter` | `EnergyControlObservation` | FARM 范围含全部设备；DEVICE 范围只含授权设备和同轮全场公共输入；计算与分配依真实周期关联 |
 | `energy_manager.control_execution` | `ControlExecutionWatchFilter` | `CommandExecutionUpdate` | 异步执行反馈必须关联原周期和请求 ID，不制造新计算周期 |
 
-每次 Common Watch 仅订阅一个 Topic，跨流不承诺原子同步与全局顺序。过滤条件、单机访问范围、字段存在性、质量与缺失语义由本模块定义；公共流内序号、Gap、发送时间、缓冲和无默认重放由 Common 冻结。CLI 只通过 `windhub interfaces <service_id> Watch` 查看接口并以 `windhub call <service_id> Watch --request-file <path>` 代理调用，不建立专属命令。
+每次 Common Watch 仅订阅一个 Topic，跨流不承诺原子同步与全局顺序。过滤条件、单机访问范围、字段存在性、质量与缺失语义由本模块定义；
+
+公共流内序号、Gap、发送时间、缓冲和无默认重放由 Common 冻结。CLI 只通过 `windhub interfaces <service_id> Watch` 查看接口并以 `windhub call <service_id> Watch --request-file <path>` 代理调用，不建立专属命令。
 
 **（3）专用接口错误及副作用语义。**
 
@@ -2319,9 +2548,21 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | 流式订阅 | 慢客户端、客户端断开、数据缺失 | Gap 记录/结束状态及对应错误 | 不阻塞控制任务；不把缺失记录写成零值 |
 | 异步指令 | 仅受理、结果不确定、反馈未达标 | 保留受理态／`UNKNOWN`／独立反馈状态 | 不把受理或协议 ACK 当作物理达标；不重发旧命令 |
 
-**（4）配置与运行状态。** Configuration Service 是唯一持久化配置来源。D1 只保存一份生效配置 $\mathcal K$，含服务、控制、分配、设备及执行配置。`GetConfig` 从同一已生效内存对象读取完整类型化配置与 $d_{\mathrm{config,hash}},t_{\mathrm{config,loaded}}$；不得重新查询 Configuration 冒充当前生效对象，不返回鉴权秘密。通用载荷复用 Configuration 类型化配置结构，统一契约需解决 Protobuf import 依赖（不得引入循环引用）；不以任意 JSON 替代类型。服务未加载有效配置时明确返回无数据，不适用的服务返回 `UNIMPLEMENTED`，`GetCapabilities` 仅声明实际支持的接口。
+**（4）配置与运行状态。** Configuration Service 是唯一持久化配置来源。D1 只保存一份生效配置 $\mathcal K$，含服务、控制、分配、设备及执行配置。
 
-CLI 的正式配置维护命令通过 Configuration 的 `RestoreDatabase` 完整恢复 SQLite 运行库；Configuration 的底层受控资源 CRUD 仅供正式管理客户端使用，不作为 CLI 运维入口。EnergyManager 不持有 Configuration 管理员令牌，不代理修改、不定时对账、不自行持久化配置。`ReloadConfig` 串行获取完整配置并校验、准备资源、原子切换；同 hash 返回 `UNCHANGED`，成功返回 `APPLIED`，失败保持原有效配置返回 `FAILED`，无法安全热切换时返回 `RESTART_REQUIRED`。全局配置 Hash 必须同实际生效内容一致；配置变化不得擅自恢复被运行遥控禁用的权限或覆盖在途执行记录。
+`GetConfig` 从同一已生效内存对象读取完整类型化配置与 $d_{\mathrm{config,hash}},t_{\mathrm{config,loaded}}$；
+
+不得重新查询 Configuration 冒充当前生效对象，不返回鉴权秘密。通用载荷复用 Configuration 类型化配置结构，统一契约需解决 Protobuf import 依赖（不得引入循环引用）；
+
+不以任意 JSON 替代类型。服务未加载有效配置时明确返回无数据，不适用的服务返回 `UNIMPLEMENTED`，`GetCapabilities` 仅声明实际支持的接口。
+
+CLI 的正式配置维护命令通过 Configuration 的 `RestoreDatabase` 完整恢复 SQLite 运行库；
+
+Configuration 的底层受控资源 CRUD 仅供正式管理客户端使用，不作为 CLI 运维入口。EnergyManager 不持有 Configuration 管理员令牌，不代理修改、不定时对账、不自行持久化配置。
+
+`ReloadConfig` 串行获取完整配置并校验、准备资源、原子切换；同 hash 返回 `UNCHANGED`，成功返回 `APPLIED`，失败保持原有效配置返回 `FAILED`，无法安全热切换时返回 `RESTART_REQUIRED`。
+
+全局配置 Hash 必须同实际生效内容一致；配置变化不得擅自恢复被运行遥控禁用的权限或覆盖在途执行记录。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -2352,9 +2593,17 @@ sequenceDiagram
 | AGC、AVC、INR、PFR、PVR | $b_{m,\mathrm{run}}$ | `mode_enabled` | 按模式独立，$m$ 为模式索引 |
 | 单台设备有功／无功 | $b_{i,P,\mathrm{run}},b_{i,Q,\mathrm{run}}$ | `p_control_enabled` / `q_control_enabled` | 独立运行授权，不直接写 PLC |
 
-请求由 $d_{\mathrm{request}}$、$m_{\mathrm{scope}}$、适用的 $m_{\mathrm{ctrl}}$ 或 $d_{i,\mathrm{id}}$、$m_{\mathrm{channel}}$ 及 $b_{\mathrm{enable,req}}$ 组成；对象范围采用强类型互斥结构，不允许任意对象名。响应返回 $d_{\mathrm{request}}$、$b_{\mathrm{accepted}}$、$b_{\mathrm{enable,eff}}$、$e_{\mathrm{rpc}},s_{\mathrm{rpc}},t_{\mathrm{rpc}}$。请求重复设置同一值不产生额外控制动作；使能不意味着 PFR 等动作已触发，也不保证设备可控。
+请求由 $d_{\mathrm{request}}$、$m_{\mathrm{scope}}$、适用的 $m_{\mathrm{ctrl}}$ 或 $d_{i,\mathrm{id}}$、$m_{\mathrm{channel}}$ 及 $b_{\mathrm{enable,req}}$ 组成；
 
-实际授权是持久化许可、整体运行使能、模式运行使能、设备通道运行使能及 UR-03 动态控制权限的交集。运行遥控只能收紧配置授权，不能提升设备控制权限。禁用后停止相应新计算输出或新提交，使旧待发结果失效；其他仍有效的控制模式按 UR-01 优先级重新选择。对在途指令按 UR-04 跟踪，不承诺立即撤销。运行使能不跨重启持久化；重启初始策略须由投运配置明确，未经明确授权不自动恢复控制输出。重复请求不能在更新的禁用操作之后恢复旧使能。
+对象范围采用强类型互斥结构，不允许任意对象名。响应返回 $d_{\mathrm{request}}$、$b_{\mathrm{accepted}}$、$b_{\mathrm{enable,eff}}$、$e_{\mathrm{rpc}},s_{\mathrm{rpc}},t_{\mathrm{rpc}}$。
+
+请求重复设置同一值不产生额外控制动作；使能不意味着 PFR 等动作已触发，也不保证设备可控。
+
+实际授权是持久化许可、整体运行使能、模式运行使能、设备通道运行使能及 UR-03 动态控制权限的交集。运行遥控只能收紧配置授权，不能提升设备控制权限。
+
+禁用后停止相应新计算输出或新提交，使旧待发结果失效；其他仍有效的控制模式按 UR-01 优先级重新选择。对在途指令按 UR-04 跟踪，不承诺立即撤销。
+
+运行使能不跨重启持久化；重启初始策略须由投运配置明确，未经明确授权不自动恢复控制输出。重复请求不能在更新的禁用操作之后恢复旧使能。
 
 **（6）遥调（SetControlTarget）。** 仅修改 UR-01 外部运行控制目标，不允许绕过 UR-01、UR-02 直接下发设备指令。控制目标类型采用 Protobuf `oneof` 与明确模式枚举。表中所有目标值使用第三章统一单位及方向。
 
@@ -2367,15 +2616,25 @@ sequenceDiagram
 | INR | $P_{\mathrm{INR}}$ 或 $\Delta P_{\mathrm{INR}}$ | `p_inr` / `delta_p_inr` | kW |
 | AVC | $Q_{\mathrm{AVC}}$ 或 $U_{\mathrm{ref}}$ 或 $\cos\varphi_{\mathrm{ref}}$ | `q_avc` / `u_ref` / `power_factor_ref` | kvar / V / — |
 | PVR | $Q_{\mathrm{PVR}}$ | `q_pvr` | kvar |
-| 公共属性 | $m_{\mathrm{ctrl}},m_{\mathrm{source}},b_{\mathrm{action}},d_{\mathrm{event}},d_{\mathrm{request}}$ | `control_mode` / `target_source` / `action_active` / `event_id` / `request_id` | — |
+| 公共属性 | $m_{\mathrm{ctrl}}$、$m_{\mathrm{source}}$、$b_{\mathrm{action}}$、$d_{\mathrm{event}}$、$d_{\mathrm{request}}$ | `control_mode` / `target_source` / `action_active` / `event_id` / `request_id` | — |
 | 目标时标及有效截止 | $t_{\mathrm{target}},t_{\mathrm{target,expire}}$ | `target_timestamp` / `expires_at` | s |
 | 目标有效标志 | $b_{\mathrm{target,valid}}$ | `target_valid` | — |
 
-响应包含 $d_{\mathrm{request}},b_{\mathrm{accepted}},e_{\mathrm{rpc}},s_{\mathrm{rpc}},t_{\mathrm{rpc}}$ 及被受理目标的有效性与时标。请求成功只表示输入目标已受理，不代表本轮模式必然选用该目标、设备指令执行成功或实际功率达标。
+响应包含 $d_{\mathrm{request}}$、$b_{\mathrm{accepted}}$、$e_{\mathrm{rpc}}$、$s_{\mathrm{rpc}}$、$t_{\mathrm{rpc}}$ 及被受理目标的有效性与时标。请求成功只表示输入目标已受理，不代表本轮模式必然选用该目标、设备指令执行成功或实际功率达标。
 
-每个模式配置唯一有效目标来源（`grpc`、`redis` 或该模式已支持的 `internal`）；软件设定使用 `grpc`，外部协议数据经 Redis 输入。来源属性由服务端根据可信入口确定，不允许调用方伪造 Redis 或内部来源。内部算法输入模式不得由 gRPC 任意覆盖。校验控制权限、目标类型、量纲、有限性、配置规定的输入方式、事件标识及时间有效性。拒绝过期、乱序或非法重复更新；相同事件的增量不重复累计。事件结束允许明确动作撤销，不以零值替代事件结束。目标截止时间不得超过配置允许的时效；运行目标不落配置库，重启需由有效来源重新提供。
+每个模式配置唯一有效目标来源（`grpc`、`redis` 或该模式已支持的 `internal`）；软件设定使用 `grpc`，外部协议数据经 Redis 输入。
 
-**（5）遥信／遥测（CommonService.Watch 的 `energy_manager.device_control` Topic）。** 这是控制过程数据接口，不是现场主动测点读取；业务 Filter 由 $m_{\mathrm{scope}}$、设备 ID 集合 $\mathcal A_{\mathrm{sub}}$ 及通道 $m_{\mathrm{channel}}$ 构成；在 `device_control` 的 FARM 过滤范围无需设备 ID，订阅指定设备时至少一台合法设备。允许订阅有功、无功或两者。全场订阅必须返回全部设备的独立记录，包括未参与、不可控、无有效指令及未下发设备；指定设备订阅返回对应设备记录以及该轮全场公共计算数据，不对全场总量作设备子集重算。
+来源属性由服务端根据可信入口确定，不允许调用方伪造 Redis 或内部来源。内部算法输入模式不得由 gRPC 任意覆盖。校验控制权限、目标类型、量纲、有限性、配置规定的输入方式、事件标识及时间有效性。
+
+拒绝过期、乱序或非法重复更新；相同事件的增量不重复累计。事件结束允许明确动作撤销，不以零值替代事件结束。目标截止时间不得超过配置允许的时效；运行目标不落配置库，重启需由有效来源重新提供。
+
+**（5）遥信／遥测（CommonService.Watch 的 `energy_manager.device_control` Topic）。** 这是控制过程数据接口，不是现场主动测点读取；
+
+业务 Filter 由 $m_{\mathrm{scope}}$、设备 ID 集合 $\mathcal A_{\mathrm{sub}}$ 及通道 $m_{\mathrm{channel}}$ 构成；
+
+在 `device_control` 的 FARM 过滤范围无需设备 ID，订阅指定设备时至少一台合法设备。允许订阅有功、无功或两者。
+
+全场订阅必须返回全部设备的独立记录，包括未参与、不可控、无有效指令及未下发设备；指定设备订阅返回对应设备记录以及该轮全场公共计算数据，不对全场总量作设备子集重算。
 
 <p class="table-caption">表 7-8 订阅范围</p>
 
@@ -2384,7 +2643,11 @@ sequenceDiagram
 | `FARM` | 本轮全部电厂公共输入和关键中间量 | 全部设备逐台实际输入、关键中间量、输出及执行状态 |
 | `DEVICE` | 同一轮电厂公共输入和关键中间量 | 指定一台或多台设备的实际输入、中间量、输出及执行状态 |
 
-Watch 业务响应 $\mathcal Z$ 经 `WatchFrame.data` 分 Topic 传递强类型控制周期记录及执行更新消息，不以任意键值、JSON 或一组无时标的最新测点替代。控制周期由 UR-02 的独立 P/Q 分配轮次标识；引用实际采用的 UR-01 计算周期和 UR-03 设备状态版本。UR-01 周期与分配周期不必一一对应；仅发生目标计算而没有分配时也发布对应计算记录，明确尚无单机分配输出。UR-04 的异步提交、重发及执行更新关联原始分配周期，不冒充新计算周期。一个周期可含多个相关请求，但同一请求不能跨周期歧义关联。
+Watch 业务响应 $\mathcal Z$ 经 `WatchFrame.data` 分 Topic 传递强类型控制周期记录及执行更新消息，不以任意键值、JSON 或一组无时标的最新测点替代。
+
+控制周期由 UR-02 的独立 P/Q 分配轮次标识；引用实际采用的 UR-01 计算周期和 UR-03 设备状态版本。UR-01 周期与分配周期不必一一对应；
+
+仅发生目标计算而没有分配时也发布对应计算记录，明确尚无单机分配输出。UR-04 的异步提交、重发及执行更新关联原始分配周期，不冒充新计算周期。一个周期可含多个相关请求，但同一请求不能跨周期歧义关联。
 
 <p class="table-caption">表 7-9 Watch 与业务周期属性</p>
 
@@ -2402,38 +2665,42 @@ Watch 业务响应 $\mathcal Z$ 经 `WatchFrame.data` 分 Topic 传递强类型�
 | 记录时间 | $t_{\mathrm{record}}$ | `WatchFrame.emitted_at` | 仅为公共发送时刻；原记录的控制/采样时间在业务 Payload 中 |
 | 计算状态及诊断 | $m_{\mathrm{calc}},e_{\mathrm{calc}}$ | `calculation_state` / `diagnostics` | 成功、不可行、无效、超时等原因 |
 
-**① 电厂控制输入与中间量。** 按实际采用的 UR-01 模式及控制律输出下表字段；未选用的模式、不可用量及未执行阶段显式标识缺失或不适用，不填零。配置对象通过本轮实际生效的全局 config_hash 关联，同时记录本轮实际使用的控制系数与关键参数。
+**① 电厂控制输入与中间量。** 按实际采用的 UR-01 模式及控制律输出下表字段；未选用的模式、不可用量及未执行阶段显式标识缺失或不适用，不填零。配置对象通过本轮实际生效的全局 `config_hash` 关联，同时记录本轮实际使用的控制系数与关键参数。
 
 <p class="table-caption">表 7-10 电厂输入及关键中间量</p>
 
 | 阶段 | 数据 | 数学符号 | 代码字段或字段来源 |
 |---|---|---|---|
 | 输入 | 五类控制目标、增量及目标属性 | 本章相应字段定义 全部变量 | 本章相应字段定义 同名字段 |
-| 输入 | 电厂实测功率、电压、频率、视在功率、功率因数 | $P_{\mathrm{meas}},Q_{\mathrm{meas}},U_{\mathrm{meas}},f_{\mathrm{meas}},S_{\mathrm{meas}},\cos\varphi_{\mathrm{meas}}$ | 本章相应字段定义、3-4；含测点质量、有效性和源时标 |
+| 输入 | 电厂实测功率、电压、频率、视在功率、功率因数 | $P_{\mathrm{meas}}$、$Q_{\mathrm{meas}}$、$U_{\mathrm{meas}}$、$f_{\mathrm{meas}}$、$S_{\mathrm{meas}}$、$\cos\varphi_{\mathrm{meas}}$ | 本章相应字段定义、3-4；含测点质量、有效性和源时标 |
 | 输入 | 电厂额定有功、可用有功 | $P_{\mathrm{rated}},P_{\mathrm{avail}}$ | `p_rated` / `p_avail` |
-| 输入 | 配置及运行使能、动作状态、当前目标来源 | $b_{m,\mathrm{cfg}},b_{\mathrm{serv,run}},b_{m,\mathrm{run}},b_{\mathrm{action}},m_{\mathrm{source}}$ | `enabled` / `control_enabled` / `mode_enabled` / `action_active` / `target_source` |
+| 输入 | 配置及运行使能、动作状态、当前目标来源 | $b_{m,\mathrm{cfg}}$、$b_{\mathrm{serv,run}}$、$b_{m,\mathrm{run}}$、$b_{\mathrm{action}}$、$m_{\mathrm{source}}$ | `enabled` / `control_enabled` / `mode_enabled` / `action_active` / `target_source` |
 | UR-01 | 实际选用模式、控制律 | $m_{P,\mathrm{ctrl}},m_{Q,\mathrm{ctrl}},m_{\mathrm{law}}$ | `p_control_mode` / `q_control_mode` / `control_law` |
-| UR-01 | 滤波反馈及 RoCoF | $P_{\mathrm{filt}},Q_{\mathrm{filt}},U_{\mathrm{filt}},f_{\mathrm{filt}},\dot f_{\mathrm{filt}}$ | 本章相应字段定义、3-4 |
-| UR-01 | 事件基准、AGC 增量和混合系数 | $P_0,Q_0,P_{\mathrm{AGC},0},\Delta P_{\mathrm{AGC}},k_{\mathrm{AGC,set}},k_{\mathrm{AGC}}$ | 本章相应字段定义、3-5 |
-| UR-01 | 参考值、控制偏差及控制器关键状态 | $P_{\mathrm{ref}},Q_{\mathrm{ref}},e_P,e_Q,\Delta P,\Delta Q,\mathcal L$ | `p_ref` / `q_ref` / `e_p` / `e_q` / `delta_p` / `delta_q` / `controller_state`；PI/PID 等按实际模型明确定义 |
+| UR-01 | 滤波反馈及 RoCoF | $P_{\mathrm{filt}}$、$Q_{\mathrm{filt}}$、$U_{\mathrm{filt}}$、$f_{\mathrm{filt}}$、$\dot f_{\mathrm{filt}}$ | 本章相应字段定义、3-4 |
+| UR-01 | 事件基准、AGC 增量和混合系数 | $P_0$、$Q_0$、$P_{\mathrm{AGC},0}$、$\Delta P_{\mathrm{AGC}}$、$k_{\mathrm{AGC,set}}$、$k_{\mathrm{AGC}}$ | 本章相应字段定义、3-5 |
+| UR-01 | 参考值、控制偏差及控制器关键状态 | $P_{\mathrm{ref}}$、$Q_{\mathrm{ref}}$、$e_P$、$e_Q$、$\Delta P$、$\Delta Q$、$\mathcal L$ | `p_ref` / `q_ref` / `e_p` / `e_q` / `delta_p` / `delta_q` / `controller_state`；PI/PID 等按实际模型明确定义 |
 | UR-01 | 控制律参数及方向 | $K_{p,P},K_{p,\mathrm{PFR}},K_U,K_{QU},K_J,\sigma$ | 本章相应字段定义；其他已选控制律参数按其契约 |
-| UR-01 | 电厂控制目标及有效性 | $P_{\mathrm{ctrl}},Q_{\mathrm{ctrl}},b_{P,\mathrm{ctrl,valid}},b_{Q,\mathrm{ctrl,valid}}$ | `p_ctrl` / `q_ctrl` / `p_ctrl_valid` / `q_ctrl_valid` |
+| UR-01 | 电厂控制目标及有效性 | $P_{\mathrm{ctrl}}$、$Q_{\mathrm{ctrl}}$、$b_{P,\mathrm{ctrl,valid}}$、$b_{Q,\mathrm{ctrl,valid}}$ | `p_ctrl` / `q_ctrl` / `p_ctrl_valid` / `q_ctrl_valid` |
 | UR-02 | 参与设备集合及非参与预计贡献 | $\mathcal A_P,\mathcal A_Q,P_{\mathrm{fixed}},Q_{\mathrm{fixed}}$ | 本章相应字段定义、3-5 |
-| UR-02 | 总待分配目标、总能力边界、可行目标 | $P_{\mathrm{alloc}},Q_{\mathrm{alloc}},P_{\mathrm{alloc,min}},P_{\mathrm{alloc,max}},Q_{\mathrm{alloc,min}},Q_{\mathrm{alloc,max}},P_{\mathrm{alloc,feas}},Q_{\mathrm{alloc,feas}}$ | 本章相应字段定义 及 `p_alloc_min/max`、`q_alloc_min/max`（电厂字段） |
-| UR-02 | 调节方向、分配策略、待分配增量 | $m_{\mathrm{direction}},m_{\mathrm{strategy}},\Delta P_{\mathrm{alloc}},\Delta Q_{\mathrm{alloc}}$ | `direction` / `strategy` / `delta_p_alloc` / `delta_q_alloc` |
+| UR-02 | 总待分配目标、总能力边界、可行目标 | $P_{\mathrm{alloc}}$、$Q_{\mathrm{alloc}}$、$P_{\mathrm{alloc,min}}$、$P_{\mathrm{alloc,max}}$、$Q_{\mathrm{alloc,min}}$、$Q_{\mathrm{alloc,max}}$、$P_{\mathrm{alloc,feas}}$、$Q_{\mathrm{alloc,feas}}$ | 本章相应字段定义 及 `p_alloc_min/max`、`q_alloc_min/max`（电厂字段） |
+| UR-02 | 调节方向、分配策略、待分配增量 | $m_{\mathrm{direction}}$、$m_{\mathrm{strategy}}$、$\Delta P_{\mathrm{alloc}}$、$\Delta Q_{\mathrm{alloc}}$ | `direction` / `strategy` / `delta_p_alloc` / `delta_q_alloc` |
 | UR-02 | 求解关键量（适用时） | $k,\lambda,J,J_k,\eta,\mathcal A_P^{(k)},\mathcal A_Q^{(k)}$ | 本章相应字段定义；记录最终迭代及求解状态，不要求传输全部内部迭代历史 |
 | UR-02 | 未满足功率 | $\Delta P_{\mathrm{remain}},\Delta Q_{\mathrm{remain}}$ | `delta_p_remain` / `delta_q_remain` |
 
-**② 单机控制输入。** 每台设备必须返回该轮算法实际使用的完整 $\mathcal D_i$ 及其生效配置引用 $\mathcal K_i$，不得仅返回几个功率字段。采用 3.1.4.1 本章相应字段定义、4-15、4-16 和本章相应字段定义 的完整类型化字段定义，继承字段名、符号、单位和可选性。以下按主题列出强制覆盖范围，本章相应字段定义～4-16 的逐字段清单为规范性组成部分。
+**② 单机控制输入。** 每台设备必须返回该轮算法实际使用的完整 $\mathcal D_i$ 及其生效配置引用 $\mathcal K_i$，不得仅返回几个功率字段。
+
+采用 3.1.4.1 本章相应字段定义、4-15、4-16 和本章相应字段定义 的完整类型化字段定义，继承字段名、符号、单位和可选性。
+
+以下按主题列出强制覆盖范围，本章相应字段定义～4-16 的逐字段清单为规范性组成部分。
 
 <p class="table-caption">表 7-11 单机控制输入覆盖范围</p>
 
 | 数据组 | 数学符号及内容 | 来源 |
 |---|---|---|
-| 身份、配置及映射 | $d_{i,\mathrm{id}},d_{i,\mathrm{type}},d_{i,\mathrm{model}},\mathcal K_i,\mathcal M_{i,\mathrm{point}},\mathcal M_{i,\mathrm{cmd}}$；额定量、策略、固定与待机值、样板机、设备模型参数 | 本章相应字段定义；实际使用的配置闭包及全局 Hash |
-| 全部适用实时输入 | $P_{i,\mathrm{meas}},Q_{i,\mathrm{meas}},S_{i,\mathrm{meas}},U_{i,\mathrm{meas}},I_{i,\mathrm{meas}},\cos\varphi_{i,\mathrm{meas}},P_{i,\mathrm{fb}},Q_{i,\mathrm{fb}}$；报告能力、降额、运行／通信／控制状态、风速、桨距、转速、辐照、温度、SOC、SOH、充放电能力 | 本章相应字段定义 全字段；不适用字段保持缺失 |
-| 派生状态与能力 | $\mathcal D_i,P_{i,\mathrm{filt}},Q_{i,\mathrm{filt}},P_{i,\mathrm{th}},P_{i,\mathrm{avail}},P_{i,\min},P_{i,\max},Q_{i,\min},Q_{i,\max},S_{i,\max},R_{i,P},R_{i,Q}$；权限、限制、有效性、诊断、物理投影、同时可行区间和运行可能区间 | 本章相应字段定义、本章相应字段定义 全字段 |
-| 数据属性 | $t_{i,j,\mathrm{meas}},q_{i,j,\mathrm{data}},b_{i,j,\mathrm{valid}},t_{i,\mathrm{state}}$ | 测点级时标、质量及有效性、实际采用的设备状态发布时间 |
+| 身份、配置及映射 | $d_{i,\mathrm{id}}$、$d_{i,\mathrm{type}}$、$d_{i,\mathrm{model}}$、$\mathcal K_i$、$\mathcal M_{i,\mathrm{point}}$、$\mathcal M_{i,\mathrm{cmd}}$；额定量、策略、固定与待机值、样板机、设备模型参数 | 本章相应字段定义；实际使用的配置闭包及全局 Hash |
+| 全部适用实时输入 | $P_{i,\mathrm{meas}}$、$Q_{i,\mathrm{meas}}$、$S_{i,\mathrm{meas}}$、$U_{i,\mathrm{meas}}$、$I_{i,\mathrm{meas}}$、$\cos\varphi_{i,\mathrm{meas}}$、$P_{i,\mathrm{fb}}$、$Q_{i,\mathrm{fb}}$；报告能力、降额、运行／通信／控制状态、风速、桨距、转速、辐照、温度、SOC、SOH、充放电能力 | 本章相应字段定义 全字段；不适用字段保持缺失 |
+| 派生状态与能力 | $\mathcal D_i$、$P_{i,\mathrm{filt}}$、$Q_{i,\mathrm{filt}}$、$P_{i,\mathrm{th}}$、$P_{i,\mathrm{avail}}$、$P_{i,\min}$、$P_{i,\max}$、$Q_{i,\min}$、$Q_{i,\max}$、$S_{i,\max}$、$R_{i,P}$、$R_{i,Q}$；权限、限制、有效性、诊断、物理投影、同时可行区间和运行可能区间 | 本章相应字段定义、本章相应字段定义 全字段 |
+| 数据属性 | $t_{i,j,\mathrm{meas}}$、$q_{i,j,\mathrm{data}}$、$b_{i,j,\mathrm{valid}}$、$t_{i,\mathrm{state}}$ | 测点级时标、质量及有效性、实际采用的设备状态发布时间 |
 | 运行使能及执行历史 | $b_{i,P,\mathrm{run}},b_{i,Q,\mathrm{run}},\mathcal E_i$ | 本轮有效遥控状态及算法实际使用的在途指令记录 |
 
 **③ 单机计算中间量与输出。** 所有设备均有记录，未参与设备必须报告原因。设备级输出不得用全场汇总替代；一个通道未计算时不能以另一通道的历史数据冒充该轮结果。
@@ -2445,9 +2712,9 @@ Watch 业务响应 $\mathcal Z$ 经 `WatchFrame.data` 分 Topic 传递强类型�
 | 参与分配标志 | $b_{i,P,\mathrm{alloc}},b_{i,Q,\mathrm{alloc}}$ | `p_participates` / `q_participates` |
 | 特殊机组处置及非参与原因 | $m_{i,\mathrm{alloc}},e_{i,\mathrm{alloc}}$ | `allocation_disposition` / `allocation_diagnostics`（按通道） |
 | 非参与预计功率贡献 | $P_{i,\mathrm{fixed}},Q_{i,\mathrm{fixed}}$ | `p_fixed` / `q_fixed` |
-| 有效分配边界 | $P_{i,\mathrm{alloc,min}},P_{i,\mathrm{alloc,max}},Q_{i,\mathrm{alloc,min}},Q_{i,\mathrm{alloc,max}}$ | 本章相应字段定义 |
+| 有效分配边界 | $P_{i,\mathrm{alloc,min}}$、$P_{i,\mathrm{alloc,max}}$、$Q_{i,\mathrm{alloc,min}}$、$Q_{i,\mathrm{alloc,max}}$ | 本章相应字段定义 |
 | 分配基准及增量 | $P_{i,\mathrm{base}},Q_{i,\mathrm{base}},\Delta P_i,\Delta Q_i$ | 本章相应字段定义、3-5 |
-| 双向调节余量 | $H_{i,P,\mathrm{up}},H_{i,P,\mathrm{down}},H_{i,Q,\mathrm{up}},H_{i,Q,\mathrm{down}}$ | 本章相应字段定义 |
+| 双向调节余量 | $H_{i,P,\mathrm{up}}$、$H_{i,P,\mathrm{down}}$、$H_{i,Q,\mathrm{up}}$、$H_{i,Q,\mathrm{down}}$ | 本章相应字段定义 |
 | 实际权重及权重组成 | $w_i,w_i^{[k]}$ | `weight` / `weight_components`，按通道及方向 |
 | 实际优先级 | $n_{i,\mathrm{priority}}$ | `priority`，按当前方向及通道 |
 | 候选分配值 | $P_{i,\mathrm{alloc}},Q_{i,\mathrm{alloc}}$ | `p_alloc` / `q_alloc` |
@@ -2457,7 +2724,7 @@ Watch 业务响应 $\mathcal Z$ 经 `WatchFrame.data` 分 Topic 传递强类型�
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TB
+flowchart LR
     A[控制数据流] --> B[记录类型及公共属性]
     A --> C[电厂控制数据]
     A --> D[设备控制数据列表]
@@ -2495,13 +2762,27 @@ sequenceDiagram
 
 <p class="figure-caption">图 7-3 控制周期数据及异步执行更新</p>
 
-以上内部记录经 D3 发布，不要求计算任务直接调用网络接口。输入必须是该轮实际读取的数据；中间量必须来自该轮算法；不得在发布阶段重新读取 D2 最新值拼接。配置或状态更新与同槽计算时，保留实际采用的版本与原始时标。提交时额外记录最新安全复核使用的配置、状态和权限，不能替代原计算输入。记录使用有界非阻塞发布机制，慢客户端不得阻塞控制循环；发生缺口时由 Common.Watch 按公共消息报告已知丢失量或未知计数，必要时结束订阅，不允许无界积压。无客户端时不要求序列化订阅消息；控制所需的正常运行记录仍须保留。订阅属于实时监控，不承诺历史回放或无损持久化归档。
+以上内部记录经 D3 发布，不要求计算任务直接调用网络接口。输入必须是该轮实际读取的数据；中间量必须来自该轮算法；不得在发布阶段重新读取 D2 最新值拼接。
 
-**（6）权限与服务指标。** 通用管理查询、配置 Reload、遥控、遥调、订阅分别按统一鉴权策略授权；订阅应检查设备范围，不能通过单机订阅取得未授权单机数据。完整配置查询不泄露令牌。服务状态与设备通信、控制状态独立。通用指标至少包含 UR-01 计算耗时／无效输入、UR-02 分配耗时／不可行或超时、UR-03 数据过期／有效与可控设备数量、UR-04 提交／受理／执行成功率及未完成数量、UR-05 RPC 延迟／配置加载失败／订阅缺口、外部依赖健康状态。沿用 CommonService 的 Metric/Event/Diagnose 类型；统计窗口、量纲及分母明确，不将未完成指令计为执行成功。
+配置或状态更新与同槽计算时，保留实际采用的版本与原始时标。提交时额外记录最新安全复核使用的配置、状态和权限，不能替代原计算输入。
+
+记录使用有界非阻塞发布机制，慢客户端不得阻塞控制循环；发生缺口时由 Common.Watch 按公共消息报告已知丢失量或未知计数，必要时结束订阅，不允许无界积压。
+
+无客户端时不要求序列化订阅消息；控制所需的正常运行记录仍须保留。订阅属于实时监控，不承诺历史回放或无损持久化归档。
+
+**（6）权限与服务指标。** 通用管理查询、配置 Reload、遥控、遥调、订阅分别按统一鉴权策略授权；订阅应检查设备范围，不能通过单机订阅取得未授权单机数据。
+
+完整配置查询不泄露令牌。服务状态与设备通信、控制状态独立。通用指标至少包含 UR-01 计算耗时／无效输入、UR-02 分配耗时／不可行或超时、UR-03 数据过期／有效与可控设备数量、UR-04 提交／受理／执行成功率及未完成数量、UR-05 RPC 延迟／配置加载失败／订阅缺口、外部依赖健康状态。
+
+沿用 CommonService 的 Metric/Event/Diagnose 类型；统计窗口、量纲及分母明确，不将未完成指令计为执行成功。
 
 ### 7.2.1 专用接口完整 Protobuf 目标契约与字段校验
 
-本节冻结 EnergyManager 六项专用 Unary RPC，以及由 Common.Watch 引用的业务强类型消息的字段号、枚举及归属。所有公共消息仍引用 `contracts/common.proto`，不得复制 `CommonService` 和 `GetService*` 类型。数值在进入算法前转换至第三章统一单位；`optional` 表示字段存在性，不以默认 `0` 代表“没有测量”。
+本节冻结 EnergyManager 六项专用 Unary RPC，以及由 Common.Watch 引用的业务强类型消息的字段号、枚举及归属。
+
+所有公共消息仍引用 `contracts/common.proto`，不得复制 `CommonService` 和 `GetService*` 类型。
+
+数值在进入算法前转换至第三章统一单位；`optional` 表示字段存在性，不以默认 `0` 代表“没有测量”。
 
 ```protobuf
 syntax = "proto3";
@@ -2962,11 +3243,11 @@ message ControlExecutionWatchFilter {
 | `CommandItemExecution.message` (6) | `string` | — | 脱敏诊断信息；不能代替结构化结果/状态 |
 | `CommandItemExecution.observed_at` (7) | `google.protobuf.Timestamp` | UTC Timestamp | 保留真实 UTC 时标；不得以封装发送时刻代替采样/计算时刻 |
 | `CommandItemExecution.io_settled` (8) | `bool` | — | Commander 单条原生 I/O 可信收敛标志；即使 true 也不代表物理功率达标，false 时禁止依据已受理响应释放安全隔离 |
-| `CommandItemExecution.outcome` (9) | `string` | — | 保留 Commander 封闭的 CONFIRMED_SUCCESS/CONFIRMED_FAILURE/UNKNOWN/NOT_SENT 结果类别；与 state、progress 及 io_settled 分离 |
+| `CommandItemExecution.outcome` (9) | `string` | — | 保留 Commander 封闭的 CONFIRMED_SUCCESS/CONFIRMED_FAILURE/UNKNOWN/NOT_SENT 结果类别；与 state、progress 及 `io_settled` 分离 |
 | `CommandItemExecution.dispatched_at` (10) | `google.protobuf.Timestamp` | UTC | 透传 Commander 命令结果同名字段，无证据保持缺失 |
 | `CommandExecutionUpdate.cycle_id` (1) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `CommandExecutionUpdate.request_id` (2) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
-| `CommandExecutionUpdate.items` (3) | `repeated CommandItemExecution` | — | 逐命令真实进展，稳定匹配 command_id、device_id 与通道；有界列表；按声明用途验证重复和对象授权 |
+| `CommandExecutionUpdate.items` (3) | `repeated CommandItemExecution` | — | 逐命令真实进展，稳定匹配 `command_id`、`device_id` 与通道；有界列表；按声明用途验证重复和对象授权 |
 | `CommandExecutionUpdate.progress` (4) | `CommandProgress` | — | 按第 1、7、8 章封闭值域，区别受理、执行、UNKNOWN、资源结束 |
 | `CommandExecutionUpdate.observed_at` (5) | `google.protobuf.Timestamp` | UTC Timestamp | 保留真实 UTC 时标；不得以封装发送时刻代替采样/计算时刻 |
 | `CommandExecutionUpdate.error_code` (6) | `string` | — | 稳定受控诊断/拒绝原因；不得掩盖 UNKNOWN、未执行或权限拒绝 |
@@ -3008,10 +3289,15 @@ message ControlExecutionWatchFilter {
 | 服务调度 | 服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 |
 | 观测流 | `sequence` 在**每条订阅流**内单调递增；FARM 与 DEVICE 过滤不造成虚假 Gap，重连建立新流并重新计数，不承诺连续历史序号；公共 Gap 由 `WatchFrame.gap` 报告已知丢失条数和原因，流序号以 `WatchFrame.sequence` 为准；未知计数时 `count_known=false` |
 | 设备状态 | `DeviceCycleState` 的逐项 `SampledValue` 字段及 `model_specific_inputs` 表达该轮实际输入，按第 1.1.3 节 UR-03 完整变量清单逐点展开；字段缺席与 `SampledValue.valid=false` 均不得等同数值 0，不能只回传汇总功率 |
-| 分配与执行 | `DeviceAllocation` 缺失某通道设定值表示无指令；`CommandItemExecution` 保证每条 command_id 与 device_id、通道和状态一一对应，不能用两个无约束数组按位置拼接；`CommandExecutionUpdate` 的结果属于 Commander 观测，不等于独立物理实测达到设定值 |
+| 分配与执行 | `DeviceAllocation` 缺失某通道设定值表示无指令；`CommandItemExecution` 保证每条 `command_id` 与 `device_id`、通道和状态一一对应，不能用两个无约束数组按位置拼接；`CommandExecutionUpdate` 的结果属于 Commander 观测，不等于独立物理实测达到设定值 |
 
-**字段一致性：**表 7-16、表 7-17 中的消息名和概念由上面的 Protobuf 定义规范化；其中公共 Watch 消息的字段号绝不由本模块重新分配；生成时以本节字段号为单一依据。`NamedSample.name` 使用第 1 章业务字段唯一键，不允许同一周期用不同单位或别名指代同一量。`SampledValue.value` 复用 Common 的 `ScalarValue`，保留布尔、整数、浮点、文本和 bytes 的原始类型；消息字段未设置表示缺失，`valid=false` 时不得将默认数字视为有效测量。
+**字段一致性：**表 7-16、表 7-17 中的消息名和概念由上面的 Protobuf 定义规范化；其中公共 Watch 消息的字段号绝不由本模块重新分配；
 
+生成时以本节字段号为单一依据。`NamedSample.name` 使用第 1 章业务字段唯一键，不允许同一周期用不同单位或别名指代同一量。
+
+`SampledValue.value` 复用 Common 的 `ScalarValue`，保留布尔、整数、浮点、文本和 bytes 的原始类型；
+
+消息字段未设置表示缺失，`valid=false` 时不得将默认数字视为有效测量。
 
 ## 7.3 公共接口实现和错误映射
 
@@ -3031,7 +3317,9 @@ message ControlExecutionWatchFilter {
 | 订阅缓冲上限 | $n_{\mathrm{buffer,max}}$ | `stream_buffer_size` | 服务 | int | 正整数；按周期及负载验证 | 有界，不阻塞计算 |
 | 最大并发订阅数 | $n_{\mathrm{sub,max}}$ | `max_subscriptions` | 服务 | int | 正整数；按容量验证 | 防止资源耗尽 |
 
-通用鉴权、日志和启动机制遵循 wind-hub 总体设计。UR-01～UR-04 已定义的业务配置不重复定义。新增参数未确定通用数值默认值时按实际负载、设备契约和投运要求整定。Configuration Service 的目标设计已将 EnergyManager 的 ServiceType=7、配置 oneof=16、五张源表和五个 View 定义为目标设计；EnergyManager 不增加额外配置存储。
+通用鉴权、日志和启动机制遵循 wind-hub 总体设计。UR-01～UR-04 已定义的业务配置不重复定义。新增参数未确定通用数值默认值时按实际负载、设备契约和投运要求整定。
+
+Configuration Service 的目标设计已将 EnergyManager 的 ServiceType=7、配置 oneof=16、五张源表和五个 View 定义为目标设计；EnergyManager 不增加额外配置存储。
 
 ### 7.3.1 专用 RPC 消息结构
 
@@ -3042,12 +3330,11 @@ message ControlExecutionWatchFilter {
 | RPC | 请求消息及字段 | 响应消息及字段 | 必须区分的业务语义 |
 |---|---|---|---|
 | `SetControlEnabled` | `SetControlEnabledRequest`：`request_id:string`、`scope:ControlScope`、`control_mode:ControlMode`（按范围适用）、`device_id:string`（按范围适用）、`channel:ControlChannel`、`enabled:bool` | `SetControlEnabledResponse`：`request_id:string`、`accepted:bool`、`effective_enabled:bool`、`error_code:string`、`message:string`、`processed_at:Timestamp` | 仅改变运行许可；设备不立即执行物理动作 |
-| `SetControlTarget` | `SetControlTargetRequest`：`request_id:string`、`control_mode:ControlMode`、可选 `device_id:string`、`release:bool`、`target:ControlTarget`（强类型 oneof）、`event_id:string`、`action_active:bool`、`target_timestamp:Timestamp`、`expires_at:Timestamp` | `SetControlTargetResponse`：`request_id:string`、`accepted:bool`、`target_valid:bool`、`error_code:string`、`message:string`、`processed_at:Timestamp`、`accepted_target:ControlTarget` | 目标受理≠被选用≠指令受理≠执行成功 |
+| `SetControlTarget` | `SetControlTargetRequest`：`request_id:string`、`control_mode:ControlMode`、可选 `device_id:string`、`release:bool`、`target:ControlTarget`（强类型 oneof）、`event_id:string`、`action_active:bool`、`target_timestamp:Timestamp`、`expires_at:Timestamp` | `SetControlTargetResponse`：`request_id:string`、`accepted:bool`、`target_valid:bool`、`error_code:string`、`message:string`、`processed_at:Timestamp`、`accepted_target:ControlTarget` | 目标受理不等于被选用不等于指令受理不等于执行成功 |
 | StartTrial | TrialStart，含请求、风场、方案、配置摘要、过期时间和确认设备集合 | TrialStatus | 实际对象与确认集合不符时拒绝，受理后仍须等待进入条件 |
 | AbortTrial | TrialAbort，含请求、风场、试验和原因 | TrialStatus | 中止受理后核对退出及恢复状态 |
 | ListTrialRounds | TrialPageRequest，风场、可选试验、页长与游标 | TrialPage | 已授权试验摘要及轮次，固定读取快照 |
 | GetTrial | TrialLookup，按风场和试验 ID 或启动请求 ID 查询 | TrialStatus | 只读查证，未查得不得推断从未执行 |
-
 
 <p class="table-caption">表 7-17 专用枚举与流记录结构</p>
 
@@ -3061,8 +3348,6 @@ message ControlExecutionWatchFilter {
 | `WatchGap`（Common） | `lost_count`、`count_known`、`reason` | 不再在 EnergyManager Proto 重复定义公共缺口结构 |
 
 `ControlCalculationRecord`、`AllocationCycleRecord` 与 `CommandExecutionUpdate` 的字段号及类型以第 7.2.1 节正式 Proto 为准，前文场站、设备和异步状态表定义业务语义；同一周期快照不可被迟到的执行结果原地修改。完整字段号由本设计第 7.2.1 节的正式目标 Proto 冻结，禁止在 Common 中定义业务专有消息。`ControlMode`、实际出力状态和控制来源的枚举与第三章的封闭业务值域一致。
-
-
 
 ### 7.3.2 EnergyManager 运行配置 Protobuf 结构
 
@@ -3155,10 +3440,16 @@ message EnergyControlLawParams {
   string anti_windup_policy = 7;
 }
 // 启动许可仅收紧持久化授权；默认 false，不恢复上次运行遥控状态。
+enum FarmPowerSource {
+  GRADIENT = 0;
+  MEASUREMENT = 1;
+  SUM = 2;
+}
 message EnergyStartupControlPolicy {
   bool service_enabled = 1;
   repeated EnergyStartupModeAuthorization modes = 2;
   repeated EnergyStartupDeviceAuthorization devices = 3;
+  FarmPowerSource farm_power_source = 4;
 }
 message EnergyStartupModeAuthorization {
   ControlMode mode = 1;
@@ -3201,6 +3492,8 @@ message EnergyControlModeOptions {
   EnergyPfrTargetBias pfr_target_bias = 22;
   EnergyPfrTargetRateLimit pfr_target_rate_limit = 23;
   optional double internal_reference_voltage_v = 24; // PVR internal droop only
+  optional double internal_reference_frequency_hz = 25;
+  optional double internal_droop_kw_per_hz = 26;
 }
 enum EnergyPfrBiasKind {
   ENERGY_PFR_BIAS_UNSPECIFIED = 0;
@@ -3397,10 +3690,10 @@ message EnergyPointBinding {
 | `control_modes[]` | §8.1、§9.2 | 模式配置按 `mode` 唯一；AGC、AVC、PFR、INR、PVR 的有效来源/目标类型/控制律需交叉校验；仅适用模式的专属参数可有意义 |
 | `allocation_policies[]` | §8.2、§9.2 | 模式、通道、方向唯一且完整，按策略验证参数与求解器 |
 | `device_bindings[]` | §8.3、§9.2 | 设备 ID 必须引用现有设备，且与同一 `farm_id`、设备模型及策略一致；设备原始权威字段不得在此复制 |
-| `point_bindings[]` | §8.3、§8.4 | 按 (scope, device_id, point_role, channel) 唯一；FARM 不需要设备 ID，DEVICE 必需设备 ID；质量、单位、源时标和控制点修订均逐点校验；`commander_point_id` 只用于实际可写控制角色 |
-| trial_plans[] | §8.10 | 计划标识唯一，按风场验证对象、进入条件、重复次数与参数范围。无计划时禁止主动试验 |
+| `point_bindings[]` | §8.3、§8.4 | 按 (scope, `device_id`, `point_role`, channel) 唯一；FARM 不需要设备 ID，DEVICE 必需设备 ID；质量、单位、源时标和控制点修订均逐点校验；`commander_point_id` 只用于实际可写控制角色 |
+| `trial_plans`[] | §8.10 | 计划标识唯一，按风场验证对象、进入条件、重复次数与参数范围。无计划时禁止主动试验 |
 
-**扩展参数规则：**能力、理论功率、命令语义、PFR 目标以及 LP/QP 优化由本节强类型字段直接定义，不再使用无解析对象的字符串模型 ID。`filter_type`、`anti_windup_policy` 只接受受控枚举值；未知或不支持的模型必须拒绝。以上是正式目标 Proto 而非当前生产实现状态，已删除字段的原编号及名称必须 `reserved`。
+**扩展参数规则：**能力、理论功率、命令语义、PFR 目标以及 LP/QP 优化由本节强类型字段直接定义，不使用无解析对象的字符串模型 ID。`filter_type`、`anti_windup_policy` 只接受受控枚举值；未知或不支持的模型必须拒绝。停用字段的编号及名称必须 `reserved`。
 
 <p class="table-caption">表 7-19 EnergyManager 运行配置 DTO 全字段及装配约束</p>
 
@@ -3414,7 +3707,7 @@ message EnergyPointBinding {
 | `EnergyManagerRuntimeConfig.allocation_policies` (6) | `repeated EnergyAllocationPolicyOptions` | — | 有界列表；按声明用途验证重复和对象授权 |
 | `EnergyManagerRuntimeConfig.device_bindings` (7) | `repeated EnergyDeviceBinding` | — | 有界列表；按声明用途验证重复和对象授权 |
 | `EnergyManagerRuntimeConfig.point_bindings` (8) | `repeated EnergyPointBinding` | — | 有界列表；按声明用途验证重复和对象授权 |
-| `EnergyManagerRuntimeConfig.trial_plans` (9) | `repeated TrialPlan` | — | 按 plan_id 唯一，同场展开冻结对象，空集禁用试验，字段约束见 §8.10 |
+| `EnergyManagerRuntimeConfig.trial_plans` (9) | `repeated TrialPlan` | — | 按 `plan_id` 唯一，同场展开冻结对象，空集禁用试验，字段约束见 §8.10 |
 | `EnergyManagerServiceOptions.bind_host` (1) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyManagerServiceOptions.port` (2) | `uint32` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyManagerServiceOptions.redis_endpoint` (3) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
@@ -3430,6 +3723,7 @@ message EnergyPointBinding {
 | `EnergyStartupControlPolicy.service_enabled` (1) | `bool` | — | 整体启动许可，默认 false；只有持久化配置、真实设备控制权和安全恢复门禁同时允许时才可开启 |
 | `EnergyStartupControlPolicy.modes` (2) | `repeated EnergyStartupModeAuthorization` | — | 已声明模式的启动许可无重复且有界；未列模式默认禁用，不能越过模式持久授权 |
 | `EnergyStartupControlPolicy.devices` (3) | `repeated EnergyStartupDeviceAuthorization` | — | 已声明设备/通道的启动许可无重复且有界；未列对象默认禁用；对无权对象整份候选拒绝 |
+| `EnergyStartupControlPolicy.farm_power_source` (4) | `FarmPowerSource` | — | 默认梯度，按第 8 章逐轴选源，未知枚举拒绝 |
 | `EnergyStartupModeAuthorization.mode` (1) | `ControlMode` | — | 已支持的模式且不为 UNSPECIFIED，必须有相应持久化授权 |
 | `EnergyStartupModeAuthorization.enabled` (2) | `bool` | — | 是否允许该模式在完成重启安全校验后启动，不得扩展持久许可 |
 | `EnergyStartupDeviceAuthorization.device_id` (1) | `string` | — | 非空且归属当前 Farm 的已配置设备 ID，不能跨设备或复用旧控制权 |
@@ -3497,39 +3791,81 @@ message EnergyPointBinding {
 | `EnergyPointBinding.unit` (7) | `string` | — | 工程单位与 PointBinding/控制律一致；不进行隐式量纲转换 |
 | `EnergyPointBinding.valid_for_s` (8) | `double` | s | 有限且按本参数的正时长/安全预算约束 |
 | `EnergyPointBinding.expected_commander_revision` (9) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
-| `EnergyPointBinding.scope` (10) | `string` | — | 仅 FARM/DEVICE；必须与源表一致，FARM 不携带 device_id、DEVICE 必须携带 device_id |
+| `EnergyPointBinding.scope` (10) | `string` | — | 仅 FARM/DEVICE；必须与源表一致，FARM 不携带 `device_id`、DEVICE 必须携带 `device_id` |
 | `EnergyPointBinding.channel` (11) | `ControlChannel` | — | 与源表 channel 一致，P/Q/BOTH 合法；可写点只能 P 或 Q，BOTH 仅用于有效测量角色 |
 | `EnergyControlModeOptions.pfr_target_bias` (22) | `EnergyPfrTargetBias` | — | 仅 PFR；NONE 值零，ADD 单位 kW，MULTIPLY 无量纲，值必须有限 |
-| `EnergyControlModeOptions.pfr_target_rate_limit` (23) | `EnergyPfrTargetRateLimit` | kW | 仅 PFR；1/10 分钟上下调限制非负有限，min_sample_interval_s 正有限；缺失为禁用 |
+| `EnergyControlModeOptions.pfr_target_rate_limit` (23) | `EnergyPfrTargetRateLimit` | kW | 仅 PFR；1/10 分钟上下调限制非负有限，`min_sample_interval_s` 正有限；缺失为禁用 |
 | `EnergyControlModeOptions.internal_reference_voltage_v` (24) | `optional double` | V | 仅 INTERNAL 来源的 PVR 有效；严格正有限；INR INTERNAL 使用滤波后 RoCoF，不得携带电压基准 |
+| `EnergyControlModeOptions.internal_reference_frequency_hz` (25) | `optional double` | Hz | 内部频率响应的参考频率，按适用模式校验 |
+| `EnergyControlModeOptions.internal_droop_kw_per_hz` (26) | `optional double` | kW/Hz | 内部调频增益，频差和功率须服从通道方向与限幅 |
 | `EnergyControlModeOptions.filter` (7) | `EnergySignalFilterOptions` | 原信号单位 | INTERNAL 动作以滤波后信号判断，activation/release 阈值必须构成合法滞回，严禁猜测动作方向 |
 | `EnergyOptimizationOptions.objective` (7) | `EnergyOptimizationObjective` | — | 仅三个已冻结基础目标；UNSPECIFIED 拒绝 |
 | `EnergyOptimizationOptions.solver` (8) | `EnergyOptimizationSolver` | — | 最小绝对调整量用 LP，平方调整量和负荷率均衡用 QP；必须与实际实现匹配 |
 | `EnergyOptimizationOptions.target_loading_ratio` (9) | `optional double` | — | 仅负荷率均衡使用；有限，且要求所有参与设备具有可信正额定容量 |
 | `EnergyOptimizationOptions.objective_weights` (5) | `repeated double` | — | 三种基础目标必须为空，不隐式支持多目标 |
 | `EnergyAllocationPolicyOptions.weight_components` (16) | `repeated EnergyBasisWeight` | — | mixed 时非空，basis 唯一，系数非负有限且和为 1；非 mixed 必须为空 |
-| `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions` | kW/kvar/kVA | 可控设备必配，物理区间有序、有限；圆域 S_max 正且已证明适用，预留和额定/变化率按设备契约校验 |
+| `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions` | kW/kvar/kVA | 可控设备必配，物理区间有序、有限；圆域 `S_max` 正且已证明适用，预留和额定/变化率按设备契约校验 |
 | `EnergyDeviceBinding.power_model` (15) | `EnergyPowerModelOptions` | 按模型 | 风机曲线至少两个严格递增速度节点且非负功率；光伏参考值、温度范围和功率限制有效；不适用不得伪造 |
 | `EnergyDeviceBinding.command_p` (16) | `EnergyCommandChannelOptions` | kW | 可写 P 通道必配；跟踪及限发上限不能混用；测量位置和转换必须验证；释放限发值需现场验证并处于声明指令边界内 |
-| `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；当前仅允许已验证的 POWER_TRACKING，不接受有功限发语义 |
+| `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；当前仅允许已验证的 `POWER_TRACKING`，不接受有功限发语义 |
 | `EnergyDeviceBinding.device_type` (18) | `string` | — | 由 Configuration 按 `inst_device.model_id → dev_model.device_type` 同事务投影；非空且与权威型号一致，不得由 EnergyManager 猜测设备类型 |
 | 历史保留字段 | `reserved` | — | 模式 19–21、策略 6、优化 1/2/6、设备 11–13 的字段号和名称不得复用 |
 
 ### 7.3.3 设备模型与执行映射的权威来源
 
-**强类型配置闭包。** `EnergyDeviceBinding.device_type` 为 Configuration 从 `dev_model.device_type` 的权威投影，不得根据型号名称、功率模型或点位推断。`EnergyDeviceBinding` 的 `model_id`、`farm_id` 仍严格引用 Configuration 权威 `dev_model` 与 `inst_device`；不推测 `dev_model` 存在额定功率或能力曲线。每设备附加能力、理论功率与命令语义的唯一配置参数归属 `serv_energy_manager_device.options`（类型化 `EnergyDeviceBinding` Protobuf BLOB），不复制设备的身份、网络、点表及 Farm 关系。Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLOB 并装配 `EnergyManagerRuntimeConfig`，返回全局 `config_hash`；EnergyManager 仅从 RPC 消费，不能直接查表。
+**强类型配置闭包。** `EnergyDeviceBinding.device_type` 为 Configuration 从 `dev_model.device_type` 的权威投影，不得根据型号名称、功率模型或点位推断。
 
-**物理可行域。** `capability` 的矩形模型必须有厂家保证整个矩形同时 P/Q 可行；圆形模型必须有经验证的 `s_max_kva`，并按 §8.3 和能力策略计算。同时可行区间仍在每轮动态与实时上报能力、运行权限、SOC/温度及数据有效期取交集，不能直接把额定容量视为动态可控余量。物理数值为 kW/kvar/kVA，功率上下限有限有序，预留和动态变化率不得超出已验证的模型边界。缺少可控设备的模型时不得 READY。
+`EnergyDeviceBinding` 的 `model_id`、`farm_id` 仍严格引用 Configuration 权威 `dev_model` 与 `inst_device`；
 
-**理论功率。** 风机曲线节点按风速严格递增，功率非负，`contains_internal_derating` 明示是否已含内部降额；不得重复降额。光伏模型需要正的参考功率、参考辐照度、交流限值、有效温度区间和有限温度系数。仅风机、光伏且实际启用理论功率计算时装配对应 `power_model`；储能及 SVG 无对应已定义模型时留空，不允许冒用其他类型。超过模型校准范围的输入不可用，不能返回虚假零值。
+不推测 `dev_model` 存在额定功率或能力曲线。每设备附加能力、理论功率与命令语义的唯一配置参数归属 `serv_energy_manager_device.options`（类型化 `EnergyDeviceBinding` Protobuf BLOB），不复制设备的身份、网络、点表及 Farm 关系。
 
-**命令点与功率语义。** `command_p/command_q` 声明命令语义、测量位置、经过标定的尺度/偏置；实际 `commander_point_id`、`business_point_id`、`expected_commander_revision` 只从 `point_bindings` 获取。每设备每可写通道必须有且仅有一个有效控制点，提交前核对 Commander 的设备身份、点类型、单位、权限、当前修订与预期修订。限发上限不是输出功率预测，不能直接用 `P_set` 代替实测；若使用 FREE/样板机释放限发，须由 `release_setpoint` 和 `command_lower/command_upper` 明确给定安全指令区间；不能证明计量位置换算或控制点语义时，该通道禁止下发。不能凭空估算 PCC 与设备端换算。
+Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLOB 并装配 `EnergyManagerRuntimeConfig`，返回全局 `config_hash`；EnergyManager 仅从 RPC 消费，不能直接查表。
 
-**目标及优化。** PFR 偏置及 1/10 分钟变化限制由模式专属强类型字段提供，和设备爬坡率分别校核；内部频率/电压动作使用合法滤波和动作滞回阈值。优化目标仅支持 §8.2 表 8-6 前三种已定义的 LP/QP 模型，物理、安全及功率平衡约束沿用 UR-02/03，不允许自由字符串约束集或未声明成本/疲劳模型进入生产。混合权重必须显式标记 basis，不以列表顺序猜测。理论功率仅在设备实际需要该模型的控制策略启用时强制装配；非适用设备模型不得人为填写默认值。
+**物理可行域。** `capability` 的矩形模型必须有厂家保证整个矩形同时 P/Q 可行；圆形模型必须有经验证的 `s_max_kva`，并按 §8.3 和能力策略计算。
+
+同时可行区间仍在每轮动态与实时上报能力、运行权限、SOC/温度及数据有效期取交集，不能直接把额定容量视为动态可控余量。物理数值为 kW/kvar/kVA，功率上下限有限有序，预留和动态变化率不得超出已验证的模型边界。缺少可控设备的模型时不得 READY。
+
+**理论功率。** 风机曲线节点按风速严格递增，功率非负，`contains_internal_derating` 明示是否已含内部降额；
+
+不得重复降额。光伏模型需要正的参考功率、参考辐照度、交流限值、有效温度区间和有限温度系数。仅风机、光伏且实际启用理论功率计算时装配对应 `power_model`；
+
+储能及 SVG 无对应已定义模型时留空，不允许冒用其他类型。超过模型校准范围的输入不可用，不能返回虚假零值。
+
+**命令点与功率语义。** `command_p/command_q` 声明命令语义、测量位置、经过标定的尺度/偏置；实际 `commander_point_id`、`business_point_id`、`expected_commander_revision` 只从 `point_bindings` 获取。
+
+每设备每可写通道必须有且仅有一个有效控制点，提交前核对 Commander 的设备身份、点类型、单位、权限、当前修订与预期修订。
+
+限发上限不是输出功率预测，不能直接用 `P_set` 代替实测；若使用 FREE/样板机释放限发，须由 `release_setpoint` 和 `command_lower/command_upper` 明确给定安全指令区间；
+
+不能证明计量位置换算或控制点语义时，该通道禁止下发。不能凭空估算 PCC 与设备端换算。
+
+**目标及优化。** PFR 偏置及 1/10 分钟变化限制由模式专属强类型字段提供，和设备爬坡率分别校核；内部频率/电压动作使用合法滤波和动作滞回阈值。
+
+优化目标仅支持 §8.2 表 8-7 前三种已定义的 LP/QP 模型，物理、安全及功率平衡约束沿用 UR-02/03，不允许自由字符串约束集或未声明成本/疲劳模型进入生产。
+
+混合权重必须显式标记 basis，不以列表顺序猜测。理论功率仅在设备实际需要该模型的控制策略启用时强制装配；非适用设备模型不得人为填写默认值。
 
 ## 7.4 关键接口交互与异常语义
 
 专用接口返回的受理结果不代表 Commander 执行成功；Common.Watch 的业务 Topic 在有效控制周期内应关联输入快照、各设备状态、计算中间量、最终设定值和异步执行更新。调用超时或断流不得伪报成功。第三章 UR-05 异常表给出验收条件，第四章用例负责场景覆盖，第十二章负责测试证据。
+
+## 7.5 周期运行记录
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 7-20 周期运行记录</p>
+
+| Input | Output |
+|---|---|
+| `input_roles`:B[][]、`input_offsets`:i[][]、`p_target`:d、`q_target`:d、mode:I、state:d[] | `p_allocation`:d[]、`q_allocation`:d[]、`dispatch_offsets`:i[]、`dispatch_results`:B[]、`compute_us`:I |
+
+每个计算周期一次。按测点和设备分别保存相对采样时间，外部目标和不可回放状态保存原值。控制提交与结果查询解耦，未决留空。不直接向 Storage 写入周期证据，故障不改变控制状态。
+
+`input_offsets` 按场站、设备顺序逐行存储，`input_roles` 同形保存字典下标，缺失不导致后续错位。时间偏移为周期开始减样本 UTC 微秒。每行最多 32 点，设备至多 256 台。提交结果未知时留空，禁止补造协议应答。
+
+连续有功、无功绝对设定按设备和控制轴评价。保留全量计划、受理、协议写、执行和独立回读的差集。逐笔同值命中只用于诊断，按系统验收设计的时间窗与样本独占规则计算，不以覆盖后的同值证明执行。
+
+模式、使能、复位、脉冲和要求逐次确认的设备按动作逐条核对状态或事件。独立反馈必须来自有效设定值测点，不能使用写寄存器回显。执行证据不足单列，禁止推定成功。
 
 # 8. 专题技术设计
 
@@ -3538,6 +3874,8 @@ message EnergyPointBinding {
 **五模式来源与事件生命周期。** 每个模式配置唯一目标来源。工业调度经 Collector、Sink 和 Redis 进入 EM。软件设定使用 gRPC。内部响应依据真实采集的测量计算。合法来源以外的输入不得触发控制。外部投入信号只能收紧许可。AVC 的电压目标换算与内部 PVR 动作分开配置。
 
 外部调度和内部快速响应按模式互斥选择。外部目标、投入和动作来自同一装置的同批采集，内部响应使用独立并网点测量。每台机组分别绑定功率实测、调节许可及设定回读。不得以目标值代替实测。
+
+<p class="table-caption">表 8-1 控制模式与 Redis 业务输入</p>
 
 | 模式 | Redis 业务输入 | 动作与目标语义 |
 |---|---|---|
@@ -3549,7 +3887,11 @@ message EnergyPointBinding {
 
 沿用现有点角色和统一业务身份。动作、目标、有效状态须可证明来自同一来源和同一有效采样组。装置没有事件号时，以可信动作上升沿建立本次身份，连续动作沿用直至明确退出。数据断档、重启或来源变化造成身份不明时，先重新确认状态和基准。明确坏质量、撤控或冲突立即取消相应目标资格，失联按有效期退出，不得自动改用另一个来源。
 
-**抢占与恢复。** 有功 INR 优先于 PFR，PFR 优先于 AGC。无功 PVR 优先于 AVC。高优先级暂时抢占只暂停低优先级输出。仍属同一有效 PFR 事件时保留该事件的功率和 AGC 起始基准，禁止把惯量动作后的实测值作为同一事件的新起点。暂停期间仍跟踪退出、过期和权限变化。恢复前复核目标、事件、量测及能力，重新计算，禁止补发旧候选。事件真正结束后释放对应基准、限速和控制器状态。无模式可选也必须执行退出处理。
+**抢占与恢复。** 有功 INR 优先于 PFR，PFR 优先于 AGC。无功 PVR 优先于 AVC。高优先级暂时抢占只暂停低优先级输出。
+
+仍属同一有效 PFR 事件时保留该事件的功率和 AGC 起始基准，禁止把惯量动作后的实测值作为同一事件的新起点。暂停期间仍跟踪退出、过期和权限变化。
+
+恢复前复核目标、事件、量测及能力，重新计算，禁止补发旧候选。事件真正结束后释放对应基准、限速和控制器状态。无模式可选也必须执行退出处理。
 
 **反馈与隔离。** 电压换算所得无功目标采用无功反馈，独立电压反馈控制须显式声明控制量、增益及量纲。PVR 内部动作锁定有效无功基准。单一通道失效只取消相应输出，另一通道仅在联合能力、在途状态及授权均可证明安全时继续。全局身份不一致或联合约束无法证明时闭锁受影响提交。记录未选中、抢占、恢复、失效及提交前替代原因。
 
@@ -3563,11 +3905,15 @@ $$
 e_P=P_{\mathrm{AGC}}-P_{\mathrm{filt}}.
 $$
 
+<p class="formula-caption">式（8-1）AGC 有功控制偏差</p>
+
 默认采用比例控制：
 
 $$
 P_{\mathrm{ctrl}}=P_{\mathrm{filt}}+K_{p,P}e_P.
 $$
+
+<p class="formula-caption">式（8-2）AGC 比例控制目标</p>
 
 Direct 方式为 $P_{\mathrm{ctrl}}=P_{\mathrm{AGC}}$。可替换控制算法包括 Direct、P、PI、PID；算法实现必须明确其输出是绝对目标还是增量，不得在重复周期累计同一增量。PI/PID 的状态、输出反算和抗积分饱和按算法契约处理。
 
@@ -3577,11 +3923,15 @@ $$
 \Delta P_{\mathrm{AGC}}(t)=P_{\mathrm{AGC}}(t)-P_{\mathrm{AGC},0}.
 $$
 
+<p class="formula-caption">式（8-3）AGC 目标相对事件基准的增量</p>
+
 对于绝对功率目标输入，按事件起点功率基准计算标准化一次调频功率增量：
 
 $$
 \Delta P_{\mathrm{PFR}}=P_{\mathrm{PFR}}-P_0.
 $$
+
+<p class="formula-caption">式（8-4）一次调频功率增量</p>
 
 对于增量输入，直接采用经过类型、单位、事件身份及有效期校验的 `delta_p_pfr` 作为 $\Delta P_{\mathrm{PFR}}$，不得再减去 $P_0$、重复积分或重复累计。同一控制事件只能选择绝对或增量输入之一；两种来源不能混合解释。
 
@@ -3595,16 +3945,24 @@ k_{\mathrm{AGC,set}},&\text{AGC 有效且 }\Delta P_{\mathrm{AGC}}\Delta P_{\mat
 \end{cases}
 $$
 
+<p class="formula-caption">式（8-5）AGC 增量叠加系数</p>
+
 $$
 P_{\mathrm{ref}}=P_0+\Delta P_{\mathrm{PFR}}+k_{\mathrm{AGC}}\Delta P_{\mathrm{AGC}}.
 $$
+
+<p class="formula-caption">式（8-6）一次调频参考功率</p>
 
 为覆盖 dc-ems 的其余 PFR 目标模式，应额外保留以下**可选兼容计算方式**（与模式 1 互斥）：
 
 - **目标模式 0（`iCtrlFrePoint=0`）**：直接采用上位机给定的绝对 PFR 功率目标 $P_{\mathrm{PFR}}$，不作 AGC 增量叠加。此模式必须要求输入为绝对目标；如接收到仅含增量的输入，应拒绝该输入或由上位契约明确转换，不能擅自推算目标。
 - **目标模式 2（`iCtrlFrePoint=2`）**：同向时采用 $P_0+\Delta P_{\mathrm{AGC}}$，反向时直接采用上位机绝对 PFR 目标 $P_{\mathrm{PFR}}$。注意其同向分支**不叠加** $\Delta P_{\mathrm{PFR}}$；这是 dc-ems 的具体行为，并不等价于模式 1。此模式要求绝对目标输入。
 
-当配置采用 dc-ems 目标偏置方式时，先对外部绝对 PFR 目标执行可配置加法偏置或比例偏置，再计算方向与模式目标；不得对同一偏置重复应用。模式 1 的 $k_{\mathrm{AGC,set}}$ 属于新增扩展参数，默认 1 以保持原始同向分支语义；若目标模式 2 被选用，不得暗中以模式 1 的加权公式代替。上述模式规定功率目标兼容计算语义，不等同于 dc-ems 的设备级限幅和执行行为。
+当配置采用 dc-ems 目标偏置方式时，先对外部绝对 PFR 目标执行可配置加法偏置或比例偏置，再计算方向与模式目标；不得对同一偏置重复应用。
+
+模式 1 的 $k_{\mathrm{AGC,set}}$ 属于新增扩展参数，默认 1 以保持原始同向分支语义；若目标模式 2 被选用，不得暗中以模式 1 的加权公式代替。
+
+上述模式规定功率目标兼容计算语义，不等同于 dc-ems 的设备级限幅和执行行为。
 
 PFR 目标在进入控制律前可按所选兼容策略进行一分钟、十分钟功率变化量处理；对应 dc-ems 的 `emsFreRiseLimitEnable`，不能误写为所有模式始终生效的通用设备限幅。该处理影响本需求输出目标，设备物理能力的最终约束仍由后续分配需求承担。
 
@@ -3614,7 +3972,15 @@ $$
 P_{\mathrm{ctrl}}=P_{\mathrm{filt}}+K_{p,\mathrm{PFR}}(P_{\mathrm{ref}}-P_{\mathrm{filt}}).
 $$
 
-PFR 动作期间不启动正常 AGC 的第二个闭环；上式 AGC 增量是**指令差**，不是 $P_{\mathrm{AGC}}-P_{\mathrm{filt}}$。动作期间基准锁定，退出及再触发均须显式管理基准和控制器状态。内部 PFR 按有效频率、死区和调差增益生成事件增量，外部 PFR 仅按选定目标语义接收。dc-ems 的 PFR 比例修正发生在目标协调**之后**，dc-ems 的粗调/细调共用 `ActFun`，其中 PFR 粗调路径有与正常 AGC 不同的设备调整限制；本需求只定义到 $P_{\mathrm{ctrl}}$，设备分配差异留给后续需求。
+<p class="formula-caption">式（8-7）一次调频比例控制目标</p>
+
+PFR 动作期间不启动正常 AGC 的第二个闭环；上式 AGC 增量是**指令差**，不是 $P_{\mathrm{AGC}}-P_{\mathrm{filt}}$。
+
+动作期间基准锁定，退出及再触发均须显式管理基准和控制器状态。内部 PFR 按有效频率、死区和调差增益生成事件增量，外部 PFR 仅按选定目标语义接收。
+
+dc-ems 的 PFR 比例修正发生在目标协调**之后**，dc-ems 的粗调/细调共用 `ActFun`，其中 PFR 粗调路径有与正常 AGC 不同的设备调整限制；
+
+本需求只定义到 $P_{\mathrm{ctrl}}$，设备分配差异留给后续需求。
 
 **（3）惯量响应模式。** 惯量响应优先，动作期间暂停 AGC 与 PFR 功率调节。可输入上位机绝对目标、上位机增量或内部基于滤波后频率变化率计算：
 
@@ -3627,13 +3993,25 @@ P_0-K_J\dot f_{\mathrm{filt}},&\text{内部惯量算法}.
 \end{cases}
 $$
 
-这里的 $P_0$ 是本次惯量动作起点的实际功率；$K_J$ 为惯量响应系数，其单位须与 $df/dt$ 的单位匹配。频率变化率必须基于适当滤波和有效时标计算；默认快速 Direct。**对照行为**：dc-ems 自身只接收外部 `actInertiaDst`；其增量模式采用计算周期的 `emsFactoryActSum` 生成绝对目标，而不是在触发时锁定 $P_0$。因此，锁定事件基准的惯量增量是明确的控制策略；若要求完全复现该模式，应明确配置“按实时实测功率加增量”策略，并处理周期重复叠加风险。dc-ems 还具有 `actInertiaModeWT=1` 时叠加上次惯量增量的分支，以及惯量设备专用指令，均不属于当前目标计算输出的等价保证。
+<p class="formula-caption">式（8-8）惯量响应参考功率</p>
+
+这里的 $P_0$ 是本次惯量动作起点的实际功率；$K_J$ 为惯量响应系数，其单位须与 $df/dt$ 的单位匹配。频率变化率必须基于适当滤波和有效时标计算；
+
+默认快速 Direct。**对照行为**：dc-ems 自身只接收外部 `actInertiaDst`；其增量模式采用计算周期的 `emsFactoryActSum` 生成绝对目标，而不是在触发时锁定 $P_0$。
+
+因此，锁定事件基准的惯量增量是明确的控制策略；若要求完全复现该模式，应明确配置“按实时实测功率加增量”策略，并处理周期重复叠加风险。
+
+dc-ems 还具有 `actInertiaModeWT=1` 时叠加上次惯量增量的分支，以及惯量设备专用指令，均不属于当前目标计算输出的等价保证。
 
 $$
 P_{\mathrm{ctrl}}=P_{\mathrm{ref}}.
 $$
 
-**（4）AVC 模式。** AVC 与有功通道并行。dc-ems 的 `ReactPowerFun` 从厂内、调度或其他指定来源选取**无功绝对目标**，可配置目标加法/比例偏置，并施加目标无功上下限后进入 `ReactFun` 的反馈区间判定和设备分配；并未在该函数内部根据电压目标或功率因数目标求解 $Q_{\mathrm{ref}}$。EnergyManager 的 AVC 可选择无功目标、电压目标或功率因数目标，后两者属于新增可替换算法，不应称作 dc-ems 原样兼容。不同模式不能在同一时刻争夺同一无功目标：
+<p class="formula-caption">式（8-9）惯量响应控制目标</p>
+
+**（4）AVC 模式。** AVC 与有功通道并行。dc-ems 的 `ReactPowerFun` 从厂内、调度或其他指定来源选取**无功绝对目标**，可配置目标加法/比例偏置，并施加目标无功上下限后进入 `ReactFun` 的反馈区间判定和设备分配；
+
+并未在该函数内部根据电压目标或功率因数目标求解 $Q_{\mathrm{ref}}$。EnergyManager 的 AVC 可选择无功目标、电压目标或功率因数目标，后两者属于新增可替换算法，不应称作 dc-ems 原样兼容。不同模式不能在同一时刻争夺同一无功目标：
 
 $$
 Q_{\mathrm{ref}}=
@@ -3644,7 +4022,9 @@ Q_0+K_U(U_{\mathrm{ref}}-U_{\mathrm{filt}}),&\text{电压比例目标生成},\\
 \end{cases}
 $$
 
-$Q_0$ 为进入电压控制时的无功基准；$\sigma\in\{-1,1\}$ 表示无功方向，必须与设备接口的正负号约定一致。$K_U$ 是电压偏差到无功需求的比例系数。功率因数模式要求 $0<|\cos\varphi_{\mathrm{ref}}|\le1$。电压模式也允许替换为其他控制算法，不要求固定使用上述比例式。
+<p class="formula-caption">式（8-10）常规 AVC 无功参考值</p>
+
+$Q_0$ 为进入电压控制时的无功基准；$\sigma\in\{-1,1\}$ 表示无功方向，必须与设备接口的正负号约定一致。$K_U$ 是电压偏差到无功需求的比例系数。功率因数模式要求 $0<\lvert \cos\varphi_{\mathrm{ref}}\rvert \le1$。电压模式也允许替换为其他控制算法，不要求固定使用上述比例式。
 
 **（5）一次调压模式。** 一次调压动作时暂停常规 AVC 目标计算，优先使用上位机无功目标，亦可配置内部电压下垂型算法：
 
@@ -3656,13 +4036,19 @@ Q_0+K_{QU}(U_{\mathrm{ref}}-U_{\mathrm{filt}}),&\text{内部计算}.
 \end{cases}
 $$
 
-内部一次调压为 EnergyManager 可选算法；dc-ems 的 `FreReactPowerFun` 直接使用外部 `freReactDst`。无功目标可由 Direct/P/PI/PID 控制律计算为 $Q_{\mathrm{ctrl}}$；选择无功反馈控制时使用 $Q_{\mathrm{ref}}-Q_{\mathrm{filt}}$，选择电压反馈控制时使用 $U_{\mathrm{ref}}-U_{\mathrm{filt}}$，禁止混用误差单位。无功默认 Direct。dc-ems 的 `ReactFun` 使用无功反馈区间和粗略比例分配规则，不能等同于本模块通用 P/PI/PID 控制律。
+<p class="formula-caption">式（8-11）一次调压无功参考值</p>
+
+内部一次调压为 EnergyManager 可选算法；dc-ems 的 `FreReactPowerFun` 直接使用外部 `freReactDst`。
+
+无功目标可由 Direct/P/PI/PID 控制律计算为 $Q_{\mathrm{ctrl}}$；选择无功反馈控制时使用 $Q_{\mathrm{ref}}-Q_{\mathrm{filt}}$，选择电压反馈控制时使用 $U_{\mathrm{ref}}-U_{\mathrm{filt}}$，禁止混用误差单位。
+
+无功默认 Direct。dc-ems 的 `ReactFun` 使用无功反馈区间和粗略比例分配规则，不能等同于本模块通用 P/PI/PID 控制律。
 
 **（6）各模式信号处理。** AGC 采用功率测量滤波和跟踪死区；PFR 采用目标有效性及调节死区；惯量采用频率和 RoCoF 滤波、触发/退出滞回；AVC 与一次调压采用无功/电压滤波、误差死区及必要滞回。滤波形式、死区、算法和参数独立可配置，不能使用同一套慢速滤波处理所有功能。
 
 **（7）控制目标模式与专属算法的配置约束。**
 
-<p class="table-caption">表 8-1 控制目标算法的有效配置组合</p>
+<p class="table-caption">表 8-2 控制目标算法的有效配置组合</p>
 
 | 控制模式 | 输入语义 | 目标计算 | 不合法配置及行为 |
 |---|---|---|---|
@@ -3680,7 +4066,7 @@ $$
 
 下表列出本需求可调整的业务参数。按控制模式分别配置；未规定通用默认值的参数必须在投运前依据现场测试、适用并网要求及设备契约确定。非数学配置项的符号列使用“—”。外部实时指令、计算结果和动态状态不属于配置参数。
 
-<p class="table-caption">表 8-2 UR-01 可配置参数</p>
+<p class="table-caption">表 8-3 UR-01 可配置参数</p>
 
 | 参数名称 | 数学符号 | 配置字段 | 粒度 | 类型／单位 | 取值范围及默认值 | 说明 |
 |---|---|---|---|---|---|---|
@@ -3714,7 +4100,7 @@ gRPC 遥调来源下的实际目标采用第 1.2 节相应指令字段，属于�
 
 **（1）特殊机组处理。** 分别按 P/Q 通道确定本轮处理方式；控制权、通信有效性及安全状态优先于配置属性。下表的“下发”指生成有效的待执行设定值，不要求每周期实际写入 PLC。
 
-<p class="table-caption">表 8-3 特殊机组及设定值处理规则</p>
+<p class="table-caption">表 8-4 特殊机组及设定值处理规则</p>
 
 | 情况分类 | 参与分配 | 下发 `set` 值 | 设定值处理 |
 |---|---|---|---|
@@ -3740,6 +4126,8 @@ $$
 P_{\mathrm{alloc}}=P_{\mathrm{ctrl}}-P_{\mathrm{fixed}}.
 $$
 
+<p class="formula-caption">式（8-12）参与设备待分配功率</p>
+
 $P_{\mathrm{fixed}}$ 为不参与分配设备的预计总贡献。只读设备采用有效实测功率；需要改变设定值的特殊设备使用指令语义对应的预计功率。自由发电的限发上限不得直接当成输出功率。无法获得可信贡献时报告不确定性或拒绝生成有效分配，不得将缺失量默认为零。此过程不改写 UR-01 输出。
 
 $$
@@ -3749,6 +4137,8 @@ P_{i,\mathrm{alloc,max}}&=\min(P_{i,\max},P_{i,\mathrm{hi}}).
 \end{aligned}
 $$
 
+<p class="formula-caption">式（8-13）单机分配上下限</p>
+
 上述区间进一步与本轮适用的设备变化率、执行能力等有效约束取交集。变化率约束以具有明确时标的有效参考状态及允许变化时间计算；不得把设定回读无条件当作实际功率。若区间为空，应报告冲突并停止该通道的正常分配，或按明确授权的故障处理规则处理，不得放松物理边界。
 
 对于连续区间约束，原始待分配目标的最近可行值为：
@@ -3756,6 +4146,8 @@ $$
 $$
 P_{\mathrm{alloc,feas}}=\min\left\{\sum_{i\in\mathcal A_P}P_{i,\mathrm{alloc,max}},\ \max\left\{\sum_{i\in\mathcal A_P}P_{i,\mathrm{alloc,min}},P_{\mathrm{alloc}}\right\}\right\}.
 $$
+
+<p class="formula-caption">式（8-14）最近可行的总分配功率</p>
 
 无参与设备时不得进行除法或求解，参与设备可分配总功率为零，报告未满足量。对于具有额外离散或耦合约束的优化模型，上式仅给出连续区间外界，须由优化模型进一步判定可行性。
 
@@ -3765,13 +4157,17 @@ $$
 P_{i,\mathrm{base}}=\min\{P_{i,\mathrm{alloc,max}},\max\{P_{i,\mathrm{alloc,min}},P_{i,\mathrm{meas}}\}\}.
 $$
 
+<p class="formula-caption">式（8-15）单机分配基准</p>
+
 $$
 \Delta P_{\mathrm{alloc}}=P_{\mathrm{alloc,feas}}-\sum_{i\in\mathcal A_P}P_{i,\mathrm{base}}.
 $$
 
+<p class="formula-caption">式（8-16）待分配增量</p>
+
 正值为上调，负值为下调。绝对值不超过数值容差 $\tau_P$ 时，默认保留可行基准；如配置允许主动重分布，可执行绝对分配或优化分配。该容差不是 UR-01 的控制死区。能力变化或特殊设备处理不得被死区抑制。上调、下调分别配置策略，P/Q 各自独立。
 
-<p class="table-caption">表 8-4 分配策略</p>
+<p class="table-caption">表 8-5 分配策略</p>
 
 | 类别 | 策略 | 可配置方式 |
 |---|---|---|
@@ -3789,6 +4185,8 @@ P_{i,\mathrm{alloc}}=\frac{P_{\mathrm{alloc,feas}}}{|\mathcal A_P|},\qquad
 P_{i,\mathrm{alloc}}=P_{i,\mathrm{base}}+\frac{\Delta P_{\mathrm{alloc}}}{|\mathcal A_P|}.
 $$
 
+<p class="formula-caption">式（8-17）等功率与等增量分配</p>
+
 等功率是绝对目标均分，等增量保持原有功率分布的连续性。等功率策略允许个别设备与全场调节方向相反；若禁止反向调节，应采用增量策略或在优化模型中显式约束。
 
 ② 比例分配。绝对功率比例和增量比例的初始候选分别为：
@@ -3798,6 +4196,8 @@ P_{i,\mathrm{alloc}}=\frac{w_i}{\sum_{j\in\mathcal A_P}w_j}P_{\mathrm{alloc,feas
 P_{i,\mathrm{alloc}}=P_{i,\mathrm{base}}+\frac{w_i}{\sum_{j\in\mathcal A_P}w_j}\Delta P_{\mathrm{alloc}}.
 $$
 
+<p class="formula-caption">式（8-18）绝对功率比例与增量比例分配</p>
+
 其中方向余量定义为：
 
 $$
@@ -3805,7 +4205,9 @@ H_{i,P,\mathrm{up}}=P_{i,\mathrm{alloc,max}}-P_{i,\mathrm{base}},\qquad
 H_{i,P,\mathrm{down}}=P_{i,\mathrm{base}}-P_{i,\mathrm{alloc,min}}.
 $$
 
-<p class="table-caption">表 8-5 比例分配权重计算方式</p>
+<p class="formula-caption">式（8-19）单机双向调节余量</p>
+
+<p class="table-caption">表 8-6 比例分配权重计算方式</p>
 
 | 权重方式 | 有功权重公式 | 适用方式 |
 |---|---|---|
@@ -3822,6 +4224,8 @@ $$
 w_i=\sum_k\alpha_{k,\mathrm{weight}}\frac{w_i^{[k]}}{\sum_{j\in\mathcal A_P}w_j^{[k]}}.
 $$
 
+<p class="formula-caption">式（8-20）多因素组合权重</p>
+
 方括号上标表示基础权重类别，不是迭代序号。
 
 余量比例分配具有直接可行性：当 $\Delta P_{\mathrm{alloc}}>0$ 时，令 $w_i=H_{i,P,\mathrm{up}}$，可行目标保证调节增量不超过总上调余量，故每台设备的增量不超过其余量；下调对称成立。因此在固定连续区间内，一次计算即可达到可行目标，无需再分配。总余量为零时保持基准。
@@ -3836,10 +4240,14 @@ $$
 \end{cases}
 $$
 
+<p class="formula-caption">式（8-21）按优先级分配调节增量</p>
+
 $$
 P_{i,\mathrm{alloc}}=P_{i,\mathrm{base}}+\Delta P_i,\qquad
 \Delta P_{\mathrm{remain}}\leftarrow\Delta P_{\mathrm{remain}}-\Delta P_i.
 $$
+
+<p class="formula-caption">式（8-22）优先级分配后的单机目标</p>
 
 剩余量满足容差或设备遍历结束时停止。未处理设备保持基准。该算法只需单次有序遍历，不需要多轮迭代。
 
@@ -3850,13 +4258,21 @@ P_{i,\mathrm{alloc}}^{(0)}=\min\{P_{i,\mathrm{alloc,max}},\max\{P_{i,\mathrm{all
 \Delta P_{\mathrm{remain}}^{(k)}=P_{\mathrm{alloc,feas}}-\sum_{i\in\mathcal A_P}P_{i,\mathrm{alloc}}^{(k)}.
 $$
 
+<p class="formula-caption">式（8-23）初始限幅与剩余量</p>
+
 每轮根据剩余量方向选择仍具有相应调节余量的集合 $\mathcal A_P^{(k)}$，按选定权重重新分配：
 
 $$
 P_{i,\mathrm{alloc}}^{(k+1)}=\min\left\{P_{i,\mathrm{alloc,max}},\max\left\{P_{i,\mathrm{alloc,min}},P_{i,\mathrm{alloc}}^{(k)}+\frac{w_i}{\sum_{j\in\mathcal A_P^{(k)}}w_j}\Delta P_{\mathrm{remain}}^{(k)}\right\}\right\},\quad i\in\mathcal A_P^{(k)}.
 $$
 
-其他设备保持原值。每轮重新计算剩余量与参与集合；满足 $|\Delta P_{\mathrm{remain}}^{(k)}|\le\tau_P$、无剩余调节能力、或达到迭代上限时停止。在固定连续区间、可行目标、正权重及正确更新方向集合的条件下，每轮要么分完剩余量，要么至少一台设备达到方向边界；因此最多 $|\mathcal A_P|$ 轮再分配可找到可行解（浮点误差按容差处理）。零权重设备不得导致遗漏可用能力，必要时采用余量比例降级。迭代上限不足导致的未分配量须标记算法未完成，不得误报容量不足。
+<p class="formula-caption">式（8-24）剩余量再分配</p>
+
+其他设备保持原值。每轮重新计算剩余量与参与集合；满足 $\lvert \Delta P_{\mathrm{remain}}^{(k)}\rvert \le\tau_P$、无剩余调节能力、或达到迭代上限时停止。
+
+在固定连续区间、可行目标、正权重及正确更新方向集合的条件下，每轮要么分完剩余量，要么至少一台设备达到方向边界；因此最多 $\lvert \mathcal A_P\rvert$ 轮再分配可找到可行解（浮点误差按容差处理）。
+
+零权重设备不得导致遗漏可用能力，必要时采用余量比例降级。迭代上限不足导致的未分配量须标记算法未完成，不得误报容量不足。
 
 上述再分配保证可行性，但在上下限同时活动时不保证严格的等功率或比例偏好。若要求严格保持该偏好，可直接采用有界加权分配的单变量求根形式：等功率取 $w_i=1$，绝对比例取正权重，增量形式以基准为偏移。
 
@@ -3865,9 +4281,17 @@ P_{i,\mathrm{alloc}}=\min\{P_{i,\mathrm{alloc,max}},\max\{P_{i,\mathrm{alloc,min
 \sum_{i\in\mathcal A_P}P_{i,\mathrm{alloc}}=P_{\mathrm{alloc,feas}}.
 $$
 
-增量形式将 $\lambda w_i$ 替换为 $P_{i,\mathrm{base}}+\lambda w_i$。该方程左端关于 $\lambda$ 连续单调不减，可用区间二分求根；这属于非优化策略内部的确定性计算，不需要通用数学规划求解器。默认等量、比例策略采用保持对应偏好的有界分配；限幅再分配可作为满足上述适用条件的实现路径，不得把不同权重混用后声称严格保持原偏好。
+<p class="formula-caption">式（8-25）约束下的单机目标修正</p>
 
-**（5）优化分配。** 基础优化必须实现表 8-6 的前三种目标：最小加权绝对调整量（LP）、最小加权平方调整量（QP）、设备负荷率均衡（QP）。成本、疲劳、多目标及离散优化属于额外模型扩展；无验证的模型不得被配置为可用。优化分配将分配目标、设备约束和配置的目标函数构成统一数学规划问题。以参与设备候选功率列阵 $\underline P_{\mathrm{alloc}}$ 为决策变量：
+增量形式将 $\lambda w_i$ 替换为 $P_{i,\mathrm{base}}+\lambda w_i$。该方程左端关于 $\lambda$ 连续单调不减，可用区间二分求根；
+
+这属于非优化策略内部的确定性计算，不需要通用数学规划求解器。默认等量、比例策略采用保持对应偏好的有界分配；限幅再分配可作为满足上述适用条件的实现路径，不得把不同权重混用后声称严格保持原偏好。
+
+**（5）优化分配。** 基础优化必须实现表 8-7 的前三种目标：最小加权绝对调整量（LP）、最小加权平方调整量（QP）、设备负荷率均衡（QP）。
+
+成本、疲劳、多目标及离散优化属于额外模型扩展；无验证的模型不得被配置为可用。优化分配将分配目标、设备约束和配置的目标函数构成统一数学规划问题。
+
+以参与设备候选功率列阵 $\underline P_{\mathrm{alloc}}$ 为决策变量：
 
 $$
 \begin{aligned}
@@ -3877,22 +4301,62 @@ $$
 \end{aligned}
 $$
 
+<p class="formula-caption">式（8-26）功率优化目标与约束</p>
+
 对存在额外模型约束的情形，先在完整可行域内最小化总功率未满足量，再在最优可实现总功率下求解配置的目标函数；不得以优化偏好换取本可避免的功率缺额。对于不可行设备约束、超时或求解失败，只能输出经验证的安全可行结果并明确状态，禁止宣称最优。
 
-<p class="table-caption">表 8-6 优化目标及数学模型</p>
+表 8-7 前三项为可配置目标，后三项仅说明数学形式。$w_i$ 为设备权重，$P_{i,\mathrm{rated}}$ 为设备额定功率，$\eta$ 为目标负荷率。$C_i$ 和 $D_i$ 分别表示成本与疲劳损伤函数，$J_k$ 为子目标，$\alpha_{k,\mathrm{obj}}$ 为对应权重。
 
-| 优化目标 | 目标函数示例 | 典型模型 |
+<p class="table-caption">表 8-7 优化目标及数学模型</p>
+
+| 优化目标 | 目标函数 | 典型模型 |
 |---|---|---|
-| 最小化功率调整量 | $J=\sum_{i\in\mathcal A_P}w_i\lvert P_{i,\mathrm{alloc}}-P_{i,\mathrm{base}}\rvert$ | LP，绝对值线性化 |
-| 最小化功率调整量平方和 | $J=\sum_{i\in\mathcal A_P}w_i(P_{i,\mathrm{alloc}}-P_{i,\mathrm{base}})^2$ | QP |
-| 均衡设备负荷率 | $J=\sum_{i\in\mathcal A_P}w_i(P_{i,\mathrm{alloc}}/P_{i,\mathrm{rated}}-\eta)^2$ | QP，额定功率须为正 |
-| 最小化运行成本 | $J=\sum_{i\in\mathcal A_P}C_i(P_{i,\mathrm{alloc}})$ | LP/QP/NLP，取决于成本模型 |
-| 最小化疲劳载荷 | $J=\sum_{i\in\mathcal A_P}D_i(P_{i,\mathrm{alloc}})$ | QP/NLP，须有经验证的载荷模型 |
-| 多目标优化 | $J=\sum_k\alpha_{k,\mathrm{obj}} J_k$ | 取决于子目标模型 |
+| 最小化功率调整量 | 式（8-27） | LP，绝对值线性化 |
+| 最小化功率调整量平方和 | 式（8-28） | QP |
+| 均衡设备负荷率 | 式（8-29） | QP，额定功率须为正 |
+| 最小化运行成本 | 式（8-30） | LP/QP/NLP，取决于成本模型 |
+| 最小化疲劳载荷 | 式（8-31） | QP/NLP，须有经验证的载荷模型 |
+| 多目标优化 | 式（8-32） | 取决于子目标模型 |
+
+$$
+J=\sum_{i\in\mathcal A_P}w_i\lvert P_{i,\mathrm{alloc}}-P_{i,\mathrm{base}}\rvert
+$$
+
+<p class="formula-caption">式（8-27）最小化功率调整量</p>
+
+$$
+J=\sum_{i\in\mathcal A_P}w_i(P_{i,\mathrm{alloc}}-P_{i,\mathrm{base}})^2
+$$
+
+<p class="formula-caption">式（8-28）最小化功率调整量平方和</p>
+
+$$
+J=\sum_{i\in\mathcal A_P}w_i(P_{i,\mathrm{alloc}}/P_{i,\mathrm{rated}}-\eta)^2
+$$
+
+<p class="formula-caption">式（8-29）均衡设备负荷率</p>
+
+$$
+J=\sum_{i\in\mathcal A_P}C_i(P_{i,\mathrm{alloc}})
+$$
+
+<p class="formula-caption">式（8-30）最小化运行成本</p>
+
+$$
+J=\sum_{i\in\mathcal A_P}D_i(P_{i,\mathrm{alloc}})
+$$
+
+<p class="formula-caption">式（8-31）最小化疲劳载荷</p>
+
+$$
+J=\sum_k\alpha_{k,\mathrm{obj}} J_k
+$$
+
+<p class="formula-caption">式（8-32）多目标优化</p>
 
 权重、成本及疲劳损伤模型由配置确定。多目标组合前须统一量纲或归一化，权重非负且和为 1。储能 SOC 均衡、备用容量等可作为扩展目标，但必须具有独立、有效的状态及预测模型；未建模目标函数不属于可配置能力。P/Q 独立求解，不建立联合优化器。
 
-<p class="table-caption">表 8-7 优化分配求解方法</p>
+<p class="table-caption">表 8-8 优化分配求解方法</p>
 
 | 数学规划类型 | 适用条件 | 可选求解方法 |
 |---|---|---|
@@ -3903,7 +4367,9 @@ $$
 
 求解器选型必须与模型相容；必须具备求解上述三种基础目标的 LP/QP 实现，不要求同时实现表中列出的每一种求解算法。NLP、MILP 及成本／疲劳类模型的求解支持须以完整模型与独立验收为前提。已在数学模型内部满足的单机约束无需额外机械限幅，仍须进行最终结果校验。离散启停不属于连续功率分配的默认范围。
 
-**（6）设备设定值汇总。** 将分配结果与特殊机组规则结果汇总，转换为设备接口允许的指令类型，生成 $P_{i,\mathrm{set}}$、$Q_{i,\mathrm{set}}$ 及各自有效标志。功率跟踪接口可将已验证的候选功率作为设定值；限发上限接口必须考虑可用功率及解除限发语义，不能保证实际输出与设定一致。只读机组不产生有效 `set` 指令，不能以零值代替无效。每周期生成不等于每周期发送；重发、保活和确认由执行接口负责。
+**（6）设备设定值汇总。** 将分配结果与特殊机组规则结果汇总，转换为设备接口允许的指令类型，生成 $P_{i,\mathrm{set}}$、$Q_{i,\mathrm{set}}$ 及各自有效标志。
+
+功率跟踪接口可将已验证的候选功率作为设定值；限发上限接口必须考虑可用功率及解除限发语义，不能保证实际输出与设定一致。只读机组不产生有效 `set` 指令，不能以零值代替无效。每周期生成不等于每周期发送；重发、保活和确认由执行接口负责。
 
 **（7）分配结果校验。** 检查数值有限性、单机执行约束、控制权、目标时效和功率平衡。对于直接功率跟踪且未额外改变候选值的设备，未满足量为：
 
@@ -3911,11 +4377,13 @@ $$
 \Delta P_{\mathrm{remain}}=P_{\mathrm{alloc}}-\sum_{i\in\mathcal A_P}P_{i,\mathrm{alloc}}.
 $$
 
+<p class="formula-caption">式（8-33）分配结果的剩余偏差</p>
+
 对于限发型设备或执行转换改变功率贡献的情况，应以最终指令对应的预计功率替换求和项，并与实际闭环跟踪误差明确区分。报告原始目标不可行、权重降级、计算未完成、输入无效、指令不可执行等原因；不能仅凭设定值总和宣称电厂实际达标。
 
 ### 8.2.2 配置参数与边界
 
-<p class="table-caption">表 8-8 UR-02 可配置参数</p>
+<p class="table-caption">表 8-9 UR-02 可配置参数</p>
 
 | 参数名称 | 数学符号 | 配置字段 | 粒度 | 类型／单位 | 取值范围及默认值 | 说明 |
 |---|---|---|---|---|---|---|
@@ -3936,7 +4404,7 @@ $$
 | 有功分配容差 | $\tau_P$ | `tau_p` | 通道／模式 | float/kW | 正有限数；按指令精度配置 | 数值容差，不是控制死区 |
 | 无功分配容差 | $\tau_Q$ | `tau_q` | 通道／模式 | float/kvar | 正有限数；按指令精度配置 | 同上 |
 | 非优化分配迭代上限 | $n_{\max}$ | `n_max` | 策略实例 | int | 正整数；默认自动，按算法及设备数确定 | 余量比例、优先级无需多轮迭代；二分按精度确定上限 |
-| 优化目标 | $J$ | `objective` | 优化策略实例 | enum/object | 表 8-6 中已支持模型；启用时必配 | 目标及模型契约 |
+| 优化目标 | $J$ | `objective` | 优化策略实例 | enum/object | 表 8-7 中已支持模型；启用时必配 | 目标及模型契约 |
 | 优化权重 | $w_i$ | `weight` | 优化策略／设备 | float | 非负有限数；默认 1 | 适用目标才使用 |
 | 多目标系数 | $\alpha_{k,\mathrm{obj}}$ | `objective_weights` | 优化策略实例 | array/— | 非负、和为 1；多目标时必配 | 归一化后组合 |
 | 目标负荷率 | $\eta$ | `eta` | 优化策略实例 | float/— | 按负荷率定义及设备工况配置 | 负荷率目标专属 |
@@ -3950,7 +4418,7 @@ $$
 
 配置字段属于相应通道、模式或策略实例，不构造重复别名。默认策略及未确定数值须经投运整定验证。模型专属对象仅定义配置入口；尚未规定具体数学模型的滤波、PI/PID、事件阈值及求解器内部参数，必须随相应算法契约补充字段、符号、单位及范围，不得以任意对象绕过配置校验。UR-01 的控制死区、控制律参数不在 UR-02 重复配置。
 
-<p class="table-caption">表 8-9 UR-02 引用的设备配置参数（UR-03 归属）</p>
+<p class="table-caption">表 8-10 UR-02 引用的设备配置参数（UR-03 归属）</p>
 
 | 参数名称 | 数学符号 | 配置字段 | 粒度 | 类型／单位 | 取值范围及默认值 | 说明 |
 |---|---|---|---|---|---|---|
@@ -3970,7 +4438,15 @@ $$
 
 ### 8.3.1 算法、数据及业务机制
 
-**（1）数据有效性检查。** 对每个必需测点，按质量契约、时间戳及配置有效期判定 $b_{i,j,\mathrm{valid}}$。有效测点必须满足 $0\le t-t_{i,j,\mathrm{meas}}\le T_{i,j,\mathrm{valid}}$，并具有可接受质量及有效数值；时钟偏差处理由接口契约规定。无效量不得默认置零。历史值可保留用于诊断，但不得无条件用于当前控制。单台设备异常不阻断其他设备更新。分别更新测量有效性、控制权证据有效性、能力有效性、理论及可用功率有效性（表 8-12）；按设备型号、通道及所选模型确定依赖测点，非必需点失效仅影响依赖该点的派生量。源时标重复不重复滤波，乱序旧值不得覆盖较新有效状态；通信中断立即撤销相关控制授权。
+**（1）数据有效性检查。** 对每个必需测点，按质量契约、时间戳及配置有效期判定 $b_{i,j,\mathrm{valid}}$。
+
+有效测点必须满足 $0\le t-t_{i,j,\mathrm{meas}}\le T_{i,j,\mathrm{valid}}$，并具有可接受质量及有效数值；
+
+时钟偏差处理由接口契约规定。无效量不得默认置零。历史值可保留用于诊断，但不得无条件用于当前控制。单台设备异常不阻断其他设备更新。
+
+分别更新测量有效性、控制权证据有效性、能力有效性、理论及可用功率有效性（表 8-13）；按设备型号、通道及所选模型确定依赖测点，非必需点失效仅影响依赖该点的派生量。
+
+源时标重复不重复滤波，乱序旧值不得覆盖较新有效状态；通信中断立即撤销相关控制授权。
 
 **（2）测量及滤波更新。** 实测、设定回读分别更新；离散状态及设定回读不做低通滤波。对需要滤波的功率采用一阶低通，例如：
 
@@ -3979,9 +4455,15 @@ P_{i,\mathrm{filt}}(t)=\alpha_{i,P}P_{i,\mathrm{meas}}(t)+(1-\alpha_{i,P})P_{i,\
 \alpha_{i,P}=\frac{\Delta t_{i,j}}{T_{i,P,\mathrm{filt}}+\Delta t_{i,j}}.
 $$
 
+<p class="formula-caption">式（8-34）有功测量滤波与系数</p>
+
 无功采用对应 $Q$ 符号及独立时间常数。$\Delta t_{i,j}$ 为相邻有效样本的源时标差，不采用重复读取间隔；首次有效样本初始化滤波值，过期后恢复时重新初始化。零时间常数表示不滤波。
 
-**（3）运行状态与控制权限更新。** 根据报告状态、控制使能、外部接管、测试及配置，更新 $m_{i,\mathrm{run}}$、$m_{i,\mathrm{comm}}$、$m_{i,P,\mathrm{owner}}$、$m_{i,Q,\mathrm{owner}}$、$b_{i,P,\mathrm{ctrl}}$、$b_{i,Q,\mathrm{ctrl}}$ 和限制状态。就地、外部接管、权限未知及通信无效时不得生成可控标志。故障、检修等按设备许可判断，默认禁止写入；待机只有接口明确允许且有控制权时可生成相应控制指令。样板机属性不等于失去无功控制权。UR-02 依据表 8-13 决定本周期参与分配与设定值处理方式，UR-03 不执行分配。
+**（3）运行状态与控制权限更新。** 根据报告状态、控制使能、外部接管、测试及配置，更新 $m_{i,\mathrm{run}}$、$m_{i,\mathrm{comm}}$、$m_{i,P,\mathrm{owner}}$、$m_{i,Q,\mathrm{owner}}$、$b_{i,P,\mathrm{ctrl}}$、$b_{i,Q,\mathrm{ctrl}}$ 和限制状态。
+
+就地、外部接管、权限未知及通信无效时不得生成可控标志。故障、检修等按设备许可判断，默认禁止写入；待机只有接口明确允许且有控制权时可生成相应控制指令。
+
+样板机属性不等于失去无功控制权。UR-02 依据表 8-14 决定本周期参与分配与设定值处理方式，UR-03 不执行分配。
 
 **（4）理论及可用功率计算。** 理论功率是资源模型估计，可用功率是当前资源及设备自身运行约束允许的输出，不包含 EnergyManager 主动限发。两者分别判定有效性。风电、光伏优先使用可信且语义明确的设备报告可用功率；报告缺失时才使用经验证的估算模型。理论功率可独立计算，不是所有设备的必需输入。
 
@@ -3991,13 +4473,19 @@ $$
 P_{i,\mathrm{th}}=F_i(v_i),\qquad P_{i,\mathrm{avail}}=\min(P_{i,\mathrm{th}},\gamma_{i,P}P_{i,\mathrm{rated}}).
 $$
 
-仅在模型及降额比例有效、且模型尚未包含该降额时使用上式。光伏采用已标定的辐照度、组件温度模型 $P_{i,\mathrm{th}}=F_i(G_i,\theta_i)$，再依据有效设备自身限制确定可用功率。样板机估算只有在资源条件及设备型号可比、模型经过验证时使用。缺少可信报告或模型时标记 $b_{i,\mathrm{avail,valid}}$ 为假，不以额定值或当前限发设定值替代。储能按充放电方向使用允许功率，不强制生成单一理论发电功率；SVG 不要求理论有功。
+<p class="formula-caption">式（8-35）风机理论功率与可用功率</p>
+
+仅在模型及降额比例有效、且模型尚未包含该降额时使用上式。光伏采用已标定的辐照度、组件温度模型 $P_{i,\mathrm{th}}=F_i(G_i,\theta_i)$，再依据有效设备自身限制确定可用功率。
+
+样板机估算只有在资源条件及设备型号可比、模型经过验证时使用。缺少可信报告或模型时标记 $b_{i,\mathrm{avail,valid}}$ 为假，不以额定值或当前限发设定值替代。
+
+储能按充放电方向使用允许功率，不强制生成单一理论发电功率；SVG 不要求理论有功。
 
 **（5）设备能力计算。**
 
 ① 物理可行域。根据设备类型、实际能力曲线、设备报告能力及当前工况构造 $\mathcal C_i$。设备报告的某一有功工况下的无功能力不得解释为全有功范围均可用的无功能力。功率因数额定值仅是铭牌工况参数，不单独决定完整 P-Q 能力曲线。若厂家明确规定整个运行范围的功率因数约束，才将该约束纳入能力模型。
 
-<p class="table-caption">表 8-10 分设备能力计算规则</p>
+<p class="table-caption">表 8-11 分设备能力计算规则</p>
 
 | 设备 | 有功物理约束 | 无功及耦合约束 |
 |---|---|---|
@@ -4012,9 +4500,13 @@ $$
 -P_{i,\mathrm{ch,max}}\le P_i\le P_{i,\mathrm{dis,max}}.
 $$
 
-再与 SOC、温度和设备报告等有效限制求交集。报告已包含相同限制时不得重复降额。对明确采用圆形视在功率模型的设备，且 $\gamma_i$ 表示实际视在容量比例时，采用 $S_{i,\max}=\gamma_i S_{i,\mathrm{rated}}$；否则由实际模型确定，不能以有功降额比例直接代替。动态变化率不得超过 $R_{i,P,\mathrm{rated}}$、$R_{i,Q,\mathrm{rated}}$。
+<p class="formula-caption">式（8-36）储能充放电功率范围</p>
 
-物理域投影得到 $P_{i,\mathrm{phy,min}},P_{i,\mathrm{phy,max}},Q_{i,\mathrm{phy,min}},Q_{i,\mathrm{phy,max}}$。投影区间不保证联合可行，不直接作为 UR-02 的分配边界。
+再与 SOC、温度和设备报告等有效限制求交集。报告已包含相同限制时不得重复降额。对明确采用圆形视在功率模型的设备，且 $\gamma_i$ 表示实际视在容量比例时，采用 $S_{i,\max}=\gamma_i S_{i,\mathrm{rated}}$；
+
+否则由实际模型确定，不能以有功降额比例直接代替。动态变化率不得超过 $R_{i,P,\mathrm{rated}}$、$R_{i,Q,\mathrm{rated}}$。
+
+物理域投影得到 $P_{i,\mathrm{phy,min}}$、$P_{i,\mathrm{phy,max}}$、$Q_{i,\mathrm{phy,min}}$、$Q_{i,\mathrm{phy,max}}$。投影区间不保证联合可行，不直接作为 UR-02 的分配边界。
 
 ② 同时可用能力区间。按设备配置的 $m_{i,\mathrm{cap}}$ 在物理域内构造：
 
@@ -4022,9 +4514,11 @@ $$
 \mathcal B_i=[P_{i,\min},P_{i,\max}]\times[Q_{i,\min},Q_{i,\max}]\subseteq\mathcal C_i.
 $$
 
-策略边界 $P_{i,\mathrm{lo}},P_{i,\mathrm{hi}},Q_{i,\mathrm{lo}},Q_{i,\mathrm{hi}}$ 仍由 UR-02 取交集，不与能力边界混用。区间构造采用以下互斥策略，按设备契约明确配置，不设跨设备通用默认值。
+<p class="formula-caption">式（8-37）单机矩形能力域</p>
 
-<p class="table-caption">表 8-11 算法、数据及业务机制（策略、规则）</p>
+策略边界 $P_{i,\mathrm{lo}}$、$P_{i,\mathrm{hi}}$、$Q_{i,\mathrm{lo}}$、$Q_{i,\mathrm{hi}}$ 仍由 UR-02 取交集，不与能力边界混用。区间构造采用以下互斥策略，按设备契约明确配置，不设跨设备通用默认值。
+
+<p class="table-caption">表 8-12 算法、数据及业务机制（策略、规则）</p>
 
 | 策略 | 规则 |
 |---|---|
@@ -4042,9 +4536,17 @@ Q_{i,\max}&=\min\left(Q_{i,\mathrm{phy,max}},\sqrt{S_{i,\max}^2-\max(P_{i,\min}^
 \end{aligned}
 $$
 
-无功优先交换 P/Q 计算。根号内负值或区间为空时判定不可行，不以数值裁剪掩盖物理冲突。双通道预留策略要求配置的幅值满足 $P_{i,\mathrm{reserve}}^2+Q_{i,\mathrm{reserve}}^2\le S_{i,\max}^2$（圆模型），并分别与物理投影求交集；本策略的预留幅值表示同时可用的绝对容量上界，不是最低保证输出。动态容量下降使预留组合不可行时不得沿用旧区间，应标记不可行，等待合法配置或能力恢复。非圆形模型必须按实际曲线求公共区间或验证整个矩形，不能套用圆形公式；对于非凸域，仅检查矩形顶点不足以证明可行性。
+<p class="formula-caption">式（8-38）视在功率约束下的无功边界</p>
 
-例如 $S_{i,\max}=1000\,\mathrm{kVA}$、发电侧有功投影为 $[0,1000]$ kW 的理想圆模型，有功优先可能只得到零无功能力。若配置有功、无功预留幅值分别为 800 kW、600 kvar，则可构造 $[0,800]\times[-600,600]$ 的同时可行区间，前提是设备无其他更严格限制。该数值仅为算例，不是配置默认值。
+无功优先交换 P/Q 计算。根号内负值或区间为空时判定不可行，不以数值裁剪掩盖物理冲突。双通道预留策略要求配置的幅值满足 $P_{i,\mathrm{reserve}}^2+Q_{i,\mathrm{reserve}}^2\le S_{i,\max}^2$（圆模型），并分别与物理投影求交集；
+
+本策略的预留幅值表示同时可用的绝对容量上界，不是最低保证输出。动态容量下降使预留组合不可行时不得沿用旧区间，应标记不可行，等待合法配置或能力恢复。
+
+非圆形模型必须按实际曲线求公共区间或验证整个矩形，不能套用圆形公式；对于非凸域，仅检查矩形顶点不足以证明可行性。
+
+例如 $S_{i,\max}=1000\,\mathrm{kVA}$、发电侧有功投影为 $[0,1000]$ kW 的理想圆模型，有功优先可能只得到零无功能力。
+
+若配置有功、无功预留幅值分别为 800 kW、600 kvar，则可构造 $[0,800]\times[-600,600]$ 的同时可行区间，前提是设备无其他更严格限制。该数值仅为算例，不是配置默认值。
 
 ③ 动态更新及过渡约束。能力区间可随设备报告、工况及已生效配置更新；不能仅依据另一通道瞬时实测值扩大本通道能力。UR-03 结合有效测量、设定回读、D3 中未完成指令、变化率及可信设备响应范围构造 $\mathcal I_{i,P},\mathcal I_{i,Q}$。只读通道必须使用其可信可能运行区间，不得假设为零。对于本模块可控通道，新区间与仍可能生效的旧指令及实际运行范围须共同校验：
 
@@ -4055,13 +4557,23 @@ $$
 \subseteq\mathcal C_i.
 $$
 
-若不能证明过渡可行，不开放新增能力；先收紧相关通道，禁止旧结果继续发送，并等待有效回读和实际响应确认后重新计算。收紧指令自身必须依据设备允许的安全恢复契约执行，不得假定写入成功即已达到目标。若设备工况突变导致当前运行点已超出新物理域，则标记异常，撤销常规分配授权，仅允许明确授权且经设备契约验证的恢复动作；设备自身保护始终独立有效。UR-04 执行前复核生效能力记录及权限，旧结果作废。无需建立 P/Q 联合优化器或引入额外控制回路。
+<p class="formula-caption">式（8-39）能力区间过渡约束</p>
 
-**（6）状态发布与时效。** 状态发布仅在 `control_period_s` 固定时槽中完成，同一时槽至多发布一次；新采样只更新待采纳缓存，不触发重复滤波。过期槽不补跑，源测点有效期和撤销控制许可的安全门禁不依赖状态发布定时器；读取状态时仍须按当前时刻重新判断有效性。形成 $\mathcal D_i$，记录 $t_{i,\mathrm{state}}$、质量、有效性和 $e_{i,\mathrm{state}}$；配置引用和派生数据使用同一已生效全局 Hash，按一致快照供其他需求读取。状态发布时间不得替换源测点时标。安全相关权限变化应及时通知 UR-02、UR-04；执行前仍应核验控制权和有效性。
+若不能证明过渡可行，不开放新增能力；先收紧相关通道，禁止旧结果继续发送，并等待有效回读和实际响应确认后重新计算。收紧指令自身必须依据设备允许的安全恢复契约执行，不得假定写入成功即已达到目标。
+
+若设备工况突变导致当前运行点已超出新物理域，则标记异常，撤销常规分配授权，仅允许明确授权且经设备契约验证的恢复动作；设备自身保护始终独立有效。
+
+UR-04 执行前复核生效能力记录及权限，旧结果作废。无需建立 P/Q 联合优化器或引入额外控制回路。
+
+**（6）状态发布与时效。** 状态发布仅在 `control_period_s` 固定时槽中完成，同一时槽至多发布一次；新采样只更新待采纳缓存，不触发重复滤波。
+
+过期槽不补跑，源测点有效期和撤销控制许可的安全门禁不依赖状态发布定时器；读取状态时仍须按当前时刻重新判断有效性。形成 $\mathcal D_i$，记录 $t_{i,\mathrm{state}}$、质量、有效性和 $e_{i,\mathrm{state}}$；
+
+配置引用和派生数据使用同一已生效全局 Hash，按一致快照供其他需求读取。状态发布时间不得替换源测点时标。安全相关权限变化应及时通知 UR-02、UR-04；执行前仍应核验控制权和有效性。
 
 ### 8.3.2 配置参数与边界
 
-<p class="table-caption">表 8-12 UR-03 可配置参数</p>
+<p class="table-caption">表 8-13 UR-03 可配置参数</p>
 
 | 参数名称 | 数学符号 | 配置字段 | 粒度 | 类型／单位 | 取值范围及默认值 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -4087,9 +4599,9 @@ $$
 
 ## 8.4 控制指令下发及结果关联
 
-试验归属由 EM 在 output 成对记录 trial_id 与轮次，普通调节两者均空。Commander 独立记录 dispatch 和 feedback，按请求、命令及信号关联，不要求复制 EM 试验字段。
+试验归属由 EM 在 output 成对记录 `trial_id` 与轮次，普通调节两者均空。Commander 独立记录 dispatch 和 feedback，按请求、命令及信号关联，不要求复制 EM 试验字段。
 
-普通 AGC 使用已授权的设备、通道和请求标识，不填造试验号或操作策略键。人工控制、正式试验沿用各自的策略约束。分别记录目标生效区间、能力约束、分配、发送、独立遥测及并网点实测轨迹。超过目标有效期的快照不得证明稳态精度。停止控制循环后，无论监视和客户端关闭是否异常，都应执行归档排空并核对各实例末序。
+普通 AGC 使用已授权的设备、通道和请求标识，不填造试验号或操作策略键。人工控制、正式试验沿用各自的策略约束。分别记录目标生效区间、能力约束、分配、发送、独立遥测及并网点实测轨迹。超过目标有效期的快照不得证明稳态精度。停止控制循环后，即使监视或客户端关闭异常，仍须按通路执行有界收尾，分别核对实例末序、未确认数与缺口。
 
 ### 8.4.1 算法、数据及业务机制
 
@@ -4099,13 +4611,19 @@ $$
 b_{i,P,\mathrm{send}}=b_{i,P,\mathrm{set}}\land b_{i,P,\mathrm{ctrl}}\land b_{i,P,\mathrm{valid}}\land b_{i,P,\mathrm{fresh}}\land b_{i,P,\mathrm{consistent}}\land b_{\mathrm{serv,run}}\land b_{m,\mathrm{run}}\land b_{i,P,\mathrm{run}}.
 $$
 
-无功使用对应通道变量；$m$ 为本轮实际控制模式。`fresh` 检查原始设定值时效；`consistent` 检查当前配置、模式、目标、控制权、物理能力、策略边界、未完成指令及 UR-03 动态过渡约束。不得以过时的状态快照覆盖新权限。对 UR-02 合法生成的特殊设备指令按相应授权及命令语义校验。UR-04 不重新计算或裁剪设定值；检查失败则报告原因并通知重新分配，不能自行写零或解除限发。
+<p class="formula-caption">式（8-40）有功指令发送条件</p>
 
-**（2）提交触发。** 每个控制槽重新决策，同值也使用新周期与新请求身份。每槽只使用本槽快照和分配结果。未交付的旧批次在下一槽边界失效，准备超时、明确拒绝或复核失败直接丢弃，不缓存、不替换、不补发。已受理的正常自动连续设定值不阻塞下一批。按原身份异步查证，不把晚到结果写成新周期结果。已进入 RPC 且受理不明、未知写、手动、试验和重启恢复保留原责任及安全隔离，禁止盲重发。
+无功使用对应通道变量；$m$ 为本轮实际控制模式。`fresh` 检查原始设定值时效；`consistent` 检查当前配置、模式、目标、控制权、物理能力、策略边界、未完成指令及 UR-03 动态过渡约束。
+
+不得以过时的状态快照覆盖新权限。对 UR-02 合法生成的特殊设备指令按相应授权及命令语义校验。UR-04 不重新计算或裁剪设定值；检查失败则报告原因并通知重新分配，不能自行写零或解除限发。
+
+**（2）提交触发。** 每个控制槽重新决策，同值也使用新周期与新请求身份。每槽只使用本槽快照和分配结果。未交付的旧批次在下一槽边界失效，准备超时、明确拒绝或复核失败直接丢弃，不缓存、不替换、不补发。
+
+已受理的正常自动连续设定值不阻塞下一批。按原身份异步查证，不把晚到结果写成新周期结果。已进入 RPC 且受理不明、未知写、手动、试验和重启恢复保留原责任及安全隔离，禁止盲重发。
 
 **（3）Commander 接口。** 以 `src/contracts/commander.proto` 与 `src/contracts/common.proto` 的正式消息定义为准。使用已有 Commander RPC，不复制设备协议实现。
 
-<p class="table-caption">表 8-13 Commander RPC 及字段映射</p>
+<p class="table-caption">表 8-14 Commander RPC 及字段映射</p>
 
 | RPC 或字段 | 对应数据／用途 |
 |---|---|
@@ -4125,21 +4643,47 @@ $$
 t_{i,P,\mathrm{expire}}=t_{i,P,\mathrm{set}}+T_{P,\mathrm{expire}}.
 $$
 
-无功同理。截止时间同时不得超过本轮目标有效截止及其他已知有效期；周期刷新不延长原始有效期。Commander 使用 Protobuf `Timestamp`；业务单位转换至接口要求，不直接操作 ADS Symbol、Modbus 寄存器或 IEC104 IOA。批量大小遵守 Commander 实际限制；不允许把批量受理解释为设备同步写入或物理原子执行。
+<p class="formula-caption">式（8-41）有功指令有效截止时刻</p>
 
-**（4）执行结果。** 提交受理后按请求 ID 查询，使用返回的单机、控制点及指令 ID 关联原始周期。`io_settled` 表示底层 I/O 已结束，不代表成功；`state`、`outcome`、`error_code` 依据 Commander 实际契约判定。单机功率响应与 PLC 回读仍由 UR-03 更新，不将执行成功当成实际功率达标。
+无功同理。截止时间同时不得超过本轮目标有效截止及其他已知有效期；周期刷新不延长原始有效期。Commander 使用 Protobuf `Timestamp`；
+
+业务单位转换至接口要求，不直接操作 ADS Symbol、Modbus 寄存器或 IEC104 IOA。批量大小遵守 Commander 实际限制；不允许把批量受理解释为设备同步写入或物理原子执行。
+
+**（4）执行结果。** 提交受理后按请求 ID 查询，使用返回的单机、控制点及指令 ID 关联原始周期。`io_settled` 表示底层 I/O 已结束，不代表成功；
+
+`state`、`outcome`、`error_code` 依据 Commander 实际契约判定。单机功率响应与 PLC 回读仍由 UR-03 更新，不将执行成功当成实际功率达标。
 
 只接受与原请求身份、预期条数、有序设备和点位一致的完整非空结果。命令 ID 须非空、唯一，与已保存的 ID 逐项一致。回执丢失时仅在原调用身份下核对已知字段后绑定首次完整响应，之后不得替换。历史记录缺失的身份字段不能声称已经独立验证。查询超时、`NOT_FOUND`、截断、乱序、重复或汇总矛盾时保持隔离，不再次提交。
 
 完整批次的逐项状态与结果须符合 Commander 契约，批次和每项 `io_settled` 均为 true 才能结束在途追踪。即便仍有 `UNKNOWN`，也只保留其原结果和审计，不据此永久阻断下一周期。新控制须经 UR-03 重新采集设备状态、UR-02 重新计算及 UR-04 写前校验。
 
-**结果轮询和分配。** 独立有界轮询任务持有原请求，周期只收取已完成的结果，不等待在途查询。查询失败立即撤销依赖其证据的局部放行。停机和切换先收束轮询。未取得可靠范围时保持原闭锁。单机已隔离时同时废止双轴候选，以可信实测扣除贡献，按相应设备可达区间检查联合能力。实测不可信时禁止用零补位。不得借查询解除试验、人工、配置和控制权隔离。普通自动候选在旧请求处理中继续按槽更新，不形成历史提交队列。
+**结果轮询和分配。** 独立有界轮询任务持有原请求，周期只收取已完成的结果，不等待在途查询。查询失败立即撤销依赖其证据的局部放行。
 
-**未决设备与重新分配。** 仅对当前进程已取得明确受理回执的普通自动请求，逐一核对请求、设备、点、命令标识、结果和收敛状态。批次为 `UNKNOWN`，且所有未收敛项均为结果一致的 `UNKNOWN` 时，按设备合并所有此类未决项，保留原请求跟踪。正常连续控制的已受理、执行中请求按实际下发值合并各设备双轴在途区间，连同实测及新设定值校核过渡能力，收束后移除对应请求。受理不明、结果不可信、重启恢复、试验、人工控制和配置切换继续闭锁。查询失败或身份不符立即撤销局部隔离依据。
+停机和切换先收束轮询。未取得可靠范围时保持原闭锁。单机已隔离时同时废止双轴候选，以可信实测扣除贡献，按相应设备可达区间检查联合能力。
 
-隔离范围变化时废止双轴候选。新周期按可信实测扣除隔离机组的实际贡献，记录 `IO_UNSETTLED`，不向该机组发送任一通道指令。缺失可信实测时拒绝该通道分配。其余机组仍需通过原有权限、联合安全、点表和配置复核。提交期间隔离范围改变时拒绝原候选。不得从已形成的联合批次中删点。分配记录区分无控制权、缺少边界、信号不可信及状态闭锁，信号原因携带对应角色。
+实测不可信时禁止用零补位。不得借查询解除试验、人工、配置和控制权隔离。普通自动候选在旧请求处理中继续按槽更新，不形成历史提交队列。
 
-**Commander 结果到 Watch 进展的确定映射：** `CommandItemExecution` 保留 Commander 的原始 `outcome` 与 `io_settled`，`progress` 仅为面向订阅的派生状态：收到持久受理标识时为 `ACCEPTED`；`CONNECTING/EXECUTING` 为 `PENDING`；只有 `state=SUCCEEDED` 且 `outcome=CONFIRMED_SUCCESS` 才能标为 `APPLIED`（只代表设备协议执行确认，非功率达标）；`FAILED` 且 `outcome=CONFIRMED_FAILURE` 为 `FAILED`；无可信结论或任一执行证据冲突时为 `UNKNOWN`。明确 `NOT_SENT` 的过期/取消仅作为未下发终态记录，不得当作 `APPLIED`；`SUPERSEDED` 仅用于 EnergyManager 本地未提交候选被取代，不由 Commander 终态推断。`io_settled=false` 时始终保留在途记录，未知写保持隔离；只有安全收敛并通过 UR-03 设备权限和状态复核才可进入下一次可能冲突的控制。
+**未决设备与重新分配。** 仅对当前进程已取得明确受理回执的普通自动请求，逐一核对请求、设备、点、命令标识、结果和收敛状态。
+
+批次为 `UNKNOWN`，且所有未收敛项均为结果一致的 `UNKNOWN` 时，按设备合并所有此类未决项，保留原请求跟踪。
+
+正常连续控制的已受理、执行中请求按实际下发值合并各设备双轴在途区间，连同实测及新设定值校核过渡能力，收束后移除对应请求。受理不明、结果不可信、重启恢复、试验、人工控制和配置切换继续闭锁。查询失败或身份不符立即撤销局部隔离依据。
+
+隔离范围变化时废止双轴候选。新周期按可信实测扣除隔离机组的实际贡献，记录 `IO_UNSETTLED`，不向该机组发送任一通道指令。
+
+缺失可信实测时拒绝该通道分配。其余机组仍需通过原有权限、联合安全、点表和配置复核。提交期间隔离范围改变时拒绝原候选。不得从已形成的联合批次中删点。
+
+分配记录区分无控制权、缺少边界、信号不可信及状态闭锁，信号原因携带对应角色。
+
+**Commander 结果到 Watch 进展的确定映射：** `CommandItemExecution` 保留 Commander 的原始 `outcome` 与 `io_settled`，`progress` 仅为面向订阅的派生状态：收到持久受理标识时为 `ACCEPTED`；
+
+`CONNECTING/EXECUTING` 为 `PENDING`；只有 `state=SUCCEEDED` 且 `outcome=CONFIRMED_SUCCESS` 才能标为 `APPLIED`（只代表设备协议执行确认，非功率达标）；
+
+`FAILED` 且 `outcome=CONFIRMED_FAILURE` 为 `FAILED`；无可信结论或任一执行证据冲突时为 `UNKNOWN`。
+
+明确 `NOT_SENT` 的过期/取消仅作为未下发终态记录，不得当作 `APPLIED`；`SUPERSEDED` 仅用于 EnergyManager 本地未提交候选被取代，不由 Commander 终态推断。
+
+`io_settled=false` 时始终保留在途记录，未知写保持隔离；只有安全收敛并通过 UR-03 设备权限和状态复核才可进入下一次可能冲突的控制。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -4156,19 +4700,19 @@ sequenceDiagram
     C->>D: 执行指令
     D-->>C: 执行反馈
     B->>C: GetRequestResult
-    C-->>B: 单条执行状态及 io_settled
-    B->>E: 更新同一周期的执行记录
+    C-->>B: 单条执行状态及<br/>io_settled
+    B->>E: 更新同一周期的执行<br/>记录
 ```
 
 <p class="figure-caption">图 8-1 控制指令执行时序</p>
 
-<p class="table-caption">表 8-14 单机控制输出及执行记录</p>
+<p class="table-caption">表 8-15 单机控制输出及执行记录</p>
 
 | 数据 | 数学符号 | 字段 | 说明 |
 |---|---|---|---|
 | 单机执行记录 | $\mathcal E_i$ | `command_execution` | 按设备、通道及原周期关联 |
 | 最终设定值 | $P_{i,\mathrm{set}},Q_{i,\mathrm{set}}$ | `p_set` / `q_set` | UR-02 原始输出 |
-| 指令有效性及提交许可 | $b_{i,P,\mathrm{set}},b_{i,Q,\mathrm{set}},b_{i,P,\mathrm{send}},b_{i,Q,\mathrm{send}}$ | `p_set_valid` / `q_set_valid` / `p_send` / `q_send` | 按通道 |
+| 指令有效性及提交许可 | $b_{i,P,\mathrm{set}}$、$b_{i,Q,\mathrm{set}}$、$b_{i,P,\mathrm{send}}$、$b_{i,Q,\mathrm{send}}$ | `p_set_valid` / `q_set_valid` / `p_send` / `q_send` | 按通道 |
 | 最近受理值 | $P_{i,\mathrm{sent}},Q_{i,\mathrm{sent}}$ | `p_sent` / `q_sent` | 非回读或实测值 |
 | 最近受理时间 | $t_{i,P,\mathrm{sent}},t_{i,Q,\mathrm{sent}}$ | `p_sent_at` / `q_sent_at` | 受理时标 |
 | 实际提交值 | $x_{i,\mathrm{cmd}}$ | `command_value` | 本条 RPC 实际标量及类型、单位；未提交时缺失 |
@@ -4188,7 +4732,7 @@ sequenceDiagram
 
 ### 8.4.2 配置参数与边界
 
-<p class="table-caption">表 8-15 UR-04 可配置参数</p>
+<p class="table-caption">表 8-16 UR-04 可配置参数</p>
 
 | 参数名称 | 数学符号 | 配置字段 | 粒度 | 类型／单位 | 取值范围及默认值 | 说明 |
 |---|---|---|---|---|---|---|
@@ -4201,7 +4745,7 @@ sequenceDiagram
 
 ## 8.5 契约与需求的对应
 
-<p class="table-caption">表 8-16 契约与需求的对应（设计专题、来源需求）</p>
+<p class="table-caption">表 8-17 契约与需求的对应（设计专题、来源需求）</p>
 
 | 设计专题 | 来源需求 | 系统验证入口 |
 |---|---|---|
@@ -4212,10 +4756,9 @@ sequenceDiagram
 
 各算法中的数学定义、参数和可复算例子由本章统一规定，第三章及第十二章分别引用，不重复派生不一致版本。
 
-
 ## 8.6 算法实现契约与确定性边界
 
-<p class="table-caption">表 8-17 算法选择、状态、数值与失败契约</p>
+<p class="table-caption">表 8-18 算法选择、状态、数值与失败契约</p>
 
 | 专题 | 输入与状态所有权 | 完成条件 | 失败或退化规则 |
 |---|---|---|---|
@@ -4226,25 +4769,31 @@ sequenceDiagram
 | 非优化分配 | 模式、方向、权重/优先级、上下限、容差 | 按第 8.2 节策略在指定容差内形成可行输出并报告残差 | 权重为零、能力不足、可行域为空或数值异常均须明确诊断；不允许结果越限 |
 | 优化分配 | 完整数学目标、约束、求解器及预算 | 数值可行、状态明确、停止条件可观测 | 未定义或未实现的模型/求解器配置必须拒绝，不默认替换成另一策略；超时不伪报最优 |
 
-程序实现不得以可插拔形式存在为由宣称某策略已支持。`GetCapabilities.features` 仅公布实际可调用的六项专属 RPC、已经启用的 Watch Topic，以及经过类型校验且具备相应功能测试的控制律、模式与分配算法。全部可配置算法必须具有明示的输入、状态初始化、单位、终止条件和拒绝语义；未知枚举、NaN/Inf、重复/回退时标、零或负采样间隔不得隐式自动修正。
+程序实现不得以可插拔形式存在为由宣称某策略已支持。`GetCapabilities.features` 仅公布实际可调用的六项专属 RPC、已经启用的 Watch Topic，以及经过类型校验且具备相应功能测试的控制律、模式与分配算法。
+
+全部可配置算法必须具有明示的输入、状态初始化、单位、终止条件和拒绝语义；未知枚举、NaN/Inf、重复/回退时标、零或负采样间隔不得隐式自动修正。
 
 **浮点判定：**设备 P/Q 安全边界属于硬约束，运算误差容差来自正式 `tau_p`、`tau_q` 及设备指令分辨率，不能通过扩大容差放松物理上下限；算法输入输出不得含 NaN/Inf。上位机功率目标不可能完成时，可以报告可行解及未满足量，不能将不可行目标默认视为成功完成。
 
-
 ## 8.7 控制符号与计量约定
-
 
 本节定义全部原始需求共用的数学符号、计量单位和代码字段映射。目标值、实测值、反馈值和可用能力必须分别定义，不得混用。
 
 ### 8.7.1 通用规则
 
-本文功率均指三相有功、无功或视在功率，单位原则上采用 `kW`、`kvar`、`kVA`，跨接口必须显式进行单位换算。$P$ 为有功功率，$Q$ 为无功功率，$S$ 为视在功率；$U$ 为电压，$f$ 为电网频率。$i\in\{1,\ldots,N\}$ 为设备索引，$N$ 为设备总数；无设备索引的功率量表示电厂级量，必须在接口契约中指定计量位置（如 PCC 或汇集母线）。当一个控制算法同时使用不同测点时，应明确增加测点下标，不得将不同位置的功率直接混同。
+本文功率均指三相有功、无功或视在功率，单位原则上采用 `kW`、`kvar`、`kVA`，跨接口必须显式进行单位换算。$P$ 为有功功率，$Q$ 为无功功率，$S$ 为视在功率；
 
-下标采用**物理对象、业务语义、处理阶段**的顺序，多个语义层由逗号分隔。例如 $P_{i,\mathrm{meas,max}}$ 表示第 $i$ 台设备在规定统计窗口内的实测有功最大值，不等于设备能力上限 $P_{i,\max}$。遵守《符号体系.md》约定：单个功率量是标量，设备功率组成的列阵用下划线，例如 $\underline P_{\mathrm{set}}=[P_{1,\mathrm{set}},\ldots,P_{N,\mathrm{set}}]^{\mathsf T}$。下标标识业务意义，不将物理功率误写为几何矢量。
+$U$ 为电压，$f$ 为电网频率。$i\in\{1,\ldots,N\}$ 为设备索引，$N$ 为设备总数；无设备索引的功率量表示电厂级量，必须在接口契约中指定计量位置（如 PCC 或汇集母线）。
+
+当一个控制算法同时使用不同测点时，应明确增加测点下标，不得将不同位置的功率直接混同。
+
+下标采用**物理对象、业务语义、处理阶段**的顺序，多个语义层由逗号分隔。例如 $P_{i,\mathrm{meas,max}}$ 表示第 $i$ 台设备在规定统计窗口内的实测有功最大值，不等于设备能力上限 $P_{i,\max}$。
+
+遵守《符号体系.md》约定：单个功率量是标量，设备功率组成的列阵用下划线，例如 $\underline P_{\mathrm{set}}=[P_{1,\mathrm{set}},\ldots,P_{N,\mathrm{set}}]^{\mathsf T}$。下标标识业务意义，不将物理功率误写为几何矢量。
 
 统一采用电源向交流电网送出有功为正，储能充电功率为负；无功正负方向按电厂并网计量方向契约规定，必须在部署配置及协议映射中一致。负号、零值与无效/缺失状态是不同概念，后者应使用独立的有效性和质量字段。
 
-<p class="table-caption">表 8-18 通用下标定义</p>
+<p class="table-caption">表 8-19 通用下标定义</p>
 
 | 下标 | 英文含义 | 统一语义 |
 |---|---|---|
@@ -4268,7 +4817,7 @@ sequenceDiagram
 
 ### 8.7.2 电厂级测量、目标与上位机指令
 
-<p class="table-caption">表 8-19 电厂级功率及外部控制指令</p>
+<p class="table-caption">表 8-20 电厂级功率及外部控制指令</p>
 
 | 数学符号 | 名称 | 代码标识符 | 来源与含义 |
 |---|---|---|---|
@@ -4291,7 +4840,7 @@ sequenceDiagram
 
 ### 8.7.3 单机运行量、能力与分配结果
 
-<p class="table-caption">表 8-20 单机功率、能力及控制边界</p>
+<p class="table-caption">表 8-21 单机功率、能力及控制边界</p>
 
 | 数学符号 | 名称 | 单机代码字段 | 定义 |
 |---|---|---|---|
@@ -4315,17 +4864,27 @@ $$
 P_{i,\min}\le P_{i,\mathrm{lo}}\le P_{i,\mathrm{set}}\le P_{i,\mathrm{hi}}\le P_{i,\max}.
 $$
 
+<p class="formula-caption">式（8-42）有功设定值约束</p>
+
 $$
 Q_{i,\min}\le Q_{i,\mathrm{lo}}\le Q_{i,\mathrm{set}}\le Q_{i,\mathrm{hi}}\le Q_{i,\max}.
 $$
 
-若策略控制上下限超出设备能力，须取有效交集并记录限制来源；交集为空时报告不可行，不得假设约束恒成立。对于采用视在功率圆能力模型的设备，设备能力还满足 $P_i^2+Q_i^2\le S_{i,\max}^2$；真实设备能力曲线不一定是完整圆形。$P_{i,\max}$ 为**当前能力上限**，不是实测统计最大值；统计最大值需写成 $P_{i,\mathrm{meas,max}}$ 并明确时间窗口。
+<p class="formula-caption">式（8-43）无功设定值约束</p>
 
-设备接口必须另外声明命令类型。对于风机的**限发上限指令**，$P_{i,\mathrm{set}}$ 表示允许输出的有功上限，不能推定设备实测功率等于该数值；对于储能功率跟踪模式，$P_{i,\mathrm{set}}$ 可以表示目标功率。$P_{i,\mathrm{fb}}$ 只表示同类型设定值的 PLC 回读。若设备支持独立的上下限设定寄存器，才进一步使用 $P_{i,\mathrm{lo,set}}$、$P_{i,\mathrm{hi,set}}$ 和对应 `fb` 下标，避免将一种指令误用为另一种。
+若策略控制上下限超出设备能力，须取有效交集并记录限制来源；交集为空时报告不可行，不得假设约束恒成立。对于采用视在功率圆能力模型的设备，设备能力还满足 $P_i^2+Q_i^2\le S_{i,\max}^2$；
+
+真实设备能力曲线不一定是完整圆形。$P_{i,\max}$ 为**当前能力上限**，不是实测统计最大值；统计最大值需写成 $P_{i,\mathrm{meas,max}}$ 并明确时间窗口。
+
+设备接口必须另外声明命令类型。对于风机的**限发上限指令**，$P_{i,\mathrm{set}}$ 表示允许输出的有功上限，不能推定设备实测功率等于该数值；
+
+对于储能功率跟踪模式，$P_{i,\mathrm{set}}$ 可以表示目标功率。$P_{i,\mathrm{fb}}$ 只表示同类型设定值的 PLC 回读。
+
+若设备支持独立的上下限设定寄存器，才进一步使用 $P_{i,\mathrm{lo,set}}$、$P_{i,\mathrm{hi,set}}$ 和对应 `fb` 下标，避免将一种指令误用为另一种。
 
 ### 8.7.4 测量及控制算法辅助变量
 
-<p class="table-caption">表 8-21 电气与控制算法变量</p>
+<p class="table-caption">表 8-22 电气与控制算法变量</p>
 
 | 符号 | 代码标识符 | 含义 |
 |---|---|---|
@@ -4352,9 +4911,11 @@ $$
 \Delta Q=Q_{\mathrm{ctrl}}-Q_{\mathrm{filt}}.}
 $$
 
+<p class="formula-caption">式（8-44）有功与无功闭环偏差</p>
+
 ### 8.7.5 功率分配及配置辅助符号
 
-<p class="table-caption">表 8-22 功率分配辅助符号</p>
+<p class="table-caption">表 8-23 功率分配辅助符号</p>
 
 | 数学符号 | 代码标识符 | 单位 | 含义 |
 |---|---|---|---|
@@ -4393,7 +4954,7 @@ $$
 
 离散量、枚举和结构化对象也采用统一符号。$b$ 表示布尔标志，$m$ 表示枚举状态，$d$ 表示标识，花体字母表示配置、映射或能力域等对象；不将它们视为可作数值运算的标量。测点索引 $j$ 在本节表示设备内测点索引，区别于分配公式中的设备求和索引。`rep` 表示设备报告值，`fb` 仍仅用于设定值回读。
 
-<p class="table-caption">表 8-23 设备状态与配置新增符号</p>
+<p class="table-caption">表 8-24 设备状态与配置新增符号</p>
 
 | 数学符号 | 名称 | 代码标识符 | 单位 | 定义 |
 | --- | --- | --- | --- | --- |
@@ -4418,7 +4979,7 @@ $$
 | $\gamma_i$ | 变流器可用容量比例 | `gamma` | — | 变流器设备；须明确其物理含义 |
 | $\gamma_{i,P}$ | 有功降额比例 | `gamma_p` | — | 设备报告或模型派生，不是固定配置 |
 | $m_{i,\mathrm{run,rep}}$ | 设备报告运行状态 | `run_state_rep` | — | 通用；按设备状态码映射 |
-| $b_{i,\mathrm{standby}}, b_{i,\mathrm{fault}}, b_{i,\mathrm{maintenance}}, b_{i,\mathrm{grid}}$ | 待机、故障、检修、并网标志 | `is_standby` / `is_fault` / `is_maintenance` / `is_grid_connected` | — | 通用；按设备测点或状态码派生 |
+| $b_{i,\mathrm{standby}}$、$b_{i,\mathrm{fault}}$、$b_{i,\mathrm{maintenance}}$、$b_{i,\mathrm{grid}}$ | 待机、故障、检修、并网标志 | `is_standby` / `is_fault` / `is_maintenance` / `is_grid_connected` | — | 通用；按设备测点或状态码派生 |
 | $m_{i,\mathrm{local,rep}}$ | 就地或远程控制状态 | `local_state_rep` | — | 通用；远程不自动等于本模块有权控制 |
 | $b_{i,P,\mathrm{enable}}, b_{i,Q,\mathrm{enable}}$ | 有功、无功控制使能 | `p_enabled` / `q_enabled` | — | 通用 |
 | $b_{i,P,\mathrm{ext}}, b_{i,Q,\mathrm{ext}}$ | 外部有功、无功限功率或接管 | `p_external` / `q_external` | — | 通用 |
@@ -4449,7 +5010,7 @@ $$
 
 新增能力计算及有效性符号如下。`phy` 表示独立控制容量分配之前的物理投影或物理约束；`reserve` 表示用于构造同时可行区间的容量预留，不是调度设定值。
 
-<p class="table-caption">表 8-24 独立控制能力及有效性辅助符号</p>
+<p class="table-caption">表 8-25 独立控制能力及有效性辅助符号</p>
 
 | 数学符号 | 代码标识符 | 单位 | 定义 |
 |---|---|---|---|
@@ -4462,11 +5023,13 @@ $$
 | $b_{i,P,\mathrm{owner,valid}},b_{i,Q,\mathrm{owner,valid}}$ | `p_owner_valid` / `q_owner_valid` | — | 控制权判定所需证据有效 |
 | $b_{i,\mathrm{th,valid}},b_{i,\mathrm{avail,valid}}$ | `p_th_valid` / `p_avail_valid` | — | 理论及可用有功各自有效 |
 
-原有单机功率、额定参数、控制边界、固定及待机设定值、变化率等符号沿用表 8-20 至表 8-22；不得另起别名。
+原有单机功率、额定参数、控制边界、固定及待机设定值、变化率等符号沿用表 8-21 至表 8-23；不得另起别名。
 
 ### 8.7.7 数学符号到代码的转换规则
 
-数学下标与代码字段使用**确定性映射**，不得按开发者个人习惯临时缩写。Python 字段、局部变量和配置字段遵守《Python代码规范.md》的 `snake_case`；对于同一业务概念，在 Protobuf、SQLite、YAML、JSON 等契约中也应保持相同的英文词根，已有外部协议点名通过映射层适配，不修改第三方 PLC 原始点名。
+数学下标与代码字段使用**确定性映射**，不得按开发者个人习惯临时缩写。Python 字段、局部变量和配置字段遵守《Python代码规范.md》的 `snake_case`；
+
+对于同一业务概念，在 Protobuf、SQLite、YAML、JSON 等契约中也应保持相同的英文词根，已有外部协议点名通过映射层适配，不修改第三方 PLC 原始点名。
 
 1. 功率等物理量首字母转成小写：$P\mapsto$ `p`、$Q\mapsto$ `q`、$S\mapsto$ `s`、$U\mapsto$ `u`、$f\mapsto$ `f`。
 2. **数学下标逗号转换为一个下划线**，下标组合按原顺序排列：$P_{\mathrm{meas,max}}\mapsto$ `p_meas_max`，$P_{i,\mathrm{lo,set}}\mapsto$ 单机字段 `p_lo_set`。
@@ -4476,7 +5039,7 @@ $$
 6. 字段名**不承载单位、测点、有效性及时间戳的隐式假设**；这些信息通过明确的接口字段、类型和契约指定。绝对功率指令和功率增量指令须使用不同字段与输入模式。
 7. 若算法需按当前有效能力与附加控制限制计算交集，代码字段仍分别保留 `p_min/p_max` 和 `p_lo/p_hi`；不得将它们合并或同义替换。
 
-<p class="table-caption">表 8-25 数学符号及接口命名映射示例</p>
+<p class="table-caption">表 8-26 数学符号及接口命名映射示例</p>
 
 | 数学符号 | Python／接口字段 | 说明 |
 |---|---|---|
@@ -4496,7 +5059,7 @@ $$
 
 ### 8.7.8 控制执行与服务管理辅助符号
 
-<p class="table-caption">表 8-26 控制执行符号</p>
+<p class="table-caption">表 8-27 控制执行符号</p>
 
 | 数学符号 | 代码标识符 | 单位 | 定义 |
 |---|---|---|---|
@@ -4508,7 +5071,7 @@ $$
 | $P_{i,\mathrm{sent}},Q_{i,\mathrm{sent}}$ | `p_sent` / `q_sent` | kW / kvar | 最近受理的设定值，不等同成功执行、回读或实测 |
 | $t_{i,P,\mathrm{sent}},t_{i,Q,\mathrm{sent}}$ | `p_sent_at` / `q_sent_at` | s | 最近受理时间 |
 | $t_{i,P,\mathrm{expire}},t_{i,Q,\mathrm{expire}}$ | `p_expires_at` / `q_expires_at` | s | 指令截止时间 |
-| $d_{i,\mathrm{rev}}$ | `expected_revision` | — | Commander 设备级并发控制修订号（不等于 Configuration 全局 config_hash） |
+| $d_{i,\mathrm{rev}}$ | `expected_revision` | — | Commander 设备级并发控制修订号（不等于 Configuration 全局 `config_hash`） |
 | $d_{i,\mathrm{point}}$ | `point_id` | — | 当前指令对应控制点标识 |
 | $d_{\mathrm{request}},d_{\mathrm{command}}$ | `request_id` / `command_id` | — | 请求及单条指令标识；不同 RPC 各有请求命名空间 |
 | $x_{i,\mathrm{cmd}}$ | `command_value` | 按控制点 | 实际提交的类型化标量 |
@@ -4523,7 +5086,7 @@ $$
 | $T_{P,\mathrm{expire}},T_{Q,\mathrm{expire}}$ | `t_p_expire` / `t_q_expire` | s | 原始设定值有效期 |
 | $n_{\mathrm{batch,max}}$ | `batch_size` | — | 最大批量指令数 |
 
-<p class="table-caption">表 8-27 管理、遥控与遥调符号</p>
+<p class="table-caption">表 8-28 管理、遥控与遥调符号</p>
 
 | 数学符号 | 代码标识符 | 单位 | 定义 |
 |---|---|---|---|
@@ -4538,7 +5101,7 @@ $$
 | $m_{\mathrm{ctrl}},m_{P,\mathrm{ctrl}},m_{Q,\mathrm{ctrl}}$ | `control_mode` / `p_control_mode` / `q_control_mode` | — | 目标所属模式、当前实际选用有功／无功模式 |
 | $m_{\mathrm{source}},m_{\mathrm{target}},m_{\mathrm{law}}$ | `target_source` / `target_kind` / `control_law` | — | 目标来源、输入方式及控制律 |
 | $b_{\mathrm{action}},d_{\mathrm{event}}$ | `action_active` / `event_id` | — | 动作状态及控制事件标识，区别于使能 |
-| $t_{\mathrm{target}},t_{\mathrm{target,expire}},b_{\mathrm{target,valid}}$ | `target_timestamp` / `expires_at` / `target_valid` | s / s / — | 目标生成时间、有效截止及有效性 |
+| $t_{\mathrm{target}}$、$t_{\mathrm{target,expire}}$、$b_{\mathrm{target,valid}}$ | `target_timestamp` / `expires_at` / `target_valid` | s / s / — | 目标生成时间、有效截止及有效性 |
 | $b_{P,\mathrm{ctrl,valid}},b_{Q,\mathrm{ctrl,valid}}$ | `p_ctrl_valid` / `q_ctrl_valid` | — | UR-01 各通道控制目标有效标志 |
 | $e_{\mathrm{rpc}},s_{\mathrm{rpc}},t_{\mathrm{rpc}}$ | `error_code` / `message` / `processed_at` | — / — / s | 管理／遥控／遥调处理错误、说明及时间 |
 | $d_{\mathrm{serv}},d_{\mathrm{bind}},n_{\mathrm{port}}$ | `service_id` / `bind_host` / `port` | — | 服务身份、监听地址及端口 |
@@ -4546,7 +5109,7 @@ $$
 | $T_{\mathrm{config,rpc}},T_{\mathrm{target,max}}$ | `t_config_rpc_s` / `target_max_age_s` | s | 配置请求超时及遥调目标最大有效期 |
 | $\mathcal K_{\mathrm{run}}$ | `startup_control_policy` | — | 启动运行使能策略 |
 
-<p class="table-caption">表 8-28 控制过程订阅辅助符号</p>
+<p class="table-caption">表 8-29 控制过程订阅辅助符号</p>
 
 | 数学符号 | 代码标识符 | 单位 | 定义 |
 |---|---|---|---|
@@ -4554,11 +5117,11 @@ $$
 | $\mathcal Z$ | `control_data` | — | 类型化周期记录或异步执行更新 |
 | $d_{\mathrm{instance}},d_{\mathrm{cycle}},d_{\mathrm{ctrl,cycle}}$ | `runtime_instance_id` / `cycle_id` / `control_cycle_id` | — | 运行实例、分配周期、目标计算周期标识 |
 | $t_{\mathrm{cycle,start}},t_{\mathrm{cycle,end}}$ | `cycle_started_at` / `cycle_completed_at` | s | 周期开始、结束时标 |
-| $m_{\mathrm{record}},n_{\mathrm{stream}},n_{\mathrm{lost}},t_{\mathrm{record}}$ | `EnergyControlObservation.record` / `WatchFrame.sequence` / `WatchFrame.gap.lost_count` / `WatchFrame.emitted_at` | — / — / — / s | 记录类型、流序列、缺失数及生成时间 |
-| $m_{\mathrm{calc}},e_{\mathrm{calc}}$ | `calculation_state` / `diagnostics` | — | 本阶段计算状态及诊断 |
+| $m_{\mathrm{record}}$、$n_{\mathrm{stream}}$、$n_{\mathrm{lost}}$、$t_{\mathrm{record}}$ | `EnergyControlObservation.record` / `WatchFrame.sequence` / `WatchFrame.gap.lost_count` / `WatchFrame.emitted_at` | — / — / — / s | 记录类型、流序列、缺失数及生成时间 |
+| $m_{\mathrm{calc}},e_{\mathrm{calc}}$ | `calculation_state` / `diagnostics` | — | 该阶段计算状态及诊断 |
 | $e_Q$ | `e_q` | kvar 或 V | 选定无功控制律的输入偏差，按实际控制目标定义单位；不混同 $\Delta Q$ |
 | $\mathcal L$ | `controller_state` | — | 实际控制律关键状态，模型契约定义具体字段与量纲 |
-| $P_{\mathrm{alloc,min}},P_{\mathrm{alloc,max}},Q_{\mathrm{alloc,min}},Q_{\mathrm{alloc,max}}$ | `p_alloc_min` / `p_alloc_max` / `q_alloc_min` / `q_alloc_max` | kW / kvar | 参与设备有效分配边界之和 |
+| $P_{\mathrm{alloc,min}}$、$P_{\mathrm{alloc,max}}$、$Q_{\mathrm{alloc,min}}$、$Q_{\mathrm{alloc,max}}$ | `p_alloc_min` / `p_alloc_max` / `q_alloc_min` / `q_alloc_max` | kW / kvar | 参与设备有效分配边界之和 |
 | $m_{\mathrm{direction}},m_{\mathrm{strategy}}$ | `direction` / `strategy` | — | 本轮调节方向及实际选用分配策略 |
 | $b_{i,P,\mathrm{alloc}},b_{i,Q,\mathrm{alloc}}$ | `p_participates` / `q_participates` | — | 本轮单机参与分配标志 |
 | $m_{i,\mathrm{alloc}},e_{i,\mathrm{alloc}}$ | `allocation_disposition` / `allocation_diagnostics` | — | 特殊处置及非参与原因，按通道 |
@@ -4568,13 +5131,15 @@ $$
 
 订阅不另行定义同义变量；电厂、设备、请求及单通道结构的字段作用域区分同名字段。时间统一使用有明确语义的 UTC 时标，跨 gRPC 采用 Protobuf Timestamp；周期、间隔和超时为秒。RPC 公共元数据沿用统一契约。所有业务标志均保留可选性和明确的缺失语义。
 
-
-
 ## 8.8 可扩展功率分配架构（Planner + Strategy + Registry + Objective/Solver）
 
 ### 8.8.1 设计目标与模式选型
 
-目标：在 UR-02 分配流程、安全规则、P/Q 同槽调度保持稳定的前提下，允许独立增加非优化算法、优化目标及求解器。现有分配、特殊设备、优化处理若集中在条件分支中，新算法容易复制且遗漏边界校核。故采用固定 Planner + Strategy（分配算法）+ 显式 Registry + 独立 Objective/Solver；不是动态插件或反射扫描框架。不要求每个数学函数都构成一个类。
+目标：在 UR-02 分配流程、安全规则、P/Q 同槽调度保持稳定的前提下，允许独立增加非优化算法、优化目标及求解器。现有分配、特殊设备、优化处理若集中在条件分支中，新算法容易复制且遗漏边界校核。
+
+故采用固定 Planner + Strategy（分配算法）+ 显式 Registry + 独立 Objective/Solver；不是动态插件或反射扫描框架。不要求每个数学函数都构成一个类。
+
+<p class="table-caption">表 8-30 设计目标与模式选型</p>
 
 | 元件 | 职责 | 扩展边界 |
 |---|---|---|
@@ -4586,7 +5151,9 @@ $$
 | OptimizationSolver | 按给定预算求解兼容模型，返回可行性、最优性、数值结果及诊断 | 超时、不可行和数值失效必须分开 |
 | AllocationValidator | 校验设备许可、时间和配置版本、有限性、界限、P/Q 共同可行域、总量残差和设备执行语义 | 不可由配置关闭 |
 
-Planner 属于 Domain；Application Service 负责周期、状态与外部依赖协调。Domain 不导入 Redis、gRPC、Commander 和 Configuration 客户端。新增策略原则上只新增算法实现、显式注册、受控配置映射与对应测试，不修改 Planner；新增目标原则上只扩展 Objective 和适配的模型/求解器契约，不修改控制主流程。
+Planner 属于 Domain；Application Service 负责周期、状态与外部依赖协调。Domain 不导入 Redis、gRPC、Commander 和 Configuration 客户端。
+
+新增策略原则上只新增算法实现、显式注册、受控配置映射与对应测试，不修改 Planner；新增目标原则上只扩展 Objective 和适配的模型/求解器契约，不修改控制主流程。
 
 ```mermaid
 %%{init: {"class": {"useMaxWidth": true}}}%%
@@ -4651,7 +5218,11 @@ flowchart TB
 
 <p class="figure-caption">图 8-3 分配固定流程、统一约束与结果安全校核</p>
 
-不可变 AllocationProblem 至少包含 channel（P/Q）、控制模式及调节方向、config_hash、设备/控制授权状态版本、目标和固定贡献、参与设备集合、每机基准及有效上下限、共同 P/Q 可行证据、时效边界、容差及求解预算。P、Q 的单位分别是 kW、kvar，不允许混用；符号按 §8.7，功率目标、分配与设定值的语义不能合并。AllocationResult 至少区分每机候选、剩余量、有效/无效、可行/不可行/超时/数值失败、是否最优和诊断。候选不代表已授权写入，也不代表 Commander 受理或设备实际达到目标。
+不可变 AllocationProblem 至少包含 channel（P/Q）、控制模式及调节方向、`config_hash`、设备/控制授权状态版本、目标和固定贡献、参与设备集合、每机基准及有效上下限、共同 P/Q 可行证据、时效边界、容差及求解预算。
+
+P、Q 的单位分别是 kW、kvar，不允许混用；符号按 §8.7，功率目标、分配与设定值的语义不能合并。AllocationResult 至少区分每机候选、剩余量、有效/无效、可行/不可行/超时/数值失败、是否最优和诊断。
+
+候选不代表已授权写入，也不代表 Commander 受理或设备实际达到目标。
 
 所有算法共用 §8.2 中的特殊机组和共同能力约束。P/Q 可分别优化，却必须基于 UR-03 提供的同版本共同可行域，并在形成最终设定值时联合验证。优先把设备爬坡和变化率放进问题约束；若分配后处理改变候选值，必须以最终 P/Q 组合重新验证共同可行性、全场功率平衡、映射语义和时间/权限版本，不得机械逐机限幅后直接下发。
 
@@ -4663,14 +5234,12 @@ flowchart TB
 from dataclasses import dataclass
 from typing import Mapping, Protocol
 
-
 @dataclass(frozen=True, slots=True)
 class AllocationUnit:
     device_id: str
     minimum: float
     maximum: float
     baseline: float
-
 
 @dataclass(frozen=True, slots=True)
 class AllocationProblem:
@@ -4681,7 +5250,6 @@ class AllocationProblem:
     state_revision: int
     tolerance: float
 
-
 @dataclass(frozen=True, slots=True)
 class AllocationResult:
     values: Mapping[str, float]
@@ -4689,16 +5257,13 @@ class AllocationResult:
     status: str
     optimal: bool
 
-
 class AllocationAlgorithm(Protocol):
     def solve(self, problem: AllocationProblem) -> AllocationResult: ...
-
 
 class AllocationValidator(Protocol):
     def validate(
         self, problem: AllocationProblem, result: AllocationResult
     ) -> None: ...
-
 
 class AllocationPlanner:
     def __init__(
@@ -4719,7 +5284,6 @@ class AllocationPlanner:
         candidate = algorithm.solve(problem)
         self._validator.validate(problem, candidate)
         return candidate
-
 
 # Bootstrap 显式注册；右侧是已完成依赖装配的算法实例。
 registry: dict[str, AllocationAlgorithm] = {
@@ -4764,7 +5328,6 @@ class UpwardHeadroomAlgorithm:
             optimal=False,
         )
 
-
 registry["upward_headroom"] = UpwardHeadroomAlgorithm()
 ```
 
@@ -4776,7 +5339,6 @@ registry["upward_headroom"] = UpwardHeadroomAlgorithm()
 from dataclasses import dataclass
 from typing import Protocol
 
-
 @dataclass(frozen=True, slots=True)
 class OptimizationModel:
     kind: str
@@ -4785,23 +5347,19 @@ class OptimizationModel:
     upper: tuple[float, ...]
     target: float
 
-
 @dataclass(frozen=True, slots=True)
 class SolverResult:
     values: tuple[float, ...]
     status: str
     optimal: bool
 
-
 class OptimizationObjective(Protocol):
     def build(self, problem: AllocationProblem) -> OptimizationModel: ...
-
 
 class OptimizationSolver(Protocol):
     def solve(
         self, model: OptimizationModel, budget_s: float
     ) -> SolverResult: ...
-
 
 class OptimizationAllocation:
     def __init__(
@@ -4834,11 +5392,19 @@ class OptimizationAllocation:
 
 示例中的实例、Problem 字段和 Solver 数值模型均是最小调用关系；不能绕过正式硬约束构造/模型兼容检查/统一校核。将 §8.2 三个基础 LP/QP Objective 显式建模，兼容的 Objective 可复用同一 Solver；成本/疲劳/NLP/MILP 仍仅是条件扩展，未定义或未验收不得声明支持。
 
-**可复算分配与输出安全算例。**同一有功快照中全场目标为 90 kW，非分配设备可信固定贡献 10 kW，可调机组 A、B 的有效基准分别为 30、40 kW，安全上界分别为 50、60 kW，下界均为 0 kW。故待分配目标为 80 kW，采用等增量策略，两个设备各上调 5 kW，得到 A=35 kW、B=45 kW；连同固定贡献恰为 90 kW，未满足量为 0 kW。
+**可复算分配与输出安全算例。**同一有功快照中全场目标为 90 kW，非分配设备可信固定贡献 10 kW，可调机组 A、B 的有效基准分别为 30、40 kW，安全上界分别为 50、60 kW，下界均为 0 kW。
 
-若输出平滑后 A 仅允许 32 kW、B 仍为 45 kW，则预计总功率只有 87 kW，剩余量为 3 kW；**不得将这两个已平滑数字标为完成目标**。系统必须在同一有效快照和安全约束下重新分配余量，例如 B 调整到 48 kW 时总量才恢复到 90 kW；同时必须用各设备当前 Q 设定值及过渡状态重新校核 P/Q 可行性，若校核无可信结论则禁止新提交。该算例属于 EM-SC-009/011 和 EM-TC-01，数值可由测试替身复算，不构成设备真实输出保证。
+故待分配目标为 80 kW，采用等增量策略，两个设备各上调 5 kW，得到 A=35 kW、B=45 kW；连同固定贡献恰为 90 kW，未满足量为 0 kW。
+
+若输出平滑后 A 仅允许 32 kW、B 仍为 45 kW，则预计总功率只有 87 kW，剩余量为 3 kW；**不得将这两个已平滑数字标为完成目标**。
+
+系统必须在同一有效快照和安全约束下重新分配余量，例如 B 调整到 48 kW 时总量才恢复到 90 kW；同时必须用各设备当前 Q 设定值及过渡状态重新校核 P/Q 可行性，若校核无可信结论则禁止新提交。
+
+该算例属于 EM-SC-009/011 和 EM-TC-01，数值可由测试替身复算，不构成设备真实输出保证。
 
 ### 8.8.4 异常及验收边界
+
+<p class="table-caption">表 8-31 异常及验收边界</p>
 
 | 故障 | 强制行为 | 关联 |
 |---|---|---|
@@ -4855,6 +5421,8 @@ class OptimizationAllocation:
 ### 8.9.1 三阶段固定职责与选型
 
 设计目标：测量异常抑制、滤波、目标死区/平滑、设备设定限幅/变化率限制可按明确规则组合，并保持确定性、时间戳可靠性和控制安全。采用 Pipes and Filters 组织固定阶段中的有序算子；算子算法（低通、死区、变化率等）通过 Strategy 替换。不强制 Composite；不允许任意重排安全门禁。
+
+<p class="table-caption">表 8-32 三阶段固定职责与选型</p>
 
 | 阶段 | 输入与处理 | 结果与禁止行为 |
 |---|---|---|
@@ -4920,16 +5488,25 @@ classDiagram
 
 ### 8.9.2 输入输出契约、状态生命周期
 
-SignalSample 至少包括数值、单位、源时标、质量、有效性及失效原因；周期调度时间与源采样时间不能混同。算子必须声明输入/输出单位、时间推进条件、初始化条件、质量/缺测行为和是否有内部状态。源时标重复不得重复滤波或求导；时标回退不得覆盖最新值；过期、未来采样、坏质量（按测点契约）、NaN/Inf 和无初始化依据时，输出无效而非默认零。RoCoF 有效性以真实源时标和有效连续样本为准。必要的快速 INR/PFR 路径禁止串联造成不可接受延时的慢滤波器。
+SignalSample 至少包括数值、单位、源时标、质量、有效性及失效原因；周期调度时间与源采样时间不能混同。算子必须声明输入/输出单位、时间推进条件、初始化条件、质量/缺测行为和是否有内部状态。
 
-Application 负责按（阶段、控制模式、P/Q 通道、设备/场站级身份、算子实例 ID）建立独立状态实例、串行推进和销毁；Domain 算子只提供数学状态转移。不得跨 AGC/PFR/INR/AVC/PVR、跨设备或跨通道共享历史。配置 Reload 分两阶段：先完整解析、检验并构造候选管道，之后在周期边界原子替换。算法种类、单位、阶段顺序或状态语义变化时重置受影响实例；兼容参数变化仅在有可证明的状态迁移机制时保留状态，否则重置；仅全局 Hash 因无关 Service 变化时，不无故清空信号状态。失败保留旧完整配置；旧周期不能在新权限/新能力状态下提交，在途 Commander 命令沿原 ID 继续跟踪。
+源时标重复不得重复滤波或求导；时标回退不得覆盖最新值；过期、未来采样、坏质量（按测点契约）、NaN/Inf 和无初始化依据时，输出无效而非默认零。
+
+RoCoF 有效性以真实源时标和有效连续样本为准。必要的快速 INR/PFR 路径禁止串联造成不可接受延时的慢滤波器。
+
+Application 负责按（阶段、控制模式、P/Q 通道、设备/场站级身份、算子实例 ID）建立独立状态实例、串行推进和销毁；
+
+Domain 算子只提供数学状态转移。不得跨 AGC/PFR/INR/AVC/PVR、跨设备或跨通道共享历史。配置 Reload 分两阶段：先完整解析、检验并构造候选管道，之后在周期边界原子替换。
+
+算法种类、单位、阶段顺序或状态语义变化时重置受影响实例；兼容参数变化仅在有可证明的状态迁移机制时保留状态，否则重置；仅全局 Hash 因无关 Service 变化时，不无故清空信号状态。
+
+失败保留旧完整配置；旧周期不能在新权限/新能力状态下提交，在途 Commander 命令沿原 ID 继续跟踪。
 
 ### 8.9.3 最小 Python 原型与组合
 
 ```python
 from dataclasses import dataclass
 from typing import Protocol
-
 
 @dataclass(frozen=True, slots=True)
 class SignalSample:
@@ -4939,7 +5516,6 @@ class SignalSample:
     quality: str
     valid: bool
 
-
 @dataclass(frozen=True, slots=True)
 class SignalContext:
     mode: str
@@ -4947,14 +5523,12 @@ class SignalContext:
     device_id: str | None
     config_hash: str
 
-
 class SignalOperator(Protocol):
     def apply(
         self, sample: SignalSample, context: SignalContext
     ) -> SignalSample: ...
 
     def reset(self) -> None: ...
-
 
 class SignalPipeline:
     def __init__(self, operators: tuple[SignalOperator, ...]) -> None:
@@ -4974,7 +5548,6 @@ class SignalPipeline:
         for operator in self._operators:
             operator.reset()
 
-
 # Application 按模式/通道/设备及阶段独立装配算子实例。
 target_pipeline = SignalPipeline((
     target_deadband_operator,
@@ -4988,7 +5561,11 @@ target_output = target_pipeline.run(target_sample, context)
 
 ### 8.9.4 配置、异常与验收
 
-本阶段先按现有正式强类型配置中的 filter、input_validity、控制死区、目标变化率、设备约束及模式字段形成固定有序组合。若要新增 pipeline/operators/order/operator_params 等配置结构，必须先获得相应冻结 Configuration 设计与 Proto/DTO/View/Seed 联动修订的批准；本版**未声明这些新增字段已存在于外部配置契约**。算子不得从不可信字典中动态 import 类。
+按强类型配置中的 filter、`input_validity`、控制死区、目标变化率、设备约束及模式字段形成固定有序组合。外部配置不接受 pipeline、operators、order 或 `operator_params`。
+
+扩展须统一核对 Configuration、Proto、DTO、View 和 Seed。算子不得从不可信字典动态导入类。
+
+<p class="table-caption">表 8-33 配置、异常与验收</p>
 
 | 故障 | 必须行为 | 关联 |
 |---|---|---|
@@ -4998,11 +5575,15 @@ target_output = target_pipeline.run(target_sample, context)
 | 模式切换、参数变更或算法重构 | 选择性重置及初始化，旧周期失效 | UR-01-E07、UR-05-E04/E05；EM-SC-003/018 |
 | Commander 旧写未收敛、运行许可撤回 | 阻断冲突控制，仅按原请求 ID 查询。收敛且重新授权后由新周期决策 | UR-04-E04/E06；EM-SC-020/021 |
 
-EM-TC-01 验收算子顺序的非交换性、输入时效、输出重新平衡、模式/设备/通道状态隔离及 INR/PFR 快速控制；EM-TC-04 验收非法配置拒绝、原子 Reload 与选择性重置；EM-TC-05 验收缺测/坏质量/时标故障、恢复与 UNKNOWN。单模块允许符合正式契约的可控替身，真实跨模块/设备容器测试由统一跨模块测试设计验收。
+EM-TC-01 验收算子顺序的非交换性、输入时效、输出重新平衡、模式/设备/通道状态隔离及 INR/PFR 快速控制；EM-TC-04 验收非法配置拒绝、原子 Reload 与选择性重置；
+
+EM-TC-05 验收缺测/坏质量/时标故障、恢复与 UNKNOWN。单模块允许符合正式契约的可控替身，真实跨模块/设备容器测试由统一跨模块测试设计验收。
 
 ## 8.10 主动试验与评价协作
 
-**UR-05、EM-UC-02 的试验分支及 EM-UC-03 的观测分支。** 授权调试员通过 Web Server 或受限 CLI 对已生效方案发起试验。生产循环承担实时准入和退出。EE 只做观测、评分与参数比较，不提供控制许可。第三方控制权未明确移交时拒绝试验。每场同时最多一项，不允许通过普通目标接口绕过试验锁。调度保护、闭锁、失权及更高优先级控制始终优先。
+**UR-05、EM-UC-02 的试验分支及 EM-UC-03 的观测分支。** 授权调试员通过 Web Server 或受限 CLI 对已生效方案发起试验。
+
+生产循环承担实时准入和退出。EE 只做观测、评分与参数比较，不提供控制许可。第三方控制权未明确移交时拒绝试验。每场同时最多一项，不允许通过普通目标接口绕过试验锁。调度保护、闭锁、失权及更高优先级控制始终优先。
 
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
@@ -5024,24 +5605,49 @@ stateDiagram-v2
 
 <p class="figure-caption">图 8-6 试验轮次与安全退出</p>
 
-**输入与期限。** TrialStart 中的标识非空，config_hash 必须等于当前生效摘要，expires_at 是 UTC 受理期限。确认对象去重后必须与方案完全相同。所有操作按主体、风场及动作分别授权。启动与中止按请求标识和规范载荷持久去重，重复同载荷返回既有结果，冲突拒绝。试验台账独立于生产指令队列，保存方案快照、操作者、每轮参数、周期引用、发令意图和恢复证据。不可落账时禁止启动。不得因台账不可写拒绝既有试验的安全退出。
+**输入与期限。** TrialStart 中的标识非空，`config_hash` 必须等于当前生效摘要，`expires_at` 是 UTC 受理期限。
 
-**轮次生成。** 启用许可默认关闭。算法和参数只能来自公开且允许试验的注册项。通道与阶跃单位必须匹配，阶跃有限且非零。范围按闭区间检查，窗口、等待、保持、恢复、重复次数及总预算均须为正。按方案中有限 cases 的顺序逐项重复。参数扫描在发布前以明确步长展开，零步长、重复参数、非法单位、越界、空集合及超预算组合均拒绝。最大等待、保持和恢复之和按全部轮次累计不得超过总预算。未知算法或条件不得静默跳过。
+确认对象去重后必须与方案完全相同。所有操作按主体、风场及动作分别授权。启动与中止按请求标识和规范载荷持久去重，重复同载荷返回既有结果，冲突拒绝。
 
-**实时准入。** 检查风速均值、湍流强度、趋势、初始桨距角、功率及调节裕度所需业务测量的质量与覆盖。缺信号或不支持连续观察时禁止本轮。每轮从正常目标和实测基线重新计算，使用临时参数副本。组外设备不得接收试验增量。经正常能力、斜率、P/Q、保护和分配校核后走 Commander。实际限幅量、禁用原因及未分配量逐轮记录。等待使用单调时钟，控制线程不等待 UI、EE、Kafka 或数据库慢查询。EE 的评分、统计和聚类仅供分析，不构成试验安全条件。缺失 EM 自身所需的实时工况时，禁止开始下一轮。
+试验台账独立于生产指令队列，保存方案快照、操作者、每轮参数、周期引用、发令意图和恢复证据。不可落账时禁止启动。不得因台账不可写拒绝既有试验的安全退出。
 
-**退出与查证。** 中止必须带原因，受理后禁止新试验写入。配置变化、保护介入、依赖异常、总超时和成员变化均触发安全退出。先撤销临时覆盖，核实在途命令和控制权，满足正常生产准入后依据当前合法目标重新计算，禁止重放旧指令或强制写回旧设定。重启不续跑，未收敛时保持冲突隔离。recovery_state 为 NOT_REQUIRED、PENDING、VERIFIED 或 UNKNOWN。TrialStatus 返回状态图中的阶段、当前轮次（未开始为 0）、原始请求、快照、变更时标、原因及当前轮次周期集合。按试验或启动请求二选一查询。参数错误 INVALID_ARGUMENT，越权 PERMISSION_DENIED，版本或控制条件不符 FAILED_PRECONDITION，标识冲突 ALREADY_EXISTS，未知试验 NOT_FOUND。
+**轮次生成。** 启用许可默认关闭。算法和参数只能来自公开且允许试验的注册项。通道与阶跃单位必须匹配，阶跃有限且非零。范围按闭区间检查，窗口、等待、保持、恢复、重复次数及总预算均须为正。
+
+按方案中有限 cases 的顺序逐项重复。参数扫描在发布前以明确步长展开，零步长、重复参数、非法单位、越界、空集合及超预算组合均拒绝。
+
+最大等待、保持和恢复之和按全部轮次累计不得超过总预算。未知算法或条件不得静默跳过。
+
+**实时准入。** 检查风速均值、湍流强度、趋势、初始桨距角、功率及调节裕度所需业务测量的质量与覆盖。缺信号或不支持连续观察时禁止本轮。
+
+每轮从正常目标和实测基线重新计算，使用临时参数副本。组外设备不得接收试验增量。经正常能力、斜率、P/Q、保护和分配校核后走 Commander。
+
+实际限幅量、禁用原因及未分配量逐轮记录。等待使用单调时钟，控制线程不等待 UI、EE、Kafka 或数据库慢查询。EE 的评分、统计和聚类仅供分析，不构成试验安全条件。缺失 EM 自身所需的实时工况时，禁止开始下一轮。
+
+**退出与查证。** 中止必须带原因，受理后禁止新试验写入。配置变化、保护介入、依赖异常、总超时和成员变化均触发安全退出。先撤销临时覆盖，核实在途命令和控制权，满足正常生产准入后依据当前合法目标重新计算，禁止重放旧指令或强制写回旧设定。
+
+重启不续跑，未收敛时保持冲突隔离。`recovery_state` 为 `NOT_REQUIRED`、PENDING、VERIFIED 或 UNKNOWN。
+
+TrialStatus 返回状态图中的阶段、当前轮次（未开始为 0）、原始请求、快照、变更时标、原因及当前轮次周期集合。按试验或启动请求二选一查询。
+
+参数错误 `INVALID_ARGUMENT`，越权 `PERMISSION_DENIED`，版本或控制条件不符 `FAILED_PRECONDITION`，标识冲突 `ALREADY_EXISTS`，未知试验 `NOT_FOUND`。
 
 **采集输入。** 按实际采集时刻、质量及输入有效期判定可用性。跨周期完成的读取仍须通过新鲜度检查。Redis 读取、重发和目标更新均不得重置样本年龄。
 
-**时序证据。** 原始输入按各自采样时刻，计算中间量保留实际观测时标，提交按 submitted_at，发令按逐命令 dispatched_at。受理、执行成功和实测达到目标独立判断。不同主机需记录同步质量，不可比较时不报告负延迟或虚假零延迟。按周期、请求、命令和轮次关联，异步更新迟到不得触发新试验。
+**时序证据。** 原始输入按各自采样时刻，计算中间量保留实际观测时标，提交按 `submitted_at`，发令按逐命令 `dispatched_at`。受理、执行成功和实测达到目标独立判断。不同主机需记录同步质量，不可比较时不报告负延迟或虚假零延迟。按周期、请求、命令和轮次关联，异步更新迟到不得触发新试验。
 
-**设备目标与试验记录。** SetControlTarget 省略 device_id 表示场级。设备级只接受当前可控集合中的业务设备，手动授权、有效期与反馈均必需。release 清除该设备指定通道的手动覆盖，拒绝同时给值，按操作映射下发解除并独立回读，未知则隔离该设备。仲裁顺序为安全退出、控制权与约束、已确认的试验独占、有效手动目标、自动分配。试验与手动写互斥，自动分配扣除固定目标后只分配剩余裕度。过期不恢复旧指令，下一周期重算。Redis 从 policies 的实时绑定解析独立只读连接，核对 business 等级、库号、前缀、映射和源时间，切换前验证新快照，陈旧或失配禁止发令。
+**设备目标与试验记录。** SetControlTarget 省略 `device_id` 表示场级。设备级只接受当前可控集合中的业务设备，手动授权、有效期与反馈均必需。
 
-TrialPlan.device_ids 一个为单机，多个为群控。按 cases 声明顺序展开参数扫描，每个组合执行 repeats 次。轮次从 1 递增，逐轮检查连续窗口、全组控制权、风况和裕度，任一失效中止并记录各机恢复。ListTrialRounds 页长 1～200，未指定 trial_id 时只返回 trials，按启动时刻倒序、试验 ID 升序，含未进入首轮的试验。指定非空 trial_id 时只返回 rounds，按轮号升序，游标绑定授权、筛选与快照。
+release 清除该设备指定通道的手动覆盖，拒绝同时给值，按操作映射下发解除并独立回读，未知则隔离该设备。仲裁顺序为安全退出、控制权与约束、已确认的试验独占、有效手动目标、自动分配。
 
+试验与手动写互斥，自动分配扣除固定目标后只分配剩余裕度。过期不恢复旧指令，下一周期重算。Redis 从 policies 的实时绑定解析独立只读连接，核对 business 等级、库号、前缀、映射和源时间，切换前验证新快照，陈旧或失配禁止发令。
 
-**EM Runtime DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
+TrialPlan.device_ids 一个为单机，多个为群控。按 cases 声明顺序展开参数扫描，每个组合执行 repeats 次。
+
+轮次从 1 递增，逐轮检查连续窗口、全组控制权、风况和裕度，任一失效中止并记录各机恢复。ListTrialRounds 页长 1～200，未指定 `trial_id` 时只返回 trials，按启动时刻倒序、试验 ID 升序，含未进入首轮的试验。
+
+指定非空 `trial_id` 时只返回 rounds，按轮号升序，游标绑定授权、筛选与快照。
+
+**EM Runtime DB 物理结构。** 独占本地 SQLite，`user_version` 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
 
 ```sql
 PRAGMA user_version=1;
@@ -5053,18 +5659,35 @@ CREATE TABLE em_receipt(actor TEXT,method TEXT,request_id TEXT,digest TEXT NOT N
 CREATE TABLE em_override(device_id TEXT,channel TEXT,request_id TEXT NOT NULL,actor TEXT NOT NULL,expires_ms INTEGER NOT NULL,state TEXT NOT NULL,target BLOB,PRIMARY KEY(device_id,channel)) STRICT;
 ```
 
-先持久化试验意图与轮次，再允许发令。单写线程有界批量记录周期和结果，归档失败不阻塞控制。重启失效手动覆盖，未闭合试验进入恢复核查，读取 Commander 和真实反馈，禁止重跑。默认周期摘要保留 30 天，已闭合试验及关联周期 365 天。
+先持久化试验意图与轮次，再允许发令。单写线程有界批量记录周期和结果，归档失败不阻塞控制。重启失效手动覆盖，未闭合试验进入恢复核查，读取 Commander 和真实反馈，禁止重跑。
 
+**试验与周期记录的保留。** 先核对未决责任，再核对全部试验关联，最后才可按普通摘要处理。到期仅表示允许清理，不得提前截断尚在保留期的证据。
 
-**单机目标和轮次回读。** SetControlTargetRequest.device_id（8）缺省表示全场，显式空串非法。release（9）默认 false，true 时要求指定设备，control_mode 唯一确定 P 或 Q 通道，target 必须缺省，禁止与动作增量叠加。返回 accepted 仅表示受理，accepted_target 缺省，target_valid 为 false；解除仍须观察 Commander 结果与反馈，未确认不得重新纳入自动分配。非解除请求必须给出与模式匹配的 oneof 值。
+- 未闭合试验、未决结果及其关联证据均受保护，不随普通摘要删除。解除保护后按实际归属重新核定。
+- 已闭合试验及其关联周期自试验闭合时刻起保留 365 天。一个周期关联多项试验时，必须等全部关联的保留期限届满。
+- 无试验关联且无未决责任的普通周期摘要，自采样时刻起默认保留 30 天。
 
-em_round.status 固化该轮 TrialStatus，设备来自 em_trial.plan，按实例和周期去重读取 em_cycle。命令回执与意图同一单写事务，em_receipt.reply 保存对应响应消息。先查原身份、方法、请求键和摘要，冲突拒绝，重试只回读。冷启动不从回执恢复控制使能、覆盖目标或试验执行。安全中止不能等待数据库修复，存储失效立即禁止新增试验写入并进入既有安全退出流程，恢复后核实外部执行事实再补记。TC-02 覆盖无轮次、跨场、重启后首尾分页、解除冲突与反馈未知。
+**单机目标和轮次回读。** SetControlTargetRequest.device_id（8）缺省表示全场，显式空串非法。
+
+release（9）默认 false，true 时要求指定设备，`control_mode` 唯一确定 P 或 Q 通道，target 必须缺省，禁止与动作增量叠加。
+
+返回 accepted 仅表示受理，`accepted_target` 缺省，`target_valid` 为 false；解除仍须观察 Commander 结果与反馈，未确认不得重新纳入自动分配。非解除请求必须给出与模式匹配的 oneof 值。
+
+`em_round.status` 固化该轮 TrialStatus，设备来自 `em_trial.plan`，按实例和周期去重读取 `em_cycle`。
+
+命令回执与意图同一单写事务，`em_receipt.reply` 保存对应响应消息。先查原身份、方法、请求键和摘要，冲突拒绝，重试只回读。
+
+冷启动不从回执恢复控制使能、覆盖目标或试验执行。安全中止不能等待数据库修复，存储失效立即禁止新增试验写入并进入既有安全退出流程，恢复后核实外部执行事实再补记。TC-02 覆盖无轮次、跨场、重启后首尾分页、解除冲突与反馈未知。
 
 ## 8.11 运行状态与故障恢复
 
-**一次调频配置。** 内部 PFR 由频率偏差形成增量，使用 `target_kind=increment`、`pfr_target_mode=1`，生成配置显式写入 `k_agc_set=0`。保持事件进入时的实际功率基准，重复输入不重复叠加。外部绝对目标默认模式 0；外部增量只允许模式 1。模式 2 仅接受绝对目标。不得在运行中猜测模式或把增量改成绝对值。验证越过死区、恢复、同向与反向 AGC 变化，分别记录目标计算、抢占与实际执行。
+**一次调频配置。** 内部 PFR 由频率偏差形成增量，使用 `target_kind=increment`、`pfr_target_mode=1`，生成配置显式写入 `k_agc_set=0`。
 
-<p class="table-caption">表 8-29 运行状态、处置与验证</p>
+保持事件进入时的实际功率基准，重复输入不重复叠加。外部绝对目标默认模式 0；外部增量只允许模式 1。模式 2 仅接受绝对目标。
+
+不得在运行中猜测模式或把增量改成绝对值。验证越过死区、恢复、同向与反向 AGC 变化，分别记录目标计算、抢占与实际执行。
+
+<p class="table-caption">表 8-34 运行状态、处置与验证</p>
 
 | 状态或事件 | 处理规则与恢复依据 |
 |---|---|
@@ -5083,6 +5706,33 @@ em_round.status 固化该轮 TrialStatus，设备来自 em_trial.plan，按实�
 **槽边界与决策归属。** 每次唤醒只认领最新到期槽。业务结束时若下一个尚未认领的槽已到期，立即重新调度，越过多个周期只执行最新槽。已认领的槽不补发。查询完成与新查询到期同轮发生时，先取回结果并独立安排下一次查询。保留未获提交结果时的安全限制及过期未发丢弃规则。
 
 **决策记录。** 复用当前运行代次、单调槽号、计划时刻、截止时刻、实际认领时刻和原请求标识。每个控制槽的决定与上槽迟到回执分别记录，保留跳槽数、通道与有效分配、提交前失败、受理和终态。观测不得给设备协议增加字段。墙钟只用于跨服务对时，不能按墙钟分桶推断漏发。
+
+## 8.12 控制时标与快照
+
+T10～T18 分别记录实际收发和计算边界。保留样本、读取批次、状态、原目标、计算及分配身份，快照时标取捕获时刻。目标更新仅刷新输入，不提前认领槽。
+
+相同目标续期不重复积分。事件合并，最短间隔及斜率约束按实际时间复核。配置、能力和权限变更立即阻止无效候选。每次发送机会记录处置原因。异步结算原请求，未知保持围栏，提交前按最新时刻复核。
+
+## 8.13 控制周期与反馈
+
+同一 Commander 的同一轮有功、无功合并按写点核对单批上限，按请求核对等待容量。十机双通道须逐点区分未发送、拒绝、超时、安装、过期及独立读回。调度采用值与各设备实际发送值分别存证，记录限幅、模式和有效期，禁止以分配前目标替代发送值。
+
+## 8.14 场站有功与无功的选源
+
+<p class="table-caption">表 8-35 场站有功与无功的选源</p>
+
+| 策略 | 按优先顺序尝试 | 全部候选均不可用 |
+| --- | --- | --- |
+| `MEASUREMENT` 测量 | 先取并网点，再取同口径、同正方向的升压站新鲜测量 | 本轴不可用，禁止改用设备求和 |
+| `SUM` 求和 | 完整成员集合的有效机端测量之和 | 不以部分和或零替代 |
+| `GRADIENT` 梯度（默认） | 并网点、同口径同正方向的升压站新鲜测量、完整机组和 | 本轴无有效场站测量 |
+
+两轴共用策略，逐轴独立选源。每次按优先序重新判断。有效场站测量可用时，成员缺失单独报告，不能据此停用全部健康设备。
+
+- 求和要求成员非空且全部在线，测量有效。以最晚源时刻标识合计值，最早失效成员决定合计值截止。
+- 切换来源时重置本轴信号与相关控制状态。记录降级、恢复、所选来源和成员完整性。
+- 来源不可用时移除该轴测量，依模式的必需输入规则判定本槽。无效值不得当零使用。
+- EE 正式并网考核仍以规定的并网点计量为准，控制降级来源不能替代考核依据。
 
 # 9. 配置设计
 
@@ -5153,7 +5803,7 @@ em_round.status 固化该轮 TrialStatus，设备来自 em_trial.plan，按实�
 | 功率分配及设备策略 | `tau_p` | $\tau_P$ | float/kW | 通道／模式 | 正有限数；按指令精度配置 | §8.2；数值容差，不是控制死区 |
 | 功率分配及设备策略 | `tau_q` | $\tau_Q$ | float/kvar | 通道／模式 | 正有限数；按指令精度配置 | §8.2；同上 |
 | 功率分配及设备策略 | `n_max` | $n_{\max}$ | int | 策略实例 | 正整数；默认自动，按算法及设备数确定 | §8.2；余量比例、优先级无需多轮迭代；二分按精度确定上限 |
-| 功率分配及设备策略 | `objective` | $J$ | enum/object | 优化策略实例 | 表 8-6 中已支持模型；启用时必配 | §8.2；目标及模型契约 |
+| 功率分配及设备策略 | `objective` | $J$ | enum/object | 优化策略实例 | 表 8-7 中已支持模型；启用时必配 | §8.2；目标及模型契约 |
 | 功率分配及设备策略 | `weight` | $w_i$ | float | 优化策略／设备 | 非负有限数；默认 1 | §8.2；适用目标才使用 |
 | 功率分配及设备策略 | `objective_weights` | $\alpha_{k,\mathrm{obj}}$ | array/— | 优化策略实例 | 非负、和为 1；多目标时必配 | §8.2；归一化后组合 |
 | 功率分配及设备策略 | `eta` | $\eta$ | float/— | 优化策略实例 | 按负荷率定义及设备工况配置 | §8.2；负荷率目标专属 |
@@ -5194,12 +5844,27 @@ em_round.status 固化该轮 TrialStatus，设备来自 em_trial.plan，按实�
 
 ## 9.3 配置模型与完整性
 
-**配置全局 Hash 与业务安全规则：**Configuration Service 的 `meta_db_version.version` 只用于 SQLite Schema 兼容性检查，不作为业务配置标记。EnergyManager 冷启动与显式 `ReloadConfig` 只通过 `GetServiceRuntimeConfig` 获取与全部正式 View 同一 SQLite 读事务对应的强类型 DTO 和唯一全局 `config_hash`；本模块不另算局部 Hash，不保存 `config_revision`，不按版本号选择配置历史。即使仅其他 Service 的 View 改变，全局 Hash 也可能变化；在完整校验并原子应用新 DTO/Hash 后返回 `RELOAD_APPLIED`，但本模块业务参数不变时不得无故重建控制资源、清空积分状态或改变运行授权。同 Hash 且当前已生效状态有效返回 `RELOAD_UNCHANGED`；获取失败、校验失败或需重启分别返回 Common 约定的结果，**均保留最后成功生效的 Hash**。配置提交、Restore 均不自动通知/触发下游 Reload。设备级 Commander `expected_revision` 是不同领域的并发控制字段，不得删除或混同。旧周期在提交前仍需检查授权、设备能力、测点映射与候选时效，不得仅因 Hash 相同就放行不安全命令。
+**配置全局 Hash 与业务安全规则：**Configuration Service 的 `meta_db_version.version` 只用于 SQLite Schema 兼容性检查，不作为业务配置标记。
 
+EnergyManager 冷启动与显式 `ReloadConfig` 只通过 `GetServiceRuntimeConfig` 获取与全部正式 View 同一 SQLite 读事务对应的强类型 DTO 和唯一全局 `config_hash`；
 
-本模块仅以固定 Configuration 地址 `configuration:50051`（可调整端口，不可更换 hostname）发起冷启动与显式 `ReloadConfig` 的配置查询；DNS 解析或连接失败时有界退避并重新解析，禁止固定 IP 回退。冷启动无有效配置不得 READY；Reload 失败保持最后成功生效的配置及 `config_hash`。
+本模块不另算局部 Hash，不保存 `config_revision`，不按版本号选择配置历史。即使仅其他 Service 的 View 改变，全局 Hash 也可能变化；
 
-本模块消费 Configuration 提供的 **一份** 类型化 `EnergyManagerRuntimeConfig`，不维护与 `inst_`、`dev_`、`pt_` 重复的设备配置副本。建议按业务关系拆分为 `service`、`farm`、`control_modes`、`allocation_policies`、`device_bindings`、`point_bindings` 五组，所有引用以稳定 ID 关联，引用未闭合时整份配置不可生效。
+在完整校验并原子应用新 DTO/Hash 后返回 `RELOAD_APPLIED`，但本模块业务参数不变时不得无故重建控制资源、清空积分状态或改变运行授权。
+
+同 Hash 且当前已生效状态有效返回 `RELOAD_UNCHANGED`；获取失败、校验失败或需重启分别返回 Common 约定的结果，**均保留最后成功生效的 Hash**。
+
+配置提交、Restore 均不自动通知/触发下游 Reload。设备级 Commander `expected_revision` 是不同领域的并发控制字段，不得删除或混同。
+
+旧周期在提交前仍需检查授权、设备能力、测点映射与候选时效，不得仅因 Hash 相同就放行不安全命令。
+
+本模块仅以固定 Configuration 地址 `configuration:50051`（可调整端口，不可更换 hostname）发起冷启动与显式 `ReloadConfig` 的配置查询；
+
+DNS 解析或连接失败时有界退避并重新解析，禁止固定 IP 回退。冷启动无有效配置不得 READY；Reload 失败保持最后成功生效的配置及 `config_hash`。
+
+本模块消费 Configuration 提供的 **一份** 类型化 `EnergyManagerRuntimeConfig`，不维护与 `inst_`、`dev_`、`pt_` 重复的设备配置副本。
+
+建议按业务关系拆分为 `service`、`farm`、`control_modes`、`allocation_policies`、`device_bindings`、`point_bindings` 五组，所有引用以稳定 ID 关联，引用未闭合时整份配置不可生效。
 
 <p class="table-caption">表 9-4 运行配置对象与字段来源</p>
 
@@ -5212,7 +5877,9 @@ em_round.status 固化该轮 TrialStatus，设备来自 em_trial.plan，按实�
 | `device_bindings[]` | `device_id`、型号、策略、能力/理论模型引用 | `inst_device`／`dev_model` 及对应配置 | 不复制设备权威字段；设备只能属于本场站 |
 | `point_bindings[]` | 测量点、Commander 控制点、单位/类型映射 | `pt_` 映射及受控实例关系 | 必需输入与控制点类型匹配；不允许歧义映射 |
 
-Configuration Service 的目标设计已定义五张源表：`serv_energy_manager`、`serv_energy_manager_mode`、`serv_energy_manager_policy`、`serv_energy_manager_device`、`serv_energy_manager_point`，以及对应五个业务只读 View；本表规定 **EnergyManager 的配置消费契约**，不授予 EnergyManager 直接读写源表或使用自由 JSON 的权限。
+Configuration Service 的目标设计已定义五张源表：`serv_energy_manager`、`serv_energy_manager_mode`、`serv_energy_manager_policy`、`serv_energy_manager_device`、`serv_energy_manager_point`，以及对应五个业务只读 View；
+
+本表规定 **EnergyManager 的配置消费契约**，不授予 EnergyManager 直接读写源表或使用自由 JSON 的权限。
 
 <p class="table-caption">表 9-5 配置校验、切换及可观察验收</p>
 
@@ -5224,13 +5891,13 @@ Configuration Service 的目标设计已定义五张源表：`serv_energy_manage
 | 功率能力 | P/Q 预留不同时可行、物理模型无可信来源 | 禁止相关设备扩大能力，提供诊断 | EM-SC-011 |
 | 配置无变化 | 规范化内容 hash 未变化 | 返回 UNCHANGED，不重建资源或重置控制器 | EM-SC-018 |
 | 安全可热更 | 校验及资源准备完成、无冲突的周期边界 | 原子发布新全局配置 Hash，新周期使用新 Hash 对应的配置 | EM-SC-018/030 |
-| 不可热更 | 监听端口或关键资源无法无损切换 | 返回 RESTART_REQUIRED，原生效配置及 Hash 保持有效 | EM-SC-018/028 |
+| 不可热更 | 监听端口或关键资源无法无损切换 | 返回 `RESTART_REQUIRED`，原生效配置及 Hash 保持有效 | EM-SC-018/028 |
 
 配置字段采用第 9.1、11.2 节的类型、范围和数学符号；不能为便利引入另一套同义字段。控制命令在提交前必须重新检查命令点映射、设备权限、能力和有效期，避免旧周期越过新配置或权限的安全门禁执行。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
     A["UR / 接口 / 技术专题"] --> B["参数全集去重"]
     B --> C["Bootstrap 与 Service 配置"]
     B --> D["模式 / 策略 / 设备配置"]
@@ -5244,17 +5911,31 @@ flowchart LR
 
 <p class="figure-caption">图 9-1 配置数据归属、校验与生效</p>
 
-**启动控制许可装配：** `EnergyStartupControlPolicy` 是强类型配置对象，不是任意策略字符串；`service_enabled`、每个 `modes[]`、每个 `devices[]` 仅是启动时授权的上界，必须与有效配置许可、设备实际控制权和 Commander 可信恢复证据相交；未列对象默认关闭。`ReloadConfig` 不得借助启动策略重新启用已经运行遥控禁用的通道；进程重启不恢复旧内存运行遥控状态。
+**启动控制许可装配：** `EnergyStartupControlPolicy` 是强类型配置对象，不是任意策略字符串；
 
-**配置 DTO 的周期映射约束。** 服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 不接受旧模式或策略调度字段。热更新在安全边界切换代际，清空旧候选。
+`service_enabled`、每个 `modes[]`、每个 `devices[]` 仅是启动时授权的上界，必须与有效配置许可、设备实际控制权和 Commander 可信恢复证据相交；
+
+未列对象默认关闭。`ReloadConfig` 不得借助启动策略重新启用已经运行遥控禁用的通道；进程重启不恢复旧内存运行遥控状态。
+
+**配置 DTO 的周期映射约束。** 服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。
+
+状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 不接受旧模式或策略调度字段。热更新在安全边界切换代际，清空旧候选。
 
 **配置一致性。** 模型参数采用强类型消息。字段号、保留号、Configuration 二进制编码、发行 Seed、运行装配和全部消费者必须使用同一描述符，并通过往返验证。
 
-算法及管道装配规则：已有强类型策略字段映射注册算法、优化目标、兼容求解器及预算；在整份配置生效之前验证支持范围和参数合法性。三阶段信号管道先在正式 filter、input_validity、控制死区、变化率、设备能力等既有字段支持的范围形成固定顺序组合。新增自由 operator 列表并不属于当前配置契约；拟扩展时先同步审查 Configuration Service 设计、Proto、DTO、View、Seed 与消费者。Reload 不得部分生效或使旧 Hash 的待发指令通过校核。详见 §8.8～§8.9。
+算法及管道装配规则：已有强类型策略字段映射注册算法、优化目标、兼容求解器及预算；在整份配置生效之前验证支持范围和参数合法性。
+
+三阶段信号管道先在正式 filter、`input_validity`、控制死区、变化率、设备能力等既有字段支持的范围形成固定顺序组合。
+
+新增自由 operator 列表并不属于当前配置契约；拟扩展时先同步审查 Configuration Service 设计、Proto、DTO、View、Seed 与消费者。
+
+Reload 不得部分生效或使旧 Hash 的待发指令通过校核。详见 §8.8～§8.9。
 
 ## 9.4 类型化运行配置与装配契约
 
-运行配置的源定义在 Configuration_Service_软件设计.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
+运行配置的源定义在 Configuration_Service_软件设计.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。
+
+配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
 
 <p class="table-caption">表 9-6 运行配置对象的最小闭包</p>
 
@@ -5266,7 +5947,9 @@ flowchart LR
 | `device_bindings` | `(service_id, device_id)` | 对象身份、型号/场站引用、P/Q dispatch policy、控制权要求、能力模型引用 | 设备属于同一场站，不复制 `inst_device`、`dev_model` 权威字段 |
 | `point_bindings` | `(service_id, scope, device_id, point_role, channel)` | 业务点身份、数据类型与单位、Redis 读取键、Commander 控制点映射及预期修订 | 必需测点唯一；读写点按方向区分；同一设备指令点不能混用于错误设备 |
 
-**配置数据的物理归属：**Service 主参数归 `serv_energy_manager`；模式/策略参数应归相应 Service 受控配置对象；设备和点身份仍引用 `dev_/inst_/pt_` 权威源表。Configuration Service 的目标设计已声明 EnergyManager 的 ServiceType、运行配置 oneof、专属 Service 及业务明细五张物理表和对应 View，以便服务通过完整类型化配置启动；运行代码不得猜测字段归属。
+**配置数据的物理归属：**Service 主参数归 `serv_energy_manager`；模式/策略参数应归相应 Service 受控配置对象；
+
+设备和点身份仍引用 `dev_/inst_/pt_` 权威源表。Configuration Service 的目标设计已声明 EnergyManager 的 ServiceType、运行配置 oneof、专属 Service 及业务明细五张物理表和对应 View，以便服务通过完整类型化配置启动；运行代码不得猜测字段归属。
 
 <p class="table-caption">表 9-7 配置合法性、缺省与生效条件</p>
 
@@ -5281,7 +5964,11 @@ flowchart LR
 
 ### 9.4.1 配置序列化规则
 
-Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定义的强类型 Protobuf 消息**，`GetConfigResponse.applied_config` 使用 Common 已定义的 `google.protobuf.Any` 封装该消息。`type_url`、service_id、farm_id 和全局 `config_hash` 必须与当前进程实际成功加载的对象及 Configuration 响应一致。禁止在 Common 中直接定义业务字段或使 Common 反向导入 `energy_manager.proto`。
+Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定义的强类型 Protobuf 消息**，`GetConfigResponse.applied_config` 使用 Common 已定义的 `google.protobuf.Any` 封装该消息。
+
+`type_url`、`service_id`、`farm_id` 和全局 `config_hash` 必须与当前进程实际成功加载的对象及 Configuration 响应一致。
+
+禁止在 Common 中直接定义业务字段或使 Common 反向导入 `energy_manager.proto`。
 
 `config_hash` 由 Configuration 根据**全部正式业务 View** 的统一排序/类型规范化快照计算；本模块不计算独立 Hash，不按其自身控制配置单独过滤哈希输入。查询时间戳和控制运行状态不参与全局 Hash。改变设备控制点或授权时必须使配置 hash 变化，并触发旧周期提交前检查。服务进程不得直接访问 SQLite 或持久化配置快照。
 
@@ -5291,15 +5978,23 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 
 **独立验证。** 独立重复旧目标到期后设置新目标，保留原 5 秒有效期和 6 秒观察时间。逐次记录输入快照、目标、本槽失效原因、发送机会与提交复核。查询慢、持久记录慢和新快照到达分开注入。到期、闭锁、撤权不补写；停止两次不得漏发或重复发布末次查询。
 
-按《软件设计模板》正式章节与测试验收要求 的硬性格式，仅以第2章完整 UC 为验收单位。一项 UC 可覆盖多条 UR、多类协议/模式和全部异常工况，不再单独建立逐 SC 的 TC、测试文件或单元测试设计清单。具体 Fixture/nodeid 交给独立测试实现，实际尚未执行的测试状态为 **NOT_RUN**。
+按《软件设计模板》正式章节与测试验收要求 的硬性格式，仅以第2章完整 UC 为验收单位。一项 UC 可覆盖多条 UR、多类协议/模式和全部异常工况，不再单独建立逐 SC 的 TC、测试文件或单元测试设计清单。具体 Fixture/nodeid 交给独立测试实现，实际尚未执行的测试状态为 **`NOT_RUN`**。
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 EnergyManager 控制算法、Planner、Pipeline、RPC、生命周期与配置/故障状态机；Configuration、Redis、Commander、Gateway、设备反馈使用符合正式契约的 Mock/Fake/Stub；必须以实际生产逻辑记录命令结果与禁止副作用。Core 采用真实库能力。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 EnergyManager 控制算法、Planner、Pipeline、RPC、生命周期与配置/故障状态机；
+
+Configuration、Redis、Commander、Gateway、设备反馈使用符合正式契约的 Mock/Fake/Stub；
+
+必须以实际生产逻辑记录命令结果与禁止副作用。Core 采用真实库能力。
 
 **系统测试责任边界**：已有 EnergyManager 单模块边界不变；真实 Commander/Gateway/设备控制反馈归跨模块/E2E，模块用例和真实系统用例分别登记，不能互相替代。
 
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/energy_manager/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/energy_manager/` 的 unit/module 范围执行；
+
+形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
+
+本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -5312,12 +6007,12 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-01 / EM-UC-01：电厂自动功率控制**；UR-01～UR-05 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：AGC/AVC/PFR/INR/PVR；风光储/PCS/SVG；Direct/P/PI/PID；有功、无功与 P-Q 共同可行域；频率扰动、失效数据、能力不足、优化器无解、旧快照及恢复；异常：UR-01-E01、UR-01-E02、UR-01-E03、UR-01-E04、UR-01-E05、UR-01-E06、UR-01-E07、UR-01-E08、UR-02-E01、UR-02-E02、UR-02-E03、UR-02-E04、UR-02-E05、UR-02-E06、UR-02-E07、UR-02-E08、UR-02-E09、UR-03-E01、UR-03-E02、UR-03-E03、UR-03-E04、UR-03-E05、UR-03-E06、UR-03-E07、UR-03-E08、UR-04-E01、UR-04-E03、UR-04-E04、UR-04-E05、UR-04-E06、UR-04-E07、UR-05-E01、UR-05-E02、UR-05-E10，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程；新增架构工况：相同设备快照比较旧/新等功率、等增量、比例、优先级策略；三个基础 LP/QP 目标与 Solver 复用；注册上调余量策略；Input/Target/Output 不同顺序、模式/设备状态隔离、频率事件；输出平滑导致 3 kW 残差的 §8.8 可复算实例及 P/Q 同时可行校核 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
 | 验收判据 | P/Q 目标及逐设备设定符合第3/10章约束，禁止无授权/过期/越界指令；控制请求与替身返回的执行结果及反馈输入可关联，恢复以新周期有效快照为准；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖；上述架构工况须给定可复算数值并检查分配等价性或明确数值容差；新增策略不修改 Planner；快速模式符合既定响应限值；算子不得跨模式/设备共享状态；输出处理后的残差与共同物理域必须再校验，不通过禁止生成有效待发指令 |
-| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**NOT_RUN** |
+| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**`NOT_RUN`** |
 
 ### 10.2.2 TC-02（EM-UC-02）远程控制与服务管理
 
@@ -5326,12 +6021,12 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-02 / EM-UC-02：远程控制与服务管理**；UR-01、UR-04、UR-05 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：使能、遥调、外部目标来源、重复事件、非法单位/取值、未授权请求与恢复；异常：UR-01-E01、UR-01-E03、UR-01-E06、UR-04-E01、UR-05-E01、UR-05-E02、UR-05-E07，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
 | 验收判据 | 真实 RPC 受理/拒绝与后续控制周期相符；未授权、非法目标无下发副作用；业务受理不等于现场执行；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
-| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**NOT_RUN** |
+| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**`NOT_RUN`** |
 
 ### 10.2.3 TC-03（EM-UC-03）控制数据监视
 
@@ -5340,12 +6035,12 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-03 / EM-UC-03：控制数据监视**；UR-04、UR-05 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：全场/逐机强类型订阅、连续周期、执行关联、输入缺失、慢消费者、Gap/权限/取消；异常：UR-05-E07、UR-05-E08、UR-05-E09、UR-05-E10，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
 | 验收判据 | 逐周期输入、中间量、设备状态、P/Q 设定和 Commander 执行结果可关联；背压不阻塞控制，UNKNOWN 不伪成功；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
-| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**NOT_RUN** |
+| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**`NOT_RUN`** |
 
 ### 10.2.4 TC-04（EM-UC-04）配置变更与安全生效
 
@@ -5354,12 +6049,12 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-04 / EM-UC-04：配置变更与安全生效**；UR-01～UR-06 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：同 Hash、变化、非法映射/参数、变更中的计算/写入、需重启资源、配置服务不可用；异常：UR-01-E09、UR-02-E03、UR-03-E05、UR-03-E08、UR-04-E01、UR-04-E02、UR-04-E03、UR-04-E08、UR-05-E03、UR-05-E04、UR-05-E05、UR-05-E06、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、UR-06-E05、UR-06-E06，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程；新增架构工况：配置未知策略、未验收的 Objective/不兼容 Solver、非法阶段算子顺序；仅其他 Service 配置变化；修改滤波器种类、参数、单位或状态语义；与在途 P/Q 周期竞争 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
 | 验收判据 | 替身提供的同事务 DTO/Hash 在本模块原子生效；失败保留旧 Hash/控制状态，不在同一周期混算两版配置；需重启明确拒绝热更；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖；未知/不兼容配置整份拒绝且旧有效 Hash 保留；合法更改按周期原子切换并只重置受影响状态；无关 Service 全局 Hash 更新不无故清除滤波/积分历史；旧周期不得覆盖新配置下的安全决策 |
-| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**NOT_RUN** |
+| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**`NOT_RUN`** |
 
 ### 10.2.5 TC-05（EM-UC-05）服务启动、关闭与故障恢复
 
@@ -5368,24 +6063,30 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-05 / EM-UC-05：服务启动、关闭与故障恢复**；UR-03～UR-06 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：稳态负载、Redis/Commander 断联、重启、未结清命令、受控停机；异常：UR-03-E01、UR-04-E04、UR-04-E07、UR-04-E08、UR-05-E06、UR-05-E09、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、UR-06-E05、UR-06-E06，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程；新增架构工况：输入时间戳重复/回退/超期、质量 BAD/UNCERTAIN、NaN/Inf；求解器超时、缺列、无可行解；控制中 Commander UNKNOWN 与配置/能力变化 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
-| 验收判据 | 错误状态真实可见，不伪 READY，实测进程异常退出和回执丢失后旧写零重发，未收敛时阻断冲突新写，收敛后即使历史 UNKNOWN 仍可由新周期独立提交；恢复需有效输入、权限和安全资源收敛；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖；无效输入不能推进滤波或 RoCoF 状态；失败求解不得伪报最优或产生未经校核的设定；UNKNOWN 必须保留原 request_id 查询、禁止擅自重复下发；恢复以新有效采样、设备权限和同版本 P/Q 安全证据为条件 |
-| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**NOT_RUN** |
+| 验收判据 | 错误状态真实可见，不伪 READY，实测进程异常退出和回执丢失后旧写零重发，未收敛时阻断冲突新写，收敛后即使历史 UNKNOWN 仍可由新周期独立提交；恢复需有效输入、权限和安全资源收敛；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖；无效输入不能推进滤波或 RoCoF 状态；失败求解不得伪报最优或产生未经校核的设定；UNKNOWN 必须保留原 `request_id` 查询、禁止擅自重复下发；恢复以新有效采样、设备权限和同版本 P/Q 安全证据为条件 |
+| 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**`NOT_RUN`** |
 
-**TC-02、TC-03、TC-05 联合试验验收。** 同一方案执行一次单机、一次多机，验证重复次数、未选设备零试验增量、参数隔离和按原标识查询。分别注入过期基准、保护抢占、重复启动、等待超时、中止、试验中重启、未知执行及 EE 离线。断言拒绝时无写、退出不重发、失权不恢复、参数覆盖撤销、正常循环不被评分阻塞，核对四段时标的来源和缺失语义。
+**TC-02、TC-03、TC-05 联合试验验收。** 同一方案执行一次单机、一次多机，验证重复次数、未选设备零试验增量、参数隔离和按原标识查询。
+
+分别注入过期基准、保护抢占、重复启动、等待超时、中止、试验中重启、未知执行及 EE 离线。断言拒绝时无写、退出不重发、失权不恢复、参数覆盖撤销、正常循环不被评分阻塞，核对四段时标的来源和缺失语义。
 
 ## 10.3 非功能验收与能力探索
 
-控制周期时延、P/Q 分配 P95/P99、风光储设备规模、单机指令延迟、订阅队列/帧率、CPU/RSS、故障恢复；本模块测量截止于外部接口边界，替身响应延迟固定并记录，不作为真实设备或全链路时延。外部电网考核硬性门槛不得放宽。 **已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；无可信阈值时按非功能验收要求，在事先确定的有界优化预算内选定功能正确且安全的方案，以同一环境重复可达的稳定能力上限作为本轮测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
+控制周期时延、P/Q 分配 P95/P99、风光储设备规模、单机指令延迟、订阅队列/帧率、CPU/RSS、故障恢复；本模块测量截止于外部接口边界，替身响应延迟固定并记录，不作为真实设备或全链路时延。
+
+外部电网考核硬性门槛不得放宽。 **已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；
+
+无可信阈值时按非功能验收要求，在事先确定的有界优化预算内选定功能正确且安全的方案，以同一环境重复可达的稳定能力上限作为该工况的测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
 
 <p class="table-caption">表 10-6 非功能需求与基线记录</p>
 
 | 来源与用例 | 固定工况和测量口径 | 验收及证据 |
 |---|---|---|
-| EM-UC-01、EM-UC-02、EM-UC-03、EM-UC-04、EM-UC-05 | 控制周期时延、P/Q 分配 P95/P99、风光储设备规模、单机指令延迟、订阅队列/帧率、CPU/RSS、故障恢复；本模块测量截止于外部接口边界，替身响应延迟固定并记录，不作为真实设备或全链路时延。外部电网考核硬性门槛不得放宽。 | 有硬阈值按阈值判断；无阈值按受限探索最终可复现稳定上限。记录约定预算、优化差异、重复测量、硬件、源 SHA、数据波动和瓶颈；**NOT_RUN** |
+| EM-UC-01、EM-UC-02、EM-UC-03、EM-UC-04、EM-UC-05 | 控制周期时延、P/Q 分配 P95/P99、风光储设备规模、单机指令延迟、订阅队列/帧率、CPU/RSS、故障恢复；本模块测量截止于外部接口边界，替身响应延迟固定并记录，不作为真实设备或全链路时延。外部电网考核硬性门槛不得放宽。 | 有硬阈值按阈值判断；无阈值按受限探索最终可复现稳定上限。记录约定预算、优化差异、重复测量、硬件、源 SHA、数据波动和瓶颈；**`NOT_RUN`** |
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 
@@ -5403,54 +6104,26 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 
 ## 10.5 验收结果与证据要求
 
-逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、替身契约版本、故障注入输入/时标、实际出站请求和本模块业务输出核查。采用 PASS、FAIL、BLOCKED、NOT_RUN 和有依据的 NOT_APPLICABLE。UNKNOWN 不得当作执行成功；替身反馈不构成真实设备执行证据。强制安全和数据约束失败不得 PASS。单模块验收独立裁决，不因其他模块未实现或真实联测环境缺失而阻断；真实互操作及系统生产准入另按《wind-hub 跨模块测试设计》裁决。
+逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、替身契约版本、故障注入输入/时标、实际出站请求和本模块业务输出核查。
 
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+采用 PASS、FAIL、BLOCKED、`NOT_RUN` 和有依据的 `NOT_APPLICABLE`。UNKNOWN 不得当作执行成功；
 
-## 附录 AR112 控制链路追溯与安全边界
+替身反馈不构成真实设备执行证据。强制安全和数据约束失败不得 PASS。单模块验收独立裁决，不因其他模块未实现或真实联测环境缺失而阻断；
 
-T10～T18 分别记录实际收发和计算边界。保留样本、读取批次、状态、原目标、计算及分配身份，快照时标取捕获时刻。目标更新仅刷新输入，不提前认领槽。相同目标续期不重复积分。事件合并，最短间隔及斜率约束按实际时间复核。配置、能力和权限变更立即阻止无效候选。每次发送机会记录处置原因。异步结算原请求，未知保持围栏，提交前按最新时刻复核。
+真实互操作及系统生产准入另按《wind-hub 跨模块测试设计》裁决。
 
-## 附录 AR122 持久化、控制追溯与恢复约束
+独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。
 
-跟踪从决策到提交的实际阶段。发送异常保留失败时刻、异常类型、提交阶段及是否进入命令 RPC，不记录凭据或原始异常内容。元数据等待后仍核对有效期、权限与候选，变更时停止发送。网络结果未知维持原责任，禁止盲重试。同值续期、变值、撤控及失权分别验证。输入通过分配引用的目标、计算周期、通道及 T13 精确关联。
-
-## 附录 AR132 双场联验与可靠交付
+## 10.6 调度目标有效性
 
 AGC 按每次目标受理、原到期时刻及撤控切分连续区间，续期间断独立列出。AVC 以实际无功目标、分配、三机写入及独立无功量测验证，缺少上下限、可用状态、映射或反馈时阻断。禁止用有功结果替代。
 
-## 附录 AR142 双场测试与恢复核验
+## 10.7 控制间断
 
 按相邻受理时刻与原有效期计算间断，逐次输出间断区间。将间断前一目标的有效期与三钟跳变对照。保持原续期、分配和撤控策略，禁止合并不连续区间或自动延长目标。
 
-## 附录 AR242 控制周期与反馈
-
-同一 Commander 的同一轮有功、无功合并按写点核对单批上限，按请求核对等待容量。十机双通道须逐点区分未发送、拒绝、超时、安装、过期及独立读回。调度采用值与各设备实际发送值分别存证，记录限幅、模式和有效期，禁止以分配前目标替代发送值。
-
-## 自动控制与人工操作互斥
-
-同一风场按有功与无功分别互斥。有功覆盖 AGC、PFR、INR，无功覆盖 AVC、PVR。操作员必须显式退出对应通道全部自动模式，待在途控制收束，再申请设备级人工设定或解除。启动时未投入、目标过期、输入中断及服务关闭均不等于人工许可。服务、设备使能、独立遥测、来源授权、联锁、有效期、限幅和斜率仍须有效。禁止隐式接管。存在人工占用、在途写、试验、隔离或状态不明时拒绝重新投入相应自动模式。完成解除与回读后须显式投入，并等待新目标。不同通道独立，仍受联合能力约束。保护、急停沿用专用安全路径。场级调度输入只在自动模式中消费，不能冒充人工直写。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-本轮冻结于 2026 年 12 月 30 日。Commander 执行现场控制，Industrial Gateway 转换协议和转发，Collector 采集、标记质量并按原交付契约发布，Data Generator 仅提供调试和验收用模拟设备。四者均不维护本地业务历史，Commander 和模拟源可提交可选运行记录。业务证据由测试端按请求身份、设备、控制轴和实际时标独立关联。运行日志、故障计数与健康状态只服务于当前运行。其他模块不接收被取消的职责。
-
-生产控制周期仍为 200 ms，实时输入有效期仍为 500 ms。场景 B 由 EM 直接调用 Commander。现场发帧期限、协议应答和模拟器安装期限独立判定。协议未携带绝对时间时，不推造上游时间戳，不延长现有期限。断线只重建连接，不重发未知或过期控制。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| input_roles:B[][]、input_offsets:i[][]、p_target:d、q_target:d、mode:I、state:d[] | p_allocation:d[]、q_allocation:d[]、dispatch_offsets:i[]、dispatch_results:B[]、compute_us:I |
-
-每个计算周期一次。按测点和设备分别保存相对采样时间，外部目标和不可回放状态保存原值。控制提交与结果查询解耦，未决留空。取消周期证据直写，故障不改变控制状态。
-
-input_offsets 按场站、设备顺序逐行存储，input_roles 同形保存字典下标，缺失不导致后续错位。时间偏移为周期开始减样本 UTC 微秒。每行最多 32 点，设备至多 256 台。提交结果未知时留空，禁止补造协议应答。
-
-连续有功、无功绝对设定按设备和控制轴评价。保留全量计划、受理、协议写、执行和独立回读的差集。逐笔同值命中只用于诊断，保留原窗口及独占规则，不以覆盖后的同值证明执行。模式、使能、复位、脉冲和要求逐次确认的设备按动作逐条核对状态或事件。独立反馈必须来自有效设定值测点，不能使用写寄存器回显。执行证据不足单列，禁止推定成功。
-
-## 周期完整性与共同等待
+## 10.8 周期完整性与共同等待
 
 按 200 ms 计划时间轴独立生成分母。逐周期核对唤醒、有效输入、计算、分配、提交和终态查询。跳过的周期保留预期编号、跳过数和可观测原因。缺少输入时停本轮，时间跳跃不回补旧指令。监测订阅缺失须与实际分配缺失分开。未决结果不阻塞下一周期。
+
+把上槽提交后的发布与归档、等待唤醒、快照读取、分配计算和受理回执分别计时。按设备和轴区分未唤醒、无有效输入、无候选、提交被拒和已受理未完成。连续缺位按原计划相邻槽计算，不能因分母内平均成功率达标而豁免。

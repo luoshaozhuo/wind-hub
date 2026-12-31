@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -238,6 +236,7 @@ pre code {
   - 3.3 状态机
   - 3.4 错误类设计
   - 3.5 组件协作
+  - 3.6 采集职责
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
@@ -252,6 +251,7 @@ pre code {
     - 4.5.3 Watchdog：自动恢复机制
     - 4.5.4 发布背压、队列及数据持久化
     - 4.5.5 生命周期与未收敛 I/O 的统一裁决
+  - 4.6 重连与缺测
 - 5. 开发视图
   - 5.1 工程目录结构
   - 5.2 分层职责及对应测试
@@ -275,6 +275,8 @@ pre code {
     - 7.2.9 NATS 采集帧 公共传输契约
   - 7.3 公共接口实现和错误映射
   - 7.4 关键接口时序
+  - 7.5 采集时标
+  - 7.6 采集记录与出口调度
 - 8. 专题技术设计
   - 8.1 单设备唯一任务与采集机制
   - 8.2 设备恢复与任务意图
@@ -314,17 +316,24 @@ pre code {
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
-
-
-
+  - 10.6 采样窗口与取证
+  - 10.7 采集交易与延迟
+  - 10.8 采集槽与协议关联
+  - 10.9 正常轮询的逐台计数
 
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
-移除服务级交付模式和本地 SQLite 采样日志。按任务完整点序生成一帧，未采集位置填空，保留协议源时标、接收时标与原始字节。一次逻辑发布供所有分发任务消费。可靠订阅启用前确认流覆盖，发送方异步等待 PubAck，重试保持原消息身份与内容。实时消费者按有效期及来源去重。队列同时受帧数与单帧字节上限约束，满时淘汰最旧未发送整帧并告警，禁止覆盖在途帧。正常关闭先停源，再限时排空，未决须显式报告。异常退出允许丢失未持久化帧，确认超时单列为结果未知。旧日志迁移前排空或独立封存。
+不设置服务级交付模式或本地 SQLite 采样日志。按任务完整点序生成一帧，未采集位置填空，保留协议源时标、接收时标与原始字节。
 
-启动时只接受已解析且唯一的设备归属。按 interval_ms 调度全部可读点，输出原有有序数组和质量位图。按实际采集时标所在的 UTC 窗口分频，保留独立的源时标、接收时标。错过的槽只记缺口，不补造帧。不同分发倍数不增加设备轮询或发布次数。
+一次逻辑发布供所有分发任务消费。可靠订阅启用前确认流覆盖，发送方异步等待 PubAck，重试保持原消息身份与内容。实时消费者按有效期及来源去重。
+
+队列同时受帧数与单帧字节上限约束，满时淘汰最旧未发送整帧并告警，禁止覆盖在途帧。正常关闭先停源，再限时排空，未决须显式报告。
+
+异常退出允许丢失未持久化帧，确认超时单列为结果未知。切换前排空或独立封存存量日志。
+
+启动时只接受已解析且唯一的设备归属。按 `interval_ms` 调度全部可读点，输出原有有序数组和质量位图。按实际采集时标所在的 UTC 窗口分频，保留独立的源时标、接收时标。错过的槽只记缺口，不补造帧。不同分发倍数不增加设备轮询或发布次数。
 
 Collector 通过 Core Driver 取得工业协议已解码的测点标量，规范采样身份、质量与时间后形成正式 采集帧 并发布到 NATS；工程缩放、单位换算及业务点映射由下游负责。Collector 不执行设备写控制，不承担 Sink 分发或历史入库。
 
@@ -385,7 +394,7 @@ flowchart TD
 | R-02 | 支持 ADS、Modbus TCP、IEC 60870-5-104；地址、站号、端口及协议能力来自已生效配置。 |
 | R-03 | 启动期单设备连接失败不阻断其他设备；设备故障以设备为边界隔离。 |
 | R-04 | Watchdog 独立检查健康并执行受控重连；普通读路径不因单点错误盲目创建连接。 |
-| R-05 | 故障恢复后仅恢复当前 desired_state=START 的采集实例；手动 STOP 不自动恢复。 |
+| R-05 | 故障恢复后仅恢复当前 `desired_state`=START 的采集实例；手动 STOP 不自动恢复。 |
 | R-06 | 显式连接、重连、热更新和关闭在同设备上必须串行裁决。 |
 
 #### 1.1.1.4 关键约束
@@ -518,7 +527,7 @@ flowchart TD
 
 #### 1.1.3.3 业务规则
 
-**业务边界：** 按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 NATS Core Realtime 和 JetStream Reliable。
+**业务边界：** 按照 `task_collector` 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 NATS Core Realtime 和 JetStream Reliable。
 
 **模块业务约束（契约见第7、9章）：** 按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
 
@@ -668,6 +677,8 @@ flowchart TD
  E -->|未收敛| H["返回契约允许的未收敛结果"]
 ```
 
+<p class="figure-caption">图 1-5 gRPC 服务接口实现业务流程</p>
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
@@ -684,7 +695,7 @@ flowchart TD
  I --> J
 ```
 
-<p class="figure-caption">图 1-5 gRPC 服务接口实现业务流程</p>
+<p class="figure-caption">图 1-6 数据通路诊断业务流程</p>
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -697,8 +708,6 @@ flowchart TD
  F -->|是| G["返回数值、单位、窗口与时间"]
  F -->|否| H["返回不可用、无样本或过期"]
 ```
-
-<p class="figure-caption">图 1-6 数据通路诊断业务流程</p>
 
 <p class="figure-caption">图 1-7 运行指标监控业务流程</p>
 
@@ -761,7 +770,7 @@ flowchart TD
 | 请求方 | CLI、Collector 进程启动 |
 | 触发 | 启动时获取配置；CLI 显式 Reload；不订阅 NATS 配置广播 |
 | 输入 | Configuration Endpoint、`service_id`、全局配置 Hash 及完整引用对象 |
-| 反馈 | 配置校验、活动全局 config_hash、重启要求和受影响设备实际结果 |
+| 反馈 | 配置校验、活动全局 `config_hash`、重启要求和受影响设备实际结果 |
 | 输出 | 生效的内存配置与采集计划 |
 
 #### 1.1.6.2 业务流程
@@ -782,10 +791,10 @@ flowchart TD
 
 #### 1.1.6.3 业务规则
 
-- 启动和显式 Reload 均复用 Core 配置客户端，一次获取完整 CollectorRuntimeConfig 及同一快照的全局 config_hash；配置模型见第9章。
+- 启动和显式 Reload 均复用 Core 配置客户端，一次获取完整 CollectorRuntimeConfig 及同一快照的全局 `config_hash`；配置模型见第9章。
 - 仅保存一份活动内存配置，不持久化配置快照；临时候选对象只存在于单次 Reload 事务内。
 - 启动未取得有效配置不得 READY；按4.2.1等待并重试。运行中 Configuration 断联时保持旧配置运行。
-- Reload 依4.4.1执行，四态响应见7.3。全局 Hash 相同不改变活动配置；Hash 改变而本模块 DTO 不变时仅更新生效标记，返回 RELOAD_APPLIED，不重建资源。
+- Reload 依4.4.1执行，四态响应见7.3。全局 Hash 相同不改变活动配置；Hash 改变而本模块 DTO 不变时仅更新生效标记，返回 `RELOAD_APPLIED`，不重建资源。
 - 候选失败或需重启时保留旧活动 DTO/Hash；不混合新旧点表，不自动重启、不订阅配置广播、不周期自动对账。运行期任务启停不回写 Configuration。
 
 #### 1.1.6.4 关键约束
@@ -794,7 +803,7 @@ flowchart TD
 
 #### 1.1.6.5 可配置参数
 
-引导参数及业务配置见第9章；全局 config_hash 是生效身份，不是可配置参数。
+引导参数及业务配置见第9章；全局 `config_hash` 是生效身份，不是可配置参数。
 
 #### 1.1.6.6 异常及处理
 
@@ -839,11 +848,19 @@ flowchart TD
 
 #### 1.1.7.3 业务规则
 
-生命周期由唯一运行管理者协调，冷启动与重启从 Configuration 获取权威配置并校验，随后初始化协议、消息通道及业务任务。停止时先禁止新任务受理，再按有界超时处理、取消或安全保存在途任务，最后关闭连接。异常恢复必须基于有效持久许可、当前进程意图与实际外部状态，不能重放结果未知的非幂等操作。对外状态必须来自真实运行事实，不以 Docker Running 或配置 enabled 冒充业务 READY。
+生命周期由唯一运行管理者协调，冷启动与重启从 Configuration 获取权威配置并校验，随后初始化协议、消息通道及业务任务。
+
+停止时先禁止新任务受理，再按有界超时处理、取消或安全保存在途任务，最后关闭连接。异常恢复必须基于有效持久许可、当前进程意图与实际外部状态，不能重放结果未知的非幂等操作。
+
+对外状态必须来自真实运行事实，不以 Docker Running 或配置 enabled 冒充业务 READY。
 
 #### 1.1.7.4 关键约束
 
-**进程与配置生命周期（契约见第7、9章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+**进程与配置生命周期（契约见第7、9章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。
+
+先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。
+
+无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
 
 配置获取和显式 Reload 的行为见 UR-06，接口契约见第7章。
 
@@ -873,7 +890,7 @@ flowchart TD
 | COL-FR-03 | 采集和标准化 POLL/SUBSCRIBE/LISTEN 输入，保留质量、采样时标和身份 | UR-03 |
 | COL-FR-04 | 通过正式 采集帧 向 NATS Core/JetStream 发布，区分 Ack 与下游交付 | UR-04 |
 | COL-FR-05 | 实现 Common 九项和 Collector 专属 RPC，返回真实状态、指标、事件和诊断 | UR-05 |
-| COL-FR-06 | 启动和显式 Reload 使用 Configuration 强类型 DTO 和唯一全局 config_hash，并按四态报告实际生效 | UR-06 |
+| COL-FR-06 | 启动和显式 Reload 使用 Configuration 强类型 DTO 和唯一全局 `config_hash`，并按四态报告实际生效 | UR-06 |
 | COL-FR-07 | 宿主管理 Core Session 和 Native I/O，保证退出、重连、更新的终态可判定 | UR-07 |
 
 ## 1.3 性能需求
@@ -882,7 +899,7 @@ flowchart TD
 
 | ID | 性能与测量约束 | 来源 |
 |---|---|---|
-| COL-PR-01 | 正常 POLL 的 5 Hz 和 10 Hz 分别要求准时率至少 99%，分列跳槽、迟到、失败和 P50/P95/P99/P99.9 | UR-02、03 |
+| COL-PR-01 | 正常 POLL 的 5 Hz 和 10 Hz 分别逐台要求准时率至少 99.9%，分列跳槽、迟到、失败和 P50/P95/P99/P99.9 | UR-02、03 |
 | COL-PR-02 | 测量 NATS/JetStream 发布确认率、排队和积压及资源有界性 | UR-04 |
 | COL-PR-03 | 测量 Core Session 恢复和终止耗时、原生资源回收及隔离行为 | UR-01、07 |
 
@@ -938,11 +955,23 @@ $$
 
 <p class="formula-caption">式（1-2）POLL 漏采率</p>
 
-例如有效窗口内计划 10 次、开始 8 次、跳过 2 次，漏采率为 20%；无计划时隙时不返回该指标。SUBSCRIBE/LISTEN 没有计划周期，不计算 $N_{\mathrm{plan}}$ 和 $r_{\mathrm{miss}}$，避免制造伪指标。上述默认值可通过后续受控配置版本调整；调整时必须同步修改需求约束、配置Schema、测试边界和验收基线。
+例如有效窗口内计划 10 次、开始 8 次、跳过 2 次，漏采率为 20%；无计划时隙时不返回该指标。SUBSCRIBE/LISTEN 没有计划周期，不计算 $N_{\mathrm{plan}}$ 和 $r_{\mathrm{miss}}$，避免制造伪指标。
 
-**准时率。** 5 Hz 的周期为 200 ms，10 Hz 的周期为 100 ms。按正常场景、频率和预先冻结的主窗分别裁决。分母为启用采集的全部设备计划槽数。单调时钟从槽起点计至本次协议读取及校验完成，严格早于下一槽起点才准时。到达边界计迟到，跳过或读取失败计不准时，同槽不重复扣减。无证据的槽不能计成功，证据不足时不得判通过。准时率至少 99%，按整数计数比较，不四舍五入。分设备与全机同轮结果另列，监测集中停顿。SUBSCRIBE、LISTEN、诊断查询及明确的故障注入不混入正常分母。设备退出控制而采集任务仍在运行时继续计入。
+上述默认值可通过后续受控配置版本调整；调整时必须同步修改需求约束、配置Schema、测试边界和验收基线。
 
-**观测。** 分别报告至少 100 ms 的读取、跨本周期的读取、跳过时隙和实际点质量。5 Hz 下 100 至不足 200 ms 的读仍可能准时。详细时序中的 `slot_mono_ns` 和 `validated_mono_ns` 为同进程单调纳秒数，仅用于核对计划和完成边界。禁止跨进程相减或用发布时间、PubAck、批次 UTC 时标替代。实际批次按原始 UTC 接收时刻落库。时限与质量、完整性、TTL 各自裁决。
+**准时率。** 5 Hz 的周期为 200 ms，10 Hz 的周期为 100 ms。按正常场景、频率和预先冻结的主窗分别裁决。
+
+分母为单台启用设备在主窗内的计划槽数。单调时钟从槽起点计至本次协议读取及校验完成，严格早于下一槽起点才准时。到达边界计迟到，跳过或读取失败计不准时，同槽不重复扣减。
+
+无证据的槽不能计成功，证据不足时不得判通过。准时率至少 99.9%，按整数计数比较，不四舍五入。逐台裁决，全机同轮结果另列，监测集中停顿。
+
+SUBSCRIBE、LISTEN、诊断查询及明确的故障注入不混入正常分母。设备退出控制而采集任务仍在运行时继续计入。
+
+**观测。** 分别报告至少 100 ms 的读取、跨本周期的读取、跳过时隙和实际点质量。5 Hz 下 100 至不足 200 ms 的读仍可能准时。
+
+详细时序中的 `slot_mono_ns` 和 `validated_mono_ns` 为同进程单调纳秒数，仅用于核对计划和完成边界。
+
+禁止跨进程相减或用发布时间、PubAck、批次 UTC 时标替代。实际批次按原始 UTC 接收时刻落库。时限与质量、完整性、TTL 各自裁决。
 
 **主循环开销。** 复用固定点序和列索引，按批生成独立编码帧。列表先分页再编码。计数滑窗按秒累计差分，耗时序列保留最近一万条以内的观测，按需分段建立分位数索引并增量更新。停采后大量过期项留到查询时重建。重载候选在主循环外准备，切换后清理失效索引，不得用旧点表处理新批次。独立进程按 Core 第 1.3 节管理启动对象。
 
@@ -996,7 +1025,7 @@ $$
 
 独立回读采用设备原始设定寄存器及采集时标。按设备、任务、代次和槽位核查连续性。保留非 GOOD 的点级原因，禁止以填零、插值或跨代拼接消除缺测。
 
-**本阶段验收约定**
+**验收约定**
 
 同一设备按风场、组成员、型号和有效任务求完整候选集。存在多个有效来源时在选组前拒绝，返回设备和冲突任务。停用时仅生成一个停止计划，换组、换型号、退役均须关闭旧会话。实时与可靠出口从同一帧身份派生，缺测点仍受原新鲜度上限约束。
 
@@ -1010,7 +1039,7 @@ $$
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TB
+flowchart LR
     OPS["E1 CLI / 管理客户端"] -->|"管理请求"| COL["P0 Collector"]
     COL -->|"管理响应及状态流"| OPS
     PM["E2 进程管理器"] -->|"生命周期事件"| COL
@@ -1089,7 +1118,7 @@ flowchart TB
 |---|---|
 | 请求/触发 | 授权 Task Start/Stop 或 Common.ReloadConfig |
 | 正常流 | 任务控制只校验活动许可及运行期 CAS；Reload 另行获取类型化配置及全局 Hash，安全切换后反馈实际状态 |
-| 失败与恢复 | 失联/不合法 DTO 不切换已生效配置；静态资源无法热更时返回 RESTART_REQUIRED；解除故障后由授权者显式重试 |
+| 失败与恢复 | 失联/不合法 DTO 不切换已生效配置；静态资源无法热更时返回 `RESTART_REQUIRED`；解除故障后由授权者显式重试 |
 | 追溯 | UR-02、05、06；COL-SC-002/004/007；COL-TC-02 |
 
 <p class="table-caption">表 2-6 UC-02 工况与可观察结果</p>
@@ -1099,7 +1128,7 @@ flowchart TB
 | UC-02-S01 | 有效许可；StartTask/StopTask | 仅内存意图更新；源表不变，实际状态可查 | UR-02 |
 | UC-02-S02 | 同 Hash；或仅其他 Service 配置改变 | 分别 UNCHANGED、APPLIED；资源不重建 | UR-06 |
 | UC-02-S03 | 有效周期或点表变化 | APPLIED；单次原子提交，无混合样本 | UR-06 |
-| UC-02-S04 | Configuration 断联、非法 DTO、静态字段变更 | FAILED 或 RESTART_REQUIRED；旧活动 Hash 不变 | COL-UR06-E01 |
+| UC-02-S04 | Configuration 断联、非法 DTO、静态字段变更 | FAILED 或 `RESTART_REQUIRED`；旧活动 Hash 不变 | COL-UR06-E01 |
 | UC-02-S05 | Reload 并发、旧 I/O 未收敛、资源准备失败 | 串行化、安全回退或隔离；恢复后可重试 | COL-UR06-E02、COL-UR02-E02 |
 | UC-02-S06 | 非法任务、越权或 RPC 取消 | 明确拒绝或真实受理状态，无配置写入 | COL-UR02-E01、COL-UR05-E01/E02 |
 
@@ -1268,7 +1297,7 @@ flowchart TD
 | 后置条件 | 记录内存实际全局 Hash，失败不得覆盖已生效配置 |
 | 关联需求 | UR-01、UR-02、UR-06 |
 | COL-SC-004-S01 | 启动获取并校验业务闭包 |
-| COL-SC-004-S02 | 更新后手动 Reload 或返回 RESTART_REQUIRED |
+| COL-SC-004-S02 | 更新后手动 Reload 或返回 `RESTART_REQUIRED` |
 | COL-SC-004-S03 | Configuration 断联、设备切换异常与旧值保持 |
 
 ### 2.3.5 COL-SC-005 诊断设备到 NATS 的实际链路
@@ -1401,7 +1430,9 @@ H --> E
 
 ### 2.4.1 原始需求与用例场景的验收边界
 
-COL-UC-01～04 各自覆盖完整业务目标的正常、边界、异常与恢复；COL-SC-001～008 为这些用例下可复用的技术工况，不单独增加正式 UC 或 TC。每项原始需求异常必须至少对应一个 UC 工况；被测服务的实际状态、禁止副作用与恢复事实均应可观察。ADS 等协议端点不具备时，相应互操作验收标记 BLOCKED/NOT_RUN，不得以 Mock 通过替代。
+COL-UC-01～04 各自覆盖完整业务目标的正常、边界、异常与恢复；COL-SC-001～008 为这些用例下可复用的技术工况，不单独增加正式 UC 或 TC。
+
+每项原始需求异常必须至少对应一个 UC 工况；被测服务的实际状态、禁止副作用与恢复事实均应可观察。ADS 等协议端点不具备时，相应互操作验收标记 BLOCKED/NOT_RUN，不得以 Mock 通过替代。
 
 ### 2.4.2 场景验收要求
 
@@ -1409,8 +1440,8 @@ COL-UC-01～04 各自覆盖完整业务目标的正常、边界、异常与恢�
 
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
-| 冷启动 | SERVICE_ID、CONFIGURATION_ENDPOINT；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 NATS Core Realtime 和 JetStream Reliable。 |
+| 冷启动 | `SERVICE_ID`、`CONFIGURATION_ENDPOINT`；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 按照 `task_collector` 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 NATS Core Realtime 和 JetStream Reliable。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
@@ -1444,29 +1475,49 @@ COL-UC-01～04 各自覆盖完整业务目标的正常、边界、异常与恢�
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
+P1["P1 DeviceSessionManager"]
     OPS["E1 CLI / 管理客户端"] -->|"管理请求"| P5["P5 ManagementAndDiagnostics"]
     P5 -->|"管理响应及状态流"| OPS
     PM["E2 进程管理器"] -->|"生命周期事件"| P2["P2 TaskConfigManager"]
     P2 -->|"配置请求"| CFG["E3 Configuration Service"]
     CFG -->|"运行 DTO / 全局 Hash"| P2
-    P1["P1 DeviceSessionManager"] -->|"协议读取 / 订阅请求"| DEV["E4 现场设备"]
-    DEV -->|"协议样本 / 会话结果"| P1
     P2 -->|"点表 / 任务 / 设备闭包"| P1
     P2 -->|"活动计划及运行意图"| P3["P3 AcquisitionEngine"]
     P5 -->|"配置与任务管理请求"| P2
     P2 -->|"活动配置及任务结果"| P5
-    P5 -->|"主动采集 / 诊断请求"| P3
+```
+
+<p class="figure-caption">图 3-1 Collector Level 1 数据流及逻辑处理单元 · 管理、任务与会话</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+P3["P3 AcquisitionEngine"]
+    P1["P1 DeviceSessionManager"] -->|"协议读取 / 订阅请求"| DEV["E4 现场设备"]
+    DEV -->|"协议样本 / 会话结果"| P1
     P1 -->|"会话样本及原生通知"| P3
     P3 -->|"值 / 质量 / 时标"| P4["P4 SamplePublisher"]
-    P3 -->|"主动读取结果及采样证据"| P5
-    P1 -->|"会话状态"| P5
-    P4 -->|"发布证据"| P5
-    P5 -->|"指标及授权诊断消息"| P4
     P4 -->|"采集帧 / 指标 / 授权诊断消息"| N["E5 NATS / JetStream"]
     N -->|"发布结果"| P4
 ```
 
-<p class="figure-caption">图 3-1 Collector Level 1 数据流及逻辑处理单元</p>
+<p class="figure-caption">图 3-2 Collector Level 1 数据流及逻辑处理单元 · 设备采集与发布</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+P5["P5 ManagementAndDiagnostics"]
+P1["P1 DeviceSessionManager"]
+P3["P3 AcquisitionEngine"]
+P4["P4 SamplePublisher"]
+    P5 -->|"主动采集 / 诊断请求"| P3
+    P3 -->|"主动读取结果及采样证据"| P5
+    P1 -->|"会话状态"| P5
+    P4 -->|"发布证据"| P5
+    P5 -->|"指标及授权诊断消息"| P4
+```
+
+<p class="figure-caption">图 3-3 Collector Level 1 数据流及逻辑处理单元 · 诊断与执行证据</p>
 
 <p class="table-caption">表 3-1 Collector Level 1 组件输入输出、职责、状态及责任边界</p>
 
@@ -1475,7 +1526,7 @@ flowchart TB
 | P1 DeviceSessionManager | 设备与协议配置、协议事件 | 原始样本、会话状态 | 每设备协议会话和重连 | Session、原生订阅及 Watchdog 资源 | 不独立决定采集任务运行意图 |
 | P2 TaskConfigManager | 全局 Hash、Task/Device/PointTable DTO | 已生效任务闭包及调度参数 | 显式 Reload、任务配置安全切换 | 活动配置、Task 运行期意图 | 失败保留旧配置；不写 SQLite 源表 |
 | P3 AcquisitionEngine | POLL/SUBSCRIBE/LISTEN、会话数据 | 带时标/质量的采样 | 有界 fixed-rate 采集与订阅处理 | 采样节拍、在途操作及背压状态 | 不把旧缓存冒充本次主动 ReadPoints |
-| P4 SamplePublisher | 有效样本、分批约束 | 采集帧、真实 PubAck | 批次身份与 NATS 发布 | 发布队列及未确认消息 | PubAck 不等于 Sink/Storage 最终持久化 |
+| P4 SamplePublisher | 有效样本、分批约束 | 采集帧、真实 PubAck | 批次身份与 NATS 发布 | 发布队列及未确认消息 | PubAck不等于Sink/Storage 最终持久化 |
 | P5 ManagementAndDiagnostics | RPC、依赖及组件实际状态 | 任务状态、诊断、指标和事件 | Common 与专用管理接口 | 有界指标与事件快照 | 诊断不得写设备；仅允许授权隔离诊断发布 |
 
 Level 0 的 E1～E5 外部实体及双向数据流由 P5、P2、P2、P1、P4 分别承接；P2 负责生命周期事件协调与配置装配。Level 1 不引入直接写 TDengine 或直接设备控制路径。
@@ -1489,12 +1540,20 @@ Level 0 的 E1～E5 外部实体及双向数据流由 P5、P2、P2、P1、P4 分
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
     CollectorRuntimeConfig ||--|| RuntimeServiceBase : service
     CollectorRuntimeConfig ||--|| RuntimeFarm : farm
     CollectorRuntimeConfig ||--|| RuntimeBroker : broker
     CollectorRuntimeConfig ||--o{ RuntimeCollectorTask : tasks
     CollectorRuntimeConfig ||--o{ RuntimeDevice : devices
     CollectorRuntimeConfig ||--o{ RuntimePointTable : point_tables
+```
+
+<p class="figure-caption">图 3-4 Collector 配置与采集对象 · 引导参数与任务</p>
+
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
     RuntimePointTable ||--o{ RuntimePoint : points
     RuntimePointTable ||--o{ RuntimeDevice : resolves
     RuntimeDevice ||--o| DeviceSession : owns
@@ -1503,18 +1562,18 @@ erDiagram
     采集帧 ||--|{ SampleItem : contains
 ```
 
-<p class="figure-caption">图 3-2 Collector 运行配置及采样对象关系</p>
+<p class="figure-caption">图 3-5 Collector 配置与采集对象 · 点表解析、设备会话与采集帧</p>
 
 <p class="table-caption">表 3-2 领域对象与完整性</p>
 
 | 对象 | 标识与主要数据 | 完整性及所有权 |
 |---|---|---|
-| 活动配置 | CollectorRuntimeConfig、全局 config_hash | 同一事务获取；完整安全生效后替换；字段见第9章 |
-| RuntimeCollectorTask | id、collector_id、device_group、point_group、interval_ms、enabled、effective_enabled | 一任务可选择多设备；同一设备禁止产生冲突采集实例 |
-| RuntimeDevice / RuntimePointTable | device_id、farm_id、point_table_name、protocol；表名、协议与点集合 | 同 Farm，点表及协议闭包有效；不允许未登记地址 |
-| DeviceSession | device_id、连接状态、会话代次、原生 I/O | 每设备至多一个有效会话，由 DeviceRuntime 管理 |
-| AcquisitionInstance | device_id、task_id、运行期意图、实际状态、采集句柄 | 有效许可与 START 同时满足方可运行；旧句柄未收敛不得重建 |
-| 采集帧 / SampleItem | batch_id、sample_id、点身份、值、质量、时标 | 线格式及完整性以7.2.9为准，可靠重试不改变身份 |
+| 活动配置 | CollectorRuntimeConfig、全局 `config_hash` | 同一事务获取；完整安全生效后替换；字段见第9章 |
+| RuntimeCollectorTask | id、`collector_id`、`device_group`、`point_group`、`interval_ms`、enabled、`effective_enabled` | 一任务可选择多设备；同一设备禁止产生冲突采集实例 |
+| RuntimeDevice / RuntimePointTable | `device_id`、`farm_id`、`point_table_name`、protocol；表名、协议与点集合 | 同 Farm，点表及协议闭包有效；不允许未登记地址 |
+| DeviceSession | `device_id`、连接状态、会话代次、原生 I/O | 每设备至多一个有效会话，由 DeviceRuntime 管理 |
+| AcquisitionInstance | `device_id`、`task_id`、运行期意图、实际状态、采集句柄 | 有效许可与 START 同时满足方可运行；旧句柄未收敛不得重建 |
+| 采集帧 / SampleItem | `batch_id`、`sample_id`、点身份、值、质量、时标 | 线格式及完整性以7.2.9为准，可靠重试不改变身份 |
 
 每条任务按设备组、测点组形成采集计划；运行时实例与持久配置对象分离。采样机制及批次形成流程见第8.1节。
 
@@ -1540,7 +1599,7 @@ stateDiagram-v2
     ISOLATED --> STOPPED: 可信关闭证据
 ```
 
-<p class="figure-caption">图 3-3 Collector 采集实例实际状态机</p>
+<p class="figure-caption">图 3-6 Collector 采集实例实际状态机</p>
 
 ## 3.4 错误类设计
 
@@ -1573,15 +1632,29 @@ flowchart TB
   P --> NP["PublisherPort / NATS"]
 ```
 
-<p class="figure-caption">图 3-4 Collector 核心组件协作</p>
+<p class="figure-caption">图 3-7 Collector 核心组件协作</p>
 
 `DeviceRuntime` 是连接及 Watchdog 的所有者；`TaskRuntime`是实例、运行意图及采集句柄的所有者；`AcquisitionEngine`统一处理数据；`CollectorRuntime` 只做总体协调。
 
-**组件责任划分。** `CollectorTaskControl` 在 Application 中串行协调本进程运行期意图变更与资源安全收敛；设备配置不在 Collector 本地修改，由 Configuration 持久化。配置数据闭包的校验由 Infrastructure 实现，并通过回调注入 Application 配置管理器。采集身份及组批由 `BatchBuilder` 负责，NATS Adapter 负责发布与 PubAck。只读诊断由 Application `CollectorDiagnostics` 组织 NETWORK、PROTOCOL、ACQUISITION、NATS、BOUNDARY 五个阶段；TCP 可达性探针、Publisher 只读传输证据分别通过 Outbound Port 提供，gRPC Adapter 仅完成认证和 Proto 结果映射。
+**组件责任划分。** `CollectorTaskControl` 在 Application 中串行协调本进程运行期意图变更与资源安全收敛；
 
-显式 Reload 首先验证完整候选 DTO、设备/点表闭包和所有受影响资源的可准备性；在统一安全屏障前不得发布部分新配置。只有全部受影响任务能安全提交时，才原子切换活动 DTO 与唯一全局 `config_hash`；失败或需重启时旧活动 DTO/Hash 保持一致，预备资源撤销，残留 I/O 标记隔离。逐设备实际结果仍作为诊断证据报告，不允许局部成功混入旧活动配置。
+设备配置不在 Collector 本地修改，由 Configuration 持久化。配置数据闭包的校验由 Infrastructure 实现，并通过回调注入 Application 配置管理器。
+
+采集身份及组批由 `BatchBuilder` 负责，NATS Adapter 负责发布与 PubAck。只读诊断由 Application `CollectorDiagnostics` 组织 NETWORK、PROTOCOL、ACQUISITION、NATS、BOUNDARY 五个阶段；
+
+TCP 可达性探针、Publisher 只读传输证据分别通过 Outbound Port 提供，gRPC Adapter 仅完成认证和 Proto 结果映射。
+
+显式 Reload 首先验证完整候选 DTO、设备/点表闭包和所有受影响资源的可准备性；在统一安全屏障前不得发布部分新配置。
+
+只有全部受影响任务能安全提交时，才原子切换活动 DTO 与唯一全局 `config_hash`；失败或需重启时旧活动 DTO/Hash 保持一致，预备资源撤销，残留 I/O 标记隔离。逐设备实际结果仍作为诊断证据报告，不允许局部成功混入旧活动配置。
 
 组件间的配置交互统一使用第7.4节时序；宿主资源协调和提交算法见4.4.1。Core 负责技术查询、类型映射、协议资源安全操作；Collector Runtime 负责业务校验、计划准备、原子提交及回退。
+
+## 3.6 采集职责
+
+Collector 执行协议读取、解码、时标与质量处理、运行诊断和采集交付。独立时标仅投递 JetStream，不承担业务审计或控制归档。采集帧的确认、背压与重连按采集出口契约处理。
+
+时标生产者的凭据、队列与停机交接按[公共接口设计](Common_接口设计.md)第 6 章执行。
 
 # 4. 进程视图
 
@@ -1613,39 +1686,59 @@ sequenceDiagram
     participant M as main
     participant CC as Core 配置客户端
     participant C as Configuration
-    participant R as Collector Runtime
-    participant D as DeviceRuntime
-    participant P as SamplePublisher
-    participant T as TaskRuntime
-    participant G as gRPC Server
-    M->>M: 读取引导参数，注册停止信号
+    M->>M: 读取引导参数，<br/>注册停止信号
     loop 未取得有效配置且未收到停止
-        M->>CC: 获取 SERVICE_COLLECTOR 与 service_id
-        CC->>C: GetServiceRuntimeConfig(service_type, service_id)
-        C-->>CC: 同事务 DTO/Hash 或 RPC 错误
+        M->>CC: 获取<br/>SERVICE_COLLECTOR<br/>与 service_id
+        CC->>C: GetServiceRuntimeConfig<br/>(service_type,<br/>service_id)
+        C-->>CC: 同事务 DTO/Hash<br/>或 RPC 错误
         CC-->>M: 类型化配置或明确错误
-        M->>M: 校验身份、引用、许可、计划及 Hash
+        M->>M: 校验身份、引用、<br/>许可、计划及 Hash
         alt 暂不可用或配置无效
-            M->>M: WaitingConfig，有界退避
+            M->>M: WaitingConfig，<br/>有界退避
         else 配置有效
             M->>M: 结束等待
         end
     end
+```
+
+<p class="figure-caption">图 4-2 Collector 启动顺序 · 配置获取和退出条件</p>
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+    participant M as 主程序
+    participant CC as 配置客户端
+    participant R as 采集运行时
+    participant D as 设备会话
+    participant P as 发布器
+    participant T as 采集任务
+    participant G as 服务端
     alt 收到停止
         M->>CC: 关闭配置客户端
         M->>M: 退出，不启动业务
     else 有效配置
         M->>R: 装配活动配置和资源
-        R->>D: 初始化 Core 并建立许可设备会话
-        R->>P: 打开发布器，初始化有界内存队列
-        R->>T: 建立有效许可内的采集计划
+        R->>D: 初始化并建立许可会话
+        R->>P: 打开发布器与有界队列
+        R->>T: 建立有效许可内的<br/>采集计划
         R-->>M: 资源实际状态
         M->>G: 启动 Common 与专属 RPC
-        M->>M: 按真实资源状态发布 READY/DEGRADED/DISABLED
+        M->>M: 发布实际状态
     end
 ```
 
-<p class="figure-caption">图 4-2 Collector 启动顺序</p>
+<p class="figure-caption">图 4-3 Collector 启动顺序 · 停止或启动业务资源</p>
+
+- `主程序`　main
+- `配置客户端`　Core 配置客户端
+- `采集运行时`　Collector Runtime
+- `设备会话`　DeviceRuntime
+- `发布器`　SamplePublisher
+- `采集任务`　TaskRuntime
+- `服务端`　gRPC Server
+- `初始化并建立许可会话`　初始化 Core 并建立许可设备会话
+- `打开发布器与有界队列`　打开发布器，初始化有界内存队列
+- `发布实际状态`　按真实资源状态发布 READY/DEGRADED/DISABLED
 
 等待阶段不启动未配置的 gRPC 监听或采集；可通过进程日志与部署状态观测 WaitingConfig。Core 查询使用有界单次 RPC 期限；等待退避由宿主管理，停止信号可以中断等待。
 
@@ -1658,23 +1751,32 @@ sequenceDiagram
   participant G as gRPC Server
   participant A as CollectorApp
   participant R as CollectorRuntime
-  participant T as TaskRuntime
-  participant P as SamplePublisher
-  participant D as DeviceRuntime
   M->>M: SIGINT / SIGTERM
   M->>G: stop()
   M->>A: stop()（入口硬超时）
   A->>R: stop()
+```
+
+<p class="figure-caption">图 4-4 Collector 优雅关闭顺序 · 关闭入口与移交</p>
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+  participant A as CollectorApp
+  participant R as CollectorRuntime
+  participant T as TaskRuntime
+  participant P as SamplePublisher
+  participant D as DeviceRuntime
   R->>T: stop_all()
   Note over T: 释放轮询与订阅句柄
   R->>P: close()
-  Note over P: 停止重连／尝试 drain
+  Note over P: 停止重连／尝试<br/>drain
   R->>D: close_all()
-  Note over D: 关闭 Watchdog 和设备连接
+  Note over D: 关闭 Watchdog<br/>和设备连接
   A->>A: ADSDriver.close_local()
 ```
 
-<p class="figure-caption">图 4-3 Collector 优雅关闭顺序</p>
+<p class="figure-caption">图 4-5 Collector 优雅关闭顺序 · 按顺序释放资源</p>
 
 组件关闭失败时继续尝试清理其他组件；入口默认硬超时 30秒，超时不能保证全部资源释放。
 
@@ -1682,7 +1784,7 @@ sequenceDiagram
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   EXT["外部应用程序进程"] <-->|gRPC| C["Collector 进程"]
   DEV["现场设备"] <-->|ADS / Modbus / IEC104| C
   C -->|NATS Publish| N["NATS Server / JetStream"]
@@ -1690,7 +1792,7 @@ flowchart LR
   S -->|Delivery| OUT["下游系统"]
 ```
 
-<p class="figure-caption">图 4-4 独立进程与通信关系</p>
+<p class="figure-caption">图 4-6 独立进程与通信关系</p>
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1709,7 +1811,7 @@ flowchart TB
   end
 ```
 
-<p class="figure-caption">图 4-5 进程内异步任务、线程及所有权</p>
+<p class="figure-caption">图 4-7 进程内异步任务、线程及所有权</p>
 
 <p class="table-caption">表 4-1 竞争场景及当前防护机制</p>
 
@@ -1749,7 +1851,7 @@ sequenceDiagram
     Note over T,D: STOP、Reload、Watchdog 共同受设备/任务锁约束
 ```
 
-<p class="figure-caption">图 4-6 Collector 采样时隙与任务竞争时序</p>
+<p class="figure-caption">图 4-8 Collector 采样时隙与任务竞争时序</p>
 
 ### 4.4.1 配置安全生效与 Reload 并发控制
 
@@ -1767,22 +1869,34 @@ flowchart TD
     I --> J{"属于可热更范围？"}
     J -->|否| K["RELOAD_RESTART_REQUIRED"]
     J -->|是| L["准备候选资源与计划"]
-    L --> M["关闭冲突入口，等待旧 I/O 安全收敛"]
-    M --> N{"全部资源可提交？"}
-    N -->|否| O["撤销候选；安全恢复旧计划或隔离"]
-    O --> F
-    N -->|是| P["原子切换活动 DTO、计划、Hash 和加载时间"]
-    H --> Q["RELOAD_APPLIED"]
-    P --> Q
-    F --> R["保留旧活动 DTO、Hash 和加载时间"]
-    K --> R
-    R --> S["更新实际状态和最近 Reload 结果"]
-    U --> S
-    Q --> S
-    S --> T["释放互斥，返回最后生效 Hash"]
 ```
 
-<p class="figure-caption">图 4-7 Reload 安全提交与四态裁决</p>
+<p class="figure-caption">图 4-9 Reload 安全提交与四态裁决 · 配置校验与变更分类</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+F["RELOAD_FAILED"]
+U["RELOAD_UNCHANGED"]
+H["原子更新活动<br/>Hash 和加载时间"]
+K["RELOAD_RESTART_REQUIRED"]
+L["准备候选资源与计划"]
+    L --> M["关闭冲突入口，<br/>等待旧 I/O<br/>安全收敛"]
+    M --> N{"全部资源可提交？"}
+    N -->|否| O["撤销候选；安全恢<br/>复旧计划或隔离"]
+    O --> F
+    N -->|是| P["原子切换活动 DTO、<br/>计划、Hash<br/>和加载时间"]
+    H --> Q["RELOAD_APPLIED"]
+    P --> Q
+    F --> R["保留旧活动 DTO、<br/>Hash 和加载时间"]
+    K --> R
+    R --> S["更新实际状态和最<br/>近 Reload 结果"]
+    U --> S
+    Q --> S
+    S --> T["释放互斥，返回最<br/>后生效 Hash"]
+```
+
+<p class="figure-caption">图 4-10 Reload 安全提交与四态裁决 · 资源交接与结果返回</p>
 
 <p class="table-caption">表 4-2 Reload 资源变更分类与处理</p>
 
@@ -1792,16 +1906,30 @@ flowchart TD
 | 采样周期、许可、设备组或点组 | 重建受影响采集计划 | 原任务不再产生新事件，旧事件已结算，未变 Task 保留运行期意图 |
 | 设备地址、协议参数、点表 | 按 Core 安全关闭、重连或点表切换 | 旧原生 I/O 已收敛；无旧回调污染；新计划完整校验 |
 | Metrics 参数、发布容量及 TTL | 安全调整有界资源 | 不丢已持久受理的 Reliable 记录；缩容不得低于待发责任 |
-| Broker 地址、delivery_mode | 仅在旧发布责任已安全处理且目标通道可用时切换 | 不把旧缓存 发往错误 Broker；不能安全迁移时 RESTART_REQUIRED |
-| Service 身份、Farm 归属、监听地址/端口、线程池规模 | RESTART_REQUIRED | 不在 Reload 中自动重启或局部应用 |
+| Broker 地址、`delivery_mode` | 仅在旧发布责任已安全处理且目标通道可用时切换 | 不把旧缓存 发往错误 Broker；不能安全迁移时 `RESTART_REQUIRED` |
+| Service 身份、Farm 归属、监听地址/端口、线程池规模 | `RESTART_REQUIRED` | 不在 Reload 中自动重启或局部应用 |
 
-Reload 使用单个进程级 asyncio.Lock；取得锁后才读取 Configuration，禁止排队请求携带旧候选覆盖新活动配置。资源操作按稳定设备 ID 顺序取得受影响设备门闩，设备级操作不反向获取 Reload 锁。提交屏障内不执行网络 I/O，不跨 await 暴露半份活动配置。候选准备和旧资源收敛有界；若旧资源无法恢复，则保持旧配置身份并将相应设备标记 ISOLATED，不假报业务正常。客户端取消不等于事务取消；提交后不得回退已生效 Hash，未提交时安全撤销候选。退出时禁止新 Reload，并等待当前事务收敛或明确隔离。
+Reload 使用单个进程级 asyncio.Lock；取得锁后才读取 Configuration，禁止排队请求携带旧候选覆盖新活动配置。
+
+资源操作按稳定设备 ID 顺序取得受影响设备门闩，设备级操作不反向获取 Reload 锁。提交屏障内不执行网络 I/O，不跨 await 暴露半份活动配置。
+
+候选准备和旧资源收敛有界；若旧资源无法恢复，则保持旧配置身份并将相应设备标记 ISOLATED，不假报业务正常。客户端取消不等于事务取消；
+
+提交后不得回退已生效 Hash，未提交时安全撤销候选。退出时禁止新 Reload，并等待当前事务收敛或明确隔离。
 
 ## 4.5 资源管理与故障恢复
 
 **会话排队。** 设备主动查询、诊断和总召共享设备会话。排队时间计入请求预算，排队中取消或到期不得启动协议操作。已启动的协议操作由设备工作任务负责收尾，调用方超时不得提前释放会话。后台轮询在获得会话后按单调时钟确认当前开放时隙，等锁期间已经关闭的时隙计入跳过，不得在同一时隙重复启动轮询。
 
-**周期归属。** 每设备只允许一个待结算的完整事件。前次持久化接纳可与下一次协议读取重叠，设备 I/O 仍串行。交付按原顺序结算，禁止在前次失败后继续追加。停止与重连必须等待已有接纳结束。超期记录设备、采样时标、跳槽数、唤醒偏差、读耗时和接纳等待。按单调时钟固定起点划分左闭右开的周期。前次接纳或调度等待结束时，只累计已经关闭的未执行时隙。每个开放周期至多启动一次读取。周期控制发起节拍，通信超时约束单次 I/O，实时有效期限制使用时间。跨周期完成且通过校验的结果按原质量交付一次，计入 `collector.poll.late_reads`，不把它标为未采。通信超时或会话失效后，旧操作的返回不得再次交付。不得重放历史读数补槽。按设备分开记录调度偏差、读取、转换打包、接纳等待、持久化、PubAck、跨周期完成的读取和跳槽，区分空记录、质量无效和完全缺失。
+**周期归属。** 每设备只允许一个待结算的完整事件。前次持久化接纳可与下一次协议读取重叠，设备 I/O 仍串行。交付按原顺序结算，禁止在前次失败后继续追加。
+
+停止与重连必须等待已有接纳结束。超期记录设备、采样时标、跳槽数、唤醒偏差、读耗时和接纳等待。按单调时钟固定起点划分左闭右开的周期。
+
+前次接纳或调度等待结束时，只累计已经关闭的未执行时隙。每个开放周期至多启动一次读取。周期控制发起节拍，通信超时约束单次 I/O，实时有效期限制使用时间。
+
+跨周期完成且通过校验的结果按原质量交付一次，计入 `collector.poll.late_reads`，不把它标为未采。通信超时或会话失效后，旧操作的返回不得再次交付。
+
+不得重放历史读数补槽。按设备分开记录调度偏差、读取、转换打包、接纳等待、持久化、PubAck、跨周期完成的读取和跳槽，区分空记录、质量无效和完全缺失。
 
 ### 4.5.1 故障恢复
 
@@ -1814,12 +1942,12 @@ sequenceDiagram
   participant T as TaskRuntime
   W->>D: 检查连接健康状态
   alt 连接故障且允许重试
-    D->>T: prepare_device_restore(device_id)
-    Note over T: 释放失效句柄／保留运行意图
+    D->>T: prepare_device_restore<br/>(device_id)
+    Note over T: 释放失效句柄／保留<br/>运行意图
     D->>S: close()／connect()
     alt 连接成功
-      D->>T: start_device_tasks(device_id)
-      Note over T: 恢复全部期望状态 START 的 Task；STOP 不恢复
+      D->>T: start_device_tasks<br/>(device_id)
+      Note over T: 恢复全部期望状态<br/>START 的 Task；<br/>STOP 不恢复
     else 连接失败
       D-->>W: 记录失败，后续重试
     end
@@ -1828,11 +1956,11 @@ sequenceDiagram
   end
 ```
 
-<p class="figure-caption">图 4-8 设备断线恢复与实例恢复</p>
+<p class="figure-caption">图 4-11 设备断线恢复与实例恢复</p>
 
 ### 4.5.2 Task 有效许可与运行期意图
 
-任务持久许可来自 Configuration 的 effective_enabled，并结合设备及服务有效许可。Collector 不保留 `task_intents.sqlite3`、配置多代快照或本地运行意图覆盖文件。实际设备连接、调度、订阅和最近错误属于**进程内状态**，重启后重新构建。
+任务持久许可来自 Configuration 的 `effective_enabled`，并结合设备及服务有效许可。Collector 不保留 `task_intents.sqlite3`、配置多代快照或本地运行意图覆盖文件。实际设备连接、调度、订阅和最近错误属于**进程内状态**，重启后重新构建。
 
 <p class="table-caption">表 4-3 Task 有效许可与运行期意图：细化设计用例与验收契约</p>
 
@@ -1862,7 +1990,7 @@ sequenceDiagram
     Note over CFG,COL: 只有管理员的 Configuration 维护动作能更改持久 enabled；需显式 Reload 后生效
 ```
 
-<p class="figure-caption">图 4-9 Task 运行期意图与运行状态收敛</p>
+<p class="figure-caption">图 4-12 Task 运行期意图与运行状态收敛</p>
 
 **运行期意图受理不等于实际执行成功。** 若无法安全关闭旧协议 I/O，保持资源所有权并报告未收敛；不能返回虚假的 RUNNING/STOPPED。
 
@@ -1886,7 +2014,7 @@ flowchart TD
   I --> J["恢复采集"]
 ```
 
-<p class="figure-caption">图 4-10 Watchdog 故障恢复决策</p>
+<p class="figure-caption">图 4-13 Watchdog 故障恢复决策</p>
 
 -   可配置
     `watchdog_interval`、`health_timeout`、`connect_timeout`；启动期单设备连接失败不阻断其他设备。
@@ -1898,7 +2026,7 @@ flowchart TD
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   A["设备动态测点"] --> B["AcquisitionEngine"]
   B --> C["SamplePublisher<br/>源事件批量消息"]
   C --> D{"delivery 模式"}
@@ -1911,7 +2039,7 @@ flowchart LR
   F -.->|确认未知| R["同 batch_id 退避重试／背压"]
 ```
 
-<p class="figure-caption">图 4-11 Collector 至下游的数据可靠性边界</p>
+<p class="figure-caption">图 4-14 Collector 至下游的数据可靠性边界</p>
 
 <p class="table-caption">表 4-4 当前 Collector 的背压及持久化契约</p>
 
@@ -1952,7 +2080,15 @@ flowchart LR
 | 采集 Task | START/STOP 期望；实际运行、已停、停止中或故障未收敛 | STOP 先更新本进程运行期意图，停止中的资源由原所有者继续跟踪；RUNNING 只能在句柄真实有效时报告 |
 | 主动读取或总召 | PENDING / EXECUTING / SETTLED / UNKNOWN | 与后台采集共享会话时必须协调；请求截止不代表底层 I/O 安全结束，UNKNOWN 不可当作成功 |
 
-设备恢复流程必须遵守：发现故障 → 阻断新采集/主动读取 → 协议 I/O安全收敛或可信隔离 → 关闭旧句柄 → 建立会话 → 原子读取最新内存 desired_state → 仅对 START 重建采集句柄。无法证明底层安全时维持ISOLATED，必要时人工处理；禁止无界创建重连连接。服务启动失败做逆序清理；退出超时必须暴露未释放资源，不能声明全部资源已释放。Reload、Start/Stop、Watchdog在设备级互斥，并只对有效持久 enabled 且本进程运行期意图为 START 的 Task 执行恢复；STOP 任务不得复活。
+设备恢复流程必须遵守：发现故障 → 阻断新采集/主动读取 → 协议 I/O安全收敛或可信隔离 → 关闭旧句柄 → 建立会话 → 原子读取最新内存 `desired_state` → 仅对 START 重建采集句柄。
+
+无法证明底层安全时维持ISOLATED，必要时人工处理；禁止无界创建重连连接。服务启动失败做逆序清理；退出超时必须暴露未释放资源，不能声明全部资源已释放。
+
+Reload、Start/Stop、Watchdog在设备级互斥，并只对有效持久 enabled 且本进程运行期意图为 START 的 Task 执行恢复；STOP 任务不得复活。
+
+## 4.6 重连与缺测
+
+配置服务短时不可用时沿用已生效快照。恢复按期望设备、实际状态、订阅或轮询及当前配置摘要核验，单独的 NATS 连通不能宣告就绪。未收束的旧会话禁止被替代。IEC104 正常总召结束未返回的点记缺测，传输或解码失败与明确坏品质分开处理。
 
 # 5. 开发视图
 
@@ -1960,7 +2096,9 @@ flowchart LR
 
 ## 5.1 工程目录结构
 
-AcquisitionPlan.changes 按设备及任务识别保留、替换和退出集合，apply_intent 取配置许可与运行意图的交集。应用协调器先构造待命实例，再等待旧代停止，全部就绪后同步发布新代。停止未决时保留原所有权，不启动冲突会话。健康检查与有界读取通过同一设备锁排队，避免同频轮询令探针饥饿。超时后原生操作未结算时不得重连，迟到采样不得覆盖隔离状态。
+AcquisitionPlan.changes 按设备及任务识别保留、替换和退出集合，`apply_intent` 取配置许可与运行意图的交集。
+
+应用协调器先构造待命实例，再等待旧代停止，全部就绪后同步发布新代。停止未决时保留原所有权，不启动冲突会话。健康检查与有界读取通过同一设备锁排队，避免同频轮询令探针饥饿。超时后原生操作未结算时不得重连，迟到采样不得覆盖隔离状态。
 
 切换前在隔离状态下准备新计划。验证失败保留原计划，成功切换时隔离旧任务，禁止旧代结果进入新批次。分别观测切换点前后的设备、采样时标、批次身份及失败清理。
 
@@ -2015,7 +2153,9 @@ flowchart TB
 
 <p class="figure-caption">图 5-1 Collector 目标代码依赖方向</p>
 
-Collector gRPC 入站与 Publisher 出站统一通过 `infrastructure/adapters/inbound/`、`infrastructure/adapters/outbound/` 装配；不得重新建立历史平铺路径或兼容导出。Application 不构造 protobuf、NATS 客户端或具体协议 Driver；不创建平行的采样状态和额外 Publisher。
+Collector gRPC 入站与 Publisher 出站统一通过 `infrastructure/adapters/inbound/`、`infrastructure/adapters/outbound/` 装配；
+
+不得重新建立历史平铺路径或兼容导出。Application 不构造 protobuf、NATS 客户端或具体协议 Driver；不创建平行的采样状态和额外 Publisher。
 
 ## 5.2 分层职责及对应测试
 
@@ -2035,7 +2175,9 @@ Collector gRPC 入站与 Publisher 出站统一通过 `infrastructure/adapters/i
 
 ------------------------------------------------------------------------
 
-**DFD 与 Adapter 对应关系**：设备/协议 Server → Core `ProtocolPort` 的 ADS、Modbus TCP、IEC104 Driver → Collector Application 采集和批次组织 → PublisherPort → Infrastructure NATS Core/JetStream Publisher → Sink。采集业务调度属于 Collector，协议 Driver 不承担采集周期、发布确认或 Sink 交付责任。Realtime Publish 表示发往 NATS Core，Reliable Publish 表示 JetStream PubAck，均不等于 Sink 下游交付确认。
+**DFD 与 Adapter 对应关系**：设备/协议 Server → Core `ProtocolPort` 的 ADS、Modbus TCP、IEC104 Driver → Collector Application 采集和批次组织 → PublisherPort → Infrastructure NATS Core/JetStream Publisher → Sink。
+
+采集业务调度属于 Collector，协议 Driver 不承担采集周期、发布确认或 Sink 交付责任。Realtime Publish 表示发往 NATS Core，Reliable Publish 表示 JetStream PubAck，均不等于 Sink 下游交付确认。
 
 Collector 不从本地模板目录读取配置；由 Configuration 返回有效关联数据。`assembly.py` 负责驱动装配，不得把协议 SDK 实现复制进 Collector Application，也不改变已可复用的 Core Driver。
 
@@ -2063,11 +2205,15 @@ Collector 不从本地模板目录读取配置；由 Configuration 返回有效�
 
 ## 6.1 部署拓扑及网络依赖
 
-Collector 为独立 Docker 容器进程，gRPC 服务通过 `serv_collector.hostname:port` 被其他业务模块发现；配置查询通过 Configuration Service 完成。工业设备目标地址来自 `inst_device.ip:port`，不使用设备 hostname。NATS 的服务器地址来自 `inst_broker.hostname:port`，Collector 通过 `serv_collector.broker_id` 引用。服务监听地址由 `bind_host` 指定。
+Collector 为独立 Docker 容器进程，gRPC 服务通过 `serv_collector.hostname:port` 被其他业务模块发现；
+
+配置查询通过 Configuration Service 完成。工业设备目标地址来自 `inst_device.ip:port`，不使用设备 hostname。
+
+NATS 的服务器地址来自 `inst_broker.hostname:port`，Collector 通过 `serv_collector.broker_id` 引用。服务监听地址由 `bind_host` 指定。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
     CLI["CLI 容器"] -->|"启动/管理"| COL["Collector 容器"]
     COL -->|"gRPC 读取业务配置"| CFG["Configuration 容器"]
     CFG <-->|"SQLite 事务"| DB[("统一配置数据库")]
@@ -2092,21 +2238,23 @@ Collector 为独立 Service，工业设备、Configuration 和 NATS/JetStream �
 
 ## 7.1 接口分类与责任
 
-公共 RPC 以冻结 Common v1_9 为唯一规范，CollectorService 的十一项专属接口由本章及正式 Contracts 规定。GetConfig/ReloadConfig 仅属于 CommonService；不得保留独立替代 RPC。字段、流模式、身份与错误必须依据正式契约，不以当前代码实现状态变更设计。
+公共 RPC 以冻结 Common 公共契约 为唯一规范，CollectorService 的十一项专属接口由本章及正式 Contracts 规定。GetConfig/ReloadConfig 仅属于 CommonService；不得保留独立替代 RPC。字段、流模式、身份与错误必须依据正式契约，设计不随实现进度变化。
 
 <p class="table-caption">表 7-1 接口分类与责任</p>
 
 | 类别 | 接口及方向 | 权威及本模块责任 |
 |---|---|---|
-| 公共入站 | CommonService 九项 RPC | Common v1_9；本模块来源与错误映射见7.3 |
+| 公共入站 | CommonService 九项 RPC | Common 公共契约；本模块来源与错误映射见7.3 |
 | 专用入站 | CollectorService 十一项 Unary RPC | 本章7.2完整定义 |
-| 配置出站 | Configuration.GetServiceRuntimeConfig(SERVICE_COLLECTOR, service_id) | Configuration 正式设计；取得同事务 DTO/Hash，校验失败不应用 |
-| 工业协议出站 | Core ProtocolPort：READ、READ_MANY、SUBSCRIBE、LISTEN、INTERROGATE 等实际声明能力 | Core 最新正式设计；按配置选择能力，不模拟不支持的原生操作；异常及资源所有权见4.5、8 |
+| 配置出站 | Configuration.GetServiceRuntimeConfig(`SERVICE_COLLECTOR`, `service_id`) | Configuration 正式设计；取得同事务 DTO/Hash，校验失败不应用 |
+| 工业协议出站 | Core ProtocolPort：READ、`READ_MANY`、SUBSCRIBE、LISTEN、INTERROGATE 等实际声明能力 | Core 正式设计；按配置选择能力，不模拟不支持的原生操作；异常及资源所有权见4.5、8 |
 | 数据出站 | NATS Core / JetStream；采集帧、指标和授权隔离诊断消息 | 7.2.9、8.4、8.8；区分客户端提交、PubAck 与下游业务结果 |
 
 ## 7.2 专用接口契约
 
-**专用接口目标设计：**以下是 Collector 专有 Protobuf 的规范性完整定义，直接规定 RPC 签名、消息字段号与类型以及 `optional/repeated/oneof` 语义，不以当前仓库代码为制定依据。字段合法域、错误、副作用和权限由本节接口说明及业务用例共同约束。后续实现须同步检查 Proto 生成绑定、服务端、调用方和测试。Common 公共消息只引用唯一权威，不在本模块复制重定义。
+**专用接口目标设计：**以下是 Collector 专有 Protobuf 的规范性完整定义，直接规定 RPC 签名、消息字段号与类型以及 `optional/repeated/oneof` 语义。
+
+字段合法域、错误、副作用和权限由本节接口说明及业务用例共同约束。实现须同步检查 Proto 生成绑定、服务端、调用方和测试。Common 公共消息只引用唯一权威，不在本模块复制重定义。
 
 ```protobuf
 syntax = "proto3";
@@ -2182,13 +2330,13 @@ service CollectorService {
 
 | RPC（请求 → 响应） | 业务语义与关键约束 | UR / UC | 设计与测试 |
 | --- | --- | --- | --- |
-| `ListDevices(ListDevicesRequest) → ListDevicesResponse` | `filter/page_size/page_token` 分页设备；返回协议、endpoint、task_id、actual_state、revision | UR-01、UR-05 / UC-01、02；SC-001、007 | §3、6；UC 级验收 |
-| `GetDevice(DeviceQuery) → GetDeviceResponse` | `device_id` 唯一定位；不存在则 NOT_FOUND；只读运行快照 | UR-01、UR-05 / UC-01、02；SC-001、007 | §3；UC 级验收 |
+| `ListDevices(ListDevicesRequest) → ListDevicesResponse` | `filter/page_size/page_token` 分页设备；返回协议、endpoint、`task_id`、`actual_state`、revision | UR-01、UR-05 / UC-01、02；SC-001、007 | §3、6；UC 级验收 |
+| `GetDevice(DeviceQuery) → GetDeviceResponse` | `device_id` 唯一定位；不存在则 `NOT_FOUND`；只读运行快照 | UR-01、UR-05 / UC-01、02；SC-001、007 | §3；UC 级验收 |
 | `ListPoints(ListPointsRequest) → ListPointsResponse` | `device_id/filter/page_size/page_token` 分页测点元数据 | UR-03、UR-05 / UC-01、02；SC-003、007 | §8；UC 级验收 |
 | `GetPoint(PointQuery) → GetPointResponse` | 设备及点 ID 定位 `PointMetadata`；检查可读/可写及协议地址的真实语义 | UR-03、UR-05 / UC-01、02；SC-003、007 | §8；UC 级验收 |
 | `ReadPoints(ReadPointsRequest) → ReadPointsResponse` | **主动从协议设备读取**指定 `point_ids[]`，受 `timeout_ms` 限制；返回逐点 `Sample` 与 `queried_at`，不能描述成内存 LatestValues | UR-03、UR-05 / UC-01、02；SC-003、007 | §4、10；UC 级验收 |
 | `ListTasks(ListTasksRequest) → ListTasksResponse` | 任务分页列表，显示已生效配置和运行状态 | UR-02、UR-05 / UC-02；SC-002、007 | §4；UC 级验收 |
-| `GetTask(common.ObjectId) → GetTaskResponse` | 以 `id` 定位 Task，**非约定必须按 device_id**；Task 包括 task_id/device_id/desired_state/actual_state/revision/last_error | UR-02、UR-05 / UC-02；SC-002、007 | §4；UC 级验收 |
+| `GetTask(common.ObjectId) → GetTaskResponse` | 以 `id` 定位 Task，**非约定必须按 `device_id`**；Task 包括 task_id/device_id/desired_state/actual_state/revision/last_error | UR-02、UR-05 / UC-02；SC-002、007 | §4；UC 级验收 |
 | `StartTask(common.OperationRequest) → common.OperationResult` | `id` 为任务标识；按 `expected_revision` 乐观并发；`accepted` 不等于已运行 | UR-02、UR-05 / UC-02；SC-002、007 | §4、10；UC 级验收 |
 | `StopTask(common.OperationRequest) → common.OperationResult` | 运行时 STOP 后安全停采；报告 `operation_id/accepted/desired_state/actual_state/revision/error_code/message` | UR-02、UR-05 / UC-02；SC-002、007 | §4、10；UC 级验收 |
 | `GetPublishingStatus(GetPublishingStatusRequest) → GetPublishingStatusResponse` | 按 channel 返回 NATS 状态及 published/failed/backpressure/last_error，不代表 Sink 入库 | UR-04、UR-05 / UC-01、03；SC-003、007 | §8；UC 级验收 |
@@ -2204,7 +2352,7 @@ service CollectorService {
 
 | 业务操作 | 输入裁决 | 输出、状态与边界 |
 | --- | --- | --- |
-| `StartTask` / `StopTask` | `OperationRequest.id` 解析唯一 task_id；`expected_revision` 为运行期 CAS，必须匹配当前任务 revision，与配置 Hash 无关 | accepted 表示运行期意图获受理，不保证实际运行/停止；operation_id 由服务生成；不写 Configuration 或本地文件 |
+| `StartTask` / `StopTask` | `OperationRequest.id` 解析唯一 `task_id`；`expected_revision` 为运行期 CAS，必须匹配当前任务 revision，与配置 Hash 无关 | accepted 表示运行期意图获受理，不保证实际运行/停止；`operation_id` 由服务生成；不写 Configuration 或本地文件 |
 | `ReadPoints` | `device_id` 必填；空 `point_ids` 是否表示全部点由服务本章统一规定为**全部可读点**，仍受单次点数上限；逐点校验 ACL、可读权限及地址；`timeout_ms=0` 使用服务端上限而非无限等待 | `Sample` 保留 `point_id`、缺值与 `quality/error_code`；`queried_at` 是本次调用观测时间而非设备采样时间；不能把最新值缓存冒充本次主动读取 |
 | `InterrogateDevice` | 仅 IEC104；`common_address` 不提供时采用已生效设备地址；主动总召与采集监听及同会话操作按协议安全规则串行或隔离 | `status` 表示总召总体状态，`samples` 表示明确收到的结果，`missing_point_ids` 不得伪造数值；超时可部分成功，`error_code` 必须能区分超时与协议失败 |
 | `GetMetrics` | `scope` 仅允许约定的服务/设备/任务等范围，`window_ms` 必须为支持的窗口；不允许通过 query 驱动采样 | 无可信数据的指标**不列入 metrics**，不得返回伪 0；服务端不额外返回未在 Proto 声明的 `valid` 字段 |
@@ -2213,17 +2361,25 @@ service CollectorService {
 
 ### 7.2.3 错误、期限、并发及安全契约
 
-RPC 层按 Proto 参数和应用状态实施校验及标准 gRPC 状态（如INVALID_ARGUMENT、NOT_FOUND、ABORTED、FAILED_PRECONDITION、RESOURCE_EXHAUSTED、UNAVAILABLE、PERMISSION_DENIED）；运行期意图已受理但未收敛时返回真实 OperationResult，不以传输成功暗示执行完成。请求取消或超时不代表协议 I/O已结束；底层所有者继续跟踪直至安全收敛或可信隔离。所有列表、主动读取、事件分页、诊断的返回量与并发必须有界；不得输出凭据。服务端支持CommonService 和 CollectorService的全部已公布方法，不支持的协议专用操作必须明示能力限制，而不是返回伪成功。
+RPC 层按 Proto 参数和应用状态实施校验及标准 gRPC 状态（如`INVALID_ARGUMENT`、`NOT_FOUND`、ABORTED、`FAILED_PRECONDITION`、`RESOURCE_EXHAUSTED`、UNAVAILABLE、`PERMISSION_DENIED`）；
+
+运行期意图已受理但未收敛时返回真实 OperationResult，不以传输成功暗示执行完成。请求取消或超时不代表协议 I/O已结束；
+
+底层所有者继续跟踪直至安全收敛或可信隔离。所有列表、主动读取、事件分页、诊断的返回量与并发必须有界；不得输出凭据。服务端支持CommonService 和 CollectorService的全部已公布方法，不支持的协议专用操作必须明示能力限制，而不是返回伪成功。
 
 ### 7.2.4 契约符合性及变更规则
 
-第 10 章的接口契约验收须覆盖目标 **20 项 RPC**（CommonService 九项，CollectorService 十一项；其中 Watch 是 Server Streaming），并分别验证 `oneof`、`optional`、Timestamp、分页、合法配置哈希与点表身份、`DiagnosticStage.evidence` 与 `DiagnoseResponse.limitations`、主动读取和 IEC104 总召，以及 Watch 的首帧、过滤、限流、缺口与取消。项目中其他服务的 Proto 不属于 Collector 的 Server 实现责任。实现中如发现 `common.proto`缺少明确表达的状态（例如 Metrics 的有效性字段），登记 GAP并由统一契约所有方裁定，**不得私增 Proto 或在 Collector内维护旧版本兼容层**。
+第 10 章的接口契约验收须覆盖目标 **20 项 RPC**（CommonService 九项，CollectorService 十一项；其中 Watch 是 Server Streaming），并分别验证 `oneof`、`optional`、Timestamp、分页、合法配置哈希与点表身份、`DiagnosticStage.evidence` 与 `DiagnoseResponse.limitations`、主动读取和 IEC104 总召，以及 Watch 的首帧、过滤、限流、缺口与取消。
+
+项目中其他服务的 Proto 不属于 Collector 的 Server 实现责任。实现中如发现 `common.proto`缺少明确表达的状态（例如 Metrics 的有效性字段），登记 GAP并由统一契约所有方裁定，**不得私增 Proto 或在 Collector内维护旧版本兼容层**。
 
 ### 7.2.5 对外接口与 Contracts
 
 Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Proto；数据输出仅经 NATS Core/JetStream 的正式 采集帧 线格式。业务 RPC 不提供配置源表 CRUD、历史快照或发布存储接口；StartTask/StopTask 提供运行期 Task 控制。
 
-通用 RPC 的冻结设计为 Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch，均由 CommonService 提供（8 Unary + 1 Server Streaming）；Configuration 的查询/CRUD 入口独立，不得把资源配置维护并入业务服务。
+通用 RPC 的冻结设计为 Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch，均由 CommonService 提供（8 Unary + 1 Server Streaming）；
+
+Configuration 的查询/CRUD 入口独立，不得把资源配置维护并入业务服务。
 
 ### 7.2.6 专用 RPC 消息字段与枚举完整基线
 
@@ -2286,59 +2442,61 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `ReadPointsRequest.timeout_ms` | uint32 / ms | 0 采用服务端已配置安全默认期限；正值受上限约束，不能推断原生 I/O 已停止 | 结果 UNKNOWN 时不得冒充确认失败 |
 | `ReadPointsResponse.samples[]` | repeated `Sample` | 值、质量、来源时间、类型按冻结公共结构 | 部分失败逐点保留，禁止无声明填零 |
 | `Task.desired_state/actual_state` | string / 状态 | 分别来自当前管理意图和真实任务 | 不以任务 enabled 推断设备已连接 |
-| `采集帧` 设备样本 | Pydantic 结构化消息 | device_id、point_id、配置闭包、采样时间、质量及 TTL | 历史完整行不得拆分，NATS ACK 不等于 TDengine 持久确认 |
+| `采集帧` 设备样本 | Pydantic 结构化消息 | `device_id`、`point_id`、配置闭包、采样时间、质量及 TTL | 历史完整行不得拆分，NATS ACK不等于TDengine 持久确认 |
 | `GetPublishingStatus` | channel | 当前发布通道的连接、积压、确认等事实 | 不伪报下游数据已消费 |
 
-目标 gRPC 消息字段号见第 7.2.6 节，公共消息字段以 Common v1_9 为准。不同协议的原生批读能力以真实 Driver 能力声明为限。
+目标 gRPC 消息字段号见第 7.2.6 节，公共消息字段以 Common 公共契约 为准。不同协议的原生批读能力以真实 Driver 能力声明为限。
 
 ### 7.2.8 专用 RPC 字段完整约束与异常
 
-以下表格与完整 `collector.proto`、§7.2.1～§7.2.7 的业务语义配套；共享 `PointMetadata`、`Sample`、`OperationRequest` 等字段以 Common v1_9 为唯一权威。Protobuf 非 optional 标量不携带显式 presence；不能把默认零值判作有效测量。
+以下表格与完整 `collector.proto`、§7.2.1～§7.2.7 的业务语义配套；共享 `PointMetadata`、`Sample`、`OperationRequest` 等字段以 Common 公共契约 为唯一权威。
+
+Protobuf 非 optional 标量不携带显式 presence；不能把默认零值判作有效测量。
 
 <p class="table-caption">表 7-8 Collector 专用消息逐字段合法域、单位与副作用（56 项）</p>
 
 | 消息.字段（编号） | Proto 类型 | 单位 | 合法值/取值和数据来源 | 失败及业务副作用 |
 |---|---|---|---|---|
-| `DeviceQuery.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `PointQuery.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `PointQuery.point_id` (2) | `string` | — | 非空、必须属于所请求设备的真实点表 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListDevicesRequest.filter` (1) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListDevicesRequest.page_size` (2) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListDevicesRequest.page_token` (3) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Device.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Device.protocol` (2) | `string` | — | 已注册的 ADS、Modbus 或 IEC104 协议，和正式点表一致 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Device.endpoint` (3) | `string` | — | 当前配置的真实通信对端，不得用占位连接表示在线 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Device.task_id` (4) | `string` | — | 指向真实设备归属采集任务的唯一 ID | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Device.actual_state` (5) | `string` | — | 必须反映会话/任务实际状态，与 desired_state 分开 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Device.revision` (6) | `string` | — | 只表示设备/任务业务对象并发标识，不是全局配置 Hash | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListDevicesResponse.devices` (1) | `repeated Device` | — | 当前可见设备的稳定分页结果，无隐式创建；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListDevicesResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `GetDeviceResponse.device` (1) | `Device` | — | 成功时必须返回与请求完全匹配的设备对象，不存在时 NOT_FOUND | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsRequest.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsRequest.filter` (2) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsRequest.page_size` (3) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsRequest.page_token` (4) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsResponse.points` (1) | `repeated windhub.common.PointMetadata` | — | 必须返回合法设备 PointMetadata，保持稳定排序和分页，不包含虚构读写能力；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `GetPointResponse.point` (1) | `windhub.common.PointMetadata` | — | 对应设备下唯一可读或可写点元数据 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
+| `DeviceQuery.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `PointQuery.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `PointQuery.point_id` (2) | `string` | — | 非空、必须属于所请求设备的真实点表 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListDevicesRequest.filter` (1) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListDevicesRequest.page_size` (2) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListDevicesRequest.page_token` (3) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Device.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Device.protocol` (2) | `string` | — | 已注册的 ADS、Modbus 或 IEC104 协议，和正式点表一致 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Device.endpoint` (3) | `string` | — | 当前配置的真实通信对端，不得用占位连接表示在线 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Device.task_id` (4) | `string` | — | 指向真实设备归属采集任务的唯一 ID | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Device.actual_state` (5) | `string` | — | 必须反映会话/任务实际状态，与 `desired_state` 分开 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Device.revision` (6) | `string` | — | 只表示设备/任务业务对象并发标识，不是全局配置 Hash | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListDevicesResponse.devices` (1) | `repeated Device` | — | 当前可见设备的稳定分页结果，无隐式创建；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListDevicesResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `GetDeviceResponse.device` (1) | `Device` | — | 成功时必须返回与请求完全匹配的设备对象，不存在时 `NOT_FOUND` | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListPointsRequest.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListPointsRequest.filter` (2) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListPointsRequest.page_size` (3) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListPointsRequest.page_token` (4) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListPointsResponse.points` (1) | `repeated windhub.common.PointMetadata` | — | 必须返回合法设备 PointMetadata，保持稳定排序和分页，不包含虚构读写能力；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListPointsResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `GetPointResponse.point` (1) | `windhub.common.PointMetadata` | — | 对应设备下唯一可读或可写点元数据 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
 | `ReadPointsRequest.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsRequest.point_ids` (2) | `repeated string` | — | 空集表示本设备全部可读点；非空按请求顺序逐点校验，整体受点数上限约束；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsRequest.timeout_ms` (3) | `uint32` | ms | 单位 ms，0 使用已配置安全默认上限，不能表示无限等待 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsResponse.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
-| `ReadPointsResponse.samples` (2) | `repeated windhub.common.Sample` | — | 主动执行一次真实设备协议读取；每个样本 Common.Sample 保留质量、设备时标、 queried_at 与缺值，不可来自 LatestValues；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
+| `ReadPointsResponse.samples` (2) | `repeated windhub.common.Sample` | — | 主动执行一次真实设备协议读取；每个样本 Common.Sample 保留质量、设备时标、 `queried_at` 与缺值，不可来自 LatestValues；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsResponse.queried_at` (3) | `google.protobuf.Timestamp` | UTC | 本次主动查询的 UTC 观测时间，不得冒充设备采样时刻 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
-| `Task.task_id` (1) | `string` | — | 指向真实设备归属采集任务的唯一 ID | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Task.device_id` (2) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Task.desired_state` (3) | `string` | — | 来自当前活动任务的运行期意图，不修改 Configuration 持久使能 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Task.actual_state` (4) | `string` | — | 必须反映会话/任务实际状态，与 desired_state 分开 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Task.revision` (5) | `string` | — | 只表示设备/任务业务对象并发标识，不是全局配置 Hash | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `Task.last_error` (6) | `string` | — | 最近真实故障的诊断信息，可空但不能泄漏敏感内容 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListTasksRequest.filter` (1) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListTasksRequest.page_size` (2) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListTasksRequest.page_token` (3) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListTasksResponse.tasks` (1) | `repeated Task` | — | 只返回当前配置和授权可见任务，不混入历史任务；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListTasksResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `GetTaskResponse.task` (1) | `Task` | — | 根据任务 ID 返回唯一任务，缺失 NOT_FOUND | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
+| `Task.task_id` (1) | `string` | — | 指向真实设备归属采集任务的唯一 ID | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Task.device_id` (2) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Task.desired_state` (3) | `string` | — | 来自当前活动任务的运行期意图，不修改 Configuration 持久使能 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Task.actual_state` (4) | `string` | — | 必须反映会话/任务实际状态，与 `desired_state` 分开 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Task.revision` (5) | `string` | — | 只表示设备/任务业务对象并发标识，不是全局配置 Hash | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `Task.last_error` (6) | `string` | — | 最近真实故障的诊断信息，可空但不能泄漏敏感内容 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListTasksRequest.filter` (1) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListTasksRequest.page_size` (2) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListTasksRequest.page_token` (3) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListTasksResponse.tasks` (1) | `repeated Task` | — | 只返回当前配置和授权可见任务，不混入历史任务；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `ListTasksResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
+| `GetTaskResponse.task` (1) | `Task` | — | 根据任务 ID 返回唯一任务，缺失 `NOT_FOUND` | 非法参数 `INVALID_ARGUMENT`、对象缺失 `NOT_FOUND`、越权 `PERMISSION_DENIED`；只读无副作用 |
 | `GetPublishingStatusRequest.channel` (1) | `string` | — | 空表示当前可见的发布通道；非空必须是受支持 NATS 通道 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.channel` (1) | `string` | — | 空表示当前可见的发布通道；非空必须是受支持 NATS 通道 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.nats_connected` (2) | `bool` | — | 根据实际连接健康判断；false 不可隐式提升为发布成功；无 optional 时 true/false 不区分字段是否曾设置 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
@@ -2360,15 +2518,17 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 
 风场、采集服务、任务和设备由主题 wh.hist.batch.<farm>.<collector>.<task>.<device> 确定。按设备型号冻结采集点表。点名按 UTF-8 字节序升序排列，值与质量同序，采集失败仍占原位。只发布一次，分发任务禁止触发额外读取。采集帧不携带逐点身份、批号、点表号、数据等级或分发方式。
 
-网络字节序。采集时刻和发布时间各用一个有符号 64 位 UTC 微秒数，有效期为正的 32 位毫秒数。两个时标向量分别记录源端和接收时间，标记 0、1、2 区分缺省、共用、逐点。原始字节按需保留。完整性校验覆盖主题、设备配置身份和载荷。时间、长度、顺序或绑定错误必须拒绝。源消息去重依据主题与采集时刻，重试保持字节不变。传输回执与物理执行反馈分别核对。
+网络字节序。采集时刻和发布时间各用一个有符号 64 位 UTC 微秒数，有效期为正的 32 位毫秒数。两个时标向量分别记录源端和接收时间，标记 0、1、2 区分缺省、共用、逐点。
+
+原始字节按需保留。完整性校验覆盖主题、设备配置身份和载荷。时间、长度、顺序或绑定错误必须拒绝。源消息去重依据主题与采集时刻，重试保持字节不变。传输回执与物理执行反馈分别核对。
 
 数值段由四字节点数、一字节质量标志、可选位图、每列一字节类型及连续值组成。质量码按未采集、良好、坏、不确定依次取 0 至 3，全良好省略位图。空值不能挤占相邻列。拒绝无穷数、非数、非规范填充及尾随字节。
 
 ## 7.3 公共接口实现和错误映射
 
-Collector 实现 Common v1_9 九项 RPC；只引用公共字段定义，不复制/改写共享 Proto。每项必须使用 Collector 的真实设备、采集任务和 NATS 发布证据，而非静态模板值。
+Collector 实现 Common 公共契约 九项 RPC；只引用公共字段定义，不复制/改写共享 Proto。每项必须使用 Collector 的真实设备、采集任务和 NATS 发布证据，而非静态模板值。
 
-<p class="table-caption">表 7-10 Collector Common RPC 的来源、有效性及错误规则</p>
+<p class="table-caption">表 7-9 Collector Common RPC 的来源、有效性及错误规则</p>
 
 | RPC | 数据来源 | 有效性和生效口径 | 失败及副作用 |
 |---|---|---|---|
@@ -2378,15 +2538,25 @@ Collector 实现 Common v1_9 九项 RPC；只引用公共字段定义，不复�
 | `GetMetrics` | 真实采样成功/缺测/质量、周期时延、在途数、发布 ACK/失败/背压 | 含单位、时间、窗口；无观测值不伪造 0 | scope/window_ms 非法拒绝，指标读取不触发采样 |
 | `GetEvents` | 真实 Task 状态变化、连接故障、配置生效、采样/发布失败 | 按过滤和分页返回有限事件快照，不假称跨重启完整 | 对象越权拒绝、凭据脱敏，查询无现场副作用 |
 | `Diagnose` | 设备 Session、协议健康、配置闭包、NATS 连通与本机状态的实际探测 | 按阶段、有界超时和证据，未执行阶段 UNKNOWN | 不执行 PLC 写、不隐式设备总召、不自动重连 |
-| `GetConfig` | 最后安全应用的 CollectorRuntimeConfig + 全局 config_hash、config_loaded_at | 只给活动配置，不返回候选或 Configuration 源表 | 无生效配置 FAILED_PRECONDITION，返回载荷脱敏 |
-| `ReloadConfig` | Configuration 同一快照中 SERVICE_COLLECTOR 目标 DTO/Hash，设备级切换状态 | 仅安全提交后更新活动 Hash；UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED | 旧会话未收敛/对象非法时保持旧配置，禁止盲重采 |
+| `GetConfig` | 最后安全应用的 CollectorRuntimeConfig + 全局 `config_hash`、`config_loaded_at` | 只给活动配置，不返回候选或 Configuration 源表 | 无生效配置 `FAILED_PRECONDITION`，返回载荷脱敏 |
+| `ReloadConfig` | Configuration 同一快照中 `SERVICE_COLLECTOR` 目标 DTO/Hash，设备级切换状态 | 仅安全提交后更新活动 Hash；UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED | 旧会话未收敛/对象非法时保持旧配置，禁止盲重采 |
 | `Watch` | service.status 的真实首帧及变化序列；GetServiceStatusResponse 为强类型载荷 | 流内 sequence 递增、发出时刻、活动 Hash 有效，有界背压时显式 Gap | 未知 Topic/Filter/权限拒绝，取消释放订阅；绝不触发额外采样或控制 |
 
-本模块按冻结《Common_接口设计.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
+本模块按冻结《Common_接口设计.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。
+
+基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；
+
+连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；
+
+未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。
+
+当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
 
 **验证目标：**真实 Server Streaming 初始状态帧、一次真实健康/配置变化帧、无状态变化不伪造数据、未知 Topic/非法 Any/无权限拒绝、慢消费者 Gap/背压、断联取消和关闭无残留。必须实际调用已注册的 RPC，不以 Mock 或 Descriptor 代替行为验收。
 
-**配置与状态变化的可观测一致性：**只有 Collector 成功将候选配置经设备级串行化提交为活动配置，才更新 GetConfig/GetServiceStatus 暴露的全局 `config_hash` 并向 `service.status` 订阅者发布变化；Configuration 数据库的 Hash 变化本身不构成 Collector 活动配置变更。Watch 不发起额外采样、点表更新或主动设备连接；流控拥塞不得抢占 POLL/订阅回调与可靠 NATS 发布资源。
+**配置与状态变化的可观测一致性：**只有 Collector 成功将候选配置经设备级串行化提交为活动配置，才更新 GetConfig/GetServiceStatus 暴露的全局 `config_hash` 并向 `service.status` 订阅者发布变化；
+
+Configuration 数据库的 Hash 变化本身不构成 Collector 活动配置变更。Watch 不发起额外采样、点表更新或主动设备连接；流控拥塞不得抢占 POLL/订阅回调与可靠 NATS 发布资源。
 
 ## 7.4 关键接口时序
 
@@ -2396,45 +2566,79 @@ Collector 的配置生效与运行期任务控制是两个独立入口：前者�
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
     actor U as 授权客户端
-    participant G as Collector Common gRPC
-    participant R as Collector Runtime
+    participant G as Collector Common<br/>gRPC
+    participant R as Collector<br/>Runtime
     participant CC as Core 配置客户端
     participant C as Configuration
-    participant D as Core Session/业务资源
-    U->>G: ReloadConfig(request_id)
-    G->>R: 鉴权后请求串行 Reload
-    R->>CC: 获取 SERVICE_COLLECTOR 与 service_id
-    CC->>C: GetServiceRuntimeConfig(service_type, service_id)
-    C-->>CC: 同事务 DTO/Hash 或错误
+    U->>G: ReloadConfig(<br/>request_id)
+    G->>R: 鉴权后请求串行<br/>Reload
+    R->>CC: 获取<br/>SERVICE_COLLECTOR<br/>与 service_id
+    CC->>C: GetServiceRuntimeConfig<br/>(service_type,<br/>service_id)
+    C-->>CC: 同事务 DTO/Hash<br/>或错误
     CC-->>R: 类型化结果
+```
+
+<p class="figure-caption">图 7-1 Collector 配置读取与 Reload 四态交互 · 获取并核验候选</p>
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+    actor U as 授权客户端
+    participant G as Collector Common<br/>gRPC
+    participant R as Collector<br/>Runtime
+    participant D as Core Session/<br/>业务资源
     alt 获取或验证失败
-        R-->>G: RELOAD_FAILED + 旧 Hash
+        R-->>G: RELOAD_FAILED +<br/>旧 Hash
     else Hash 相同
-        R-->>G: RELOAD_UNCHANGED + 旧 Hash
+        R-->>G: RELOAD_UNCHANGED<br/>+ 旧 Hash
     else Hash 不同且本模块 DTO 相同
-        R->>R: 仅提交新 Hash 和加载时间
-        R-->>G: RELOAD_APPLIED + 新 Hash
+        R->>R: 仅提交新 Hash<br/>和加载时间
+        R-->>G: RELOAD_APPLIED +<br/>新 Hash
     else 不可热更
-        R-->>G: RELOAD_RESTART_REQUIRED + 旧 Hash
+        R-->>G: RELOAD_RESTART_REQUIRED<br/>+ 旧 Hash
     else 可热更
-        R->>D: 准备资源并安全收敛旧计划
+        R->>D: 准备资源并安全收敛<br/>旧计划
         D-->>R: 全部可提交或失败证据
         alt 全部可提交
-            R->>R: 原子提交活动 DTO/计划/Hash
-            R-->>G: RELOAD_APPLIED + 新 Hash
+            R->>R: 原子提交活动 DTO/<br/>计划/Hash
+            R-->>G: RELOAD_APPLIED +<br/>新 Hash
         else 失败
             R->>D: 撤销候选并恢复或隔离
-            R-->>G: RELOAD_FAILED + 旧 Hash
+            R-->>G: RELOAD_FAILED +<br/>旧 Hash
         end
     end
-    G-->>U: ReloadConfigResponse(result, config_hash, message)
-    U->>G: GetConfig / GetServiceStatus
+    G-->>U: ReloadConfigResponse<br/>(result,<br/>config_hash,<br/>message)
+    U->>G: GetConfig /<br/>GetServiceStatus
     G-->>U: 同一实际生效配置身份
 ```
 
-<p class="figure-caption">图 7-1 Collector 配置读取与 Reload 四态交互</p>
+<p class="figure-caption">图 7-2 Collector 配置读取与 Reload 四态交互 · 重载判定与结果确认</p>
 
 StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configuration 写入配置。Watch 的 service.status 变化来自活动配置或真实运行状态。
+
+## 7.5 采集时标
+
+在追溯开启时提交 T02 至 T05 实际时标，订阅和监听保留回调入口与转换完成时刻。原有可靠采集确认和背压契约保持不变。
+
+## 7.6 采集记录与出口调度
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 7-10 采集记录与出口调度</p>
+
+| Input | Output |
+|---|---|
+| 点表、实例、独立协议请求和实际采样时标 | 带来源、质量、值、样本序号的原始批次 |
+
+沿用原始采集链路。每个点沿用本次读回的时间，禁止用计划槽或下一帧时间回填。无新增记录任务。
+
+### 7.6.1 同实例混合任务的发布隔离
+
+按总体设计第 8 章和任务的有效确认属性划分待发帧。一个源帧只走一个出口，需要可靠确认的帧仍以原身份等待 PubAck。纯实时任务不得等待其他任务的 PubAck 或退避。两类各自顺序发送，共用一个客户端和串行建连，连接故障仍按物理目标共担。无须按设备新增连接。
+
+两类共用原待发容量，满时淘汰全局最早待发项并计数，每类至多一条在途。按待发容量加在途上限及单帧最大字节核算载荷，另计客户端缓冲。
+
+热更新核查两类待发与在途，旧帧保留原期限。实时帧按源采样时间和打包时有效期在发送前检查，建连等待不续期。过期计数并放弃。可靠帧保持原重试责任。停止接纳后共用原排空时限，分别结算各类未发与未确认项，再关闭连接。
 
 # 8. 专题技术设计
 
@@ -2446,10 +2650,10 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 |---|---|---|---|
 | ADS / Modbus / IEC104 | Core；pyads ^3.4 / pymodbus ^3.6 / hat-drivers ^0.10.10 | Core ProtocolPort 与 Driver；不复制协议 SDK，不模拟原生能力 | TC-01、04 |
 | RPC 与配置查询 | grpcio ^1.75；protobuf ^6.32 | grpc.aio Server/Channel；Core 配置客户端；生成 stub 仅在边界使用 | TC-02、03 |
-| 数据模型与编码 | Pydantic ^2.0、正式 Contracts | 采集帧 / SampleItem、model_validate_json；统一身份和质量校验 | TC-01 |
+| 数据模型与编码 | Pydantic ^2.0、正式 Contracts | 采集帧 / SampleItem、`model_validate_json`；统一身份和质量校验 | TC-01 |
 | NATS | nats-py ^2.10 | NATS publish、jetstream().publish、drain；可靠通道必须取得 PubAck | TC-01、04 |
-| 异步调度 | Python 3.12 asyncio | create_task、sleep、Lock、Queue(maxsize)；fixed-rate、不重入、有界背压 | TC-01、04 |
-| 阻塞原生 I/O | concurrent.futures.ThreadPoolExecutor | 宿主受管执行器、run_in_executor；不得因取消等待释放在途原生资源 | TC-01、04 |
+| 异步调度 | Python 3.12 asyncio | `create_task`、sleep、Lock、Queue(maxsize)；fixed-rate、不重入、有界背压 | TC-01、04 |
+| 阻塞原生 I/O | concurrent.futures.ThreadPoolExecutor | 宿主受管执行器、`run_in_executor`；不得因取消等待释放在途原生资源 | TC-01、04 |
 | 时间 | time.monotonic、datetime UTC | 周期及期限使用单调时钟，采样和发布时刻使用带时区 UTC | TC-01、03 |
 | 观测 | Core 横切能力及 Collector 有界内存计数 | 真实事件及窗口，不阻塞采样，不新增长期指标数据库 | TC-03 |
 
@@ -2457,9 +2661,21 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 
 **宽表目标采样契约。**
 
-固定活动设备语义身份及 device_id，正式 采集帧 字段见本设计第 7.2.9 节和正式消息契约，派生字段由闭包解析。历史设备采样事件统一 sample_time，允许 NULL；不得让多个 Task/点组同设备同一时刻提交不同部分行。核验现行调度、point_groups、采样事件及消息大小；超限或不满足同步约束时阻断，不拆完整历史行。协议响应可分次读取，不宣称物理同时测量，统一采样事件时间语义由采集计划定义。保留真实原始载荷、质量、必要追踪、实时 TTL。配置切换在途批固定旧身份。
+固定活动设备语义身份及 `device_id`，正式 采集帧 字段见本设计第 7.2.9 节和正式消息契约，派生字段由闭包解析。
 
-**Reliable 历史采样计划：**每设备唯一历史 Task，激活前检查全可读点覆盖、唯一所有权、统一周期、协议能力及编码限额。轮询启动时固定配置闭包，设备读取串行。非空批的 sample_time 取本次各点最早的协议接收时刻（UTC 微秒），多块读取保留逐点源端和接收时标，避免以末块完成时间延长首块有效期。空总召按驱动返回时刻记录缺测。已完成值保留，未尝试 NULL/0，已尝试失败 NULL/2；固定点集事件只提交一次。迟到回调不补写，跳过时隙独立计数，不伪造观测。订阅源仅在提供完整同步设备事件时用于 Reliable，其他 subscribe/listen 只用于 Realtime，不跨回调对齐历史。切换先停止旧 Task 新事件、结算旧事件，再激活新计划。验收覆盖多块、部分失败、迟到、重复 Task、超限、热切换及500点10 Hz。
+历史设备采样事件统一 `sample_time`，允许 NULL；不得让多个 Task/点组同设备同一时刻提交不同部分行。核验现行调度、`point_groups`、采样事件及消息大小；
+
+超限或不满足同步约束时阻断，不拆完整历史行。协议响应可分次读取，不宣称物理同时测量，统一采样事件时间语义由采集计划定义。保留真实原始载荷、质量、必要追踪、实时 TTL。配置切换在途批固定旧身份。
+
+**Reliable 历史采样计划：**每设备唯一历史 Task，激活前检查全可读点覆盖、唯一所有权、统一周期、协议能力及编码限额。
+
+轮询启动时固定配置闭包，设备读取串行。非空批的 `sample_time` 取本次各点最早的协议接收时刻（UTC 微秒），多块读取保留逐点源端和接收时标，避免以末块完成时间延长首块有效期。
+
+空总召按驱动返回时刻记录缺测。已完成值保留，未尝试 NULL/0，已尝试失败 NULL/2；固定点集事件只提交一次。迟到回调不补写，跳过时隙独立计数，不伪造观测。
+
+订阅源仅在提供完整同步设备事件时用于 Reliable，其他 subscribe/listen 只用于 Realtime，不跨回调对齐历史。
+
+切换先停止旧 Task 新事件、结算旧事件，再激活新计划。验收覆盖多块、部分失败、迟到、重复 Task、超限、热切换及500点10 Hz。
 
 ## 8.1 单设备唯一任务与采集机制
 
@@ -2470,29 +2686,47 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 | 模式 | 采集触发 | 源批次边界 | 协议能力 |
 |---|---|---|---|
 | `poll` | Task `interval` 周期主动批读，fixed-rate、超期跳过、不重入 | 每次采集周期完成即提交一批 | ADS、Modbus 及声明真实读取能力的协议 |
-| `subscribe` | PLC 原生 Notification 回调 | Realtime 按原生事件；Reliable 仅完整同步可读点表事件 | ADS cyclic/on_change；on_change 不作为固定频率历史采样 |
+| `subscribe` | PLC 原生 Notification 回调 | Realtime 按原生事件；Reliable 仅完整同步可读点表事件 | ADS cyclic/on_change；`on_change` 不作为固定频率历史采样 |
 | `listen` | 设备原生主动上送事件 | Realtime 按原生事件；非完整同步事件禁止 Reliable 历史输出 | IEC104 Listener |
 
-例如 `poll.interval=0.1 s` 时，正常情况下每 100 ms 采集并提交一批（约 10 批/s）；绝不等 1 s 凑十个周期再交付。该频率表示**采样与发布提交节奏**，不保证 Broker/Sink 每 100 ms 完成确认；设备 I/O 过慢时记录延迟与跳过时隙。原生 `subscribe/listen` 不臆造计划采样次数，也不增设 Collector 的周期补发或缓存合批功能。
+例如 `poll.interval=0.1 s` 时，正常情况下每 100 ms 采集并提交一批（约 10 批/s）；绝不等 1 s 凑十个周期再交付。
 
-**ADS 通知触发方式（目标协议配置）：**在通用 ADS 协议模板内增加 `notification_trigger: cyclic | on_change`，默认 `cyclic`。`cyclic` 使用已有 `notification_interval`；`on_change` 必须基于 PLC 原生变化通知能力，不通过 Collector 轮询或值比较模拟。ADSSubscription 应按 `notification_trigger` 使用 Core 声明的原生通知能力，且更新点表时保持触发模式。协议模板与参数来源以冻结 Core、Configuration 设计为准。实际 PLC 原生变化通知、块级触发、断连恢复和热更新尚未通过系统验收，不得宣称现场能力 PASS。订阅类型属于 Core 原生协议能力，不作为 Collector 新增业务采集模式。
+该频率表示**采样与发布提交节奏**，不保证 Broker/Sink 每 100 ms 完成确认；设备 I/O 过慢时记录延迟与跳过时隙。
+
+原生 `subscribe/listen` 不臆造计划采样次数，也不增设 Collector 的周期补发或缓存合批功能。
+
+**ADS 通知触发方式（目标协议配置）：**在通用 ADS 协议模板内定义 `notification_trigger: cyclic | on_change`，默认 `cyclic`。
+
+`cyclic` 使用已有 `notification_interval`；`on_change` 必须基于 PLC 原生变化通知能力，不通过 Collector 轮询或值比较模拟。
+
+ADSSubscription 应按 `notification_trigger` 使用 Core 声明的原生通知能力，且更新点表时保持触发模式。
+
+协议模板与参数来源以冻结 Core、Configuration 设计为准。实际 PLC 原生变化通知、块级触发、断连恢复和热更新须经独立现场验证后才能判定通过。
+
+订阅类型属于 Core 原生协议能力，不作为 Collector 新增业务采集模式。
 
 **源批次与传输子批：**Realtime 原生事件可以确定性拆稳定子批，不跨事件合并；Reliable 一个设备采样事件仅允许一个完整批，超限拒绝激活或阻断，禁止拆分。重投保持原始 ID、时间及内容。Metrics 汇总周期不是采样周期。
 
 **gRPC：**`ReadPoints` 是一次性主动现场设备读，响应 `samples[]` 是本次读点集合；此接口不会创建周期采集任务，也不将其结果额外发布 NATS。客户端需要 10 Hz 时可间隔 100 ms 发起独立 Unary 请求，实际完成率仍受设备 I/O 串行和超时约束。
 
-**专项验收：**覆盖 `poll 0.1 s` 一周期一源批次；ADS 每个原生通知块回调即时成批、块之间互不等待；IEC104 一次原生回调的消息集合即时成批、无事件不发布；超限只拆当前事件；`ReadPoints` 不额外发布；Broker 拥塞时源批次计数/延迟/丢弃/未确认准确。`on_change` 必须通过独立原生测试验收，不得仅以 Mock 回调充当真实支持。
+**专项验收：**覆盖 `poll 0.1 s` 一周期一源批次；ADS 每个原生通知块回调即时成批、块之间互不等待；IEC104 一次原生回调的消息集合即时成批、无事件不发布；
 
-任务根据所属 serv_collector.farm_id 继承 Farm；每个设备必须同 Farm，点表/协议类型与原生值一致。有效许可为 Farm∧Service∧Task。禁用 Task 停止产生新采样；已进入 JetStream 的可靠消息不受禁用动作删除。
+超限只拆当前事件；`ReadPoints` 不额外发布；Broker 拥塞时源批次计数/延迟/丢弃/未确认准确。`on_change` 必须通过独立原生测试验收，不得仅以 Mock 回调充当真实支持。
 
-采样周期来自 task_collector；按配置测点周期批读，协议客户端允许安全合并连续读但不得跨越非法地址/功能码。设备返回的时间标记与采集时刻分开；只有协议确有源时标才能写 source_time，不能用接收时间伪造设备源时间。RAW/PROTOCOL/BUSINESS 应是可区分的数据等级；协议点与业务点采用当前点表映射，保留质量 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与缺失项。重复采样/同值不凭值相等而去重。
+任务根据所属 `serv_collector.farm_id` 继承 Farm；每个设备必须同 Farm，点表/协议类型与原生值一致。有效许可为 $\mathrm{Farm}\land\mathrm{Service}\land\mathrm{Task}$。禁用 Task 停止产生新采样；已进入 JetStream 的可靠消息不受禁用动作删除。
+
+采样周期来自 `task_collector`；按配置测点周期批读，协议客户端允许安全合并连续读但不得跨越非法地址/功能码。设备返回的时间标记与采集时刻分开；
+
+只有协议确有源时标才能写 `source_time`，不能用接收时间伪造设备源时间。RAW/PROTOCOL/BUSINESS 应是可区分的数据等级；
+
+协议点与业务点采用当前点表映射，保留质量 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与缺失项。重复采样/同值不凭值相等而去重。
 
 <p class="table-caption">表 8-3 工业采样与发布的详细约束：调度模式</p>
 
 | 模式 | 触发 | 批次边界 | 使用边界 |
 |---|---|---|---|
 | POLL | Task 指定固定周期，主动批量读取 | 每次完成的读取形成一个来源事件 | fixed-rate、不重入、超期跳过 |
-| SUBSCRIBE | ADS 原生 PLC 通知回调 | 原生通知事件/块 | cyclic/on_change；on_change 不虚构固定周期 |
+| SUBSCRIBE | ADS 原生 PLC 通知回调 | 原生通知事件/块 | cyclic/on_change；`on_change` 不虚构固定周期 |
 | LISTEN | IEC104 主动上送 | 每个原生回调事件 | 仅按实际事件，不伪造未出现的样本 |
 
 以 100 ms 周期为例，每个实际完成的时隙都及时提交源批，而不是等待整秒凑满再发送。固定周期描述采集和发布提交节拍，不承诺 Broker/Sink 同周期确认。I/O 超时需要计数跳过时隙并确保旧调用安全结束后才能释放和重建连接。
@@ -2509,17 +2743,29 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 
 Collector 由 Core 协议驱动得到原生解码标量、质量和时间，不在发布前应用 PointTable 比例/偏移、BusinessPoint 映射或标准单位换算。**Collector 对 NATS 的唯一正式源数据格式是 本设计第 7.2.9 节引用的正式 采集帧；此处不重复定义字段或编码。**
 
-Collector Task Instance 用 `group` 选择 Device Instance 中属于该组的设备集合；再逐台依据固定 DeviceModel/PointTable 解析 `device_type` 与 `point_table_id`；采集任务启动/热更时生成不可变采集计划并固定这些身份，禁止配置切换时将不同 PointTable 的数据混入同一批。若 PointTable、BusinessPoint 或 Units 的解释语义改变，应先发布新且不可变的 PointTable ID，再在采集安全边界切换计划。全局 Configuration `config_hash` 仅用于运行配置生效状态与审计，不作为样本数据的修订身份，**不进入采样数据包**；也不生成 `data_version`。
+Collector Task Instance 用 `group` 选择 Device Instance 中属于该组的设备集合；
 
-正式 采集帧 包含 `device_type` / `point_table_id` 等字段；重试及分批仍须维持样本身份和不可变历史解释规则。重发不改 `batch_id`、`sample_id` 与点表身份；任何无法解析的点表引用不得以最新版本猜测。
+再逐台依据固定 DeviceModel/PointTable 解析 `device_type` 与 `point_table_id`；
 
-serv_collector、task_collector、inst_device、dev_model、pt_table/pt_member/pt_point、inst_broker 及相关设备协议扩展 View；NATS Broker 为共享 inst_broker 记录，不在每个任务内保存一套连接配置。
+采集任务启动/热更时生成不可变采集计划并固定这些身份，禁止配置切换时将不同 PointTable 的数据混入同一批。若 PointTable、BusinessPoint 或 Units 的解释语义改变，应先发布新且不可变的 PointTable ID，再在采集安全边界切换计划。
 
-每设备一个可靠历史采样计划，保证点组覆盖、所有权、周期、协议能力和消息大小限制互相一致。一次读取先固定采集时生效的设备和点映射身份，完成允许的协议块读取后按实际接收时刻确定批时标；多次读取不能称为物理同时测量。完成值和未读/读取失败必须区别，无法读取点按明确的 NULL/Quality 规则提供，不从后来的采样周期补凑一条旧完整行。同一设备同一采样时隙不得由多个 Task 生成部分重叠历史记录。
+全局 Configuration `config_hash` 仅用于运行配置生效状态与审计，不作为样本数据的修订身份，**不进入采样数据包**；也不生成 `data_version`。
+
+正式采集帧包含 `device_type` / `point_table_id` 等字段；重试及分批仍须维持样本身份和不可变历史解释规则。重发不改 `batch_id`、`sample_id` 与点表身份；任何无法解析的点表引用不得以最新版本猜测。
+
+`serv_collector`、`task_collector`、`inst_device`、`dev_model`、pt_table/pt_member/pt_point、`inst_broker` 及相关设备协议扩展 View；NATS Broker 为共享 `inst_broker` 记录，不在每个任务内保存一套连接配置。
+
+每设备一个可靠历史采样计划，保证点组覆盖、所有权、周期、协议能力和消息大小限制互相一致。一次读取先固定采集时生效的设备和点映射身份，完成允许的协议块读取后按实际接收时刻确定批时标；
+
+多次读取不能称为物理同时测量。完成值和未读/读取失败必须区别，无法读取点按明确的 NULL/Quality 规则提供，不从后来的采样周期补凑一条旧完整行。同一设备同一采样时隙不得由多个 Task 生成部分重叠历史记录。
 
 超限不得拆分一个历史同步采样事件后仍冒充完整设备宽表行；应报告配置不可满足或明确拒绝该计划。迟到回调不能追加到已封闭时隙。Realtime 原生订阅事件可按稳定规则发送子批，但不跨不相关源事件合并，也不要求每个模型步均被采到。
 
-采集层从 RuntimePoint 的 `raw_dtype` 向 ADS/Modbus Core 协议 Point 传递原生 `data_type`，协议地址扩展由 `protocol_address_fields` 提供；禁止从业务 dtype 猜测源协议类型。采集层保留协议原始标量和采集来源时间，不在 Collector 预先应用 PointTable 工程 scale/offset 及 BusinessPoint 单位转换。业务转换属于后续拥有映射语义的模块，保证 RAW/PROTOCOL/BUSINESS 阶段清晰。采样返回的 sample_timestamp 与本次 queried_at 区分，单点失败不能错配其余点；不存在或不可读取点不能填成成功值。
+采集层从 RuntimePoint 的 `raw_dtype` 向 ADS/Modbus Core 协议 Point 传递原生 `data_type`，协议地址扩展由 `protocol_address_fields` 提供；
+
+禁止从业务 dtype 猜测源协议类型。采集层保留协议原始标量和采集来源时间，不在 Collector 预先应用 PointTable 工程 scale/offset 及 BusinessPoint 单位转换。
+
+业务转换属于后续拥有映射语义的模块，保证 RAW/PROTOCOL/BUSINESS 阶段清晰。采样返回的 `sample_timestamp` 与本次 `queried_at` 区分，单点失败不能错配其余点；不存在或不可读取点不能填成成功值。
 
 ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附加 NATS 消息；InterrogateDevice 的 IEC104 总召结果必须分别表述命令受理、实际收到的点和未返回点，不能把超时冒充总召完成。
 
@@ -2527,11 +2773,17 @@ ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附�
 
 正式来源载荷为同步 采集帧；全局 `config_hash` 不进入 采集帧。采集计划依据 Configuration 中 `serv_collector`、`task_collector`、`inst_device` 与 `pt_*` 的有效关联数据，所有历史 PointTable 身份不可从“当前最新”推断。
 
-Realtime NATS Publish 返回仅表示本机提交；Reliable 以 JetStream PubAck 表示 Broker 确认。正式 采集帧 按 Contracts 中的消息契约 携带固定 device_config_id、point_table_id、device_type 和统一 sample_time，每个同步设备采样事件独立成批，历史完整行超限不得拆分。PubAck 前仅提供有界内存缓存。Realtime 为有界内存发送，不承诺跨重启恢复；未知与确定失败分别计数。Sink 负责目标确认，Collector 不将 PubAck 解释为目标入库成功。
+Realtime NATS Publish 返回仅表示本机提交；Reliable 以 JetStream PubAck 表示 Broker 确认。
+
+正式 采集帧 按 Contracts 中的消息契约 携带固定 `device_config_id`、`point_table_id`、`device_type` 和统一 `sample_time`，每个同步设备采样事件独立成批，历史完整行超限不得拆分。
+
+PubAck 前仅提供有界内存缓存。Realtime 为有界内存发送，不承诺跨重启恢复；未知与确定失败分别计数。Sink 负责目标确认，Collector 不将 PubAck 解释为目标入库成功。
 
 可靠发布 ACK 必须来自 JetStream 明确接收结果；Realtime 非可靠最新值不等同历史全量。NATS 不可用时记录业务 DEGRADED/FAILED 及重试边界，不在内存中无限积压。
 
-NATS Core publish 本地成功只代表客户端已受理发送，JetStream PubAck 代表 Broker 确认，不代表 Sink 已接收或 TDengine 已持久化。发布超时可能是已发送但未确认，单列 unconfirmed，不能同时算作确定失败和确定丢失。采集队列、最新值缓存、指标窗口和异常事件均有界；NATS 失效时通过业务状态和背压准确报告，不无限缓冲或伪造历史。
+NATS Core publish 本地成功只代表客户端已受理发送，JetStream PubAck 代表 Broker 确认，不代表 Sink 已接收或 TDengine 已持久化。
+
+发布超时可能是已发送但未确认，单列 unconfirmed，不能同时算作确定失败和确定丢失。采集队列、最新值缓存、指标窗口和异常事件均有界；NATS 失效时通过业务状态和背压准确报告，不无限缓冲或伪造历史。
 
 ## 8.5 指标时间与长期存储职责
 
@@ -2541,7 +2793,13 @@ Collector 仅缓存最新值、累计计数、滚动窗口及有限错误事件�
 
 `ReadPoints` 为 **一次性主动设备读取**：由`ReadPointsRequest.device_id/point_ids/timeout_ms`决定范围；不存在或不可读点不得被填入成功 Sample。逐点结果以`Sample.value` 的 optional 存在性、`quality/error_code/error_message`表达真实读取结果，`sample_timestamp` 与 `queried_at`分开；批量读取中部分成功仅发布/返回真实成功值，不错配点位。`InterrogateDevice`专属于 IEC104，总召地址存在性由 `optional common_address`表示；未返回点位加入`missing_point_ids`，不能把请求超时解释成总召完成。后台 POLL 为fixed-rate 不重入、超期跳过；SUBSCRIBE/LISTEN 不制造假定周期数量。
 
-NATS realtime `publish()` 本地提交成功仅意味着客户端接受发送；JetStream PubAck 代表服务端确认，不代表 Sink入库；发布超时一律单独记录"未确认"（可能已发送）。区分`attempted`、`client_submitted`、`pubacked`、`failed`、`unconfirmed`、`not_attempted`、`dropped`，不得将UNKNOWN 同时算作确定失败和确定丢失；`GetPublishingStatus` 的`published/failed/backpressure` 属于 Proto 汇总字段，内部细分指标通过Metrics 及事件表达。任何缓存均有上限及过期规则，NATS故障不得阻塞后台采集或无界积压。
+NATS realtime `publish()` 本地提交成功仅意味着客户端接受发送；JetStream PubAck 代表服务端确认，不代表 Sink入库；
+
+发布超时一律单独记录"未确认"（可能已发送）。区分`attempted`、`client_submitted`、`pubacked`、`failed`、`unconfirmed`、`not_attempted`、`dropped`，不得将UNKNOWN 同时算作确定失败和确定丢失；
+
+`GetPublishingStatus` 的`published/failed/backpressure` 属于 Proto 汇总字段，内部细分指标通过Metrics 及事件表达。
+
+任何缓存均有上限及过期规则，NATS故障不得阻塞后台采集或无界积压。
 
 ## 8.7 外部适配与集成契约
 
@@ -2564,13 +2822,17 @@ NATS realtime `publish()` 本地提交成功仅意味着客户端接受发送；
 
 ### 8.7.3 资源与连接生命周期
 
-单台设备持有独立 Driver Session；同设备后台采集、主动读、健康检查及总召串行协调。任务STOP、热更新、Watchdog 恢复、进程关闭均等待底层 I/O安全收敛，再按句柄→Session 顺序释放。协议连接、订阅握手、NATS发布、Drain 和关闭均设有上限并报告 UNKNOWN 或ISOLATED，不可将超时视为已安全关闭。系统恢复只能依据已运行时 START意图。
+单台设备持有独立 Driver Session；同设备后台采集、主动读、健康检查及总召串行协调。任务STOP、热更新、Watchdog 恢复、进程关闭均等待底层 I/O安全收敛，再按句柄→Session 顺序释放。
+
+协议连接、订阅握手、NATS发布、Drain 和关闭均设有上限并报告 UNKNOWN 或ISOLATED，不可将超时视为已安全关闭。系统恢复只能依据已运行时 START意图。
 
 ### 8.7.4 故障和运行状态
 
 Config 冷启动不可用则进程不 READY；运行中断联时保留已生效业务配置。业务资源实际故障按必须依赖判断 DEGRADED/FAILED；服务期望 disabled 时保留 Common 并停止新业务 Task。禁止用本地配置缓存重新生成持久业务参数。可靠交付、模型初始化和追溯时标分别遵循各自的重启边界。
 
-**评价所需采样证据。** 评价任务复用原始采集链。目标、反馈、风速与初始工况按相应点的实际采样周期和质量单独标记。不同采样时刻不因同批发送变成同一时刻。Collector 不按评价规则筛除坏质量、未变化或无阶跃样本，按原任务的周期或变化上送语义产生数据。仅变化上送且无连续性证据的点不能单独证明稳定保持。第三方控制目标须来自已配置的真实采集点，禁止从反馈反推。
+**评价所需采样证据。** 评价任务复用原始采集链。目标、反馈、风速与初始工况按相应点的实际采样周期和质量单独标记。不同采样时刻不因同批发送变成同一时刻。
+
+Collector 不按评价规则筛除坏质量、未变化或无阶跃样本，按原任务的周期或变化上送语义产生数据。仅变化上送且无连续性证据的点不能单独证明稳定保持。第三方控制目标须来自已配置的真实采集点，禁止从反馈反推。
 
 ## 8.8 安全、可观测性与运行指标
 
@@ -2590,7 +2852,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 | D4 NATS | 网络会话、Subject、必要时隔离测试消息 | Sink 数据库已入库 |
 | D5 最终边界 | 汇总已执行检查与未验证范围 | 未执行步骤通过、下游端到端成功 |
 
-默认非侵入式。主动测试发布须显式授权并选隔离通道；无安全目标标记NOT_RUN，不得借诊断改变正常设备任务状态。空诊断计划报告 UNKNOWN 或正式Proto 所允许的等效状态，不创建虚假 PASS 步骤。
+默认非侵入式。主动测试发布须显式授权并选隔离通道；无安全目标标记`NOT_RUN`，不得借诊断改变正常设备任务状态。空诊断计划报告 UNKNOWN 或正式Proto 所允许的等效状态，不创建虚假 PASS 步骤。
 
 ### 8.8.3 Metrics 数据与运行约束
 
@@ -2610,9 +2872,13 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 ### 8.8.4 诊断结果及指标可表达性
 
-诊断沿网络/端口 → 协议握手/只读交互 → 测点质量及编码 → NATS通道/隔离发布顺序出具`DiagnosticStage`，每阶段有执行状态、耗时、错误码、证据、观测时刻和来源。无法进行主动测试时必须在`limitations[]` 明示未验证，不得将未执行阶段 PASS。若 `stages[]` 为空则`overall_status` 为 UNKNOWN；TCP 连通不代表协议成功，NATS客户端提交不代表 JetStream PubAck，更不代表 Sink 入库。
+诊断沿网络/端口 → 协议握手/只读交互 → 测点质量及编码 → NATS通道/隔离发布顺序出具`DiagnosticStage`，每阶段有执行状态、耗时、错误码、证据、观测时刻和来源。
 
-`GetMetricsResponse.Metric`结构只有数值、单位、窗口与采样时刻，不含有效性布尔位；无样本时不能报告伪0，使用缺项及受限说明，以"未返回该 Metric +可查询事件/状态"表达无样本，这是正式接口契约内可执行的确定规则；若上层明确需要逐项无效原因，再将 `valid/status` 作为**C-GAP-01 契约增强建议**提交统一契约所有方，不阻断本版编码。仅对有效分子/分母计算成功率，固定窗口保留可聚合原始计数而不是平均P99。进程重启计数从 boot epoch 重置；窗口TTL、过期丢弃和发布缓冲有界。`GetEvents`独立提供分页、时间和错误事件证据，不声称进程内存事件能够跨重启连续。
+无法进行主动测试时必须在`limitations[]` 明示未验证，不得将未执行阶段 PASS。若 `stages[]` 为空则`overall_status` 为 UNKNOWN；
+
+TCP 连通不代表协议成功，NATS客户端提交不代表 JetStream PubAck，更不代表 Sink 入库。
+
+`GetMetricsResponse.Metric`结构只有数值、单位、窗口与采样时刻，不含有效性布尔位；无样本时不能报告伪0，使用缺项及受限说明，以"未返回该 Metric +可查询事件/状态"表达无样本，这是正式接口契约内可执行的确定规则。仅对有效分子/分母计算成功率，固定窗口保留可聚合原始计数而不是平均P99。进程重启计数从 boot epoch 重置；窗口TTL、过期丢弃和发布缓冲有界。`GetEvents`独立提供分页、时间和错误事件证据，不声称进程内存事件能够跨重启连续。
 
 ### 8.8.5 指标计数口径、窗口与可复算示例
 
@@ -2661,11 +2927,21 @@ $$
 
 <p class="formula-caption">式（8-2）样本完整率</p>
 
-示例：某 60 s reliable 窗口中尝试发布 1000 条，收到 970 个PubAck，明确失败 20 条，10 条超时后结果未知，则 $r_{\mathrm{ack}}=97\%$；10 条 UNKNOWN 不能同时计入明确失败或明确成功。某次轮询期望 500 点，其中 490 点有效、10 点 BAD/缺失，则$r_{\mathrm{complete}}=98\%$。固定窗口下游聚合必须累加分子/分母后重新计算，不得直接平均百分比。
+示例：某 60 s reliable 窗口中尝试发布 1000 条，收到 970 个PubAck，明确失败 20 条，10 条超时后结果未知，则 $r_{\mathrm{ack}}=97\%$；
+
+10 条 UNKNOWN 不能同时计入明确失败或明确成功。某次轮询期望 500 点，其中 490 点有效、10 点 BAD/缺失，则$r_{\mathrm{complete}}=98\%$。固定窗口下游聚合必须累加分子/分母后重新计算，不得直接平均百分比。
 
 `Metric.window_ms` 必须与实际统计窗口一致；当前默认窗口为60000、300000、3600000 ms。`sampled_at` 表示该 Metric快照形成时刻。无有效分母、窗口尚未形成或证据过期时不返回该Metric，并通过 `GetEvents`/状态接口提供原因；不得以 0 代替"无数据"。
 
-Diagnose 的每个 `DiagnosticStage.observed_at` 是证据观测时刻，`source`标识证据来源。阶段证据在返回时的年龄不得超过该阶段 `timeout_ms`与对应运行时新鲜度约束中的较严格者；无法满足则该阶段为UNKNOWN/NOT_RUN，并在 `limitations[]` 说明。阶段错误至少区分`NETWORK`、`PORT`、`PROTOCOL`、`POINT`、`NORMALIZATION`、`NATS_CONNECTION`、`NATS_PUBLISH`、`AUTHORIZATION`、`TIMEOUT`；错误码使用项目统一编码映射。`overall_status=PASS`仅允许所有请求的关键阶段均实际执行并 PASS；存在 FAIL 则总体 FAIL；没有FAIL 但存在 UNKNOWN/NOT_RUN 则总体 UNKNOWN。
+Diagnose 的每个 `DiagnosticStage.observed_at` 是证据观测时刻，`source`标识证据来源。
+
+阶段证据在返回时的年龄不得超过该阶段 `timeout_ms`与对应运行时新鲜度约束中的较严格者；无法满足则该阶段为UNKNOWN/NOT_RUN，并在 `limitations[]` 说明。
+
+阶段错误至少区分`NETWORK`、`PORT`、`PROTOCOL`、`POINT`、`NORMALIZATION`、`NATS_CONNECTION`、`NATS_PUBLISH`、`AUTHORIZATION`、`TIMEOUT`；
+
+错误码使用项目统一编码映射。`overall_status=PASS`仅允许所有请求的关键阶段均实际执行并 PASS；存在 FAIL 则总体 FAIL；
+
+没有FAIL 但存在 UNKNOWN/NOT_RUN 则总体 UNKNOWN。
 
 ### 8.8.6 指标与诊断
 
@@ -2728,34 +3004,36 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | NATS 消息 Broker | `inst_broker` | `serv_collector.broker_id` 的目标地址；每 Collector 一个 Broker |
 | 配置服务地址 | CLI/启动环境 | 仅供首次连接 Configuration，数据库内无需自举发现 |
 
-一个 Collector 可执行多条 `task_collector`；持久有效许可由 Configuration DTO 和设备有效性共同确定，StartTask/StopTask 运行期意图不回写 Configuration；Task 只描述选择范围和周期，不承载 Service 配置。`task_collector_view` 只读。
+一个 Collector 可执行多条 `task_collector`；持久有效许可由 Configuration DTO 和设备有效性共同确定，StartTask/StopTask 运行期意图不回写 Configuration；
+
+Task 只描述选择范围和周期，不承载 Service 配置。`task_collector_view` 只读。
 
 <p class="table-caption">表 9-3 业务配置：字段与验收约束</p>
 
 | 配置对象/字段 | 类型/单位 | 合法域与默认值 | 生效方式 |
 |---|---|---|---|
-| service.service_id / hostname / bind_host / port / enabled / farm_id | string / uint32 / bool | 非空身份及地址，端口1～65535；enabled 来自权威 DTO | 身份/监听变化需要重启；许可安全切换 |
+| service.service_id / hostname / `bind_host` / port / enabled / `farm_id` | string / uint32 / bool | 非空身份及地址，端口1～65535；enabled 来自权威 DTO | 身份/监听变化需要重启；许可安全切换 |
 | farm | RuntimeFarm | 与 service.farm_id 匹配，正式有效许可 | 启动或安全 Reload |
-| broker.id / hostname / port / enabled | string / uint32 / bool | 有效 Broker 引用、端口1～65535 | 安全 Reload 或 RESTART_REQUIRED |
-| service_parameters.max_staleness_ms | integer / ms | realtime 正整数、reliable NULL；配置提供，基线500 ms | 安全 Reload |
-| service_parameters.max_samples_per_batch / max_batch_bytes / queue_capacity | integer / 点、B、批 | 正整数，配置提供；前两项设计基线500、1048576 | 安全 Reload，可靠批次不可拆 |
-| service_parameters.enqueue_timeout_s | float / s | 正有限值，配置提供 | 安全 Reload |
-| service_parameters.shutdown_timeout_s / connect_timeout_s / read_timeout_s | float / s | 正有限值；设计基线30、10、5 s | 启动或安全 Reload |
-| service_parameters.max_workers | integer / workers | 正整数；设计基线32 | 线程池不能安全替换时需重启 |
-| service_parameters.watchdog_interval_s / health_timeout_s | float / s | 正有限值；设计基线5、1 s | 安全 Reload |
-| service_parameters.metrics_enabled | bool | SQLite 默认1 | 安全 Reload |
-| service_parameters.metrics_windows_s | JSON array / s | 非空正有限秒数组；基线60、300、3600 | 安全 Reload |
-| service_parameters.metrics_publish_interval_s / metrics_max_staleness_s | float / s | 正有限值；基线60、300 | 安全 Reload |
-| service_parameters.metrics_event_capacity / metrics_pending_capacity | integer / 条 | 正整数；基线1000、120 | 安全 Reload |
-| tasks[].id / collector_id / device_group / point_group | string | 非空、唯一 Task ID、同 Service/Farm 与合法组引用 | 安全 Reload |
+| broker.id / hostname / port / enabled | string / uint32 / bool | 有效 Broker 引用、端口1～65535 | 安全 Reload 或 `RESTART_REQUIRED` |
+| `service_parameters.max_staleness_ms` | integer / ms | realtime 正整数、reliable NULL；配置提供，基线500 ms | 安全 Reload |
+| `service_parameters.max_samples_per_batch` / `max_batch_bytes` / `queue_capacity` | integer / 点、B、批 | 正整数，配置提供；前两项设计基线500、1048576 | 安全 Reload，可靠批次不可拆 |
+| `service_parameters.enqueue_timeout_s` | float / s | 正有限值，配置提供 | 安全 Reload |
+| `service_parameters.shutdown_timeout_s` / `connect_timeout_s` / `read_timeout_s` | float / s | 正有限值；设计基线30、10、5 s | 启动或安全 Reload |
+| `service_parameters.max_workers` | integer / workers | 正整数；设计基线32 | 线程池不能安全替换时需重启 |
+| `service_parameters.watchdog_interval_s` / `health_timeout_s` | float / s | 正有限值；设计基线5、1 s | 安全 Reload |
+| `service_parameters.metrics_enabled` | bool | SQLite 默认1 | 安全 Reload |
+| `service_parameters.metrics_windows_s` | JSON array / s | 非空正有限秒数组；基线60、300、3600 | 安全 Reload |
+| `service_parameters.metrics_publish_interval_s` / `metrics_max_staleness_s` | float / s | 正有限值；基线60、300 | 安全 Reload |
+| `service_parameters.metrics_event_capacity` / `metrics_pending_capacity` | integer / 条 | 正整数；基线1000、120 | 安全 Reload |
+| tasks[].id / `collector_id` / `device_group` / `point_group` | string | 非空、唯一 Task ID、同 Service/Farm 与合法组引用 | 安全 Reload |
 | tasks[].interval_ms | uint32 / ms | 正整数，配置提供 | 安全 Reload |
-| tasks[].enabled / effective_enabled | bool | enabled 的数据库默认0；effective_enabled 为 Configuration 派生许可，不是独立配置 | 安全 Reload；禁止运行意图覆盖无效许可 |
-| devices[].device_id / farm_id / group / model_id / protocol / device_type / point_table_name | string | 与有效配置闭包、点表与协议一致 | 安全 Reload |
-| devices[].ip / port / enabled | string / uint32 / bool | 合法 IP、端口1～65535；enabled 由 DTO 提供 | 安全排空或 RESTART_REQUIRED |
-| devices[].protocol_parameters | repeated ScalarField | 按冻结 Configuration 和 Core 协议参数契约校验 | 安全排空或 RESTART_REQUIRED |
-| point_tables[] | RuntimePointTable | 表名、协议及 RuntimePoint 集合；点身份、地址、类型、单位与转换参数完整 | 切换采集计划，不混合新旧点表 |
+| tasks[].enabled / `effective_enabled` | bool | enabled 的数据库默认0；`effective_enabled` 为 Configuration 派生许可，不是独立配置 | 安全 Reload；禁止运行意图覆盖无效许可 |
+| devices[].device_id / `farm_id` / group / `model_id` / protocol / `device_type` / `point_table_name` | string | 与有效配置闭包、点表与协议一致 | 安全 Reload |
+| devices[].ip / port / enabled | string / uint32 / bool | 合法 IP、端口1～65535；enabled 由 DTO 提供 | 安全排空或 `RESTART_REQUIRED` |
+| devices[].protocol_parameters | repeated ScalarField | 按冻结 Configuration 和 Core 协议参数契约校验 | 安全排空或 `RESTART_REQUIRED` |
+| `point_tables`[] | RuntimePointTable | 表名、协议及 RuntimePoint 集合；点身份、地址、类型、单位与转换参数完整 | 切换采集计划，不混合新旧点表 |
 
-上述字段名均以最新正式 Configuration 设计的 DTO、ResourceRecord 与数据库字段为准；表中的设计基线是既有测试工况值，不是替代数据库必填值的客户端隐式默认。
+上述字段名均以最新正式 Configuration 设计的 DTO、ResourceRecord 与数据库字段为准；表中的设计基线是测试工况值，不是替代数据库必填值的客户端隐式默认。
 
 ## 9.3 配置模型与完整性
 
@@ -2770,7 +3048,9 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 
 ### 9.3.2 禁止保留的旧机制
 
-不再创建或访问 `state_directory`、`.owner.lock`、`CURRENT`、`generations/`、`candidates/`、`receipts/`、`task_intents.sqlite3` 及旧 Deployment 版本文件来决定运行配置；不提供本地 Push/Apply 业务配置提交，不按本地模板目录或文件版本扫描选择设备配置。Common 与 Configuration 接口均只按冻结契约使用，不建立废弃独立服务或配置写入兼容层。
+不再创建或访问 `state_directory`、`.owner.lock`、`CURRENT`、`generations/`、`candidates/`、`receipts/`、`task_intents.sqlite3` 及旧 Deployment 版本文件来决定运行配置；
+
+不提供本地 Push/Apply 业务配置提交，不按本地模板目录或文件版本扫描选择设备配置。Common 与 Configuration 接口均只按冻结契约使用，不建立废弃独立服务或配置写入兼容层。
 
 ### 9.3.3 启动、配置、任务操作和故障验收
 
@@ -2790,7 +3070,11 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 
 ### 9.3.4 运行配置与热更新
 
-运行配置仅通过 `Configuration.GetServiceRuntimeConfig(service_type, service_id)` 获取同一只读事务的类型化 DTO 与全局 `config_hash`，不直接访问 SQLite 源表或 View。全局 Hash 定义以最新正式 Configuration Service 设计为准。变更采样周期、设备/测点分组时先完整验证新计划，再在统一安全提交屏障上避免双重采集；设备连接变更须证明 Core Session 安全排空。不能一致切换时保持旧活动 DTO/Hash，不能安全热更新则返回 RESTART_REQUIRED，并报告未收敛原生 I/O。
+运行配置仅通过 `Configuration.GetServiceRuntimeConfig(service_type, service_id)` 获取同一只读事务的类型化 DTO 与全局 `config_hash`，不直接访问 SQLite 源表或 View。
+
+全局 Hash 定义以最新正式 Configuration Service 设计为准。变更采样周期、设备/测点分组时先完整验证新计划，再在统一安全提交屏障上避免双重采集；
+
+设备连接变更须证明 Core Session 安全排空。不能一致切换时保持旧活动 DTO/Hash，不能安全热更新则返回 `RESTART_REQUIRED`，并报告未收敛原生 I/O。
 
 在任何 Reload 响应中，`config_hash` 都指最后成功生效的一份内存配置；CLI 不因 Configuration 数据更新自动向模块推送配置，也不触发 Docker 重启。Configuration 恢复 SQLite 文件后本模块继续用旧生效配置，直到显式 Reload 或独立重新启动。
 
@@ -2802,11 +3086,17 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 Collector、Core Driver 和采样发布逻辑；Configuration DTO/Hash 可由符合契约的服务替身驱动；工业 ADS/Modbus/IEC104 对端使用独立真实协议 Server 或协议仿真设备；NATS/JetStream 的实际发布、PubAck、可靠重放与确认须使用真实 Broker 验证。Sink/Storage 等下游业务模块以契约消费者代替。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Collector、Core Driver 和采样发布逻辑；Configuration DTO/Hash 可由符合契约的服务替身驱动；
+
+工业 ADS/Modbus/IEC104 对端使用独立真实协议 Server 或协议仿真设备；NATS/JetStream 的实际发布、PubAck、可靠重放与确认须使用真实 Broker 验证。Sink/Storage 等下游业务模块以契约消费者代替。
 
 **系统测试责任边界**：Collector→Sink→Storage 的全链路数据对账、真实各业务模块共同 Reload 和多模块拓扑部署，仅归跨模块/E2E；单模块 TC 不因 Sink 尚未部署而阻断。
 
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/collector/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/collector/` 的 unit/module 范围执行；
+
+形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
+
+本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -2819,7 +3109,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-01：真实设备连接、采集并发布数据**；UR-01、UR-02、UR-03、UR-04；COL-SC-001/002/003 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector 进程、Core 工业 Client、独立 ADS/Modbus/IEC104 协议 Server、NATS/JetStream 和源设备真值；按协议能力分支执行
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector 进程、Core 工业 Client、独立 ADS/Modbus/IEC104 协议 Server、NATS/JetStream 和源设备真值；按协议能力分支执行 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-2；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 以真实配置分别启动三协议，核对周期和质量；中断并恢复 NATS，模拟队满及在途未确认，核对源清单、未发、重试身份与 PubAck；重启后验证旧代次不污染新批次。 |
@@ -2832,7 +3122,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 关联场景 | 工况与输入 | 执行与观测 | 验收判据 |
 |---|---|---|---|
 | 场景 1：COL-SC-001 连接设备并保持会话可用 | 正常、边界：ADS/Modbus TCP/IEC104、非法端点、并发建连、断线与 Watchdog 恢复；异常：COL-UR01-E01、COL-UR01-E02、COL-UR02-E01、COL-UR02-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 分别用 ADS、Modbus TCP、IEC104 的独立协议端点发起连接并切断端点；观察 Core Driver 的原生连接确认、Session 状态、设备连接锁和 Watchdog 的恢复条件。旧操作未结束时不得打开冲突会话。 | 通过 Core Driver 真实握手与资源关闭；不重复建连、不与未收敛原生 I/O 竞争；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
-| 场景 3：COL-SC-003 动态采样、质量转换及 NATS 发布 | 正常、边界：POLL/SUBSCRIBE/LISTEN、ReadPoints/IEC104 总召、过期/乱序/坏质量、Realtime/JetStream、ACK 丢失及背压；异常：COL-UR03-E01、COL-UR03-E02、COL-UR04-E01、COL-UR04-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 从独立协议源生成带点 ID、质量和时间戳的样本，依次执行 POLL/SUBSCRIBE/LISTEN、ReadPoints 和 IEC104 总召；分别读取 NATS Core Realtime 与 JetStream Reliable，故障时注入丢包、延迟、拒绝和 PubAck 不确定性，逐点对账。 | 与协议源值、质量、时标、采集帧、NATS PubAck 对账；无效不伪 GOOD，PubAck 不等于 TDengine 已持久化；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
+| 场景 3：COL-SC-003 动态采样、质量转换及 NATS 发布 | 正常、边界：POLL/SUBSCRIBE/LISTEN、ReadPoints/IEC104 总召、过期/乱序/坏质量、Realtime/JetStream、ACK 丢失及背压；异常：COL-UR03-E01、COL-UR03-E02、COL-UR04-E01、COL-UR04-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 从独立协议源生成带点 ID、质量和时间戳的样本，依次执行 POLL/SUBSCRIBE/LISTEN、ReadPoints 和 IEC104 总召；分别读取 NATS Core Realtime 与 JetStream Reliable，故障时注入丢包、延迟、拒绝和 PubAck 不确定性，逐点对账。 | 与协议源值、质量、时标、采集帧、NATS PubAck 对账；无效不伪 GOOD，PubAck不等于TDengine 已持久化；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 
 ### 10.2.2 TC-02 采集任务与配置安全管理
 
@@ -2841,7 +3131,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-02：采集任务与配置安全管理**；UR-02、UR-05、UR-06；COL-SC-002/004/007 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector、Configuration 的同事务 DTO/全局 Hash、正式 gRPC/CLI 客户端和至少一个受控工业对端
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector、Configuration 的同事务 DTO/全局 Hash、正式 gRPC/CLI 客户端和至少一个受控工业对端 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-4；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）对已配置 Task 调用 StartTask/StopTask，注入重复操作、禁用 enabled、运行期 CAS 冲突；2）验证源表未变、内存意图与实际采集状态可区分；3）逐项执行 UC-02-S02～S05：相同 Hash、其他 Service 单独变更、本模块有效变更、非法 DTO、依赖断联、静态字段变化、资源准备失败及并发 Reload；核验四态与活动 Hash；4）在途原生 I/O 与 Reload 并发，确认收敛/隔离；5）重启后重新根据 Configuration enabled 初始化，不恢复运行期覆盖。 |
@@ -2864,12 +3154,12 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-03：诊断数据通路及运行指标**；UR-05；COL-SC-005/006/007 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector、独立诊断请求方、受控协议 Server、NATS/JetStream 和可独立核查的时标/计数器真值
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Collector、独立诊断请求方、受控协议 Server、NATS/JetStream 和可独立核查的时标/计数器真值 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-6；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）通过真实设备和 NATS 对端分别制造网络、协议、采样和发布故障；2）调用 Diagnose 对照分阶段真实证据及 UNKNOWN；3）注入已知计数/质量/时间窗口，核算 GetMetrics 和 GetEvents；4）订阅 Common.Watch 验证首帧、Topic/Filter、Gap、背压与取消；5）恢复后重测并证明零设备写控制。 |
 | 执行与观测 | 由真实协议与独立 gRPC 客户端调用，追踪任务意图、协议 I/O、采集帧、NATS Ack、状态/指标和资源关闭证据 |
-| 验收判据 | 诊断安全只读、分段证据有来源；Metrics 分子分母/时间窗口和缺失值可信；Watch 强类型服务状态、首帧、Gap 与取消均按 Common v1_9，订阅不产生采样或写入副作用；完整拒绝/UNKNOWN、禁止副作用、恢复条件必须可判定，不能只核正常成功 |
+| 验收判据 | 诊断安全只读、分段证据有来源；Metrics 分子分母/时间窗口和缺失值可信；Watch 强类型服务状态、首帧、Gap 与取消均按 Common 公共契约，订阅不产生采样或写入副作用；完整拒绝/UNKNOWN、禁止副作用、恢复条件必须可判定，不能只核正常成功 |
 | 证据与结果 | 请求/响应、协议帧、消息 ID/质量/时标、配置 Hash、版本和测试 SHA、pytest nodeid、故障窗口及资源收敛；由独立执行记录 |
 
 <p class="table-caption">表 10-6 COL-UC-03 保留的SC 细化工况（非新增 UC）</p>
@@ -2887,7 +3177,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-04：故障隔离与服务生命周期恢复**；UR-01、UR-02、UR-04、UR-07；COL-SC-001/002/008 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：Collector 真实进程、故障注入的工业对端、Configuration 与 NATS，独立观察重启前后的设备、Task、Session、消息状态
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：Collector 真实进程、故障注入的工业对端、Configuration 与 NATS，独立观察重启前后的设备、Task、Session、消息状态 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-8；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）Configuration 可达/不可达分别冷启动，通过日志和部署状态验证等待；恢复配置后验证 READY，并在等待期间发送 SIGTERM 验证不启动业务；2）采样和可靠发布在途触发 SIGTERM，观察任务、NATS drain、Core Session/Executor 和原生 I/O 关闭；3）注入 Watchdog 竞态、NATS 失联与清理超时，验证 UNKNOWN/ISOLATED 证据；4）STOP 后断连恢复验证不复活；5）重启后重取 Configuration DTO 与全局 Hash，确认旧采样不混合，已确认入流的可靠帧可查，未确认及丢弃帧单列。 |
@@ -2903,17 +3193,21 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 场景 2：COL-SC-002 启动停止采集并维持任务意图 | 正常、边界：START/STOP、重复操作、断连、Reload/Watchdog 竞争、停机未收敛 I/O；异常：COL-UR02-E01、COL-UR02-E02、COL-UR03-E01、COL-UR03-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 通过正式 Task RPC 提交 START、STOP 与重复/并发请求；在采集中触发 Reload 和 Watchdog，比较 Configuration 持久 enabled 和运行期意图、内存 Task 状态与实际协议采样/回调的停止时刻。 | Configuration 持久 enabled 和运行期意图与内存实际状态分离；STOP 不复活，失败不伪安全退出；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 场景 8：COL-SC-008 启动关闭重启与依赖故障恢复 | 正常、边界：无配置冷启动、SIGTERM、NATS 故障、重启与在途批次/Session；异常：COL-UR01-E01、COL-UR01-E02、COL-UR02-E01、COL-UR02-E02、COL-UR03-E01、COL-UR03-E02、COL-UR04-E01、COL-UR04-E02、COL-UR07-E01、COL-UR07-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 从真实 Configuration 冷启动独立 Collector，故障时停止依赖/强杀进程，并在在途原生读取和 JetStream 发布期间触发 SIGTERM；重启后核对活动 Hash、期望状态、未确认可靠发布责任、Driver 资源和新样本时标。 | 未取得合法权威配置不 READY；不恢复本地过时快照；旧可靠发布责任及原生 I/O 有可核对收尾；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 
-**评价所需采样证据验收。** 用独立源时标对照同一批中不同采样周期的点。检查缺源时间、重复投递和质量变差时 sample_id、配置摘要及采集时标可追查。断开 EE 不改变采集频率或现场访问次数。
+**评价所需采样证据验收。** 用独立源时标对照同一批中不同采样周期的点。检查缺源时间、重复投递和质量变差时 `sample_id`、配置摘要及采集时标可追查。断开 EE 不改变采集频率或现场访问次数。
 
 ## 10.3 非功能验收与能力探索
 
-固定观察工况包含 30 台和 100 台设备、每台 500 点、10 Hz；分别测量源端输入、协议成功读取、采集帧 实际发布、JetStream 确认及缺测/质量分布，记录 P50/P95/P99、采样周期误差、NATS/JetStream 排队与积压、CPU/RSS/线程、恢复时间。上述负载不等于已声明通过的吞吐 SLA；**已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；无可信阈值时按《软件设计模板.md》第 2.9 节，在冻结模板规定的限轮、限时条件内选定功能正确且安全的最佳方案，以同一环境重复可达的稳定能力上限作为本轮测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
+固定观察工况包含 30 台和 100 台设备、每台 500 点、10 Hz；分别测量源端输入、协议成功读取、采集帧 实际发布、JetStream 确认及缺测/质量分布，记录 P50/P95/P99、采样周期误差、NATS/JetStream 排队与积压、CPU/RSS/线程、恢复时间。
+
+上述负载不等于已声明通过的吞吐 SLA；**已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；
+
+无可信阈值时按《软件设计模板.md》第 2.9 节，在冻结模板规定的限轮、限时条件内选定功能正确且安全的最佳方案，以同一环境重复可达的稳定能力上限作为该工况的测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
 
 <p class="table-caption">表 10-9 非功能需求与基线记录</p>
 
 | 来源与用例 | 固定工况和测量口径 | 验收及证据 |
 |---|---|---|
-| UC-01、UC-02、UC-03、UC-04 | 30/100 台×500 点×10 Hz，P50/P95/P99、采样漏率/质量、NATS/JetStream 排队与积压、CPU/RSS/线程、恢复时间。 | 有硬阈值按阈值判断；无阈值按受限探索最终可复现稳定上限。记录探索预算、重复测量、硬件、源 SHA、数据波动和瓶颈；由独立执行记录 |
+| UC-01、UC-02、UC-03、UC-04 | 30/100 台 $\times$ 500 点 $\times$ 10 Hz，P50/P95/P99、采样漏率/质量、NATS/JetStream 排队与积压、CPU/RSS/线程、恢复时间。 | 有硬阈值按阈值判断；无阈值按受限探索最终可复现稳定上限。记录探索预算、重复测量、硬件、源 SHA、数据波动和瓶颈；由独立执行记录 |
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 
@@ -2954,50 +3248,41 @@ UR-01～UR-07 全部对应 COL-UC-01～04；COL-SC-001～008 的工况包含在�
 
 ## 10.5 验收结果与证据要求
 
-逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、协议/服务真实版本、故障注入输入/时标、业务输出及独立证据核查。采用 PASS、FAIL、BLOCKED、NOT_RUN 和有依据的 NOT_APPLICABLE。未知控制结果不可当执行成功，NATS/JetStream ACK 不冒充最终业务反馈。强制安全和数据约束失败不得 PASS；缺乏真实对端时互操作部分应 BLOCKED/NOT_RUN。
+逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、协议/服务真实版本、故障注入输入/时标、业务输出及独立证据核查。
 
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+采用 PASS、FAIL、BLOCKED、`NOT_RUN` 和有依据的 `NOT_APPLICABLE`。未知控制结果不可当执行成功，NATS/JetStream ACK 不冒充最终业务反馈。
 
-## 附录 AR122 持久化、控制追溯与恢复约束
+强制安全和数据约束失败不得 PASS；缺乏真实对端时互操作部分应 BLOCKED/NOT_RUN。
 
-在追溯开启时提交 T02 至 T05 实际时标，订阅和监听保留回调入口与转换完成时刻。原有可靠采集确认和背压契约保持不变。
+独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。
 
-## 附录 AR142 双场测试与恢复核验
+## 10.6 采样窗口与取证
 
 按设备保留相邻样本和固定槽两种证据。以实际 BEGIN 对齐，另计碰槽、重复、跳过及协议读取时长。并列输出单调钟跨度对应的调度次数，不能代替 UTC 原窗的理论槽数或据此降低验收要求。
 
-## 附录 AR283 运行与验证约束
+## 10.7 采集交易与延迟
 
 **采集窗口取证。** 按设备、协议和事务记录唤醒、获得执行权、每段请求和应答、解码与槽截止。并行设备出现共同时延时，对比对端处理和本地调度。100 ms 采集槽保持原边界，迟到、跳过、通信失败和点位未采分别统计，禁止以旧值、插值或重复样本填 GOOD。
 
-## 附录 AR242 重连与缺测
-
-配置服务短时不可用时沿用已生效快照。恢复按期望设备、实际状态、订阅或轮询及当前配置摘要核验，单独的 NATS 连通不能宣告就绪。未收束的旧会话禁止被替代。IEC104 正常总召结束未返回的点记缺测，传输或解码失败与明确坏品质分开处理。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-Collector 只执行协议读取、解码、时标与质量处理、运行诊断和原定实时或可靠采集交付。只允许向 JetStream 投递链路时标，不承担业务审计或控制归档。采集出口的消息确认、背压和故障重连继续按原策略执行。采样准时率及其统计口径不变。
-
-控制链路时标由 Commander、Industrial Gateway、Data Generator、Collector 发送至 JetStream。四个模块不建立业务审计账本。各自使用独立角色凭据和有界内存，业务线程不等待消息确认。每个实例的追溯等待窗由 `WIND_HUB_TRACE_QUEUE_SECONDS` 设置，默认 900 s（15 分钟）。另由 `WIND_HUB_TRACE_QUEUE_LIMIT` 设置待发条数上限，默认 100000，先触及任一边界即淘汰最旧待发项并计数。另允许一个在途项，配对和事件触发采样各最多 256 条。有效缓存时长取决于实际速率。条数上限不表示必能容纳15 分钟峰值流量。
-
-优雅关闭时仅将尚未确认的时标写入服务数据卷，按风场、角色和服务标识隔离，使用临时文件及原子替换。恢复时先校验原签名、作用域和载荷，再按原身份续发。停机时间不计入新运行的等待窗。确认丢失可能产生重复，按原证据标识去重。损坏、凭据不匹配或不可写时报告异常，禁止当作发送成功。非正常退出可能丢失内存记录。仅时标允许续发，控制命令、模型状态、模拟遥测和业务审计均不得经此通路恢复。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| 点表、实例、独立协议请求和实际采样时标 | 带来源、质量、值、样本序号的原始批次 |
-
-沿用原始采集链路。每个点沿用本次读回的时间，禁止用计划槽或下一帧时间回填。无新增记录任务。
-
-### 同实例混合任务的发布隔离
-
-按总体设计第 8 章和任务的有效确认属性划分待发帧。一个源帧只走一个出口，需要可靠确认的帧仍以原身份等待 PubAck。纯实时任务不得等待其他任务的 PubAck 或退避。两类各自顺序发送，共用一个客户端和串行建连，连接故障仍按物理目标共担。无须按设备新增连接。
-
-两类共用原待发容量，满时淘汰全局最早待发项并计数，每类至多一条在途。按待发容量加在途上限及单帧最大字节核算载荷，另计客户端缓冲。热更新核查两类待发与在途，旧帧保留原期限。实时帧按源采样时间和打包时有效期在发送前检查，建连等待不续期。过期计数并放弃。可靠帧保持原重试责任。停止接纳后共用原排空时限，分别结算各类未发与未确认项，再关闭连接。
-
-## 采集槽与协议关联
+## 10.8 采集槽与协议关联
 
 以逐台单调计划槽为分母，分别记录实际启动偏差与调用耗时。迟到槽按连接代次、交易号、功能码和采集区间匹配请求与应答，区分共用服务等待和本地调度。保留跳槽、缺槽和歧义，5 Hz 与 10 Hz 均逐台按 99.9% 判定。采样时标保持原定义，不能为对齐模型步而平移。
+
+## 10.9 正常轮询的逐台计数
+
+每台设备、每个频率和每个预先确定的主窗独立计数。各台均须达到 99.9%，不得用其他设备或其他主窗的准时槽抵销缺口。全机同轮准时率单列。容量专项的源覆盖率单独判定。设 $N$ 为启用期间的计划槽数，$N_{\mathrm{late}}$、$N_{\mathrm{skip}}$、$N_{\mathrm{fail}}$ 分别为迟到、跳过和读取失败槽数。三类互斥，证据不足不得判通过。
+
+$$
+N>0\quad\land\quad 1000\left(N_{\mathrm{late}}+N_{\mathrm{skip}}+N_{\mathrm{fail}}\right)\le N
+$$
+
+<p class="formula-caption">式（10-1）正常轮询的逐台计数</p>
+
+<p class="table-caption">表 10-13 正常轮询的逐台计数</p>
+
+| 频率 | 每台 60 s 计划槽 | 允许不准时 | 每台 600 s 计划槽 | 允许不准时 |
+| --- | --- | --- | --- | --- |
+| 5 Hz | 300 | 0 | 3 000 | 3 |
+| 10 Hz | 600 | 0 | 6 000 | 6 |
+
+按整数判定，先逐台裁决，再报告全场及共同迟到的周期。容量试验中源覆盖率另计。

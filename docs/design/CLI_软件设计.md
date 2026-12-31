@@ -1,6 +1,6 @@
 <h1 class="title">CLI 软件设计</h1>
 
-<p class="subtitle">20261230 · CLI 软件设计</p>
+<p class="subtitle">20261231 · CLI 软件设计</p>
 
 <style>
 body {
@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -198,6 +196,7 @@ pre code {
   - 1.5 安全需求
   - 1.6 横切能力需求
   - 1.7 总—分一致性检查
+  - 1.8 部署资格与人工控制
 - 2. 用例视图
   - 2.1 系统上下文图
   - 2.2 业务场景与完整用例
@@ -220,6 +219,7 @@ pre code {
   - 3.3 状态机
   - 3.4 错误类设计
   - 3.5 组件协作
+  - 3.6 控制通路边界
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
@@ -240,6 +240,9 @@ pre code {
 - 7. 对外接口与通信契约
   - 7.1 接口分类与责任
   - 7.3 公共接口实现和错误映射
+  - 7.4 控制时序查询
+  - 7.5 运行记录管理
+  - 7.6 命令执行与结果解释
 - 8. 专题技术设计
   - 8.1 命令模型与交互方式
     - 8.1.1 Compose 差量启动执行策略
@@ -270,18 +273,17 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
-
-
-
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
 按任务展示关联分发及启停状态。报告采集队列淘汰、未确认与已确认数量，恢复操作不得绕过代次及审批检查。
 
 导入及恢复执行与 Web 相同的结构和绑定校验，冲突来源及非整数周期均拒绝。
 
-CLI 是 wind-hub 的统一管理客户端。它负责接受操作指令、调用受管 Service 的公开能力、管理约定的业务容器及输出真实结果；不提供入站 gRPC Service，不直接访问业务模块内部数据库或工业协议驱动，也不替代服务端进行权限和业务裁决。本章规定用户可观察的命令、输入输出及约束；统一 RPC 调用机制见第 8.2～8.3 节。
+CLI 是 wind-hub 的统一管理客户端。它负责接受操作指令、调用受管 Service 的公开能力、管理约定的业务容器及输出真实结果；
+
+不提供入站 gRPC Service，不直接访问业务模块内部数据库或工业协议驱动，也不替代服务端进行权限和业务裁决。本章规定用户可观察的命令、输入输出及约束；统一 RPC 调用机制见第 8.2～8.3 节。
 
 ## 1.1 原始需求
 
@@ -294,10 +296,6 @@ CLI 是 wind-hub 的统一管理客户端。它负责接受操作指令、调用
 | UR-03 | 配置数据库维护与生效管理 | 查询、导出或恢复完整运行数据库，并显式触发 Service 配置加载 | Configuration；各 Service |
 | UR-04 | 统一 gRPC 接口发现与代理调用 | 发现公共/专属 RPC 的功能、请求和可选参数，统一调用及订阅 | 目标业务 Service 正式契约 |
 | UR-05 | 本地网络诊断 | 有界探测网络/工业端口可达性 | CLI 本地 Core 探测 |
-
-
-
-
 
 ### 1.1.1 UR-01 命令交互与执行
 
@@ -327,7 +325,7 @@ CLI 是 wind-hub 的统一管理客户端。它负责接受操作指令、调用
 
 ##### 1.1.1.1.1 命令输出示例
 
-以下为**规范性预期输出示例**，使用虚构设备 ID、状态、时间和数值，不代表已实现命令、真实运行截图或测试通过。命令名称和参数以本 UR 命令表为规范来源；输出字段和业务状态应以最终正式契约校验。一次性调用的 `$ ` 表示终端提示符，交互式示例以 `windhub>` 表示 Shell 提示符；命令返回的机器退出码按第 8.9 节统一语义处理。
+以下为**规范性预期输出示例**，使用虚构设备 ID、状态、时间和数值，示例不作为执行证据。命令名称和参数以本 UR 命令表为规范来源；输出字段和业务状态应以最终正式契约校验。一次性调用的 `$ ` 表示终端提示符，交互式示例以 `windhub>` 表示 Shell 提示符；命令返回的机器退出码按第 8.9 节统一语义处理。
 
 **示例 1-1：`windhub`（Shell 进入交互模式）**
 
@@ -460,7 +458,7 @@ flowchart TD
 
 ##### 1.1.2.1.1 命令输出示例
 
-以下为**规范性预期输出示例**，使用虚构设备 ID、状态、时间和数值，不代表已实现命令、真实运行截图或测试通过。命令名称和参数以本 UR 命令表为规范来源；输出字段和业务状态应以最终正式契约校验。一次性调用的 `$ ` 表示终端提示符，交互式示例以 `windhub>` 表示 Shell 提示符；命令返回的机器退出码按第 8.9 节统一语义处理。
+提示符、输出示例及退出码约定见 UR-01。
 
 **示例 2-1：`windhub deploy up --all`（一次性差量启动）**
 
@@ -644,7 +642,7 @@ flowchart TD
 |---|---|---|---|
 | K-01 | 本 UR 适用操作 | 禁止隐式启动外部中间件、删除外部网络或卷 | 在关联 UC 场景验证该限制 |
 | K-02 | 本 UR 适用操作 | 对破坏性操作要求显式确认 | 在关联 UC 场景验证该限制 |
-| K-03 | 本 UR 适用操作 | 服务名与 SERVICE_ID 必须校验一致 | 在关联 UC 场景验证该限制 |
+| K-03 | 本 UR 适用操作 | 服务名与 `SERVICE_ID` 必须校验一致 | 在关联 UC 场景验证该限制 |
 
 #### 1.1.2.5 可配置参数
 
@@ -696,7 +694,7 @@ flowchart TD
 
 ##### 1.1.3.1.1 命令输出示例
 
-以下为**规范性预期输出示例**，使用虚构设备 ID、状态、时间和数值，不代表已实现命令、真实运行截图或测试通过。命令名称和参数以本 UR 命令表为规范来源；输出字段和业务状态应以最终正式契约校验。一次性调用的 `$ ` 表示终端提示符，交互式示例以 `windhub>` 表示 Shell 提示符；命令返回的机器退出码按第 8.9 节统一语义处理。
+提示符、输出示例及退出码约定见 UR-01。
 
 **示例 3-1：`windhub config info`（Schema 版本与权威全局 Hash）**
 
@@ -773,17 +771,17 @@ Note: UNKNOWN when the authoritative or effective hash cannot be read.
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     A["选择 config 命令"] --> B{"操作"}
-    B -->|"info"| C["Configuration 查询运行 DB 元信息"]
-    B -->|"export"| D["经正式 ExportDatabase 导出一致性 DB 文件"]
-    B -->|"restore"| E["选择完整 SQLite 文件及确认"]
-    E --> F["Configuration 隔离校验版本、完整性和外键"]
+    B -->|"info"| C["Configuration<br/>查询运行 DB<br/>元信息"]
+    B -->|"export"| D["经正式<br/>ExportDatabase<br/>导出一致性 DB<br/>文件"]
+    B -->|"restore"| E["选择完整 SQLite<br/>文件及确认"]
+    E --> F["Configuration<br/>隔离校验版本、<br/>完整性和外键"]
     F --> G{"校验通过?"}
-    G -->|否| H["保留旧运行库并报告失败"]
-    G -->|是| I["安全替换运行库并反馈"]
-    B -->|"reload"| J["选择业务服务并显式调用 Reload"]
-    B -->|"status"| K["读取各 Service 生效状态"]
-    I --> L["仅报告库已替换，不声称业务生效"]
-    J --> M["分别报告每服务实际生效结果"]
+    G -->|否| H["保留旧运行库并报<br/>告失败"]
+    G -->|是| I["安全替换运行库并<br/>反馈"]
+    B -->|"reload"| J["选择业务服务并显<br/>式调用 Reload"]
+    B -->|"status"| K["读取各 Service<br/>生效状态"]
+    I --> L["仅报告库已替换，<br/>不声称业务生效"]
+    J --> M["分别报告每服务实<br/>际生效结果"]
 ```
 
 <p class="figure-caption">图 1-3 UR-03 业务流程</p>
@@ -795,7 +793,7 @@ flowchart TD
 | 规则 | 要求 |
 |---|---|
 | BR-01 | CLI 配置维护以整库为单位，正式运维命令不提供单条资源的 `get/list/update` 或源表 CRUD；Configuration Service 的资源级 RPC 不因 CLI 裁剪而删除 |
-| BR-02 | `restore` 将完整 SQLite 文件发送到 Configuration，服务端隔离校验 Schema 版本、文件大小与 SHA-256、integrity_check、foreign_key_check 和必需资源，通过后才安全替换运行库；失败保留旧库 |
+| BR-02 | `restore` 将完整 SQLite 文件发送到 Configuration，服务端隔离校验 Schema 版本、文件大小与 SHA-256、`integrity_check`、`foreign_key_check` 和必需资源，通过后才安全替换运行库；失败保留旧库 |
 | BR-03 | Configuration 启动及恢复时必须完成必要检查，CLI 不增设独立 `config check`；`info` 读取数据库状态，但不声称本次执行全库检查 |
 | BR-04 | `restore` 不自动通知业务服务，也不自动 Reload；Configuration 对全部正式业务 View 的确定性快照计算唯一全局 `config_hash`，不能按 Service 各算一个 Hash；数据库 Schema 版本只用于结构兼容性 |
 | BR-05 | `reload` 只作用于显式选定的业务 Service；交互式无目标时提供选择/确认，一次性必须显式指定目标或 `--all`；各 Service 只在安全加载成功后更新自身记录的全局 Hash |
@@ -829,7 +827,7 @@ flowchart TD
 |---|---|---|---|---|---|---|
 | CLI-UR03-E01 | 配置与契约 | 上传文件格式、Schema、大小、SHA-256、完整性或外键不合法 | 拒绝导入并保留旧运行数据库 | 无局部替换或自动 Reload | 提交合法完整文件 | UC-02-S03 |
 | CLI-UR03-E02 | 通信与依赖 | `configuration` 无法解析或连接中断、服务 IP 变化，或运行库已恢复但目标 Service Reload 失败 | 在有界 deadline 内按 hostname 重新解析与连接；只对只读查询安全重试，Restore 结果未知先查权威状态而不重复提交 | 分别报告 DNS/网络、数据库恢复和各服务实际生效；不得回退硬编码 IP | DNS/网络恢复后从 hostname 重连，核对 Hash，必要时显式 Reload | UC-02-S04/S05/S06 |
-| CLI-UR03-E03 | 执行与安全 | 未授权、未确认、文件替换或重新打开失败 | 拒绝或回滚；返回可核查故障结果 | 原库继续有效或明确 NOT_READY；不伪报成功 | 合法授权且运行库可安全恢复 | UC-02-S03/S05 |
+| CLI-UR03-E03 | 执行与安全 | 未授权、未确认、文件替换或重新打开失败 | 拒绝或回滚；返回可核查故障结果 | 原库继续有效或明确 `NOT_READY`；不伪报成功 | 合法授权且运行库可安全恢复 | UC-02-S03/S05 |
 
 ### 1.1.4 UR-04 统一 gRPC 接口发现与代理调用
 
@@ -894,7 +892,9 @@ STATUS: <actual gRPC status>
 DATA: <actual module response>
 ```
 
-这里的字段名是示意，应与远端实际 Descriptor 校验。标准 gRPC Reflection 可以发现已注册服务、方法及消息字段结构，但**不保证**发布人类可读功能、业务必填性与参数合法取值域。业务功能说明只在目标模块有权威发布内容时显示；缺失时标记 `NOT_DOCUMENTED`，不得从 proto3 标量字段推断必填或编造合法域。结构化方法发现和通用 RPC 调用不依赖额外的描述元数据协议。
+这里的字段名是示意，应与远端实际 Descriptor 校验。标准 gRPC Reflection 可以发现已注册服务、方法及消息字段结构，但**不保证**发布人类可读功能、业务必填性与参数合法取值域。
+
+业务功能说明只在目标模块有权威发布内容时显示；缺失时标记 `NOT_DOCUMENTED`，不得从 proto3 标量字段推断必填或编造合法域。结构化方法发现和通用 RPC 调用不依赖额外的描述元数据协议。
 
 #### 1.1.4.2 业务流程
 
@@ -923,7 +923,7 @@ flowchart TD
 | 编号 | 规则 |
 |---|---|
 | BR-01 | `call` 对 Unary 与 Server Streaming 使用相同的服务解析、认证、Descriptor 校验、请求编码、调用和结果解码；Common 与专属 RPC 共用调用器，`service` 仅是可选别名。Client Streaming / Bidi Streaming 不接受单个 JSON 请求冒充整个流，未明确实现相应通用流协议前须报告 `UNSUPPORTED_STREAM_MODE`，Configuration 的文件上传恢复使用专用 `config restore` 路径。模块自行决定指标、事件、诊断、配置和 Watch 的业务参数及返回内容 |
-| BR-02 | `interfaces` 通过 GetCapabilities 核对实际能力，通过 Server Reflection/正式 Descriptor 获取方法和 Request/Response 字段；说明元数据缺失须报告 NOT_DOCUMENTED |
+| BR-02 | `interfaces` 通过 GetCapabilities 核对实际能力，通过 Server Reflection/正式 Descriptor 获取方法和 Request/Response 字段；说明元数据缺失须报告 `NOT_DOCUMENTED` |
 | BR-03 | `call` 根据已注册 Descriptor 匹配方法短名：唯一匹配自动调用；多个同名匹配时报告 `AMBIGUOUS_METHOD` 并列出候选完整名称，不自动选择。按模块 Descriptor 编解码 Protobuf JSON、`Any`、`oneof`、枚举、`optional`、嵌套消息和 Timestamp；不复制模块 DTO |
 | BR-04 | 业务操作的授权、幂等键、租约、执行状态和顺序全部归目标 Service；CLI 不自动串联多个业务 RPC，也不把 accepted 当作已完成 |
 | BR-05 | `Watch` 是 Common Server Streaming，CLI 逐帧接收数据/GAP；Ctrl+C 仅取消本地流，不停止业务，也不通过周期 ReadPoints 模拟 Watch |
@@ -953,7 +953,7 @@ CLI 仅规定 `service_id`、`method`、`--request`/`--request-file`、`--timeou
 
 | ID | 条件 | 处理与恢复 | 对应 UC |
 |---|---|---|---|
-| CLI-UR04-E01 | 接口未注册、反射不可用、功能说明缺失 | 区分 UNIMPLEMENTED/DISCOVERY_UNAVAILABLE/NOT_DOCUMENTED；可明确选择 LOCAL_CONTRACT 代理，但不虚构远端已注册能力 | UC-03 |
+| CLI-UR04-E01 | 接口未注册、反射不可用、功能说明缺失 | 区分 UNIMPLEMENTED/DISCOVERY_UNAVAILABLE/NOT_DOCUMENTED；可明确选择 `LOCAL_CONTRACT` 代理，但不虚构远端已注册能力 | UC-03 |
 | CLI-UR04-E02 | 请求类型、Any 或业务参数非法 | 本地类型错误拒绝，业务约束由服务端判定；修正输入 | UC-03、UC-04 |
 | CLI-UR04-E03 | 无权限、认证错误 | 保留服务端错误，不绕过正式接口 | UC-04 |
 | CLI-UR04-E04 | 超时、部分成功、业务结果 UNKNOWN | 保留原始结果、不盲目重发；按正式查询获取终局 | UC-04 |
@@ -1089,13 +1089,19 @@ host、CIDR、端口和超时均是本次命令参数，不增加业务持久配
 
 **控制执行与验证边界。** 指令查询只输出协议结果及 I/O 收束信息。业务状态按发起方查询，不轮询 Commander 等待遥测，不把受理显示为执行成功。
 
+## 1.8 部署资格与人工控制
+
+单机部署范围、引擎归属与隔离取证按[Deployment 设计](Deployment_软件设计.md)第 10 章执行。
+
+设备人工控制按[EnergyManager 设计](EnergyManager_软件设计.md)第 1 章逐轴互斥。以服务端裁决为准，展示拒绝原因，不允许绕过授权。
+
 # 2. 用例视图
 
 **现场部署与诊断。** 设备控制任务按设备和获准点清单展示。选择现场服务时可省略 G2、生成器、诊断总线及其凭据。CLI 只通过现有服务契约检查状态，不能代替 Commander 写设备。联调命令只操作所选的隔离实例。
 
 部署预检批量报告设备地址、子网和监听端口冲突，区分不同网络空间。输出实际配置摘要以及每场运行身份，独立引擎以服务端身份核实。
 
-**本阶段验收约定**
+**验收约定**
 
 CLI 按批准的引擎、卷与服务范围执行。先校验配置、权限和预期变更，再创建资源。手动部署与 CLI 分别记录制品、配置、实例和回读，禁止把同一部署结果复用为两个用例。测试生成的运行参数不写回发行目录。
 
@@ -1133,25 +1139,29 @@ flowchart TB
 
 ### 2.2.1 UC-01 进入 CLI 并执行命令
 
+<p class="table-caption">表 2-2 UC-01 进入 CLI 并执行命令</p>
+
 | 属性 | 完整业务用例 |
 |---|---|
 | 触发及前置 | Shell、单次 argv、help；help 不要求远端依赖 |
 | 正常路径 | 解析输入、权限及目标 → 使用相同命令执行器 → 保留实际输出与退出码 |
 | 异常出口 | 无效参数和无授权拒绝并保证无非法写入；未知结果不冒充成功 |
-| 恢复与验收 | 取消关闭本地任务，修复参数后 Shell 可继续；SC=UC-01-S01～S03，TC-01；具体工况见表 2-4 |
+| 恢复与验收 | 取消关闭本地任务，修复参数后 Shell 可继续；SC=UC-01-S01～S03，TC-01；具体工况见表 2-11 |
 
 ### 2.2.2 UC-02 管理业务容器与服务配置
+
+<p class="table-caption">表 2-3 UC-02 管理业务容器与服务配置</p>
 
 | 属性 | 完整业务用例 |
 |---|---|
 | 触发及前置 | deploy/service/config 命令；目标受管且有操作权限 |
 | 正常路径 | 识别实例及状态 → 差量启动或受控数据库维护 → 独立显示容器/服务就绪与全局配置 Hash |
 | 异常出口 | 坏库不得替换旧库；运行中容器不重建；Configuration 不归业务部署管理；恢复不自动 Reload |
-| 恢复与验收 | 消除 Docker、凭据或文件错误后重试；显式 Reload 并查 GetConfig；SC=UC-02-S01～S06，TC-02，见表 2-4 |
+| 恢复与验收 | 消除 Docker、凭据或文件错误后重试；显式 Reload 并查 GetConfig；SC=UC-02-S01～S06，TC-02，见表 2-11 |
 
 #### 2.2.2.1 UC-02 启动场景的验收条件
 
-<p class="table-caption">表 2-2 UC-02 启动场景的验收条件——场景与前置条件与操作</p>
+<p class="table-caption">表 2-4 UC-02 启动场景的验收条件——场景与前置条件与操作</p>
 
 | 场景 | 前置条件与操作 | 可观察结果 |
 |---|---|---|
@@ -1162,48 +1172,58 @@ flowchart TB
 
 ### 2.2.3 UC-03 查询真实 RPC 方法及参数
 
+<p class="table-caption">表 2-5 UC-03 查询真实 RPC 方法及参数</p>
+
 | 属性 | 完整业务用例 |
 |---|---|
-| 触发及输入 | interfaces service_id [method] |
+| 触发及输入 | interfaces `service_id` [method] |
 | 正常路径 | 目标解析 → 读取 Reflection 或严格匹配的正式 Descriptor → 输出已注册方法、流模式及字段信息 |
-| 异常出口 | 无 Reflection 报 DISCOVERY_UNAVAILABLE，缺说明报 NOT_DOCUMENTED，本地契约标 LOCAL_CONTRACT，同名短方法要求完整名 |
-| 恢复与验收 | 恢复 Reflection 或指定完整方法查询；SC=UC-03-S01～S04，TC-03，见表 2-4 |
+| 异常出口 | 无 Reflection 报 `DISCOVERY_UNAVAILABLE`，缺说明报 `NOT_DOCUMENTED`，本地契约标 `LOCAL_CONTRACT`，同名短方法要求完整名 |
+| 恢复与验收 | 恢复 Reflection 或指定完整方法查询；SC=UC-03-S01～S04，TC-03，见表 2-11 |
 
 ### 2.2.4 UC-04 代理调用专属 RPC
 
+<p class="table-caption">表 2-6 UC-04 代理调用专属 RPC</p>
+
 | 属性 | 完整业务用例 |
 |---|---|
-| 触发及输入 | call service_id method --request/--request-file |
+| 触发及输入 | call `service_id` method --request/--request-file |
 | 正常路径 | Service 解析 → 正式 Descriptor 校验 → 身份认证 → 调用 → 保留原业务响应 |
 | 异常出口 | 无权、错误 Any/oneof、未注册方法拒绝；写后断流不得自动重试；受理不等于完成 |
-| 恢复与验收 | 修复请求、授权后重试；UNKNOWN 先查询权威状态；SC=UC-04-S01～S07，TC-04，见表 2-4 |
+| 恢复与验收 | 修复请求、授权后重试；UNKNOWN 先查询权威状态；SC=UC-04-S01～S07，TC-04，见表 2-11 |
 
 ### 2.2.5 UC-05 调用公共 Common RPC
 
+<p class="table-caption">表 2-7 UC-05 调用公共 Common RPC</p>
+
 | 属性 | 完整业务用例 |
 |---|---|
-| 触发及输入 | call service_id Common 方法短名，或 service 便捷别名 |
+| 触发及输入 | call `service_id` Common 方法短名，或 service 便捷别名 |
 | 正常路径 | 共用 UC-04 调用器及授权机制；保持 Common 九项实际输入输出及 GetConfig 生效 Hash |
 | 异常出口 | 未实现的能力不得伪报成功；ReloadConfig 四态不可合并，失败保留旧生效配置 |
-| 恢复与验收 | 排除错误/权限或服务故障后显式重试；SC=UC-05-S01～S03，TC-05，见表 2-4 |
+| 恢复与验收 | 排除错误/权限或服务故障后显式重试；SC=UC-05-S01～S03，TC-05，见表 2-11 |
 
 ### 2.2.6 UC-06 本地网络探测
+
+<p class="table-caption">表 2-8 UC-06 本地网络探测</p>
 
 | 属性 | 完整业务用例 |
 |---|---|
 | 触发及输入 | net、授权 CIDR/端口、超时与有限并发 |
 | 正常路径 | 目标授权校验 → Core 只读有界诊断 → 输出可达、拒绝、超时和证据不足 |
 | 异常出口 | 越权、参数超限时不发探测，取消后无 Socket/Task 残留 |
-| 恢复与验收 | 解除网络/参数/权限故障后复测；SC=UC-06-S01～S03，TC-06，见表 2-4 |
+| 恢复与验收 | 解除网络/参数/权限故障后复测；SC=UC-06-S01～S03，TC-06，见表 2-11 |
 
 ### 2.2.7 UC-07 Watch 持续推送
+
+<p class="table-caption">表 2-9 UC-07 Watch 持续推送</p>
 
 | 属性 | 完整业务用例 |
 |---|---|
 | 触发及输入 | call Watch、service watch，正式 Topic/Filter |
 | 正常路径 | 接收真正 Server Streaming → 保留数据帧、序号、Payload、Gap → 用户取消或远端结束 |
 | 异常出口 | 慢消费、Gap、断流真实上报，不伪造历史帧，不轮询模拟 Watch |
-| 恢复与验收 | Ctrl+C 关闭本地 Channel，恢复后显式重订阅；SC=UC-07-S01～S03，TC-07，见表 2-4 |
+| 恢复与验收 | Ctrl+C 关闭本地 Channel，恢复后显式重订阅；SC=UC-07-S01～S03，TC-07，见表 2-11 |
 
 ## 2.3 关键业务交互
 
@@ -1214,19 +1234,19 @@ sequenceDiagram
     participant CLI as CLI
     participant Config as Configuration
     participant Service as 业务 Service
-    Operator->>CLI: config restore 完整 SQLite 文件
-    CLI->>Config: RestoreDatabase（文件、大小、SHA-256）
+    Operator->>CLI: config restore<br/>完整 SQLite 文件
+    CLI->>Config: RestoreDatabase（<br/>文件、大小、<br/>SHA-256）
     alt 文件校验和替换成功
-        Config-->>CLI: restored、schema_version
-        CLI-->>Operator: 运行库已恢复；业务生效尚未确认
+        Config-->>CLI: restored、<br/>schema_version
+        CLI-->>Operator: 运行库已恢复；<br/>业务生效尚未确认
         opt 用户另行执行 config reload --all 或 call ReloadConfig
             CLI->>Service: ReloadConfig
             Service-->>CLI: 实际生效状态
-            CLI-->>Operator: 分别显示目标 Service 结果
+            CLI-->>Operator: 分别显示目标<br/>Service 结果
         end
     else 文件不合法或替换失败
         Config-->>CLI: 失败，保留或恢复旧库
-        CLI-->>Operator: 失败原因；未自动 Reload
+        CLI-->>Operator: 失败原因；未自动<br/>Reload
     end
 ```
 
@@ -1236,22 +1256,22 @@ sequenceDiagram
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
     actor Operator as 操作员
-    participant CLI as CLI 通用 call 代理
+    participant CLI as CLI 通用 call<br/>代理
     participant Command as Commander
-    Operator->>CLI: call commander-1 SubmitCommand --request-file ...
-    CLI->>Command: SubmitCommand（已授权的正式请求）
+    Operator->>CLI: call commander-1<br/>SubmitCommand<br/>--request-file ...
+    CLI->>Command: SubmitCommand（<br/>已授权的正式请求）
     alt 已受理
-        Command-->>CLI: command_id / accepted
-        CLI-->>Operator: 显示受理结果（不等于执行终局）
+        Command-->>CLI: command_id /<br/>accepted
+        CLI-->>Operator: 显示受理结果（<br/>不等于执行终局）
         opt 操作员另行查询执行结果
-            Operator->>CLI: call commander-1 GetCommandResult --request ...
+            Operator->>CLI: call commander-1<br/>GetCommandResult<br/>--request ...
             CLI->>Command: GetCommandResult
             Command-->>CLI: 当前权威执行状态
             CLI-->>Operator: 原样显示状态
         end
     else 被拒绝或结果未知
         Command-->>CLI: 拒绝 / 超时 / 断连
-        CLI-->>Operator: REJECTED 或 UNKNOWN，不自动重试
+        CLI-->>Operator: REJECTED 或<br/>UNKNOWN，不自动重试
     end
 ```
 
@@ -1259,7 +1279,7 @@ sequenceDiagram
 
 ## 2.4 用例覆盖检查
 
-<p class="table-caption">表 2-3 场景覆盖及异常闭合——UR与覆盖用例</p>
+<p class="table-caption">表 2-10 场景覆盖及异常闭合——UR与覆盖用例</p>
 
 | UR | 覆盖用例 | 异常验证 |
 |---|---|---|
@@ -1275,7 +1295,7 @@ sequenceDiagram
 
 原始 UC 的稳定 S 编号以下列矩阵为准。共 29 个不同的 UC/SC，第 2.2.2.1 节的部署示例行只展开既有 UC-02 场景，不额外计入场景分母。各行明确触发输入、可观察结果与禁止行为；这些工况汇入第 10.2 节对应 UC 的一张验收主表，由独立 TC 覆盖。
 
-<p class="table-caption">表 2-4 UC 场景、验收谓词与测试映射</p>
+<p class="table-caption">表 2-11 UC 场景、验收谓词与测试映射</p>
 
 | UC 场景 | 输入及故障条件 | 可观察验收与禁止行为 |
 |---|---|---|
@@ -1290,8 +1310,8 @@ sequenceDiagram
 | UC-02-S06 | 容器 Running、RPC 不可达或尚未 READY；`configuration` DNS 失败或服务更换 IP 后重新解析 | Docker、DNS、RPC、业务 READY 分开呈现；不使用固定 IP 兜底，恢复后通过 hostname 重连并查验 Hash |
 | UC-03-S01 | 已注册 Common 与专属 RPC，包括 Configuration 的 GetViewSchema | 列出真实方法、请求/响应类型与流模式；尚未迁移 Proto 时如实报告不可用 |
 | UC-03-S02 | 查询方法说明及可选字段 | 只显示权威发布的业务说明与字段存在性 |
-| UC-03-S03 | 说明元数据缺失或 Descriptor 无业务约束 | 显示 NOT_DOCUMENTED；不凭空推断业务含义 |
-| UC-03-S04 | Reflection 关闭、正式匹配 Stub 或方法重名 | 明确 LOCAL_CONTRACT 或不可发现；重名不猜测 |
+| UC-03-S03 | 说明元数据缺失或 Descriptor 无业务约束 | 显示 `NOT_DOCUMENTED`；不凭空推断业务含义 |
+| UC-03-S04 | Reflection 关闭、正式匹配 Stub 或方法重名 | 明确 `LOCAL_CONTRACT` 或不可发现；重名不猜测 |
 | UC-04-S01 | Collector 专属读取方法 | 同一 call 代理实际请求及响应，不改字段 |
 | UC-04-S02 | Commander 控制/结果查询 | 区分受理与最终状态，不自动构造多步事务 |
 | UC-04-S03 | Gateway 专属 RPC | 按真实参数及鉴权透传；保留原业务结果 |
@@ -1309,7 +1329,7 @@ sequenceDiagram
 | UC-07-S02 | 业务 Topic、慢客户端、Gap | 不伪造历史数据，不客户端轮询；有界背压处理 |
 | UC-07-S03 | 断流、服务重启、Ctrl+C | 明确断流及取消结果，关闭本地 Channel |
 
-<p class="table-caption">表 2-5 原始需求异常—业务场景—验收判据</p>
+<p class="table-caption">表 2-12 原始需求异常—业务场景—验收判据</p>
 
 | 原始异常 | 对应 UC/SC | 必须验证的拒绝或恢复语义 |
 |---|---|---|
@@ -1344,23 +1364,16 @@ CLI 是短生命周期命令客户端；DFD 的 P1～P6 是逻辑职责，并非
 
 ### 3.1.1 Level 0 系统上下文
 
-
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    U["E1 运维人员 / 自动化脚本"]
-    CLI(["P0 CLI"])
-    CFG["E2 Configuration Service"]
-    SVC["E3 业务 Service（Common / 专用 gRPC）"]
-    DOC["E4 Docker / Compose"]
-    NET["E5 受授权网络探测目标"]
-    FILE[("E6 本地文件与 CLI 引导输入")]
+flowchart LR
+U["E1 运维人员 / 自动化脚本"]
+CLI(["P0 CLI"])
+DOC["E4 Docker / Compose"]
+NET["E5 受授权网络探测目标"]
+FILE[("E6 本地文件与 CLI 引导输入")]
     U -->|"F01 命令、参数、授权及取消"| CLI
     CLI -->|"F02 结果、错误、退出码和流帧"| U
-    CLI -->|"F03 配置库查询、导出、恢复请求"| CFG
-    CFG -->|"F04 配置库结果、流及错误"| CLI
-    CLI -->|"F05 发现、调用、Watch、显式 Reload"| SVC
-    SVC -->|"F06 Descriptor、响应、状态及流帧"| CLI
     CLI -->|"F07 受管容器操作、状态查询"| DOC
     DOC -->|"F08 容器状态、执行结果"| CLI
     CLI -->|"F09 有界 ICMP / TCP 探测"| NET
@@ -1369,32 +1382,41 @@ flowchart TD
     CLI -->|"F12 允许的报告/文件输出"| FILE
 ```
 
-<p class="figure-caption">图 3-1 CLI Level 0 系统上下文及跨边界数据流</p>
+<p class="figure-caption">图 3-1 CLI Level 0 系统上下文及跨边界数据流 · 运维与本地资源</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
+CLI(["P0 CLI"])
+CFG["E2 Configuration Service"]
+SVC["E3 业务 Service（Common / 专用 gRPC）"]
+    CLI -->|"F03 配置库查询、导出、恢复请求"| CFG
+    CFG -->|"F04 配置库结果、流及错误"| CLI
+    CLI -->|"F05 发现、调用、Watch、显式 Reload"| SVC
+    SVC -->|"F06 Descriptor、响应、状态及流帧"| CLI
+```
+
+<p class="figure-caption">图 3-2 CLI Level 0 系统上下文及跨边界数据流 · 配置与业务服务</p>
 
 CLI 仅有本地进程/客户端角色，不成为 Configuration、业务 Service 或 Docker 的数据权威。E2～E5 为外部依赖；E6 是 CLI 可访问的本地文件边界，不是业务配置数据库。
 
-
-
 ### 3.1.2 组件及 Level 1 DFD
-
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    U["E1 运维人员 / 脚本"]
-    CFG["E2 Configuration"]
-    SVC["E3 业务 Service"]
-    DOC["E4 Docker / Compose"]
-    NET["E5 探测目标"]
-    FILE[("E6 本地文件")]
-    P1(["P1 命令解析与目标选择"])
-    P2(["P2 方法发现与统一 gRPC 代理"])
-    P3(["P3 业务容器编排"])
-    P4(["P4 本地网络探测"])
-    P5(["P5 配置库文件操作"])
-    P6(["P6 结果展示与退出处理"])
-     D1[("D1 CLI 引导配置与当前会话参数")]
-    D2[("D2 当前请求、流与临时结果")]
+U["E1 运维人员 / 脚本"]
+CFG["E2 Configuration"]
+SVC["E3 业务 Service"]
+DOC["E4 Docker / Compose"]
+NET["E5 探测目标"]
+FILE[("E6 本地文件")]
+P1(["P1 命令解析与目标选择"])
+P2(["P2 方法发现与统一 gRPC 代理"])
+P3(["P3 业务容器编排"])
+P4(["P4 本地网络探测"])
+P5(["P5 配置库文件操作"])
+D1[("D1 CLI 引导配置与当前会话参数")]
     U -->|"F01 命令、参数、取消"| P1
     FILE -->|"F11 CLI 引导输入"| D1
     D1 --> P1
@@ -1406,6 +1428,22 @@ flowchart TD
     P3 <-->|"F07/F08 容器操作与状态"| DOC
     P4 <-->|"F09/F10 探测与反馈"| NET
     P5 <-->|"F03/F04 配置库 RPC 与结果"| CFG
+```
+
+<p class="figure-caption">图 3-3 CLI Level 1 DFD：逻辑过程、数据存储及外部交互 · 入口与业务调用</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+U["E1 运维人员 / 脚本"]
+FILE[("E6 本地文件")]
+P1(["P1 命令解析与目标选择"])
+P2(["P2 方法发现与统一 gRPC 代理"])
+P3(["P3 业务容器编排"])
+P4(["P4 本地网络探测"])
+P5(["P5 配置库文件操作"])
+P6(["P6 结果展示与退出处理"])
+D2[("D2 当前请求、流与临时结果")]
     P1 --> D2
     P2 --> D2
     P3 --> D2
@@ -1416,7 +1454,7 @@ flowchart TD
     P6 -->|"F12 报告/本地文件输出"| FILE
 ```
 
-<p class="figure-caption">图 3-2 CLI Level 1 DFD：逻辑过程、数据存储及外部交互</p>
+<p class="figure-caption">图 3-4 CLI Level 1 DFD：逻辑过程、数据存储及外部交互 · 结果汇总及输出</p>
 
 <p class="table-caption">表 3-1 Level 0/Level 1 数据流平衡与过程责任</p>
 
@@ -1431,9 +1469,6 @@ flowchart TD
 
 D1、D2 只是单次 CLI 运行期间的本地状态，不是独立业务权威或持久配置副本；DFD 中的 E2 与 E3 保持独立，数据库 Restore 不隐式流向业务 Service Reload。
 
-
-
-
 <p class="table-caption">表 3-2 CLI 逻辑组件职责</p>
 
 | 过程 | 主要职责 | 持有的局部状态 | 禁止承担的职责 |
@@ -1444,8 +1479,6 @@ D1、D2 只是单次 CLI 运行期间的本地状态，不是独立业务权威�
 | P4 Network Diagnostics | 有界探测编排并复用 Core | 当前探测目标与限制 | 直接工业设备写入 |
 | P5 Config File Operations | Configuration 库信息、备份、恢复 RPC | 当前文件与校验结果 | 直接修改 SQLite 或触发隐式 Reload |
 | P6 Presentation | 保真展示、告警及退出码 | 本次结果 | 把远端 UNKNOWN 改成成功 |
-
-
 
 <p class="table-caption">表 3-3 CLI 内部数据及写入所有权</p>
 
@@ -1505,14 +1538,14 @@ classDiagram
     CommandResult "0..1" --> "0..*" ContainerState : reports
 ```
 
-<p class="figure-caption">图 3-3 CLI 应用领域对象关系</p>
+<p class="figure-caption">图 3-5 CLI 应用领域对象关系</p>
 
 <p class="table-caption">表 3-4 数据对象、权威来源与不变量</p>
 
 | 对象 | 产生/维护方 | 权威与关键不变量 |
 |---|---|---|
 | CliSession、CommandRequest | P1 | Shell/argv 共用解析与执行语义；命令 ID 关联唯一结果 |
-| ServiceTarget | P1/P2 | service_id 选择单一目标，不用猜测同名服务 |
+| ServiceTarget | P1/P2 | `service_id` 选择单一目标，不用猜测同名服务 |
 | RpcDescriptor、RpcFrame | P2 | 方法与字段以实际 Descriptor 或匹配的生成契约为准，不能发明远端能力 |
 | CommandResult | P6 | 成功、拒绝、UNKNOWN、部分结果不能互相冒充 |
 | StreamHandle | P2 | Watch 是真实 Server Streaming，不通过 ReadPoints 轮询伪造 |
@@ -1543,7 +1576,7 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-<p class="figure-caption">图 3-4 单命令业务状态机</p>
+<p class="figure-caption">图 3-6 单命令业务状态机</p>
 
 <p class="table-caption">表 3-5 CLI 命令业务状态及转移条件</p>
 
@@ -1562,10 +1595,10 @@ stateDiagram-v2
 
 | 错误类 | 检出责任 | 对外行为与安全边界 |
 |---|---|---|
-| 命令/参数 | P1 | INVALID_ARGUMENT / 非零退出；零远程写入 |
+| 命令/参数 | P1 | `INVALID_ARGUMENT` / 非零退出；零远程写入 |
 | 身份与授权 | P1/P2/P5 | 保留 UNAUTHENTICATED/PERMISSION_DENIED；不降级为未授权通道 |
-| 发现/契约 | P2 | 区分 DISCOVERY_UNAVAILABLE、NOT_DOCUMENTED、UNIMPLEMENTED、AMBIGUOUS_METHOD |
-| 运行态与容器 | P3 | Docker 异常/不可达、Service NOT_READY 分开报告；非受管容器不可操作 |
+| 发现/契约 | P2 | 区分 `DISCOVERY_UNAVAILABLE`、`NOT_DOCUMENTED`、UNIMPLEMENTED、`AMBIGUOUS_METHOD` |
+| 运行态与容器 | P3 | Docker 异常/不可达、Service `NOT_READY` 分开报告；非受管容器不可操作 |
 | 远程通信与结果不确定 | P2/P5 | DEADLINE_EXCEEDED/UNKNOWN；非幂等写入不可自动重试 |
 | 本地探测与文件 | P4/P5 | 超时/拒绝/越界、文件写失败明示；保留既有目标文件 |
 | Watch 与缓冲 | P2/P6 | 保留 Gap、背压和断流，不自动重新采集 |
@@ -1581,7 +1614,7 @@ flowchart TD
     E --> F
 ```
 
-<p class="figure-caption">图 3-5 CLI 错误分类与传播</p>
+<p class="figure-caption">图 3-7 CLI 错误分类与传播</p>
 
 ## 3.5 组件协作
 
@@ -1590,34 +1623,44 @@ flowchart TD
 sequenceDiagram
     actor U as 运维人员
     participant P1 as P1 CommandEntry
-    participant P2 as P2 RpcGateway
-    participant P5 as P5 ConfigOperation
-    participant CFG as Configuration Service
-    participant SVC as 业务 Service
+    participant P5 as P5<br/>ConfigOperation
+    participant CFG as Configuration<br/>Service
     participant P6 as P6 Presentation
-    U->>P1: windhub config restore <file>
+    U->>P1: windhub config<br/>restore <file>
     P1->>P5: 验证路径、授权和文件
-    P5->>CFG: RestoreDatabase(文件、大小、SHA-256)
+    P5->>CFG: RestoreDatabase(文<br/>件、大小、SHA-256)
     alt Configuration 确认恢复成功
-        CFG-->>P5: restored、当前 config_hash
-        P5->>P6: 数据库成功，业务 Service 尚未加载
-        P6-->>U: 显示数据库已恢复，不声明业务已生效
-        opt 操作员随后显式 Reload 目标 Service
-            U->>P1: windhub call <service_id> ReloadConfig
-            P1->>P2: 按服务和短方法名解析
-            P2->>SVC: Common.ReloadConfig(正式请求)
-            SVC-->>P2: 实际四态与已生效配置信息
-            P2->>P6: 保留每项结果及实际 applied Hash
-            P6-->>U: 显示结果，不推断全场已同步
-        end
+        CFG-->>P5: restored、当前<br/>config_hash
+        P5->>P6: 数据库成功，业务<br/>Service 尚未加载
+        P6-->>U: 显示数据库已恢复，<br/>不声明业务已生效
     else 恢复失败或结果未知
         CFG-->>P5: 错误/UNKNOWN
-        P5->>P6: 禁止自动 Reload 与重复恢复
+        P5->>P6: 禁止自动 Reload<br/>与重复恢复
         P6-->>U: 显式失败或不确定结果
     end
 ```
 
-<p class="figure-caption">图 3-6 Configuration 与业务 Service 的关键协作</p>
+<p class="figure-caption">图 3-8 Configuration 与业务 Service 的关键协作 · 恢复与结果确认</p>
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+    actor U as 运维人员
+    participant P1 as P1 CommandEntry
+    participant P2 as P2 RpcGateway
+    participant SVC as 业务 Service
+    participant P6 as P6 Presentation
+        opt 操作员随后显式 Reload 目标 Service
+            U->>P1: windhub call<br/><service_id><br/>ReloadConfig
+            P1->>P2: 按服务和短方法名解析
+            P2->>SVC: Common.ReloadConfig<br/>(正式请求)
+            SVC-->>P2: 实际四态与已生效配<br/>置信息
+            P2->>P6: 保留每项结果及实际<br/>applied Hash
+            P6-->>U: 显示结果，不推断全<br/>场已同步
+        end
+```
+
+<p class="figure-caption">图 3-9 Configuration 与业务 Service 的关键协作 · 恢复成功后的显式重载</p>
 
 <p class="table-caption">表 3-7 组件协作、边界与测试追溯</p>
 
@@ -1629,12 +1672,15 @@ sequenceDiagram
 | Watch | P2/P6/业务 Service | 逐帧流式代理，Gap 和断流保真 | UC-07 / TC-07 |
 | 本地诊断 | P1/P4/Core | 有界目标与超时，不创建工业写入 Driver | UC-06 / TC-07 |
 
+## 3.6 控制通路边界
+
+控制通路的角色边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 3 章。
+
 # 4. 进程视图
 
 CLI 是短生命周期单进程工具，可以进入交互 Shell，也可以完成单条命令后退出；没有独立的业务 gRPC Server，也不由 CLI 控制目标 Service 自身的生命周期。本章是 CLI 生命周期的唯一规范位置。
 
 ## 4.1 模块生命周期状态机
-
 
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
@@ -1655,6 +1701,8 @@ stateDiagram-v2
 
 <p class="figure-caption">图 4-1 CLI 进程生命周期状态机</p>
 
+<p class="table-caption">表 4-1 模块生命周期状态机</p>
+
 | 状态 | 进入条件 | 对外行为 | 退出条件 |
 |---|---|---|---|
 | STARTING | 进程创建与命令解析 | 不执行业务写入 | 初始化成功 READY；非法参数 FAILED |
@@ -1666,12 +1714,9 @@ stateDiagram-v2
 
 远端 RPC 失败通常是一次命令失败，不自动导致交互式 CLI 进程 FAILED；远端异步操作不会被 CLI 退出自动取消。
 
-
-
 ## 4.2 模块启动与关闭流程
 
 ### 4.2.1 冷启动流程
-
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1696,10 +1741,7 @@ flowchart TD
 
 <p class="figure-caption">图 4-2 CLI 启动及命令入口流程</p>
 
-
-
 ### 4.2.2 退出流程
-
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1716,8 +1758,6 @@ flowchart TD
 
 退出不推断远端非幂等任务已停止；已受理但未确认完成的结果标记 UNKNOWN。导出文件写入失败应清理临时文件而保留原目标文件。
 
-
-
 ## 4.3 运行时执行单元与任务映射
 
 CLI 命令执行的线程/协程以实际实现确定；下图是**设计目标执行结构**，除主线程外的异步执行单元只有在实际实现选用 asyncio 时存在，不为满足示例而创建多线程。
@@ -1727,10 +1767,11 @@ CLI 命令执行的线程/协程以实际实现确定；下图是**设计目标�
 flowchart TD
     subgraph PROC["P0 CLI OS 进程"]
         direction TB
-        subgraph MAIN["T0 主线程"]
+        subgraph MAIN["主线程 T0"]
             E["P1 CommandEntry：Shell/argv 和生命周期"]
             F["P6 Presentation：输出与退出码"]
             subgraph LOOP["asyncio Event Loop（采用异步客户端时）"]
+                direction LR
                 C1["C1 RPC/Watch：P2"]
                 C2["C2 Docker/Config RPC：P3、P5"]
                 C3["C3 有界网络探测：P4"]
@@ -1745,7 +1786,7 @@ flowchart TD
 
 <p class="figure-caption">图 4-4 CLI 进程、线程/协程与逻辑组件任务映射</p>
 
-<p class="table-caption">表 4-1 运行时执行单元与任务映射</p>
+<p class="table-caption">表 4-2 运行时执行单元与任务映射</p>
 
 | 执行单元 | 所属与类型 | 承载逻辑组件 | 触发/资源归属 |
 |---|---|---|---|
@@ -1770,17 +1811,17 @@ sequenceDiagram
     participant R as C1 RPC/Watch
     participant N as C3 网络探测
     participant S as 目标 Service
-    U->>C: 提交 call / Watch / 网络诊断命令
-    C->>C: 解析服务 ID 与受控目标
+    U->>C: 提交 call / Watch<br/>/ 网络诊断命令
+    C->>C: 解析服务 ID<br/>与受控目标
     alt gRPC 一次性调用
-        C->>R: 设置 deadline，建立受限连接
+        C->>R: 设置 deadline，<br/>建立受限连接
         R->>S: 真实 RPC
         S-->>R: 业务响应或错误
-        R-->>C: 原始结果（包括 UNKNOWN）
+        R-->>C: 原始结果（包括<br/>UNKNOWN）
     else Watch 订阅
         C->>R: 建立有界流式订阅
         loop 直到中断或服务端终止
-            S-->>R: 原始 WatchFrame / Gap
+            S-->>R: 原始 WatchFrame /Gap
             R-->>C: 逐帧有界输出
         end
     else 本地探测
@@ -1788,13 +1829,13 @@ sequenceDiagram
         N-->>C: 每目标结果
     end
     U->>C: Ctrl+C 或命令完成
-    C->>R: 若存在，取消本地等待/流并关闭 Channel
-    C->>N: 若存在，取消并回收本地探测任务
+    C->>R: 若存在，取消本地等<br/>待/流并关闭<br/>Channel
+    C->>N: 若存在，取消并回收<br/>本地探测任务
 ```
 
 <p class="figure-caption">图 4-5 CLI 命令并发、流式消费及取消</p>
 
-<p class="table-caption">表 4-2 同步、资源竞争和不变量</p>
+<p class="table-caption">表 4-3 同步、资源竞争和不变量</p>
 
 | 并发/资源 | 协调与所有者 | 不变量及证据 |
 |---|---|---|
@@ -1823,7 +1864,7 @@ flowchart TD
 
 <p class="figure-caption">图 4-6 CLI 错误后资源释放与恢复</p>
 
-<p class="table-caption">表 4-3 受管资源、释放者与异常安全</p>
+<p class="table-caption">表 4-4 受管资源、释放者与异常安全</p>
 
 | 资源 | 唯一所有者 | 退出/错误边界 |
 |---|---|---|
@@ -1839,13 +1880,13 @@ flowchart TD
 
 部署仅按单管理机操作多个受信引擎的范围申请资格。不同管理机控制同一引擎须另证引擎侧互斥，本机文件锁不能作为该项凭证。
 
-main 仅负责命令组注册、交互分派和退出。服务操作由 service_commands 处理，部署命令由 deployment_commands 解析选项并翻译部署库异常。配置装配与命令执行分离，部署库不依赖终端配置。
+main 仅负责命令组注册、交互分派和退出。服务操作由 `service_commands` 处理，部署命令由 `deployment_commands` 解析选项并翻译部署库异常。配置装配与命令执行分离，部署库不依赖终端配置。
 
 命令层解析选择、确认和退出状态。部署参数由调用方转换，部署库不得反向读取 CLI 配置。Watch 中断在背压和远端已结束时仍需验证退出码、资源释放和显式恢复。命令验收按 TC 分别记录，不能用订阅结果替代诊断覆盖。
 
 采用命令模式。部署操作只调用共享库的公共接口。Watch 临时接管主线程中断信号，退出恢复原处理器。中断应取消远端订阅，退出码为 130。单端点测试不能替代 TC-06 全部验收。
 
-CLI 是命令行客户端，采用入口、业务操作和出站适配的简单职责划分，不创建空泛 Domain 或 Adapter 层。以下为目标工程职责结构，不是现有源码总结；每个文件必须有需求和验收责任。
+CLI 是命令行客户端，采用入口、业务操作和出站适配的简单职责划分，不创建空泛 Domain 或 Adapter 层。以下为目标工程职责结构；每个文件必须有需求和验收责任。
 
 ```text
 src/cli/
@@ -1861,7 +1902,7 @@ src/cli/
 └── service_commands.py
 ```
 
-命令入口负责解析和路由；统一 gRPC Client 负责认证、方法解析、编解码、超时及取消。CLI 自身独立 Bootstrap 由 CLI 加载，不恢复 Core 已废弃的 YAML 读写和配置比较 API。网络探测只复用正式 Core 设计规定的诊断能力，不导入业务服务内部实现。
+命令入口负责解析和路由；统一 gRPC Client 负责认证、方法解析、编解码、超时及取消。CLI 自身独立 Bootstrap 由 CLI 加载，不依赖 Core 的 YAML 读写和配置比较 API。网络探测只复用正式 Core 设计规定的诊断能力，不导入业务服务内部实现。
 
 ## 5.2 分层职责及对应测试
 
@@ -1881,7 +1922,7 @@ src/cli/
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TB
+flowchart LR
     CLI["src/cli"] --> Contracts["src/contracts"]
     CLI --> Common["src/core：正式网络诊断和基础能力"]
     Collector["src/collector"] --> Contracts
@@ -1919,7 +1960,7 @@ flowchart TB
 
 ## 5.5 裁剪与一致性要求
 
-本节按正式 Core 设计和 CLI 需求界定复用范围，不以现有源代码或旧 API 决定目标功能。
+本节按正式 Core 设计和 CLI 需求界定复用范围。
 
 <p class="table-caption">表 5-4 Core 复用判定矩阵</p>
 
@@ -1928,7 +1969,7 @@ flowchart TB
 | 本地 ICMP/TCP 与受控网段探测 | Core 只读网络诊断；CLI 负责范围及并发限制 | 调用正式 Core 公开的诊断 API，限制规模/超时，取消释放资源 |
 | 远程服务诊断 | 目标业务 Service 的 Common.Diagnose | 统一 gRPC 代理，不创建工业协议 Driver |
 | gRPC 发现、调用及 Watch | Common 与各模块正式接口设计 | 用匹配设计的生成契约及真实注册能力验证，不以源码反推需求 |
-| CLI 独立 Bootstrap | CLI 自身入口校验 | 不调用 Core 已删除的 YAML 读写与配置 Diff |
+| CLI 独立 Bootstrap | CLI 自身入口校验 | 不调用 Core 的 YAML 读写与配置 Diff |
 | Configuration 文件维护 | Configuration 正式数据库管理 RPC | 整库文件安全传输，禁止直接读取源表 |
 
 接口、部署或命令变更必须同步核对 UC/SC、TC 及调用方；不得保留没有原始需求的文件比较功能及兼容入口。
@@ -1948,12 +1989,12 @@ flowchart LR
     CLI -->|通用 gRPC 代理| Collector["Collector"]
     CLI -->|内部 gRPC| Commander["Commander"]
     CLI -->|内部 gRPC| Sink["Sink Service"]
-    CLI -->|内部 gRPC| Gateway["Industrial Gateway"]
+    CLI -->|内部 gRPC| Gateway["Industrial<br/>Gateway"]
     CLI --> DG["Data Generator"]
     CLI --> EMS["EnergyManager"]
     CLI --> EE["EnergyEvaluator"]
     CLI --> Storage["Storage Service"]
-    CLI --> ConfigSvc["Configuration Service"]
+    CLI --> ConfigSvc["Configuration<br/>Service"]
     CLI --> PM["进程/容器管理器"]
     CLI --> Network["本地网络探测目标"]
     Collector --> Field["现场设备"]
@@ -1972,12 +2013,11 @@ flowchart LR
 | 本地网络探测 | 探测从 CLI 主机发出 | 结果不能代替 Collector 所在环境视角 |
 | Service 内部配置 | 各模块的生效配置与快照归模块/Configuration 维护 | CLI 不读写私有配置目录；帮助和本地工具不依赖业务模块在线 |
 
-
 ## 6.1 部署拓扑及网络依赖
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   U["运维"] --> CLI["CLI 容器"]
   CLI -->|"Docker API/Compose 业务操作"| D["Docker Engine"]
   D --> B["业务 Service 容器"]
@@ -1988,14 +2028,23 @@ flowchart LR
 
 <p class="figure-caption">图 6-2 CLI 管理与配置访问边界</p>
 
-全部 wind-hub 容器使用同一个 OCI 镜像版本，按 ENTRYPOINT 选择角色；唯一权威 `deploy/compose.yaml` 列出全部角色，由服务名选择和注释裁剪。Configuration 独立 Docker project，业务模块可由手动 Docker/Compose 或 CLI 启动，两个方式传相同的 SERVICE_ID、CONFIGURATION_ENDPOINT、网络与卷。不同管理员不可并发编辑同一 Docker project。CLI 与业务容器使用相同的固定 Configuration 访问 hostname `configuration`，默认 TCP 端口 50051；部署确保独立 Configuration Project 在共享管理网络内注册唯一名称。CLI 不从尚未连接的数据库 View 获取自身引导 Endpoint，也不使用容器 IP 硬编码。
+全部 wind-hub 容器使用同一个 OCI 镜像版本，按 ENTRYPOINT 选择角色；唯一权威 `deploy/compose.yaml` 列出全部角色，由服务名选择和注释裁剪。
+
+Configuration 独立 Docker project，业务模块可由手动 Docker/Compose 或 CLI 启动，两个方式传相同的 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`、网络与卷。
+
+不同管理员不可并发编辑同一 Docker project。CLI 与业务容器使用相同的固定 Configuration 访问 hostname `configuration`，默认 TCP 端口 50051；
+
+部署确保独立 Configuration Project 在共享管理网络内注册唯一名称。CLI 不从尚未连接的数据库 View 获取自身引导 Endpoint，也不使用容器 IP 硬编码。
 
 ## 6.2 配置、资源和故障域
 
 `deploy up --all` 表示**唯一 Compose 文件中实际定义且未被注释的所有业务 Service 实例**，排除 Configuration、CLI 自身和基础设施；可选仿真容器通过注释裁剪或由运维显式选择；不能根据 Farm/Service/Task enabled 任意创建或删除容器。有效 enabled 决定容器启动后业务 Task 是否运行，Docker Running、任务 READY、配置 enabled 三类状态分开显示。
 
-Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 已存在资源匹配；拒绝未知身份或 Compose 名称冲突。CLI 对所选服务先运行 `docker compose config --quiet`，解析完整 Compose 环境参数，检查共享管理网络中 `configuration` 的唯一 DNS 解析、网络可达及 Configuration READY，并核实每个 `SERVICE_ID` 对应现行类型化 `GetServiceRuntimeConfig`；网络、镜像和卷的实际创建或连接由 Docker/Compose 执行，并据真实运行结果报告失败。CLI `deploy down` 只清理同一业务 Project 的受管容器，不删除独立 Configuration 容器或 SQLite 卷，也不删除 external 中间件。
+Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 已存在资源匹配；
 
+拒绝未知身份或 Compose 名称冲突。CLI 对所选服务先运行 `docker compose config --quiet`，解析完整 Compose 环境参数，检查共享管理网络中 `configuration` 的唯一 DNS 解析、网络可达及 Configuration READY，并核实每个 `SERVICE_ID` 对应现行类型化 `GetServiceRuntimeConfig`；
+
+网络、镜像和卷的实际创建或连接由 Docker/Compose 执行，并据真实运行结果报告失败。CLI `deploy down` 只清理同一业务 Project 的受管容器，不删除独立 Configuration 容器或 SQLite 卷，也不删除 external 中间件。
 
 # 7. 对外接口与通信契约
 
@@ -2003,15 +2052,50 @@ Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 
 
 ## 7.1 接口分类与责任
 
-CLI 不提供入站 gRPC Service，也不定义独立 Proto 契约。本章无需要另行定义的专用接口。命令接口的功能、输入、输出、鉴权和异常要求见第 1 章；出站通信对象、调用边界与数据流见第 3、6 章；Common 与模块专用 RPC 共用调用机制，客户端连接、方法发现、错误映射和流式代理见第 8 章。所有对端业务字段及服务端语义以对应模块的正式接口设计为准。
+CLI 不提供入站 gRPC Service，也不定义独立 Proto 契约。本章无需要另行定义的专用接口。命令接口的功能、输入、输出、鉴权和异常要求见第 1 章；
+
+出站通信对象、调用边界与数据流见第 3、6 章；Common 与模块专用 RPC 共用调用机制，客户端连接、方法发现、错误映射和流式代理见第 8 章。所有对端业务字段及服务端语义以对应模块的正式接口设计为准。
 
 ## 7.3 公共接口实现和错误映射
 
-CLI 按 GetServiceInfo 的运行实例刷新 GetCapabilities，以 Descriptor 解析参数。Common 九项方法仅作为客户端调用。Commander.GetTaskState 与 SetTaskState 按任务授权，Storage.QueryControl、QueryCoverage 为只读。权限错误不回显受限负载，超时标记未决并输出原请求标识。Watch 缺口明示并释放流，禁止透明重放写入。
+CLI 按 GetServiceInfo 的运行实例刷新 GetCapabilities，以 Descriptor 解析参数。
+
+Common 九项方法仅作为客户端调用。Commander.GetTaskState 与 SetTaskState 按任务授权，Storage.QueryControl、QueryCoverage 为只读。
+
+权限错误不回显受限负载，超时标记未决并输出原请求标识。Watch 缺口明示并释放流，禁止透明重放写入。
+
+## 7.4 控制时序查询
+
+提供只读控制时序查询，要求明确风场、设备和查询时间范围。保留原纳秒时标、身份、缺口及游标，禁止由历史查询触发命令或恢复。
+
+## 7.5 运行记录管理
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 7-1 运行记录管理</p>
+
+| Input | Output |
+|---|---|
+| 操作员提供任务、动作、时间区间、模块及记录身份 | 状态、积压、最近异常和按原布局还原的结果 |
+
+按调用执行，查询与导出只读，变更须有管理授权。未知身份报错，禁止猜测映射。
+
+## 7.6 命令执行与结果解释
+
+<p class="table-caption">表 7-2 命令执行与结果解释</p>
+
+| 入口 | 执行边界 | 输出判读 |
+| --- | --- | --- |
+| 服务查询 | 按服务身份选择公共或专用方法 | 空结果、无权限和不可达分别展示 |
+| 部署操作 | 由 Deployment 校验项目归属与计划 | 展示逐项结果，未知操作不得自动重发 |
+| 设备操作 | 核对控制权、通道与请求身份 | 受理、协议结果与独立反馈分列 |
+| 时序与记录查询 | 限定风场、时间及授权对象 | 缺失显示缺口，禁止推断执行成功 |
 
 # 8. 专题技术设计
 
-本章只规定 CLI 特有的命令模型、客户端通信适配、结果呈现与本地诊断机制。远程 RPC 的字段、消息、错误枚举及服务端业务规则以 Common 接口设计和对应模块正式设计书为权威；`src/contracts/*.proto` 仅为后续实现载体。CLI 仅提供出站接口，具体发现和调用机制见第 8.2～8.3 节；第 7 章规定出站边界。
+本章只规定 CLI 特有的命令模型、客户端通信适配、结果呈现与本地诊断机制。远程 RPC 的字段、消息、错误枚举及服务端业务规则以 Common 接口设计和对应模块正式设计书为权威；
+
+`src/contracts/*.proto` 仅为实现载体。CLI 仅提供出站接口，具体发现和调用机制见第 8.2～8.3 节；第 7 章规定出站边界。
 
 ## 8.1 命令模型与交互方式
 
@@ -2037,7 +2121,13 @@ flowchart TB
 
 ### 8.1.1 Compose 差量启动执行策略
 
-CLI 先通过 `docker compose config --services` 发现 Compose 声明的服务，再按受管业务范围过滤；根据运行态划分已运行、未运行及未知目标。执行器只对确认未运行且依赖满足的集合调用 Compose；已运行目标不得因本次 `up` 被隐式重建/重启。使用 `--no-deps` 等调用选项前必须确认依赖已经满足，不能以隐式扩大操作集代替依赖检查。并发操作可能使前置快照失效，执行后重新查询实际状态。统一返回服务名、启动前状态、操作结果、启动后状态及独立的业务 READY 状态。交互模式和一次性模式使用同一执行器、同一结果数据结构，仅目标选择与显示方式不同。
+CLI 先通过 `docker compose config --services` 发现 Compose 声明的服务，再按受管业务范围过滤；
+
+根据运行态划分已运行、未运行及未知目标。执行器只对确认未运行且依赖满足的集合调用 Compose；已运行目标不得因本次 `up` 被隐式重建/重启。
+
+使用 `--no-deps` 等调用选项前必须确认依赖已经满足，不能以隐式扩大操作集代替依赖检查。并发操作可能使前置快照失效，执行后重新查询实际状态。
+
+统一返回服务名、启动前状态、操作结果、启动后状态及独立的业务 READY 状态。交互模式和一次性模式使用同一执行器、同一结果数据结构，仅目标选择与显示方式不同。
 
 ## 8.2 客户端 RPC 适配与方法发现
 
@@ -2051,9 +2141,21 @@ CLI 先通过 `docker compose config --services` 发现 Compose 声明的服务�
 | Configuration 数据库文件 | `config info/export/restore` | Configuration 专用数据库 RPC，保留文件安全检查 |
 | 本地网络探测 | `net scan/tcp/industrial` | Core 技术 API |
 
-Common 和专属 RPC 使用**相同的通用调用器**；方法短名只在当前 service_id 下查找，不跨服务实例搜索，同名歧义不自动选择。CLI 不持有各业务模块 RPC 的专用调用器，不编造业务 Request/Response 字段。完整限定名的形式为 `<package>.<Service>/<Method>`；同名短方法匹配必须仅在选定目标服务的实际注册方法中进行，客户端不得自行猜测或自动回退为别的方法。请求以发布的 Protobuf JSON 语义解析，处理 `Any`、`oneof`、枚举、`optional`、Timestamp 与字节类型；返回的业务内容不由 CLI 定义。若远端方法未实现或未注册，必须明确报告；未启用 Reflection 时允许按已确认契约版本匹配的正式生成 Stub 发出请求，以远端 `UNIMPLEMENTED` 等实际状态作最终判据，不能使用过时 Stub 或私有接口替代。
+Common 和专属 RPC 使用**相同的通用调用器**；方法短名只在当前 `service_id` 下查找，不跨服务实例搜索，同名歧义不自动选择。
 
-**接口发现与说明的确定边界。** 标准 gRPC Reflection 提供实际注册的方法签名、输入输出消息结构和字段类型；不保证业务功能说明、合法域、必填性或中文描述。CLI 的 `interfaces` 正式最低契约为准确显示方法、消息字段、类型、重复/可选/oneof/流模式和来源标识；业务描述仅在目标服务明确发布且可信时显示，缺失统一显示 `NOT_DOCUMENTED`，不能猜测或伪造。无 Reflection 时允许使用与目标已确认契约版本匹配的本地正式 Descriptor，并明确标记 `LOCAL_CONTRACT`；远端是否实现仍以实际 RPC 结果为准。`interfaces` 不要求所有模块额外定义一套说明元数据协议，后续扩展描述能力须先统一契约，但不构成当前结构化发现或通用代理的阻断。
+CLI 不持有各业务模块 RPC 的专用调用器，不编造业务 Request/Response 字段。完整限定名的形式为 `<package>.<Service>/<Method>`；
+
+同名短方法匹配必须仅在选定目标服务的实际注册方法中进行，客户端不得自行猜测或自动回退为别的方法。请求以发布的 Protobuf JSON 语义解析，处理 `Any`、`oneof`、枚举、`optional`、Timestamp 与字节类型；
+
+返回的业务内容不由 CLI 定义。若远端方法未实现或未注册，必须明确报告；未启用 Reflection 时允许按已确认契约版本匹配的正式生成 Stub 发出请求，以远端 `UNIMPLEMENTED` 等实际状态作最终判据，不能使用过时 Stub 或私有接口替代。
+
+**接口发现与说明的确定边界。** 标准 gRPC Reflection 提供实际注册的方法签名、输入输出消息结构和字段类型；
+
+不保证业务功能说明、合法域、必填性或中文描述。CLI 的 `interfaces` 正式最低契约为准确显示方法、消息字段、类型、重复/可选/oneof/流模式和来源标识；
+
+业务描述仅在目标服务明确发布且可信时显示，缺失统一显示 `NOT_DOCUMENTED`，不能猜测或伪造。无 Reflection 时允许使用与目标已确认契约版本匹配的本地正式 Descriptor，并明确标记 `LOCAL_CONTRACT`；
+
+远端是否实现仍以实际 RPC 结果为准。`interfaces` 不要求所有模块额外定义一套说明元数据协议，后续扩展描述能力须先统一契约，但不构成当前结构化发现或通用代理的阻断。
 
 ## 8.3 客户端连接、认证与错误语义
 
@@ -2066,7 +2168,7 @@ Common 和专属 RPC 使用**相同的通用调用器**；方法短名只在当�
 | deadline | 每次 Unary RPC 设置有界期限；区分连接失败、服务拒绝和业务结果 |
 | 取消 | Ctrl+C 取消本地 Unary 等待、Server Streaming 接收或专用文件流；不得据此推断服务端业务操作已终止或导入已回滚 |
 | 分页 | 使用正式 page_size/page_token/next_page_token；空结果不等于失败 |
-| 结果 | 未确认的业务副作用标记 UNKNOWN；返回 command_id 不等于执行完成 |
+| 结果 | 未确认的业务副作用标记 UNKNOWN；返回 `command_id` 不等于执行完成 |
 | 能力缺失 | 接口 UNIMPLEMENTED 返回 UNSUPPORTED；禁止绕行到服务私有存储或工业协议 |
 
 Collector 等模块对管理类 RPC 的额外凭据要求遵循正式服务端鉴权契约；CLI 不将操作员显示用身份代替认证主体。服务端应承担所有权限裁决。
@@ -2088,17 +2190,45 @@ flowchart TD
 
 <p class="figure-caption">图 8-2 整库恢复与显式加载处理</p>
 
-数据库维护以完整 SQLite 文件的 `GetDatabaseInfo`、`ExportDatabase`、`RestoreDatabase` 为主，不提供 CLI 资源级 CRUD 或独立 `config check`。完整性、版本、外键及文件大小/摘要由 Configuration 在启动或 Restore 时强制校验；`config info` 不等于本次执行完整校验。CLI 不直接打开 Configuration 容器中的 SQLite 文件，也不覆盖仓库标准 Seed。整库恢复**不**自动通知业务 Service 或触发 Reload；明确调用目标服务后还需分别核对实际配置生效结果。业务 Compose 的校验、目标选择和 Docker 操作遵循第 6 章；Configuration 容器由独立运维管理。
+数据库维护以完整 SQLite 文件的 `GetDatabaseInfo`、`ExportDatabase`、`RestoreDatabase` 为主，不提供 CLI 资源级 CRUD 或独立 `config check`。
+
+完整性、版本、外键及文件大小/摘要由 Configuration 在启动或 Restore 时强制校验；`config info` 不等于本次执行完整校验。
+
+CLI 不直接打开 Configuration 容器中的 SQLite 文件，也不覆盖仓库标准 Seed。整库恢复**不**自动通知业务 Service 或触发 Reload；
+
+明确调用目标服务后还需分别核对实际配置生效结果。业务 Compose 的校验、目标选择和 Docker 操作遵循第 6 章；Configuration 容器由独立运维管理。
 
 ## 8.5 专属 RPC 代理的业务边界
 
-Collector 的主动读取、Commander 控制及结果查询、Gateway 租约和变量写入、EnergyManager 遥控遥调、Storage 历史查询等都是模块专属方法。CLI 通过 `interfaces` 查询实际注册方法及参数，通过 `call <service_id> <短方法名>` 单次透传；只有方法名冲突才使用完全限定名。不能把多个专属 RPC 自动编排成所谓统一业务命令（例如自动申请租约、写入、释放），也不能把受理反馈解释为设备已执行。需要多步业务事务时，调用方应显式执行合法方法，或由业务模块提供原子业务 RPC。
+Collector 的主动读取、Commander 控制及结果查询、Gateway 租约和变量写入、EnergyManager 遥控遥调、Storage 历史查询等都是模块专属方法。
 
-**评价与试验。** energy-evaluator 是可选业务角色。通过正式服务发现与生成的描述符列出公共九项及 EE 专用方法，继续使用 interfaces 与 call。以 ListEvents、GetEvent、GetStatistics 查询台账，StartReplay 受理重算，DeleteResults 受理范围删除。ListOperations 查询队列，GetOperation 按操作 ID 或方法及原请求 ID 查证。回执未知时禁止换标识重发。CancelOperation 取消未提交部分，取消删除须指定 --cancel-delete。SetTaskState、GetTaskState 仅作用于已配置任务。启动、停止任务前核对角色、READY 和许可。查询权限不得推导出任务变更、删除或试验权限。
+CLI 通过 `interfaces` 查询实际注册方法及参数，通过 `call <service_id> <短方法名>` 单次透传；
 
-EnergyManager 的 StartTrial、AbortTrial、GetTrial 和 ListTrialRounds 分开鉴权。启动明确指定已发布方案、风场、对象、配置摘要、有效期限及原始请求 ID。未确认结果按该 ID 查询，禁止作为新请求重试。中止不依赖 EE、历史存储或正常启动条件。观察时分别订阅 `energy_manager.device_control` 和 `energy_manager.control_execution`，按周期与请求关联，缺少命令发送证据时输出缺失原因。
+只有方法名冲突才使用完全限定名。不能把多个专属 RPC 自动编排成所谓统一业务命令（例如自动申请租约、写入、释放），也不能把受理反馈解释为设备已执行。
 
-**部署边界。** CLI 与 Web Server 调用同一 Deployment 能力，管理入口独立于业务项目。部署计划只读，deploy up 才表达启动意图。EE 启动需核对业务值 Kafka 来源和独占卷；管理入口、独立 Configuration 和外部中间件不随业务批量命令启停。Web 项目工作库不作为 CLI 默认配置源。整库维护仍走配置服务备份与恢复，恢复后显式通知并核对 Hash。
+需要多步业务事务时，调用方应显式执行合法方法，或由业务模块提供原子业务 RPC。
+
+**评价与试验。** energy-evaluator 是可选业务角色。通过正式服务发现与生成的描述符列出公共九项及 EE 专用方法，继续使用 interfaces 与 call。
+
+以 ListEvents、GetEvent、GetStatistics 查询台账，StartReplay 受理重算，DeleteResults 受理范围删除。
+
+ListOperations 查询队列，GetOperation 按操作 ID 或方法及原请求 ID 查证。回执未知时禁止换标识重发。
+
+CancelOperation 取消未提交部分，取消删除须指定 --cancel-delete。SetTaskState、GetTaskState 仅作用于已配置任务。
+
+启动、停止任务前核对角色、READY 和许可。查询权限不得推导出任务变更、删除或试验权限。
+
+EnergyManager 的 StartTrial、AbortTrial、GetTrial 和 ListTrialRounds 分开鉴权。
+
+启动明确指定已发布方案、风场、对象、配置摘要、有效期限及原始请求 ID。未确认结果按该 ID 查询，禁止作为新请求重试。中止不依赖 EE、历史存储或正常启动条件。
+
+观察时分别订阅 `energy_manager.device_control` 和 `energy_manager.control_execution`，按周期与请求关联，缺少命令发送证据时输出缺失原因。
+
+**部署边界。** CLI 与 Web Server 调用同一 Deployment 能力，管理入口独立于业务项目。部署计划只读，deploy up 才表达启动意图。
+
+EE 启动需核对业务值 Kafka 来源和独占卷；管理入口、独立 Configuration 和外部中间件不随业务批量命令启停。
+
+Web 项目工作库不作为 CLI 默认配置源。整库维护仍走配置服务备份与恢复，恢复后显式通知并核对 Hash。
 
 ## 8.6 统一结果呈现与数据保真
 
@@ -2131,7 +2261,13 @@ sequenceDiagram
 
 远程服务诊断通过统一 `service <service_id> diagnose` 代理调用；诊断目标、阶段、证据及结果由目标模块规定。CLI 不编造跨服务因果诊断结论，必要的跨模块诊断应由业务模块发布专用 RPC。
 
-本地 `net scan`、`net industrial`、`net tcp` 分别执行网段探测、常用工业 TCP 端口探测、指定 IP/端口连接检查。复用 Core 的 `ping_probe/ping_host`、`scan_ports`、`tcp_probe` 等公开原语。CIDR 展开、目标数限制、输出整理由 CLI 承担；端口拒绝、超时、ICMP 无响应必须区分。探测范围需明确授权并保持有限并发；不得把探测当作 PLC 读写。 net health 只检查管理员逐项登记给当前 UID 的服务，去重后最多 32 项，并发 1 至 4，单项超时不超过 5 秒。此项单独记录，不能替代 TC-06 其他分支。
+本地 `net scan`、`net industrial`、`net tcp` 分别执行网段探测、常用工业 TCP 端口探测、指定 IP/端口连接检查。
+
+复用 Core 的 `ping_probe/ping_host`、`scan_ports`、`tcp_probe` 等公开原语。
+
+CIDR 展开、目标数限制、输出整理由 CLI 承担；端口拒绝、超时、ICMP 无响应必须区分。探测范围需明确授权并保持有限并发；
+
+不得把探测当作 PLC 读写。 net health 只检查管理员逐项登记给当前 UID 的服务，去重后最多 32 项，并发 1 至 4，单项超时不超过 5 秒。此项单独记录，不能替代 TC-06 其他分支。
 
 ## 8.9 统一结果、错误与安全输出
 
@@ -2187,35 +2323,53 @@ CLI 使用受控的部署引导配置或明确的环境覆盖来获得目标 End
 
 | 参数 | 类型及单位 | 合法值及默认 | 使用条件与生效方式 |
 |---|---|---|---|
-| configuration_endpoint | string / Endpoint | hostname 固定为 `configuration`，默认地址 `configuration:50051`；不接受 IP 字面量，端口变更时统一更新 | CLI 进程启动加载；失联时按 hostname 重新解析、连接 |
-| service_targets | map / — | 合法 Service ID→Endpoint；默认空 | 命令选取及验证时生效 |
-| auth_token_ref | string / — | 受控凭据引用；无默认 | 每次认证时生效，禁止明文显示 |
-| rpc_timeout | duration / s | 有限正数；由部署引导显式设默认 | 单次 Unary RPC 生效 |
-| output_format | enum / — | table 或 json；默认 table | 每次输出生效 |
-| compose_file | path / — | 固定 deploy/compose.yaml | 部署命令生效 |
-| compose_project | string / — | 合法非空业务 Project；无默认 | 部署命令生效，不得指向 Configuration |
-| watch_min_emit_interval_ms | integer / ms | 非负；默认 0 | WatchRequest 单次订阅生效 |
-| output_path | path / — | 合法可写路径；无默认 | 当次导出生效 |
+| `configuration_endpoint` | string / Endpoint | hostname 固定为 `configuration`，默认地址 `configuration:50051`；不接受 IP 字面量，端口变更时统一更新 | CLI 进程启动加载；失联时按 hostname 重新解析、连接 |
+| `service_targets` | map / — | 合法 Service ID→Endpoint；默认空 | 命令选取及验证时生效 |
+| `auth_token_ref` | string / — | 受控凭据引用；无默认 | 每次认证时生效，禁止明文显示 |
+| `rpc_timeout` | duration / s | 有限正数；由部署引导显式设默认 | 单次 Unary RPC 生效 |
+| `output_format` | enum / — | table 或 json；默认 table | 每次输出生效 |
+| `compose_file` | path / — | 固定 deploy/compose.yaml | 部署命令生效 |
+| `compose_project` | string / — | 合法非空业务 Project；无默认 | 部署命令生效，不得指向 Configuration |
+| `watch_min_emit_interval_ms` | integer / ms | 非负；默认 0 | WatchRequest 单次订阅生效 |
+| `output_path` | path / — | 合法可写路径；无默认 | 当次导出生效 |
 
 ## 9.2 业务配置
 
-CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Configuration。业务配置通过整库 RestoreDatabase 替换运行库，导入过程由 Configuration 校验；各业务 Service 的配置生效由显式 ReloadConfig 及 GetConfig 等状态接口确认。实现必须遵守正式 Common 契约，不允许以旧 Proto 或私有消息替代冻结契约。
+CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Configuration。业务配置通过整库 RestoreDatabase 替换运行库，导入过程由 Configuration 校验；
+
+各业务 Service 的配置生效由显式 ReloadConfig 及 GetConfig 等状态接口确认。实现必须遵守正式 Common 契约，不允许以旧 Proto 或私有消息替代冻结契约。
 
 ## 9.3 配置模型与完整性
 
-每个 Endpoint 必须能关联到明确的目标身份；缺失凭据、非法超时、未知服务或与 Compose 不一致的 SERVICE_ID 须拒绝相关业务操作。CLI 不修改各模块本地快照或直接读写 Configuration 的 SQLite；数据库整库导出与恢复依赖 Configuration 的正式受控 RPC。Data Generator、Sink 和工业网关的业务资源均以其所属模块或 Configuration 为权威。
+每个 Endpoint 必须能关联到明确的目标身份；缺失凭据、非法超时、未知服务或与 Compose 不一致的 `SERVICE_ID` 须拒绝相关业务操作。
+
+CLI 不修改各模块本地快照或直接读写 Configuration 的 SQLite；数据库整库导出与恢复依赖 Configuration 的正式受控 RPC。
+
+Data Generator、Sink 和工业网关的业务资源均以其所属模块或 Configuration 为权威。
 
 # 10. 测试与验收
 
-本章遵守《软件设计模板.md》需求—用例—测试与验收规则；按第2章完整 UC 组织独立 TC；保留独立 TC 编号，不按每个异常机械拆分 TC。不同协议/模式/异常作为同一 UC 的参数化工况，测试实施方式及 Fixture 由独立测试负责。设计阶段不预填实际执行状态；独立测试按证据填写 PASS/FAIL/BLOCKED/NOT_RUN，不把设计覆盖视为测试通过。
+本章遵守《软件设计模板.md》需求—用例—测试与验收规则；按第2章完整 UC 组织独立 TC；保留独立 TC 编号，不按每个异常机械拆分 TC。
+
+不同协议/模式/异常作为同一 UC 的参数化工况，测试实施方式及 Fixture 由独立测试负责。设计阶段不预填实际执行状态；
+
+独立测试按证据填写 PASS/FAIL/BLOCKED/NOT_RUN，不把设计覆盖视为测试通过。
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 CLI 命令入口、参数解析、鉴权判定及部署命令构造；受管 Docker/Compose 的本地操作语义使用受控隔离环境验证；Configuration、Sink、Collector 等外部服务可用符合正式 gRPC 契约的替身，不要求同时启动全部业务服务。涉及实际进程、容器生命周期与资源竞争的 CLI 自身职责，应以真实受管容器及独立观察验证。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 CLI 命令入口、参数解析、鉴权判定及部署命令构造；受管 Docker/Compose 的本地操作语义使用受控隔离环境验证；
+
+Configuration、Sink、Collector 等外部服务可用符合正式 gRPC 契约的替身，不要求同时启动全部业务服务。
+
+涉及实际进程、容器生命周期与资源竞争的 CLI 自身职责，应以真实受管容器及独立观察验证。
 
 **系统测试责任边界**：CLI 与 Configuration/具体业务模块之间的实际部署联动、跨多独立配置域/跨主机协调及完整系统交付，由专门的真实跨模块/部署验收承担；CLI 自身预检 TOCTOU、失效安全和权限不得转移责任。
 
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/cli/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/cli/` 的 unit/module 范围执行；
+
+形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
+
+本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -2228,7 +2382,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-01 / UC-01：进入 CLI 并执行命令**；UR-01、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：Shell/argv/help、合法与非法参数、未授权目标、取消与重复执行；异常：覆盖 UR01-E01、UR01-E02、UR01-E03、UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）运行 help、交互 Shell 和单次合法命令，比较输出语义；2）输入未知命令、非法参数及无授权身份，核查非零退出码与远端非法写入计数为零；3）取消进行中的远端调用，查 Channel 和子任务关闭；4）修复输入后再次调用，核对 Shell 可继续运行。 |
@@ -2242,7 +2396,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-02 / UC-02：管理业务容器与服务配置**；UR-01、UR-02、UR-03 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：运行中/已停止/不存在容器，指定目标与 --all；配置备份/恢复、坏库、部分失败、Reload；`configuration` DNS 不可达、服务重建更换 IP、重新解析恢复；异常：覆盖 UR01-E01、UR01-E02、UR01-E03、UR02-E01、UR02-E02、UR02-E03、UR02-E04、UR03-E01、UR03-E02、UR03-E03（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）准备 A running、B exited、C absent，依次使用交互式、指定服务及 --all 差量部署；2）核对前后容器 ID、状态及真实业务 READY，确认 A 未重建；3）备份/恢复合法 SQLite，分别查 Configuration Hash 和目标服务 GetConfig，确认没有自动 Reload；4）注入坏库、权限不足、Docker 错误、部分成功，核对原库及非受管服务无变化；5）故障解除后显式 Reload 并核对四态及实际 Hash。 |
@@ -2256,11 +2410,11 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-03 / UC-03：查询真实 RPC 方法及参数**；UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：合法 Descriptor/Reflection、缺失说明、方法同名、接口未注册；异常：覆盖 UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
-| 执行步骤与观测 | 1）对真实服务查询 interfaces，收集实际方法/请求响应/流模式；2）对缺失说明元数据验证 NOT_DOCUMENTED；3）关闭 Reflection 后测试匹配与不匹配的本地正式 Descriptor，区分 LOCAL_CONTRACT 与 DISCOVERY_UNAVAILABLE；4）注入同名方法，确认 AMBIGUOUS_METHOD，再用完整名查询；5）恢复后与远端已注册 Descriptor 对比。 |
-| 验收判据 | 列出实际调用模式、字段和类型；缺失元数据为 NOT_DOCUMENTED，不凭空推断；对应 UR 的全部异常必须能观察到拒绝/隔离、零非法副作用及合法恢复，不以正常路径 PASS 代替异常 PASS |
+| 执行步骤与观测 | 1）对真实服务查询 interfaces，收集实际方法/请求响应/流模式；2）对缺失说明元数据验证 `NOT_DOCUMENTED`；3）关闭 Reflection 后测试匹配与不匹配的本地正式 Descriptor，区分 `LOCAL_CONTRACT` 与 `DISCOVERY_UNAVAILABLE`；4）注入同名方法，确认 `AMBIGUOUS_METHOD`，再用完整名查询；5）恢复后与远端已注册 Descriptor 对比。 |
+| 验收判据 | 列出实际调用模式、字段和类型；缺失元数据为 `NOT_DOCUMENTED`，不凭空推断；对应 UR 的全部异常必须能观察到拒绝/隔离、零非法副作用及合法恢复，不以正常路径 PASS 代替异常 PASS |
 | 验收证据与执行结果 | 终端输入输出/退出码、真实 RPC 请求/响应、配置数据库及容器状态、Watch 帧、取消与资源关闭；实际代码 SHA、环境、输入/输出及执行日志；实际结果按独立测试证据填写 |
 
 ### 10.2.4 TC-04（UC-04） 代理调用模块专属 RPC
@@ -2270,7 +2424,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-04 / UC-04：代理调用模块专属 RPC**；UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：Collector/Commander/Gateway/Sink/Storage/DG/EnergyManager/EnergyEvaluator 已注册方法及拒绝、断流、UNKNOWN；异常：覆盖 UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）对已注册的 Collector、Commander、Gateway、Sink/Storage、Generator 和 EnergyManager 专属 RPC 使用相同 call 入口；2）分别输入合法 Protobuf JSON/request-file 并核对服务端原始业务响应；3）对 Commander 区分 accepted 与终局；4）注入非法 Any/oneof、无权、写后断流和部分成功，确保不自动重发 UNKNOWN；5）恢复后显式查询或重新授权调用核验终态。 |
@@ -2286,7 +2440,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-05 / UC-05：通过同一机制调用 Common RPC**；UR-03、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：Common 九项含 Watch Server Streaming；不同模块的真实实现、错误和权限；异常：覆盖 UR03-E01、UR03-E02、UR03-E03、UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）在真实服务上经 call 执行九项 Common RPC，核查模块自身能力及结果；2）比较 service 别名和 call 的请求、认证及异常；3）验证 GetConfig 为实际生效 Hash 与 Reload 的四态；4）注入服务失联、权限不足、错误参数和未实现能力，检查不伪造成功；5）修复后复测。 |
@@ -2300,7 +2454,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-06 / UC-06：受限本地网络探测**；UR-05 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：授权网络范围内端口/网段探测、超时、取消、越权；异常：覆盖 UR05-E01、UR05-E02、UR05-E03（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）限定受控网络授权 CIDR/端口，分别执行单端口和有限网段探测；2）配置可连接、拒绝、丢包的端点并核对返回证据；3）输入越权范围、非法 CIDR、超限并发，核查零越界流量；4）Ctrl+C 后确认 Socket/Task 收敛；5）恢复合法网络或授权后复测。 |
@@ -2314,7 +2468,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-07 / UC-07：持续接收 Watch 流并退出**；UR-01、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：service.status 初始/变化、业务 Topic、Gap、慢消费者、断流和 Ctrl+C；异常：覆盖 UR01-E01、UR01-E02、UR01-E03、UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）用 call 与 service 订阅真实 service.status 和业务 Topic，记录帧序号、时间与 Payload；2）注入慢消费和 GAP，确保 Gap 保真且不填造数据；3）注入非法 Filter、远端重启及断流；4）Ctrl+C 取消并检查 Channel/任务关闭；5）恢复服务后人工重新订阅核对状态。 |
@@ -2329,7 +2483,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 
 | 关联用例 | 负载、环境与测量量 | 判据与状态 |
 |---|---|---|
-| UC-01、UC-02、UC-03、UC-04、UC-05、UC-06、UC-07 | 部署启动/恢复响应、RPC 发现和调用延迟 P95/P99、Watch 帧率/Gap、网络探测规模与 CPU/RSS。 | 有正式阈值则按固定统计口径裁决；未知目标按受限优化冻结重复实测上限；记录 P50/P95/P99、CPU/RSS、运行时间、环境/源码 SHA、性能波动、瓶颈及预算；**NOT_RUN** |
+| UC-01、UC-02、UC-03、UC-04、UC-05、UC-06、UC-07 | 部署启动/恢复响应、RPC 发现和调用延迟 P95/P99、Watch 帧率/Gap、网络探测规模与 CPU/RSS。 | 有正式阈值则按固定统计口径裁决；未知目标按受限优化冻结重复实测上限；记录 P50/P95/P99、CPU/RSS、运行时间、环境/源码 SHA、性能波动、瓶颈及预算；**`NOT_RUN`** |
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 
@@ -2349,32 +2503,10 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 
 ## 10.5 验收结果与证据要求
 
-设计映射、测试源码是否实现、实际收集/执行、结果通过分别记录；必须保留工况、真实输入/输出、故障注入/解除时刻、源码 SHA、服务/协议对端版本、活动 `config_hash`、异常和恢复的外部证据。采用 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN` 及有依据的 `NOT_APPLICABLE`。任一强制安全/正确性约束失败不得 PASS；缺少真实依赖/设备的互操作不能用 Mock 冒充通过。性能能力探索结果与已经满足外部硬性 SLA 是不同结论。
+设计映射、测试源码是否实现、实际收集/执行、结果通过分别记录；必须保留工况、真实输入/输出、故障注入/解除时刻、源码 SHA、服务/协议对端版本、活动 `config_hash`、异常和恢复的外部证据。
 
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+采用 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN` 及有依据的 `NOT_APPLICABLE`。任一强制安全/正确性约束失败不得 PASS；
 
-## 附录 AR112 控制链路追溯与安全边界
+缺少真实依赖/设备的互操作不能用 Mock 冒充通过。性能能力探索结果与已经满足外部硬性 SLA 是不同结论。
 
-提供只读控制时序查询，要求明确风场、设备和查询时间范围。保留原纳秒时标、身份、缺口及游标，禁止由历史查询触发命令或恢复。
-
-## 单机验收与控制入口
-
-本阶段仅授予单机单 Docker Engine 的技术资格。手动、CLI 和 Web 部署分别取证。验证实际引擎标识、候选镜像、配置摘要、网络、端口、卷和容器归属。演练只准操作绑定本轮身份的独立项目。不得借用默认生产项目或覆盖已存在的资源。双引擎联合管理和跨管理机争用保留为扩展部署前的必验项，本阶段列为延期，不计入已通过。
-
-同一风场按有功与无功分别互斥。有功覆盖 AGC、PFR、INR，无功覆盖 AVC、PVR。操作员必须显式退出对应通道全部自动模式，待在途控制收束，再申请设备级人工设定或解除。启动时未投入、目标过期、输入中断及服务关闭均不等于人工许可。服务、设备使能、独立遥测、来源授权、联锁、有效期、限幅和斜率仍须有效。禁止隐式接管。存在人工占用、在途写、试验、隔离或状态不明时拒绝重新投入相应自动模式。完成解除与回读后须显式投入，并等待新目标。不同通道独立，仍受联合能力约束。保护、急停沿用专用安全路径。场级调度输入只在自动模式中消费，不能冒充人工直写。所有入口均以服务端裁决为准，展示拒绝原因，禁止绕过授权。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-本轮冻结于 2026 年 12 月 30 日。Commander 执行现场控制，Industrial Gateway 转换协议和转发，Collector 采集、标记质量并按原交付契约发布，Data Generator 仅提供调试和验收用模拟设备。四者均不维护本地业务历史，Commander 和模拟源可提交可选运行记录。业务证据由测试端按请求身份、设备、控制轴和实际时标独立关联。运行日志、故障计数与健康状态只服务于当前运行。其他模块不接收被取消的职责。
-
-生产控制周期仍为 200 ms，实时输入有效期仍为 500 ms。场景 B 由 EM 直接调用 Commander。现场发帧期限、协议应答和模拟器安装期限独立判定。协议未携带绝对时间时，不推造上游时间戳，不延长现有期限。断线只重建连接，不重发未知或过期控制。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| 操作员提供任务、动作、时间区间、模块及记录身份 | 状态、积压、最近异常和按原布局还原的结果 |
-
-按调用执行，查询与导出只读，变更须有管理授权。未知身份报错，禁止猜测映射。
+独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。

@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">20261230 · Configuration Service 软件设计</p>
+<p class="subtitle">20261231 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -233,6 +231,7 @@ pre code {
     - 7.2.7 专用消息逐字段类型、约束与异常
   - 7.3 公共接口实现和错误映射
   - 7.4 关键接口时序
+  - 7.5 任务绑定与条件恢复
 - 8. 专题技术设计
   - 8.1 SQLite 数据模型与约束
     - 8.1.1 模型范围与单一权威
@@ -315,10 +314,16 @@ pre code {
   - 8.2 SQLite 当前配置与一致性查询
   - 8.3 全局 View Hash 与同事务类型化装配
   - 8.4 运行状态与故障恢复
+  - 8.5 控制能力来源
 - 9. 配置设计
   - 9.1 Service 配置
   - 9.2 业务配置
   - 9.3 配置模型与完整性
+  - 9.4 控制与查询时基
+  - 9.5 控制配置预检
+  - 9.6 控制角色配置
+  - 9.7 运行记录配置与校验
+  - 9.8 场站功率选源配置
 - 10. 测试与验收
   - 10.1 测试范围与环境
   - 10.2 用例测试与验收
@@ -330,25 +335,33 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
-
-
-
-
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
-采集任务以 `model_id` 限定组内设备，分发任务以 `collector_task_id` 外键指向唯一来源，校验同场同 Broker。实时点集可取子集，可靠分发覆盖完整可读点表。对已发布的任务增量存储。点序、类型、转换、周期、来源或输出语义变化时新增任务并停用原定义，保留不可变的依赖快照和历史关联。备注和启停不换号。原子切换源及关联分发，禁止原 ID 复用、重叠采集和缺省回退。混合设备组按型号拆分，仅合并语义相同的采集，冲突拒绝并回滚。
+采集任务以 `model_id` 限定组内设备，分发任务以 `collector_task_id` 外键指向唯一来源，校验同场同 Broker。
+
+实时点集可取子集，可靠分发覆盖完整可读点表。对已发布的任务增量存储。点序、类型、转换、周期、来源或输出语义变化时新增任务并停用原定义，保留不可变的依赖快照和历史关联。
+
+备注和启停不换号。原子切换源及关联分发，禁止原 ID 复用、重叠采集和缺省回退。混合设备组按型号拆分，仅合并语义相同的采集，冲突拒绝并回滚。
 
 默认部署的运行库要求 现行结构。升级与发布前验证活动任务冻结点序、设备型号、明确来源和全部外键。旧库、旧快照及其历史任务不可覆盖。内部一次调频必须显式配置额定频率、正调频增益、死区和触发回差，非内部一次调频模式不携带专用参数。
 
-以 dev_group_member 记录同场设备成员，候选库按启用任务的风场、组、型号展开。设备在不同组、不同 Collector 重复命中时返回设备与双方任务，拒绝整次发布。停用可重启，退役不可复活。任务绑定点序、周期及分发投影不可原位改写。采集点组固定为全部可读点，分发任务由 collector_task_id 取得来源及原始周期。sampling_multiplier 为正整数，默认 1。旧周期必须整除换算，变化心跳独立保留。拒绝无法等价迁移的配置。旧版字段表仅用于读取旧库。
+以 `dev_group_member` 记录同场设备成员，候选库按启用任务的风场、组、型号展开。设备在不同组、不同 Collector 重复命中时返回设备与双方任务，拒绝整次发布。
+
+停用可重启，退役不可复活。任务绑定点序、周期及分发投影不可原位改写。采集点组固定为全部可读点，分发任务由 `collector_task_id` 取得来源及原始周期。
+
+`sampling_multiplier` 为正整数，默认 1。旧周期必须整除换算，变化心跳独立保留。拒绝无法等价迁移的配置。待转换的字段仅允许隔离离线工具读取。
 
 **统一接口基线：**公共九项 RPC 和消息语义严格遵循《Common_接口设计.md》；专用接口按本设计第 7 章定义，线协议源码唯一归属 `src/contracts/`。公共配置接口仅管理 Configuration 自身 Bootstrap，业务模块运行配置通过专用查询接口获得。
 
 ## 1.1 原始需求
 
-Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**独立于 CLI 启动、停止和重启**。自身以独立 YAML 引导：检查 SQLite 文件及 `meta_db_version` 的唯一版本记录 `wind-hub`，完成完整性校验、必要的初始建库与自身参数同步，进入 READY 后服务其他模块。其生命周期不得受 CLI 控制。CLI 仅以 gRPC 访问已运行的 Configuration。
+Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**独立于 CLI 启动、停止和重启**。
+
+自身以独立 YAML 引导：检查 SQLite 文件及 `meta_db_version` 的唯一版本记录 `wind-hub`，完成完整性校验、必要的初始建库与自身参数同步，进入 READY 后服务其他模块。
+
+其生命周期不得受 CLI 控制。CLI 仅以 gRPC 访问已运行的 Configuration。
 
 <p class="table-caption">表 1-1 原始需求索引</p>
 
@@ -359,7 +372,11 @@ Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**
 | UR-03 | SQLite 表 CRUD | 受约束的资源操作、写事务串行、幂等标识 | 原子更新源表、FK 与跨 Farm 校验、配置数据提交结果；不修改 View |
 | UR-04 | SQLite 数据库管理 | 启动、版本校验、完整性检查、备份文件导出、恢复文件导入 | 当前数据库可用性；一致性备份；恢复成功或原库继续有效 |
 
-本服务不提供配置历史版本查询、文件发布、Candidate、Deployment、Bundle、激活/回滚、自动广播、自动对账或应用层配置查询缓存。Common.ReloadConfig 仅负责本服务自身 Bootstrap，不触发业务数据库修改或下游服务 Reload。保留数据库应用标识 `wind-hub`、全局业务 View 摘要 `config_hash`、协议等独立业务语义版本（不含已废止的 pt_table.version）。
+本服务不提供配置历史版本查询、文件发布、Candidate、Deployment、Bundle、激活/回滚、自动广播、自动对账或应用层配置查询缓存。
+
+Common.ReloadConfig 仅负责本服务自身 Bootstrap，不触发业务数据库修改或下游服务 Reload。
+
+保留数据库应用标识 `wind-hub`、全局业务 View 摘要 `config_hash`、协议等独立业务语义版本（不含已废止的 `pt_table.version`）。
 
 ### 1.1.1 UR-01 公共服务与健康管理
 
@@ -389,17 +406,27 @@ flowchart TD
 
 #### 1.1.1.3 业务规则
 
-健康只按真实 DB 及 gRPC 能力判定；不得因进程存在而宣称 READY。UR-01 的 gRPC 服务需求统一包含 `CommonService` 九项接口（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`、`Watch`）及 ConfigurationService 专属 RPC，其中 `GetConfig` 返回最后成功加载的本服务引导配置（类型化载荷及版本摘要），不得将 SQLite 业务源表或候选修改冒充为本服务生效配置。`ReloadConfig` 仅管理自身已生效的 Bootstrap：无变化为 `RELOAD_UNCHANGED`，验证并安全应用自身参数为 `RELOAD_APPLIED`，错误为 `RELOAD_FAILED` 并保留旧值，变更 SQLite 路径或监听等不可热更资源为 `RELOAD_RESTART_REQUIRED`。不执行业务数据库 CRUD/Restore，不管理其他 Service 的 Reload。`Watch` 必须支持 `service.status`，模块业务 Topic 可选。Configuration 不广播业务配置变化，也不负责 Reload 下游模块。
+健康只按真实 DB 及 gRPC 能力判定；不得因进程存在而宣称 READY。UR-01 的 gRPC 服务需求统一包含 `CommonService` 九项接口（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`、`Watch`）及 ConfigurationService 专属 RPC，其中 `GetConfig` 返回最后成功加载的本服务引导配置（类型化载荷及版本摘要），不得将 SQLite 业务源表或候选修改冒充为本服务生效配置。
 
-**Common 适用性规则：**所有九项 Common RPC 采用统一入口和公共消息契约。对本模块没有业务意义、且 Common 允许不适用的可选能力，RPC 应明确返回 gRPC `UNIMPLEMENTED`（验收状态写作 `NOT_IMPLEMENTED`），并在 `GetCapabilities` 中如实声明不支持；不得以空列表、零指标或虚构数据冒充能力。基本身份、状态、已生效配置与配置生命周期等本模块必需能力不得以不适用为由省略。功能已实现而当前无数据时应返回合法空结果，不得误报 `UNIMPLEMENTED`。数据库运行状态及真正依赖仍按本服务规则报告。
+`ReloadConfig` 仅管理自身已生效的 Bootstrap：无变化为 `RELOAD_UNCHANGED`，验证并安全应用自身参数为 `RELOAD_APPLIED`，错误为 `RELOAD_FAILED` 并保留旧值，变更 SQLite 路径或监听等不可热更资源为 `RELOAD_RESTART_REQUIRED`。
+
+不执行业务数据库 CRUD/Restore，不管理其他 Service 的 Reload。`Watch` 必须支持 `service.status`，模块业务 Topic 可选。
+
+Configuration 不广播业务配置变化，也不负责 Reload 下游模块。
+
+**Common 适用性规则：**所有九项 Common RPC 采用统一入口和公共消息契约。对本模块没有业务意义、且 Common 允许不适用的可选能力，RPC 应明确返回 gRPC `UNIMPLEMENTED`（验收状态写作 `NOT_IMPLEMENTED`），并在 `GetCapabilities` 中如实声明不支持；
+
+不得以空列表、零指标或虚构数据冒充能力。基本身份、状态、已生效配置与配置生命周期等本模块必需能力不得以不适用为由省略。功能已实现而当前无数据时应返回合法空结果，不得误报 `UNIMPLEMENTED`。数据库运行状态及真正依赖仍按本服务规则报告。
 
 #### 1.1.1.4 关键约束
 
-健康状态必须基于实际数据库完整性、权限及依赖信息；查询无写业务配置副作用。自身 Bootstrap 的 `hostname` 必须严格为 `configuration`，`bind_host` 仅用于服务监听，不能作为客户端连接地址；默认 TCP 端口为 `50051`，若改变端口，部署方必须同步更新服务与全部客户端。配置地址在数据库配置读取之前可得，禁止硬编码配置服务 IP 或以 DB View 作为 Bootstrap 地址来源。
+健康状态必须基于实际数据库完整性、权限及依赖信息；查询无写业务配置副作用。自身 Bootstrap 的 `hostname` 必须严格为 `configuration`，`bind_host` 仅用于服务监听，不能作为客户端连接地址；
+
+默认 TCP 端口为 `50051`，若改变端口，部署方必须同步更新服务与全部客户端。配置地址在数据库配置读取之前可得，禁止硬编码配置服务 IP 或以 DB View 作为 Bootstrap 地址来源。
 
 #### 1.1.1.5 可配置参数
 
-独立引导 YAML、SQLite 路径、WIND_HUB_CONFIGURATION_ADMIN_TOKEN；不新增业务持久参数。
+独立引导 YAML、SQLite 路径、`WIND_HUB_CONFIGURATION_ADMIN_TOKEN`；不新增业务持久参数。
 
 #### 1.1.1.6 异常及处理
 
@@ -423,7 +450,7 @@ flowchart TD
 | 请求方及目标 | 业务模块或 CLI、Configuration 查询服务 |
 | 触发方式 | 业务服务冷启动、CLI 资源查询 |
 | 输入 | Service 身份、View 类型、过滤及分页 |
-| 业务输出及反馈 | 同一 SQLite 快照中的当前 Service/Task/Instance/PointTable、全局 config_hash |
+| 业务输出及反馈 | 同一 SQLite 快照中的当前 Service/Task/Instance/PointTable、全局 `config_hash` |
 
 #### 1.1.2.2 业务流程
 
@@ -445,18 +472,23 @@ flowchart TD
 
 #### 1.1.2.3 业务规则
 
-GetServiceRuntimeConfig 一次读取完整有效配置闭包；只读 View 不开放任意 SQL；所有关联来自同一事务，Hash 由确定性内容生成。GetViewSchema 枚举可公开的正式业务 View 及字段元信息；GetResource/ListResources 仅对这些 View 执行受控键查询、字段白名单过滤与有界分页。元信息查询只读且不修改全局 config_hash；不允许直接查询 SQLite 源表 Schema 或执行客户端自定义 SQL。
+GetServiceRuntimeConfig 一次读取完整有效配置闭包；只读 View 不开放任意 SQL；所有关联来自同一事务，Hash 由确定性内容生成。
+
+GetViewSchema 枚举可公开的正式业务 View 及字段元信息；GetResource/ListResources 仅对这些 View 执行受控键查询、字段白名单过滤与有界分页。
+
+元信息查询只读且不修改全局 `config_hash`；不允许直接查询 SQLite 源表 Schema 或执行客户端自定义 SQL。
 
 #### 1.1.2.4 关键约束
 
-View Schema 发现与 View 数据查询均要求管理员 Bearer，且不授予源表写入权；无 View 参数仅表示列出可查询 View 的概要，有指定 View 时返回字段元信息、可过滤/排序字段及可判定的逻辑唯一键。View 自身无主键时不得把源表 PK 冒充 View PK。未知或未授权 View、非法字段、无效分页 Token、Schema 不完整均必须显式拒绝；不能返回残缺 Schema 冒充成功。
+View Schema 发现与 View 数据查询均要求管理员 Bearer，且不授予源表写入权；无 View 参数仅表示列出可查询 View 的概要，有指定 View 时返回字段元信息、可过滤/排序字段及可判定的逻辑唯一键。
 
+View 自身无主键时不得把源表 PK 冒充 View PK。未知或未授权 View、非法字段、无效分页 Token、Schema 不完整均必须显式拒绝；不能返回残缺 Schema 冒充成功。
 
 配置闭包必须在单事务中完整且一致；Configuration 不建立应用层配置查询缓存。
 
 #### 1.1.2.5 可配置参数
 
-service_type、service_id、View 过滤及分页均为请求参数，不是持久参数；全局 config_hash 为同一事务输出，不用于历史版本选择。
+`service_type`、`service_id`、View 过滤及分页均为请求参数，不是持久参数；全局 `config_hash` 为同一事务输出，不用于历史版本选择。
 
 #### 1.1.2.6 异常及处理
 
@@ -480,7 +512,7 @@ service_type、service_id、View 过滤及分页均为请求参数，不是持�
 | 请求方及目标 | CLI 管理员、Configuration 单 Writer |
 | 触发方式 | 受授权的资源管理客户端显式调用 UpdateResources；CLI 的正式运维配置维护只使用整库 Restore |
 | 输入 | 受控 Create/Update/Delete/SetEnabled；资源及字段约束 |
-| 业务输出及反馈 | 全部原子提交后的全局 config_hash 或校验/写事务错误 |
+| 业务输出及反馈 | 全部原子提交后的全局 `config_hash` 或校验/写事务错误 |
 
 #### 1.1.3.2 业务流程
 
@@ -553,7 +585,7 @@ flowchart TD
 
 #### 1.1.4.5 可配置参数
 
-数据库路径来自 Configuration 独立引导，meta_db_version.version 固定为 `wind-hub`；导入文件大小、SHA-256 是单次请求校验信息，不建立定时备份或恢复参数。
+数据库路径来自 Configuration 独立引导，`meta_db_version.version` 固定为 `wind-hub`；导入文件大小、SHA-256 是单次请求校验信息，不建立定时备份或恢复参数。
 
 #### 1.1.4.6 异常及处理
 
@@ -577,29 +609,24 @@ flowchart TD
 7. **缓存**：Configuration 不建立应用层配置查询缓存。SQLite 页缓存由引擎自行管理，不提供额外 Reload。运行中的其他业务 Service 仍保留自己已生效的内存配置，只有 CLI 或授权 Web Server 显式调用它们的 Reload 才更新。
 8. **权限与资源**：GetServiceRuntimeConfig、GetDatabaseInfo、CheckDatabase 供业务运行配置/健康查询；GetViewSchema、GetSourceResource、ListSourceResources、GetResource、ListResources、UpdateResources、ExportDatabase、RestoreDatabase 均为管理接口，必须携带独立 Configuration 管理员 Bearer Token（环境变量 `WIND_HUB_CONFIGURATION_ADMIN_TOKEN`，不少于 32 个可打印 ASCII 字符）。服务启动时缺失或无效则拒绝启动；缺失、重复或错误 Authorization 返回 UNAUTHENTICATED，不执行读写、导出或恢复。仅 CLI 和授权 Web Server 管理适配器持有管理凭据，业务服务不得持有。管理 gRPC 只在可信受控 Bridge 网络暴露，不映射公网；RPC 大小、并发、分页、超时与文件校验仍保持显式边界。
 
-
 ## 1.2 功能需求
-
-<p class="table-caption">表 1-10 功能需求</p>
 
 以下条目从 3.1 原始需求归纳，不独立新增业务功能。
 
-<p class="table-caption">表 1-11 功能需求约束与验收</p>
+<p class="table-caption">表 1-10 功能需求约束与验收</p>
 
 | 分类 | ID | 可验证要求 | 来源 UR |
 |---|---|---|---|
 | 功能 FR | CFG-FR-01 | 公共身份、能力、健康和诊断与真实数据库状态一致 | UR-01 |
-| 功能 FR | CFG-FR-02 | 单个 SQLite 读事务返回完整类型化服务配置与一致的全局 config_hash；受控 View Schema 及数据查询可判定 | UR-02 |
+| 功能 FR | CFG-FR-02 | 单个 SQLite 读事务返回完整类型化服务配置与一致的全局 `config_hash`；受控 View Schema 及数据查询可判定 | UR-02 |
 | 功能 FR | CFG-FR-03 | 受控源表 CRUD 原子提交，失败无半更新 | UR-03 |
 | 功能 FR | CFG-FR-04 | 数据库检查、Backup API 导出及隔离恢复可验证 | UR-04 |
 
 ## 1.3 性能需求
 
-<p class="table-caption">表 1-12 性能需求</p>
-
 以下条目从 3.1 原始需求归纳，不独立新增业务功能。
 
-<p class="table-caption">表 1-13 性能需求约束与验收</p>
+<p class="table-caption">表 1-11 性能需求约束与验收</p>
 
 | 分类 | ID | 可验证要求 | 来源 UR |
 |---|---|---|---|
@@ -607,11 +634,9 @@ flowchart TD
 
 ## 1.4 可靠性需求
 
-<p class="table-caption">表 1-14 可靠性需求</p>
-
 以下条目从 3.1 原始需求归纳，不独立新增业务功能。
 
-<p class="table-caption">表 1-15 可靠性需求约束与验收</p>
+<p class="table-caption">表 1-12 可靠性需求约束与验收</p>
 
 | 分类 | ID | 可验证要求 | 来源 UR |
 |---|---|---|---|
@@ -620,11 +645,9 @@ flowchart TD
 
 ## 1.5 安全需求
 
-<p class="table-caption">表 1-16 安全需求</p>
-
 以下条目从 3.1 原始需求归纳，不独立新增业务功能。
 
-<p class="table-caption">表 1-17 安全需求约束与验收</p>
+<p class="table-caption">表 1-13 安全需求约束与验收</p>
 
 | 分类 | ID | 可验证要求 | 来源 UR |
 |---|---|---|---|
@@ -633,20 +656,18 @@ flowchart TD
 
 ## 1.6 横切能力需求
 
-<p class="table-caption">表 1-18 横切能力需求</p>
-
 以下条目从 3.1 原始需求归纳，不独立新增业务功能。
 
-<p class="table-caption">表 1-19 横切能力需求约束与验收</p>
+<p class="table-caption">表 1-14 横切能力需求约束与验收</p>
 
 | 分类 | ID | 可验证要求 | 来源 UR |
 |---|---|---|---|
-| 横切 CR | CFG-CR-01 | 公共接口遵守 Common v1_9，状态和诊断可追溯 | UR-01 |
+| 横切 CR | CFG-CR-01 | 公共接口遵守 Common 公共契约，状态和诊断可追溯 | UR-01 |
 | 横切 CR | CFG-CR-02 | 配置提交与业务服务应用解耦，只有外部显式 Reload | UR-02～04 |
 
 ## 1.7 总—分一致性检查
 
-<p class="table-caption">表 1-20 需求总—分双向追溯</p>
+<p class="table-caption">表 1-15 需求总—分双向追溯</p>
 
 | 原始需求 | 功能 FR | 性能 PR | 可靠性 RR | 安全 SR | 横切 CR |
 |---|---|---|---|---|---|
@@ -661,28 +682,30 @@ flowchart TD
 
 # 2. 用例视图
 
-**设备控制任务。** 每个任务直接绑定同场 Commander 和设备。control_points 为非空点名到 continuous（连续设定）或 discrete（离散操作）的 JSON 对象，停用任务允许空对象。启用时逐项核对设备点表、协议可写性与权限，拒绝重复授权、越权与跨场。ADS 只接受明确列出的有效符号。旧库仅在副本迁移，从合法同设备映射提取授权，无依据的任务停用，校验外键和数据后发布。运行期不兼容旧结构，不自动沿用旧启停意图。
+**设备控制任务。** 每个任务直接绑定同场 Commander 和设备。`control_points` 为非空点名到 continuous（连续设定）或 discrete（离散操作）的 JSON 对象，停用任务允许空对象。
+
+启用时逐项核对设备点表、协议可写性与权限，拒绝重复授权、越权与跨场。ADS 只接受明确列出的有效符号。旧库仅在副本迁移，从合法同设备映射提取授权，无依据的任务停用，校验外键和数据后发布。运行期不兼容旧结构，不自动沿用旧启停意图。
 
 自动反馈须有独立可读点、与命令一致的业务单位、有效时窗、唯一分发和审批摘要。仿真验证的绑定不得冒充现场签署。源点确定后按量纲提供可选输出单位，源名与目标名独立保存。
 
-**本阶段验收约定**
+**验收约定**
 
 按风场、设备成员与型号检查全部启用来源，跨服务冲突拒绝整次写入并保持旧快照。恢复前分别核对当前库、候选副本与发行结构中的关键任务保护，拒绝缺失或替换的触发器。检查完整性、外键和冻结引用，验证失败不得替换原件。当前结构的备份恢复和历史任务解释继续必测。
 
 ## 2.1 系统上下文图
 
-**控制与恢复约束。** 反馈观察默认 500 ms，在 Commander 启动时读取 WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS，非法值拒绝启动。点表新鲜度和操作授权独立校验。可写目标要求物理地址唯一。监视开关由有效的独立反馈绑定决定。
+**控制与恢复约束。** 反馈观察默认 500 ms，在 Commander 启动时读取 `WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS`，非法值拒绝启动。点表新鲜度和操作授权独立校验。可写目标要求物理地址唯一。监视开关由有效的独立反馈绑定决定。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A["E1 管理员、CLI 与 Web Server"] -->|"F01 查询、维护、备份恢复"| C(["P0 Configuration"])
-    C -->|"F02 管理结果、文件及错误"| A
-    B["E2 业务 Service"] -->|"F03 Common/运行配置请求"| C
-    C -->|"F04 状态/完整 DTO/全局 Hash"| B
+flowchart LR
+    A["E1 管理员、CLI<br/>与 Web Server"] -->|"F01 查询、维护、<br/>备份恢复"| C(["P0 Configuration"])
+    C -->|"F02 管理结果、<br/>文件及错误"| A
+    B["E2 业务 Service"] -->|"F03 Common/<br/>运行配置请求"| C
+    C -->|"F04 状态/完整<br/>DTO/全局 Hash"| B
     H["E3 Docker/独立运维"] -->|"F05 启动/退出"| C
-    Y[("D3 外部 Bootstrap 配置/凭据")] -->|"F06 引导"| C
-    C <-->|"F07 SQLite 数据和文件"| DB[("D4 SQLite 业务数据库")]
+    Y[("D3 外部<br/>Bootstrap 配置/<br/>凭据")] -->|"F06 引导"| C
+    C <-->|"F07 SQLite<br/>数据和文件"| DB[("D4 SQLite 业务数<br/>据库")]
 ```
 
 <p class="figure-caption">图 2-1 Configuration Level 0 上下文图</p>
@@ -710,11 +733,11 @@ flowchart TD
 | `CFG-UC-03` | 原子维护配置资源 | UR-03、UR-02 | 具备管理授权的 CLI | `CFG-SC-03-N`、`CFG-SC-03-E01`、`CFG-SC-03-E02`、`CFG-SC-03-E03` |
 | `CFG-UC-04` | 检查、备份与安全恢复 SQLite | UR-04、UR-01 | 管理员、独立部署运维 | `CFG-SC-04-N`、`CFG-SC-04-E01`、`CFG-SC-04-E02`、`CFG-SC-04-E03`、`CFG-SC-04-E04` |
 
-
-
 ### 2.2.1 UC-01 Configuration 启动、状态与健康管理（CFG-UC-01）
 
-**完整用例定义：**参与者：独立部署运维、监控客户端。触发：冷启动、状态查询及本进程 Bootstrap Reload。前置：合法独立 YAML、SQLite 与有效权限。流程：校验版本/完整性→注册 Common 与专用 RPC→查询真实健康及生效引导配置。异常与恢复：坏库不得 READY、无权不得读取管理数据；排除故障后重启或安全 Reload 并对照实际数据库校验状态。
+**完整用例定义：**参与者：独立部署运维、监控客户端。触发：冷启动、状态查询及本进程 Bootstrap Reload。前置：合法独立 YAML、SQLite 与有效权限。
+
+流程：校验版本/完整性→注册 Common 与专用 RPC→查询真实健康及生效引导配置。异常与恢复：坏库不得 READY、无权不得读取管理数据；排除故障后重启或安全 Reload 并对照实际数据库校验状态。
 
 **完整流程：** 校验独立 YAML 与固定 hostname → 核对 SQLite 版本及完整性 → 注册 Common → 通过管理网络 DNS 验证对外可达性 → 查询实际状态。异常分支通过下表定义；每项均需保留独立可观察证据。
 
@@ -730,9 +753,13 @@ flowchart TD
 
 ### 2.2.2 UC-02 查询当前完整业务配置（CFG-UC-02）
 
-**完整用例定义：**参与者：业务 Service、管理员客户端。触发：业务冷启动/显式 Reload、View Schema/数据查询。前置：数据库 READY，Service 身份与访问范围合法。流程：一次一致性事务装配目标 DTO 和全部 View Hash、整体返回；View 查询只使用白名单和受控分页。异常与恢复：非法身份、跨 Farm、悬空引用或非法 View 必须拒绝而无部分配置；修复后重新请求并独立复算 Hash。
+**完整用例定义：**参与者：业务 Service、管理员客户端。触发：业务冷启动/显式 Reload、View Schema/数据查询。
 
-**完整流程：** 核验服务身份与访问范围 → 开启同一读事务 → 装配 Service/Farm/Task/PointTable → 返回 全局 config_hash。异常分支通过下表定义；每项均需保留独立可观察证据。
+前置：数据库 READY，Service 身份与访问范围合法。流程：一次一致性事务装配目标 DTO 和全部 View Hash、整体返回；
+
+View 查询只使用白名单和受控分页。异常与恢复：非法身份、跨 Farm、悬空引用或非法 View 必须拒绝而无部分配置；修复后重新请求并独立复算 Hash。
+
+**完整流程：** 核验服务身份与访问范围 → 开启同一读事务 → 装配 Service/Farm/Task/PointTable → 返回 全局 `config_hash`。异常分支通过下表定义；每项均需保留独立可观察证据。
 
 <p class="table-caption">表 2-4 CFG-UC-02 的业务场景与验收</p>
 
@@ -746,7 +773,11 @@ flowchart TD
 
 ### 2.2.3 UC-03 原子维护配置资源（CFG-UC-03）
 
-**完整用例定义：**参与者：正式管理客户端；CLI 标准运维维护仍只使用整库 Restore。触发：显式 UpdateResources。前置：管理员授权、白名单字段、单 Writer 有效。流程：单事务校验/写入/提交→从正式 View 内容得到全局 Hash。异常与恢复：FK、跨 Farm、写锁与 I/O 故障整笔回滚；恢复条件满足后客户端显式重新提交，核查数据库及业务服务旧生效配置。
+**完整用例定义：**参与者：正式管理客户端；CLI 标准运维维护仍只使用整库 Restore。触发：显式 UpdateResources。
+
+前置：管理员授权、白名单字段、单 Writer 有效。流程：单事务校验/写入/提交→从正式 View 内容得到全局 Hash。
+
+异常与恢复：FK、跨 Farm、写锁与 I/O 故障整笔回滚；恢复条件满足后客户端显式重新提交，核查数据库及业务服务旧生效配置。
 
 **完整流程：** 管理员鉴权 → 资源/字段白名单及一致性约束 → 单一 SQLite 写事务 → 原子提交。异常分支通过下表定义；每项均需保留独立可观察证据。
 
@@ -761,7 +792,9 @@ flowchart TD
 
 ### 2.2.4 UC-04 检查、备份与安全恢复 SQLite（CFG-UC-04）
 
-**完整用例定义：**参与者：管理员及独立部署运维。触发：数据库检查、备份、恢复。前置：合法管理身份、已有运行库、备份文件大小和 SHA-256 可验证。流程：检查完整性与版本→SQLite Backup API 导出或隔离验证导入→安全切换并重开连接→回报状态。异常与恢复：校验失败不得替换原库，文件切换失败回退并复核旧库；无可验证库不 READY，禁止隐式 Reload 下游。
+**完整用例定义：**参与者：管理员及独立部署运维。触发：数据库检查、备份、恢复。前置：合法管理身份、已有运行库、备份文件大小和 SHA-256 可验证。
+
+流程：检查完整性与版本→SQLite Backup API 导出或隔离验证导入→安全切换并重开连接→回报状态。异常与恢复：校验失败不得替换原库，文件切换失败回退并复核旧库；无可验证库不 READY，禁止隐式 Reload 下游。
 
 **完整流程：** 检查版本与一致性 → SQLite Backup API 导出或隔离导入 → 验证/受控切换 → 重开连接并反馈。异常分支通过下表定义；每项均需保留独立可观察证据。
 
@@ -772,7 +805,7 @@ flowchart TD
 | `CFG-SC-04-N` | 合法在线数据库及合法备份文件 | 备份可校验，恢复后新库完整，不自动通知业务服务 |
 | `CFG-SC-04-E01` | 版本缺失、多行或不兼容 | 保持不就绪，禁止无依据迁移 |
 | `CFG-SC-04-E02` | 导入文件截断、哈希不符或 FK 检查失败 | 拒绝恢复并保护当前数据库 |
-| `CFG-SC-04-E03` | 文件替换/重开连接 I/O 失败 | 回退到旧库或明确 NOT_READY；不伪报成功 |
+| `CFG-SC-04-E03` | 文件替换/重开连接 I/O 失败 | 回退到旧库或明确 `NOT_READY`；不伪报成功 |
 | `CFG-SC-04-E04` | 未授权导出或恢复 | 拒绝，零文件输出或持久副作用 |
 
 ## 2.3 关键业务交互
@@ -784,18 +817,18 @@ sequenceDiagram
     participant CFG as Configuration
     participant DB as SQLite
     actor A as 管理员 CLI
-    U->>CFG: GetServiceRuntimeConfig(service_id)
-    CFG->>DB: 同一读事务读取全部正式 View 及目标服务配置
+    U->>CFG: GetServiceRuntimeConfig<br/>(service_id)
+    CFG->>DB: 同一读事务读取全部<br/>正式 View 及目标服<br/>务配置
     DB-->>CFG: 一致配置快照
-    CFG-->>U: 类型化 DTO + 全局 config_hash
-    A->>CFG: RestoreDatabase(合法文件)
-    CFG->>DB: 隔离校验、暂停访问、安全切换
+    CFG-->>U: 类型化 DTO + 全局<br/>config_hash
+    A->>CFG: RestoreDatabase(合<br/>法文件)
+    CFG->>DB: 隔离校验、暂停访问、<br/>安全切换
     alt 恢复成功
        DB-->>CFG: 新库一致可读
        CFG-->>A: 数据库恢复成功
-       Note over U,CFG: 业务 Service 不自动 Reload，其已应用 Hash 不变
+       Note over U,CFG: 业务 Service<br/>不自动 Reload，<br/>其已应用 Hash 不变
     else 恢复失败
-       DB-->>CFG: 保留/回退原库或声明不可用
+       DB-->>CFG: 保留/回退原库或声<br/>明不可用
        CFG-->>A: 显式失败
     end
 ```
@@ -837,31 +870,39 @@ P1～P7 是逻辑组件，不等同进程、线程或协程。SQLite 物理 Sche
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A["E1 管理员、CLI 与 Web Server"] -->|"F01 View 查询"| P4(["P4 ViewQuery"])
-    A -->|"F01 资源 CRUD"| P5(["P5 ResourceEditor"])
-    A -->|"F01 DB 管理"| P6(["P6 DatabaseManager"])
+flowchart LR
+P7(["P7 Sqlite<br/>Repository"])
+    A["E1 管理员、CLI<br/>与 Web Server"] -->|"F01 View 查询"| P4(["P4 ViewQuery"])
+    A -->|"F01 资源 CRUD"| P5(["P5 Resource<br/>Editor"])
+    A -->|"F01 DB 管理"| P6(["P6 Database<br/>Manager"])
     P4 -->|"F02 Schema/资源"| A
     P5 -->|"F02 更新结果"| A
     P6 -->|"F02 文件/恢复结果"| A
-    B["E2 业务 Service"] -->|"F03 公共请求/运行配置"| P2(["P2 CommonHandler"])
-    P2 -->|"F04 状态/公共响应"| B
-    P2 --> P3(["P3 RuntimeConfigAssembler"])
-    P3 -->|"F04 DTO/Hash"| B
-    H["E3 独立 Docker/运维"] -->|"F05"| P1(["P1 LifecycleBootstrap"])
-    Y[("D3 外部 Bootstrap 配置/凭据")] -->|"F06"| P1
-    P1 --> D1[("D1 已生效 Bootstrap")]
-    P2 --> D1
-    P1 --> P7(["P7 SqliteRepository"])
-    P3 --> P7
     P4 --> P7
     P5 --> P7
     P6 --> P7
     P7 --> D2[("D2 事务及连接")]
-    P7 <-->|"F07"| DB[("D4 SQLite 业务数据库")]
+    P7 <-->|"F07"| DB[("D4 SQLite 业务数<br/>据库")]
 ```
 
-<p class="figure-caption">图 3-1 Configuration Level 1 DFD</p>
+<p class="figure-caption">图 3-1 Configuration Level 1 DFD · 管理请求与数据库访问</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    B["E2 业务 Service"] -->|"F03 公共请求/运行配置"| P2(["P2 CommonHandler"])
+    P2 --> D1
+    P2 --> P3(["P3 RuntimeConfigAssembler"])
+    P3 --> P7
+    H["E3 独立 Docker/运维"] -->|"F05"| P1(["P1 LifecycleBootstrap"])
+    Y[("D3 外部 Bootstrap 配置/凭据")] -->|"F06"| P1
+    P1 --> D1[("D1 已生效 Bootstrap")]
+    P2 -->|"F04 状态/公共响应"| B
+    P1 --> P7(["P7 SqliteRepository"])
+    P3 -->|"F04 DTO/Hash"| B
+```
+
+<p class="figure-caption">图 3-2 Configuration Level 1 DFD · 引导与业务服务读取</p>
 
 <p class="table-caption">表 3-1 Configuration Level 1 组件的输入、输出、职责、持有状态及边界</p>
 
@@ -869,7 +910,7 @@ flowchart TD
 |---|---|---|---|---|---|
 | P1 LifecycleBootstrap | 独立部署 Bootstrap、启动和退出请求 | 已校验 Bootstrap、就绪结果 | 引导服务依赖、装配本机资源 | 活动 Bootstrap 与自身生命周期 | 不代替 CLI 启停其他业务 Service |
 | P2 CommonHandler | Common 九项请求、活动 Bootstrap | 状态、配置与诊断响应 | 本服务公共接口和配置安全重载 | 自身公共接口观测快照 | 不触发其他业务 Service Reload |
-| P3 RuntimeConfigAssembler | Service ID、业务 View 一致性快照 | 完整 DTO、全局 config_hash | 同事务的类型化配置装配与交叉引用校验 | 单请求只读快照 | 不返回半份配置、不保存模块私有 Hash |
+| P3 RuntimeConfigAssembler | Service ID、业务 View 一致性快照 | 完整 DTO、全局 `config_hash` | 同事务的类型化配置装配与交叉引用校验 | 单请求只读快照 | 不返回半份配置、不保存模块私有 Hash |
 | P4 ViewQuery | 授权查询、ViewType、白名单字段 | View 数据及 Schema | 受控业务 View 发现、查询与分页 | 单请求查询上下文 | 不暴露源表任意 SQL 或 DDL |
 | P5 ResourceEditor | 授权变更、资源键和字段 | 原子事务结果、当前 Hash | 源表合法性、外键及跨 Farm 约束 | 单个写事务 | 不直接写 View、不实行过时 revision CAS |
 | P6 DatabaseManager | 管理员检查、导出、恢复请求 | 检查结果、完整备份、恢复裁决 | 一致性备份及隔离验证替换 | 运维操作及安全切换状态 | 失败保留原库，不隐式 Reload 业务服务 |
@@ -924,14 +965,14 @@ classDiagram
     RuntimeConfig --> TaskConfig : includes
 ```
 
-<p class="figure-caption">图 3-2 Configuration 领域对象关系</p>
+<p class="figure-caption">图 3-3 Configuration 领域对象关系</p>
 
 <p class="table-caption">表 3-4 领域数据所有权及不变量</p>
 
 | 领域对象 | 权威/装配方 | 不变量 |
 |---|---|---|
 | Farm、ServiceConfig、TaskConfig、Device | SQLite 规范化源表 | 跨 Farm 引用合法；enabled 不等于实际运行状态 |
-| RuntimeConfig | P3 同一 SQLite 事务组装 | 完整业务关联和全局 config_hash |
+| RuntimeConfig | P3 同一 SQLite 事务组装 | 完整业务关联和全局 `config_hash` |
 | ViewSchema | P4 正式 View 元数据白名单 | 不伪造 View 物理主键；查询不改变 Hash |
 | Bootstrap | P1 自身配置 | 不替代 SQLite 业务配置 |
 
@@ -943,9 +984,9 @@ classDiagram
 %%{init: {"state": {"useMaxWidth": true}}}%%
 stateDiagram-v2
     [*] --> AVAILABLE
-    AVAILABLE --> VALIDATING: 管理员 Restore 请求
+    AVAILABLE --> VALIDATING: 管理员<br/>Restore 请求
     VALIDATING --> AVAILABLE: 预校验拒绝
-    VALIDATING --> QUIESCING: 文件/Schema/完整性合格
+    VALIDATING --> QUIESCING: 文件/Schema/<br/>完整性合格
     QUIESCING --> SWITCHING: 安全排空访问
     SWITCHING --> AVAILABLE: 新库验证通过
     SWITCHING --> ROLLBACK: 切换或重开失败
@@ -953,7 +994,7 @@ stateDiagram-v2
     ROLLBACK --> UNAVAILABLE: 无有效库
 ```
 
-<p class="figure-caption">图 3-3 SQLite 恢复业务状态机</p>
+<p class="figure-caption">图 3-4 SQLite 恢复业务状态机</p>
 
 <p class="table-caption">表 3-5 业务状态与转换安全条件</p>
 
@@ -989,7 +1030,7 @@ flowchart TD
     E --> F
 ```
 
-<p class="figure-caption">图 3-4 错误归类与传播</p>
+<p class="figure-caption">图 3-5 错误归类与传播</p>
 
 ## 3.5 组件协作
 
@@ -1001,15 +1042,23 @@ sequenceDiagram
     participant P3 as RuntimeConfigAssembler
     participant P7 as SqliteRepository
     participant DB as SQLite
-    actor A as 管理员 CLI
-    participant P6 as DatabaseManager
     B->>P2: 获取服务运行配置
     P2->>P3: 类型及 Service ID
     P3->>P7: 开始单一只读事务
-    P7->>DB: 读取相关 DTO 与全部正式 View
+    P7->>DB: 读取相关 DTO<br/>与全部正式 View
     DB-->>P7: 同一快照
     P7-->>P3: 完整闭包及 Hash
     P3-->>B: DTO + config_hash
+```
+
+<p class="figure-caption">图 3-6 读取与 Restore 的逻辑协作 · 只读查询</p>
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+    participant P7 as SqliteRepository
+    actor A as 管理员 CLI
+    participant P6 as DatabaseManager
     A->>P6: RestoreDatabase 文件
     P6->>P7: 校验并安全替换
     alt 新库有效
@@ -1021,7 +1070,7 @@ sequenceDiagram
     end
 ```
 
-<p class="figure-caption">图 3-5 读取与 Restore 的逻辑协作</p>
+<p class="figure-caption">图 3-7 读取与 Restore 的逻辑协作 · 恢复事务</p>
 
 <p class="table-caption">表 3-7 逻辑协作与用例关联</p>
 
@@ -1038,21 +1087,20 @@ sequenceDiagram
 
 ## 4.1 模块生命周期状态机
 
-
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
 stateDiagram-v2
     [*] --> STARTING: 独立进程启动
-    STARTING --> READY: Bootstrap、数据库与 RPC 均有效
-    STARTING --> FAILED: 启动参数、Schema 或资源不可用
-    READY --> RESTORING: 已授权 Restore 并完成预校验
-    RESTORING --> READY: 成功替换或失败后原库可用
-    RESTORING --> FAILED: 原库与恢复库均不可验证
+    STARTING --> READY: Bootstrap、<br/>数据库与 RPC<br/>均有效
+    STARTING --> FAILED: 启动参数、<br/>Schema 或资源<br/>不可用
+    READY --> RESTORING: 已授权 Restore<br/>并完成预校验
+    RESTORING --> READY: 成功替换或失败<br/>后原库可用
+    RESTORING --> FAILED: 原库与恢复库均<br/>不可验证
     READY --> STOPPING: 收到退出信号
-    FAILED --> STOPPING: 清理或收到退出信号
-    RESTORING --> STOPPING: 停机请求，先完成安全收敛
-    STARTING --> STOPPING: 启动中收到退出信号
-    STOPPING --> STOPPED: 请求排空与资源关闭完成
+    FAILED --> STOPPING: 清理或收到退出<br/>信号
+    RESTORING --> STOPPING: 停机请求，先完<br/>成安全收敛
+    STARTING --> STOPPING: 启动中收到退出<br/>信号
+    STOPPING --> STOPPED: 请求排空与资源<br/>关闭完成
     STOPPED --> [*]
 ```
 
@@ -1071,11 +1119,9 @@ stateDiagram-v2
 
 本服务没有“等待其他 Configuration Service”的状态；自身 Bootstrap 不存在或非法、当前数据库版本不兼容时不得循环伪装 READY。Restore 失败但原库仍可验证时返回 READY 并记录失败结果；无法证明任一库有效则进入 FAILED。
 
-
 ## 4.2 模块启动与关闭流程
 
 ### 4.2.1 冷启动流程
-
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1099,9 +1145,7 @@ flowchart TD
 
 启动失败不修改已存在的合法配置库结构，不绕过数据库校验；必须清理已打开连接和监听资源。业务 Service 后续通过 Configuration 获取完整配置，其启动不属于本模块启动流程。启动完成后的独立运维顺序见第 6 章。
 
-
 ### 4.2.2 退出流程
-
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1119,16 +1163,16 @@ flowchart TD
 
 对无法在有界时间内完成的事务或恢复，不得继续宣称停机成功；必须报告失败并保留可恢复的原库或新库，不允许中断后形成不可判定的活动库。退出不发出下游业务 Reload，不删除 SQLite 持久卷。控制状态与请求排空的并发所有权应与第 4 章一致。
 
-
 ## 4.3 运行时执行单元与任务映射
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     subgraph P0["P0 Configuration 进程"]
-        subgraph T0["T0 主线程"]
+        subgraph T0["主线程 T0"]
             L["P1 LifecycleCoordinator"]
             subgraph LOOP["gRPC Event Loop（按实现选型）"]
+                direction LR
                 C1["C1 Common RPC / P2"]
                 C2["C2 配置/View 查询 / P3、P4"]
                 C3["C3 CRUD / P5"]
@@ -1229,9 +1273,17 @@ flowchart TD
 
 策略参数、曲线、资源绑定、录波配额、质量、操作目标和版本依赖由 limits 按本地值判定。capability 校验风机曲线、光伏温域和有功无功写入语义。持久层读取同一快照中的单位、任务及设备归属事实，协议映射保留字段存在性，不把缺省零值当作缺失。
 
-运行配置从同一个只读事务取值。应用用例 `runtime.read_runtime` 选择服务分支，校验版本与基础设施，再按服务生成输出。持久化端只向信号规则提交标量与匹配行，`domain/services/signals.py` 判定派生运算、直接信号、审批和只读来源冲突。`capability.py` 以物理区间、策略和保留量判定容量可行性。评价字段先解码，再与 EE 共用同一份依据约束。离线校验与运行快照保持同源。
+运行配置从同一个只读事务取值。应用用例 `runtime.read_runtime` 选择服务分支，校验版本与基础设施，再按服务生成输出。
 
-变更入口先将标量、动作和键解码为本地变更，保留原键的回执顺序。应用用例按请求标识和确定性载荷摘要检查重放，写入器在单个事务内检查主键、关联、策略迁移、EM 控制配置及 EE 评价配置，计算全局 Hash，回执编码成功后才提交。在线与离线入口共用校验，离线编辑无需启动 RPC 服务。当前进程只缓存最近 1024 个成功请求，恢复数据库后清空。重启、淘汰或恢复后不得假定已去重，丢回执先核对权威状态。跨重启保证需另审持久台账、原子提交、保留期和迁移，当前缓存不能作为验收证据。
+持久化端只向信号规则提交标量与匹配行，`domain/services/signals.py` 判定派生运算、直接信号、审批和只读来源冲突。
+
+`capability.py` 以物理区间、策略和保留量判定容量可行性。评价字段先解码，再与 EE 共用同一份依据约束。离线校验与运行快照保持同源。
+
+变更入口先将标量、动作和键解码为本地变更，保留原键的回执顺序。应用用例按请求标识和确定性载荷摘要检查重放，写入器在单个事务内检查主键、关联、策略迁移、EM 控制配置及 EE 评价配置，计算全局 Hash，回执编码成功后才提交。
+
+在线与离线入口共用校验，离线编辑无需启动 RPC 服务。当前进程只缓存最近 1024 个成功请求，恢复数据库后清空。重启、淘汰或恢复后不得假定已去重，丢回执先核对权威状态。
+
+跨重启保证需另审持久台账、原子提交、保留期和迁移，当前缓存不能作为验收证据。
 
 配置服务采用端口与适配器。领域层定义变更约束。应用层管理请求重放与事务执行顺序。SQLite 实现持久化，RPC 接入负责消息翻译。对工作库开放稳定的离线接口，禁止调用方直接依赖服务私有方法。替换工作库不得修改原始库。
 
@@ -1330,15 +1382,37 @@ flowchart TD
 
 # 6. 物理视图（部署视图）
 
-Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 批量部署、停止或重建**。其自身 Bootstrap 的显式 `CommonService.ReloadConfig` 仅由具备授权的管理客户端按统一 RPC 调用，并不替代独立进程生命周期管理。使用与其他 wind-hub 模块同一 OCI 镜像，但启动入口 `serve configuration`，仅挂载自身独立 YAML 和 SQLite 单写者持久卷，不挂载业务配置快照。gRPC 管理接口经 windhub bridge 的服务 DNS 地址暴露给 CLI 和业务容器；不要求 NATS、Kafka、Redis、TDengine READY。
+Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 批量部署、停止或重建**。
 
-运维负责共享 bridge 网络与必要卷准备、单独的配置服务 Compose `up -d`，确认 SQLite `meta_db_version.version=现行结构` 且 Common READY；然后才允许其他业务容器冷启动。CLI `deploy up --all` 永远不包含 Configuration，业务部署 `down` 不能删除其容器/卷。Configuration 与 CLI 独立 YAML 是全系统仅有的独立模块引导文件，业务服务只有 SERVICE_ID/CONFIGURATION_ENDPOINT。
+其自身 Bootstrap 的显式 `CommonService.ReloadConfig` 仅由具备授权的管理客户端按统一 RPC 调用，并不替代独立进程生命周期管理。
+
+使用与其他 wind-hub 模块同一 OCI 镜像，但启动入口 `serve configuration`，仅挂载自身独立 YAML 和 SQLite 单写者持久卷，不挂载业务配置快照。
+
+gRPC 管理接口经 windhub bridge 的服务 DNS 地址暴露给 CLI 和业务容器；不要求 NATS、Kafka、Redis、TDengine READY。
+
+运维负责共享 bridge 网络与必要卷准备、单独的配置服务 Compose `up -d`，确认 SQLite `meta_db_version.version=现行结构` 且 Common READY；
+
+然后才允许其他业务容器冷启动。CLI `deploy up --all` 永远不包含 Configuration，业务部署 `down` 不能删除其容器/卷。
+
+Configuration 与 CLI 独立 YAML 是全系统仅有的独立模块引导文件，业务服务只有 SERVICE_ID/CONFIGURATION_ENDPOINT。
 
 ## 6.1 部署拓扑及网络依赖
 
-Configuration 的服务身份名称固定为 `configuration`，以共享 windhub 管理网络中的 DNS 名称/别名供其他 Compose Project 查询；容器名或实际 IP 可变化，但该名称在同一管理网络中必须唯一且解析到当前 Configuration 服务。非容器部署须由部署管理提供等效受控 DNS/hosts 解析，不能把 IP 硬编码到业务配置。客户端统一从 `CONFIGURATION_ENDPOINT=configuration:50051` 引导，改变监听端口必须同步变更该端口；监听 `bind_host` 不能替代对外 hostname。业务模块在冷启动及显式 Reload 时通过该逻辑地址获取配置，失联后有界超时、退避、重新解析和连接；无有效配置不可 READY，Reload 失败保留旧生效配置及 Hash。名称解析和客户端重连属于客户端与部署责任，不由 Configuration 服务代替重连。
+Configuration 的服务身份名称固定为 `configuration`，以共享 windhub 管理网络中的 DNS 名称/别名供其他 Compose Project 查询；
 
-业务 Service 的冷启动顺序：Configuration READY → 各业务 Service gRPC 获取配置 → 根据启用的 Task 初始化 NATS/Kafka/Redis/TDengine/设备等运行依赖。CLI 可以独立启动，但**不控制 Configuration 容器生命周期**；CLI 管理其他业务容器及其显式 Reload。运行期业务依赖由有效 Task 确定，不要求所有中间件都处于 READY。Command/Delivery/Storage 可靠业务状态不可因配置调整而丢弃。
+容器名或实际 IP 可变化，但该名称在同一管理网络中必须唯一且解析到当前 Configuration 服务。非容器部署须由部署管理提供等效受控 DNS/hosts 解析，不能把 IP 硬编码到业务配置。
+
+客户端统一从 `CONFIGURATION_ENDPOINT=configuration:50051` 引导，改变监听端口必须同步变更该端口；
+
+监听 `bind_host` 不能替代对外 hostname。业务模块在冷启动及显式 Reload 时通过该逻辑地址获取配置，失联后有界超时、退避、重新解析和连接；
+
+无有效配置不可 READY，Reload 失败保留旧生效配置及 Hash。名称解析和客户端重连属于客户端与部署责任，不由 Configuration 服务代替重连。
+
+业务 Service 的冷启动顺序：Configuration READY → 各业务 Service gRPC 获取配置 → 根据启用的 Task 初始化 NATS/Kafka/Redis/TDengine/设备等运行依赖。
+
+CLI 可以独立启动，但**不控制 Configuration 容器生命周期**；CLI 管理其他业务容器及其显式 Reload。
+
+运行期业务依赖由有效 Task 确定，不要求所有中间件都处于 READY。Command/Delivery/Storage 可靠业务状态不可因配置调整而丢弃。
 
 ## 6.2 配置、资源和故障域
 
@@ -1346,14 +1420,17 @@ Configuration 的服务身份名称固定为 `configuration`，以共享 windhub
 
 # 7. 对外接口与通信契约
 
-**公共接口约束：**九项 Common RPC 及消息契约以《Common_接口设计.md》为唯一依据。`GetConfig` 返回本模块实际生效的 Bootstrap 配置、Hash 和加载时刻；`ReloadConfig` 显式安全应用 Bootstrap 变更。业务数据 View 不属于 Common.GetConfig 的 Bootstrap 载荷。接口实现必须由真实 Protobuf Descriptor、服务端注册和独立验收核对。
+**公共接口约束：**九项 Common RPC 及消息契约以《Common_接口设计.md》为唯一依据。`GetConfig` 返回本模块实际生效的 Bootstrap 配置、Hash 和加载时刻；
 
+`ReloadConfig` 显式安全应用 Bootstrap 变更。业务数据 View 不属于 Common.GetConfig 的 Bootstrap 载荷。
+
+接口实现必须由真实 Protobuf Descriptor、服务端注册和独立验收核对。
 
 ## 7.1 接口分类与责任
 
 评价任务配置只定义已发布规则、对象范围、信号、分发与在线启动意图。历史操作引用已生效任务，运行队列、删除范围和试算结果均不进入配置库。
 
-公共接口以冻结的《Common_接口设计.md》为唯一规范，旧版接口定义不得覆盖已冻结 Common 及当前正式模块契约。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
+公共接口以冻结的《Common_接口设计.md》为唯一规范，模块专属定义不得覆盖公共契约。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
 
 <p class="table-caption">表 7-1 公共接口的实际实现与归属（Common RPC、Configuration 的职责与适用性）</p>
 
@@ -1369,15 +1446,25 @@ Configuration 的服务身份名称固定为 `configuration`，以共享 windhub
 | `ReloadConfig` | 仅安全加载本服务自身 Bootstrap 的变化，按公共四态返回，不触发业务库修改及下游 Reload |
 | `Watch` | 必须支持 `service.status`，载荷为公共 `GetServiceStatusResponse`；当前不增加额外配置事件 Topic，数据库修改不自动通知业务服务 |
 
-**Common 适用性规则：**所有九项 Common RPC 采用统一入口和公共消息契约。对本模块没有业务意义、且 Common 允许不适用的可选能力，RPC 应明确返回 gRPC `UNIMPLEMENTED`（验收状态写作 `NOT_IMPLEMENTED`），并在 `GetCapabilities` 中如实声明不支持；不得以空列表、零指标或虚构数据冒充能力。基本身份、状态、已生效配置与配置生命周期等本模块必需能力不得以不适用为由省略。功能已实现而当前无数据时应返回合法空结果，不得误报 `UNIMPLEMENTED`。数据库运行状态及真正依赖仍按本服务规则报告。
+**Common 适用性规则：**所有九项 Common RPC 采用统一入口和公共消息契约。对本模块没有业务意义、且 Common 允许不适用的可选能力，RPC 应明确返回 gRPC `UNIMPLEMENTED`（验收状态写作 `NOT_IMPLEMENTED`），并在 `GetCapabilities` 中如实声明不支持；
 
-Configuration 不注册旧 `ServiceConfigControl.ReloadConfig`，不建立应用层 View 配置查询缓存。`GetConfig.applied_config` 为自身最后成功生效的 `ConfigurationBootstrapConfig`（隐去管理员令牌和私有文件路径），`config_loaded_at` 为其生效时间；`GetConfig.config_hash` 与状态中的 `config_hash` 是当前正式业务 View 的权威全局 Hash，**不是** Bootstrap 的独立版本。数据库发生变化不等于其他 Service 已成功 Reload，Watch 不得在每次推送时重新计算全库 Hash。
+不得以空列表、零指标或虚构数据冒充能力。基本身份、状态、已生效配置与配置生命周期等本模块必需能力不得以不适用为由省略。功能已实现而当前无数据时应返回合法空结果，不得误报 `UNIMPLEMENTED`。数据库运行状态及真正依赖仍按本服务规则报告。
+
+Configuration 不注册旧 `ServiceConfigControl.ReloadConfig`，不建立应用层 View 配置查询缓存。
+
+`GetConfig.applied_config` 为自身最后成功生效的 `ConfigurationBootstrapConfig`（隐去管理员令牌和私有文件路径），`config_loaded_at` 为其生效时间；
+
+`GetConfig.config_hash` 与状态中的 `config_hash` 是当前正式业务 View 的权威全局 Hash，**不是** Bootstrap 的独立版本。
+
+数据库发生变化不等于其他 Service 已成功 Reload，Watch 不得在每次推送时重新计算全库 Hash。
 
 ## 7.2 专用接口契约
 
 **目标 Protobuf 线协议完整代码**
 
-以下代码为**目标设计契约**，不是对当前生产 `src/contracts/configuration.proto` 已实现状态的陈述。目标编译依赖 `contracts/energy_evaluator_config.proto` 与 `contracts/energy_manager_config.proto`，其中 `EnergyManagerRuntimeConfig` 须由 EnergyManager 契约提供；正式开发时必须连同生成绑定、服务端、调用方、测试一并变更，旧字段号按 `reserved` 保留。公共 RPC 和 `windhub.common` 消息只引用 Common v1_9，不在此重定义。
+下列 Protobuf 定义规定 Configuration 的线协议。目标编译依赖 `contracts/energy_evaluator_config.proto` 与 `contracts/energy_manager_config.proto`，其中 `EnergyManagerRuntimeConfig` 须由 EnergyManager 契约提供；
+
+实现时必须连同生成绑定、服务端、调用方、测试一并变更，禁用字段号按 `reserved` 保留。公共 RPC 和 `windhub.common` 消息只引用 Common，不在此重定义。
 
 ```protobuf
 syntax = "proto3";
@@ -1787,6 +1874,8 @@ message RuntimeCollectorTask {
   uint32 interval_ms = 5;
   bool enabled = 6;
   bool effective_enabled = 7;
+  string model_id = 8;
+  bool requires_ack = 9;
 }
 message RuntimeDeliveryTask {
   string id = 1;
@@ -1800,6 +1889,10 @@ message RuntimeDeliveryTask {
   bool enabled = 9;
   bool effective_enabled = 10;
   repeated ScalarField delivery_parameters = 11;
+  string collector_task_id = 12;
+  string model_id = 13;
+  string source_point_group = 14;
+  bool source_requires_ack = 15;
 }
 message RuntimeGatewayTask {
   string id = 1;
@@ -1818,6 +1911,7 @@ message RuntimeCommanderTask {
   string commander_id = 2;
   string device_id = 3;
   reserved 4;
+  reserved "gateway_task_id";
   map<string, string> control_points = 7;
   bool enabled = 5;
   bool effective_enabled = 6;
@@ -1849,6 +1943,11 @@ message SinkRuntimeConfig {
   repeated RuntimePointTable point_tables = 7;
   repeated RuntimeDevice devices = 8;
 }
+message StorageProjection {
+  string device_id = 1;
+  string point_group = 2;
+  string delivery_id = 3;
+}
 message StorageRuntimeConfig {
   RuntimeServiceBase service = 1;
   repeated RuntimeFarm farms = 2;
@@ -1856,6 +1955,7 @@ message StorageRuntimeConfig {
   RuntimeSinkTarget kafka = 4;
   repeated RuntimeDevice devices = 5;
   repeated RuntimePointTable point_tables = 6;
+  repeated StorageProjection projections = 7;
 }
 message CommanderRuntimeConfig {
   RuntimeServiceBase service = 1;
@@ -1863,6 +1963,7 @@ message CommanderRuntimeConfig {
   ResourceRecord service_parameters = 3;
   repeated RuntimeCommanderTask tasks = 4;
   reserved 5;
+  reserved "gateway_tasks";
   repeated RuntimeDevice devices = 6;
   repeated RuntimePointTable point_tables = 7;
 }
@@ -1903,10 +2004,15 @@ message DatabaseFileHeader {
   string sha256_hex = 2;
   string schema_version = 3;
 }
+message ConditionalRestoreHeader {
+  DatabaseFileHeader file = 1;
+  string expected_config_hash = 2;
+}
 message DatabaseChunk {
   oneof content {
     DatabaseFileHeader header = 1;
     bytes data = 2;
+    ConditionalRestoreHeader conditional_header = 3;
   }
 }
 message DatabaseRestoreResult {
@@ -1947,7 +2053,30 @@ message GetViewSchemaResponse {
   repeated ViewSchema views = 1;
 }
 
+message RecordTaskRequest {
+  string farm_id = 1;
+  string role = 2;
+  optional bool enabled = 3;
+  optional bool store = 4;
+  optional uint32 keep_days = 5;
+  optional uint32 queue_limit = 6;
+  optional uint32 capacity_bytes = 7;
+  optional uint32 ttl_seconds = 8;
+  map<string,uint32> axes = 9;
+  string expected_revision = 10;
+}
+message RecordTask {
+  RecordTaskRequest settings = 1;
+  int32 schema_id = 2;
+  int64 config_id = 3;
+  repeated string devices = 4;
+  repeated string fields = 5;
+  repeated string points = 6;
+  repeated string status_json = 7;
+}
+message RecordTaskList { repeated RecordTask tasks = 1; string revision = 2; }
 service ConfigurationService {
+  rpc RecordTasks(RecordTaskRequest) returns (RecordTaskList);
   rpc GetViewSchema(GetViewSchemaRequest) returns (GetViewSchemaResponse);
   rpc GetServiceRuntimeConfig(GetServiceRuntimeConfigRequest) returns (ServiceRuntimeConfigResponse);
   rpc GetResource(GetResourceRequest) returns (ResourceResponse);
@@ -1962,13 +2091,9 @@ service ConfigurationService {
 }
 ```
 
+`GetViewSchema` 为正式只读专用 RPC。请求的 `view` 为可选 ViewType：不提供时列出全部允许查询的正式 View 概要；提供时返回指定 View 的字段 Schema、可过滤/排序字段、逻辑唯一键以及业务说明。字段包括列名、SQLite 声明类型、是否允许 NULL、业务含义；只有数据库可验证的约束才能标记为唯一。返回不得暴露源表 DDL、任意 SQL、管理员令牌和敏感路径。
 
-
-
-`GetViewSchema` 为新增正式只读专用 RPC。请求的 `view` 为可选 ViewType：不提供时列出全部允许查询的正式 View 概要；提供时返回指定 View 的字段 Schema、可过滤/排序字段、逻辑唯一键以及业务说明。字段包括列名、SQLite 声明类型、是否允许 NULL、业务含义；只有数据库可验证的约束才能标记为唯一。返回不得暴露源表 DDL、任意 SQL、管理员令牌和敏感路径。
-
-`GetResource`/`ListResources` 保持现有受控 View 数据读取，不另造重复查询 RPC。所有读取遵循认证、字段白名单与分页边界，`GetViewSchema` 不修改数据库数据或 `config_hash`。正式目标 Proto 增加 `GetViewSchemaRequest`、`ViewSchema`、`ViewColumnSchema`、`GetViewSchemaResponse`；新增字段号在生成代码前以现存 Proto 为基线确认，禁止重用旧字段号。
-
+`GetResource` 和 `ListResources` 提供受控 View 读取。认证、字段白名单和分页边界适用于所有读取。查询 Schema 不得修改数据或 `config_hash`。字段编号禁止重用。
 
 `GetServiceRuntimeConfig(service_type,service_id)` 在同一只读 SQLite 事务中完成全部正式业务 View 的全局哈希计算和目标 Service/Farm/Task/Instance/PointTable 的类型化装配。响应的 `config_hash` 对所有 Service 相同，不由各自运行配置单独计算；在同一数据库快照下禁止出现不同 Hash。读取不同快照时允许不同 Hash。保留对已发布 DTO 的字段适用性校验；原全局 `revision` 不再作为配置一致性标识。EnergyManager 必须一次组装 Service/Farm/控制模式/分配策略/设备绑定/测点映射；任何引用或单位不合法时完整拒绝，不返回半份配置。
 
@@ -1987,11 +2112,21 @@ service ConfigurationService {
 | 返回 | `GetDatabaseInfo` 可返回当前全局 `config_hash`；`GetServiceRuntimeConfig` 返回配置 DTO 与同一快照的全局 `config_hash`；绝不返回模块专属 Hash |
 | 故障 | 任何 View 查询、序列化或 Hash 失败必须返回明确错误，不将缺行、缺 View 或空值静默视为成功 |
 
-**业务后果：** 任意正式业务 View 改变均可能使全系统 Hash 改变，即使某 Service 的自身配置未变；这是本版本接受的简化策略。配置 Restore 不自动触发业务 Reload，业务模块只有成功应用新配置后才记录当前全局 Hash。
+**业务后果：** 任意正式业务 View 改变均可能使全系统 Hash 改变，即使某 Service 的自身配置未变；全局摘要表示整个业务快照。配置 Restore 不自动触发业务 Reload，业务模块只有成功应用新配置后才记录当前全局 Hash。
 
-**字节序与分帧。** 长度与计数均为八字节无符号大端整数。帧由字节长度和原始字节串组成。摘要输入从 ASCII 字符串 `windhub.configuration.views` 的帧开始。按 ViewType 正值派生表名排序，逐个写入名称帧、可见列数、各列名称帧及大写声明类型帧、记录数、各记录帧。可见列取 PRAGMA table_xinfo 中 hidden 为零的列，按 cid 排序，空声明类型用空串。记录按编码后的字节串升序排列，保留重复。每条记录为按列顺序拼接的值帧。NULL 内容为单字节 n，整数为 i 加十进制 ASCII 字符串帧，实数为 f 加八字节大端 IEEE 754 双精度，负零归正零，非有限拒绝，文本为 s 加 UTF-8 帧，BLOB 为 b 加原字节帧。类型标志为 ASCII。禁止使用 JSON 字符串、展示单位或枚举序号替代 SQLite 实际值。
+**字节序与分帧。** 长度与计数均为八字节无符号大端整数。帧由字节长度和原始字节串组成。摘要输入从 ASCII 字符串 `windhub.configuration.views` 的帧开始。
 
-**发布核对。** Web Project 与 Configuration 共用以上编码及 ViewType 描述符。文件摘要和业务摘要分别计算。工作副本先完成目标版本迁移，业务视图缺失、内容不可编码或事务中断均禁止给出预期摘要。固定输入在原库、逆序插入副本与备份恢复库的业务摘要必须相同。仅改变部署管理权限不能改变业务摘要；变更实际端点或生效策略时须核对摘要差异。
+按 ViewType 正值派生表名排序，逐个写入名称帧、可见列数、各列名称帧及大写声明类型帧、记录数、各记录帧。可见列取 PRAGMA `table_xinfo` 中 hidden 为零的列，按 cid 排序，空声明类型用空串。
+
+记录按编码后的字节串升序排列，保留重复。每条记录为按列顺序拼接的值帧。NULL 内容为单字节 n，整数为 i 加十进制 ASCII 字符串帧，实数为 f 加八字节大端 IEEE 754 双精度，负零归正零，非有限拒绝，文本为 s 加 UTF-8 帧，BLOB 为 b 加原字节帧。
+
+类型标志为 ASCII。禁止使用 JSON 字符串、展示单位或枚举序号替代 SQLite 实际值。
+
+**发布核对。** Web Project 与 Configuration 共用以上编码及 ViewType 描述符。文件摘要和业务摘要分别计算。
+
+工作副本先完成目标版本迁移，业务视图缺失、内容不可编码或事务中断均禁止给出预期摘要。固定输入在原库、逆序插入副本与备份恢复库的业务摘要必须相同。
+
+仅改变部署管理权限不能改变业务摘要；变更实际端点或生效策略时须核对摘要差异。
 
 ### 7.2.2 View Schema 发现接口
 
@@ -1999,36 +2134,47 @@ service ConfigurationService {
 
 | RPC | 请求 | 响应 | 错误语义 | 访问控制 |
 |---|---|---|---|---|
-| GetViewSchema | GetViewSchemaRequest | GetViewSchemaResponse | NOT_FOUND、PERMISSION_DENIED、FAILED_PRECONDITION、UNAVAILABLE | 与受控 View 数据查询相同的管理员 Bearer 权限 |
-| GetResource | GetResourceRequest | ResourceResponse | 无记录 NOT_FOUND；键或字段非法 INVALID_ARGUMENT | 管理员 Bearer 权限 |
-| ListResources | ListResourcesRequest | ListResourcesResponse | 非法过滤/分页 INVALID_ARGUMENT；不可用 UNAVAILABLE | 管理员 Bearer 权限 |
+| GetViewSchema | GetViewSchemaRequest | GetViewSchemaResponse | `NOT_FOUND`、`PERMISSION_DENIED`、`FAILED_PRECONDITION`、UNAVAILABLE | 与受控 View 数据查询相同的管理员 Bearer 权限 |
+| GetResource | GetResourceRequest | ResourceResponse | 无记录 `NOT_FOUND`；键或字段非法 `INVALID_ARGUMENT` | 管理员 Bearer 权限 |
+| ListResources | ListResourcesRequest | ListResourcesResponse | 非法过滤/分页 `INVALID_ARGUMENT`；不可用 UNAVAILABLE | 管理员 Bearer 权限 |
 
-**Schema 查询边界：**只返回 `ViewType` 白名单对应业务 View 的公共元数据。列声明类型须按实际 View 定义和显式类型契约校验；不可将运行时某行值的存储类别误写成列声明类型。对于 SQLite View 无物理 PK 的事实，逻辑唯一键只在有明确可验证约束时填充。空 View 的 Schema 必须仍可查询，且查询不导致 Hash 改变。
+**Schema 查询边界：**只返回 `ViewType` 白名单对应业务 View 的公共元数据。列声明类型须按实际 View 定义和显式类型契约校验；
+
+不可将运行时某行值的存储类别误写成列声明类型。对于 SQLite View 无物理 PK 的事实，逻辑唯一键只在有明确可验证约束时填充。
+
+空 View 的 Schema 必须仍可查询，且查询不导致 Hash 改变。
 
 ### 7.2.3 源表维护
 
-Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端使用，但 **CLI 不提供逐条 CRUD 命令**。删除全局配置修订号及其 `expected_revision` CAS：单个 SQLite 写事务负责数据原子性、写锁串行化、字段白名单、外键与跨 Farm 关系约束。请求中的旧 `expected_revision` 字段必须从目标 `configuration.proto` 契约移除并保留字段号为 reserved；响应不再返回配置 `revision`，如需反馈最新配置可返回全局 `config_hash`。不得误删 Commander/Data Generator 的业务级并发字段。正式 Contract 中必须将相关旧字段号声明为 reserved；跨模块调用方以目标 Proto 为唯一有效契约。
+Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端使用，但 **CLI 不提供逐条 CRUD 命令**。
+
+删除全局配置修订号及其 `expected_revision` CAS：单个 SQLite 写事务负责数据原子性、写锁串行化、字段白名单、外键与跨 Farm 关系约束。
+
+请求中的旧 `expected_revision` 字段必须从目标 `configuration.proto` 契约移除并保留字段号为 reserved；
+
+响应不再返回配置 `revision`，如需反馈最新配置可返回全局 `config_hash`。不得误删 Commander/Data Generator 的业务级并发字段。
+
+正式 Contract 中必须将禁用字段号声明为 reserved；跨模块调用方按专用 Proto 契约调用。
 
 ### 7.2.4 数据库检查、备份及恢复
 
 `GetDatabaseInfo` 返回数据库当前应用标识 `wind-hub` 与检查状态；`CheckDatabase` 检查结构、完整性与外键；`ExportDatabase` 通过 SQLite Backup API 获取一致性单文件导出；`RestoreDatabase` 接收经大小/哈希验证的 SQLite 文件，在隔离位置验证版本、完整性、外键、必需实体，再安全停止当前 DB 访问、替换并重开连接。失败必须保留或恢复原库。恢复**不**调用或隐式调度任何业务 Service Reload，不提供数据库级 Reload 或历史数据库版本列表；自身 Bootstrap 仅由独立 Common.ReloadConfig 处理。
 
-正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Common v1_9 与模块第 7 章接口设计为准；正式实现必须满足此设计，实际能力以独立验收核验。
-
+正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Common 公共契约 与模块第 7 章接口设计为准；正式实现必须满足此设计，实际能力以独立验收核验。
 
 ### 7.2.5 核心字段的完整业务语义
 
-以下字段代表当前 Configuration 业务接口的正式目标语义，消息的编号和 Wire 类型须与本章第 7.2.6 节 线协议基线核对；公共消息编号只引用 Common v1_9，不重复定义。
+以下字段代表当前 Configuration 业务接口的正式目标语义，消息的编号和 Wire 类型须与本章第 7.2.6 节 线协议基线核对；公共消息编号只引用 Common 公共契约，不重复定义。
 
 <p class="table-caption">表 7-4 专用关键消息及其字段语义</p>
 
 | 消息 | 字段 | 类型 | 单位 | 合法域与业务含义 | 错误、副作用 |
 |---|---|---|---|---|---|
-| `GetViewSchemaRequest` | `view` | optional ViewType | — | 未指定时列出正式可查询 View；指定后获取详细 Schema | 未知 View 返回 NOT_FOUND；未授权返回 PERMISSION_DENIED |
+| `GetViewSchemaRequest` | `view` | optional ViewType | — | 未指定时列出正式可查询 View；指定后获取详细 Schema | 未知 View 返回 `NOT_FOUND`；未授权返回 `PERMISSION_DENIED` |
 | `ViewColumnSchema` | `name / sqlite_type / nullable / description / filterable / sortable` | typed fields | — | View 列的可查询元数据；不可随意推断实际唯一性 | 缺元数据返回明确错误 |
 | `ViewSchema` | `view / columns / logical_key_fields` | typed fields | — | View 类型及逻辑唯一键（可为空但需如实说明） | 不开放源表 DDL |
 | `GetServiceRuntimeConfigRequest` | `service_type` | `ServiceType` | — | 受支持模块类型，禁用 UNSPECIFIED；EnergyManager 类型必须遵守冻结的专用 DTO 契约 | 非法类型拒绝，无 DB 写入 |
-| 同上 | `service_id` | string | — | 对应当前 Farm 下实际 Service 主键，非空 | 不存在时 NOT_FOUND |
+| 同上 | `service_id` | string | — | 对应当前 Farm 下实际 Service 主键，非空 | 不存在时 `NOT_FOUND` |
 | `ServiceRuntimeConfigResponse` | `config_hash` | string | — | 同一 SQLite 快照下全部正式业务 View 的全局摘要 | 不可使用模块专属摘要 |
 | 同上 | `config` | oneof（类型化 DTO） | — | 必须与 `service_type` 唯一匹配，不允许返回部分关联闭包 | 关联不闭合整包拒绝 |
 | `UpdateResourcesRequest` | `request_id` | string | — | 追踪单次受控事务 | 不充当配置版本号 |
@@ -2040,9 +2186,13 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 
 ### 7.2.6 专用 Proto 消息定义
 
-**服务定义新增项：**在现有 `windhub.configuration.ConfigurationService` 中增加 `rpc GetViewSchema(GetViewSchemaRequest) returns (GetViewSchemaResponse);`。保持现有 `GetResource`、`ListResources` 的单条/列表数据查询职责，不新增第二套 View 数据查询接口。不得把该专有 RPC 加入 CommonService。
+**服务定义**　`windhub.configuration.ConfigurationService` 以 `rpc GetViewSchema(GetViewSchemaRequest) returns (GetViewSchemaResponse);` 提供视图结构。
 
-以下以“字段号:类型 字段名”记录目标 `configuration.proto` 结构；`repeated`、`optional`、`oneof` 按正式消息契约处理。字段号、类型及 `reserved` 是规范性线协议定义；不得复用保留编号。 删除的字段号必须使用 `reserved`，不得复用。本表为目标接口设计，而非现有线协议实物。
+单条与列表数据分别由 `GetResource`、`ListResources` 查询，禁止另设 View 数据查询接口或将该专用 RPC 加入 CommonService。
+
+以下以“字段号:类型 字段名”记录目标 `configuration.proto` 结构；`repeated`、`optional`、`oneof` 按正式消息契约处理。
+
+字段号、类型及 `reserved` 是规范性线协议定义；不得复用保留编号。 删除的字段号必须使用 `reserved`，不得复用。本表为目标接口设计，而非现有线协议实物。
 
 <p class="table-caption">表 7-5 目标专用 Proto 字段定义（消息名、现行字段号、类型及标识）</p>
 
@@ -2079,14 +2229,14 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `RuntimePointTable` | `1: string table_name`；`2: string protocol`；`3: repeated RuntimePoint points` |
 | `RuntimeBroker` | `1: string id`；`2: string hostname`；`3: uint32 port`；`4: bool enabled` |
 | `RuntimeSinkTarget` | `1: string id`；`2: string target_type`；`3: string hostname`；`4: string ip`；`5: uint32 port`；`6: bool enabled`；`7: repeated ScalarField target_parameters` |
-| `RuntimeCollectorTask` | `1: string id`；`2: string collector_id`；`3: string device_group`；`4: string point_group`；`5: uint32 interval_ms`；`6: bool enabled`；`7: bool effective_enabled` |
-| `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters` |
+| `RuntimeCollectorTask` | `1: string id`；`2: string collector_id`；`3: string device_group`；`4: string point_group`；`5: uint32 interval_ms`；`6: bool enabled`；`7: bool effective_enabled`；`8: string model_id`；`9: bool requires_ack` |
+| `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters`；`12: string collector_task_id`；`13: string model_id`；`14: string source_point_group`；`15: bool source_requires_ack` |
 | `RuntimeGatewayTask` | `1: string id`；`2: string gateway_id`；`3: string device_id`；`4: string listen_host`；`5: uint32 listen_port`；`6: bool enabled`；`7: bool effective_enabled`；`8: repeated ScalarField control_parameters`；`9: string gateway_hostname`；`10: uint32 gateway_port` |
 | `RuntimeCommanderTask` | `1: string id`；`2: string commander_id`；`3: string device_id`；`7: map<string,string> control_points`；`5: bool enabled`；`6: bool effective_enabled` |
 | `RuntimeGeneratorTask` | `1: string id`；`2: string generator_id`；`3: string scenario_json`；`4: string model_parameters_json`；`5: bool enabled`；`6: bool effective_enabled` |
 | `CollectorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeCollectorTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
 | `SinkRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeDeliveryTask deliveries`；`6: repeated RuntimeSinkTarget targets`；`7: repeated RuntimePointTable point_tables`；`8: repeated RuntimeDevice devices` |
-| `StorageRuntimeConfig` | `1: RuntimeServiceBase service`；`2: repeated RuntimeFarm farms`；`3: ResourceRecord service_parameters`；`4: RuntimeSinkTarget kafka`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
+| `StorageRuntimeConfig` | `1: RuntimeServiceBase service`；`2: repeated RuntimeFarm farms`；`3: ResourceRecord service_parameters`；`4: RuntimeSinkTarget kafka`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`7: repeated StorageProjection projections` |
 | `CommanderRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeCommanderTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
 | `GatewayRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGatewayTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
 | `DataGeneratorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGeneratorTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`7: repeated RuntimeGatewayTask gateway_tasks` |
@@ -2107,30 +2257,38 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `ViewType` | `VIEW_TYPE_UNSPECIFIED=0`；`VIEW_DEV_FARM=1`；`VIEW_INST_DEVICE=2`；`VIEW_INST_SINK=3`；`VIEW_PT_TABLE=4`；`VIEW_SERV_COLLECTOR=5`；`VIEW_SERV_COMMANDER=6`；`VIEW_SERV_CONFIGURATION=7`；`VIEW_SERV_DATA_GENERATOR=8`；`VIEW_SERV_GATEWAY=9`；`VIEW_SERV_SINK=10`；`VIEW_SERV_STORAGE_FARM=11`；`VIEW_SERV_STORAGE=12`；`VIEW_TASK_COLLECTOR=13`；`VIEW_TASK_COMMANDER=14`；`VIEW_TASK_DATA_GENERATOR=15`；`VIEW_TASK_DELIVERY=16`；`VIEW_TASK_GATEWAY=17`；`VIEW_SERV_ENERGY_MANAGER=18`；`VIEW_SERV_ENERGY_MANAGER_MODE=19`；`VIEW_SERV_ENERGY_MANAGER_POLICY=20`；`VIEW_SERV_ENERGY_MANAGER_DEVICE=21`；`VIEW_SERV_ENERGY_MANAGER_POINT=22`；`VIEW_SERV_ENERGY_EVALUATOR=23`；`VIEW_SERV_EVALUATION_BASIS=24`；`VIEW_SERV_EVALUATION_RULE=25`；`VIEW_TASK_EVALUATION=26`；`VIEW_SERV_ENERGY_TRIAL=27`；`VIEW_SERV_DOMAIN_POLICY=28` |
 | `MutationAction` | `MUTATION_ACTION_UNSPECIFIED=0`；`MUTATION_CREATE=1`；`MUTATION_UPDATE=2`；`MUTATION_DELETE=3`；`MUTATION_SET_ENABLED=4` |
 
-**能量管理类型化契约。** SERVICE_ENERGY_MANAGER=7，配置分支 16。运行参数使用资源 46 至 50、视图 18 至 22。试验方案独立使用资源 55、视图 27，经 EnergyManagerRuntimeConfig.trial_plans 字段 9 装配。SERVICE_ENERGY_EVALUATOR=8，配置分支 17，资源 51 至 54、视图 23 至 26。Web Server 属于管理客户端，不占业务服务枚举。
+**能量管理类型化契约。** `SERVICE_ENERGY_MANAGER`=7，配置分支 16。运行参数使用资源 46 至 50、视图 18 至 22。
+
+试验方案独立使用资源 55、视图 27，经 EnergyManagerRuntimeConfig.trial_plans 字段 9 装配。
+
+`SERVICE_ENERGY_EVALUATOR`=8，配置分支 17，资源 51 至 54、视图 23 至 26。Web Server 属于管理客户端，不占业务服务枚举。
 
 ### 7.2.7 专用消息逐字段类型、约束与异常
 
-此表与 §7.2 的目标 Protobuf 代码和 §8.1 的 SQLite DDL / View 规则组成完整设计契约。Proto3 标量字段在无 `optional` 时不能仅凭默认值判断是否显式传入；`repeated` 允许零元素不代表业务可接受空数据。消息字段缺失、身份与关联闭包、数值非有限、鉴权与越权按本文规范拒绝；只读查询失败不得修改 SQLite，原子受控写入失败必须回滚，Restore 失败保留原库。
+此表与 §7.2 的目标 Protobuf 代码和 §8.1 的 SQLite DDL / View 规则组成完整设计契约。
+
+Proto3 标量字段在无 `optional` 时不能仅凭默认值判断是否显式传入；`repeated` 允许零元素不代表业务可接受空数据。
+
+消息字段缺失、身份与关联闭包、数值非有限、鉴权与越权按本文规范拒绝；只读查询失败不得修改 SQLite，原子受控写入失败必须回滚，Restore 失败保留原库。
 
 <p class="table-caption">表 7-7 全量专用 Proto 字段约束及错误/副作用（222 项）</p>
 
 | 消息.字段（编号） | 线协议类型 | 单位 | 合法值/判定及语义 | 错误及副作用 |
 |---|---|---|---|---|
-| `GetServiceRuntimeConfigRequest.service_type` (1) | `ServiceType` | — | 非 UNSPECIFIED；与响应 oneof 唯一消息类型一致 | 未支持类型 INVALID_ARGUMENT；禁止降级替代其他类型 |
-| `GetServiceRuntimeConfigRequest.service_id` (2) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 NOT_FOUND；不可跨 Farm 返回其他 Service 数据 |
+| `GetServiceRuntimeConfigRequest.service_type` (1) | `ServiceType` | — | 非 UNSPECIFIED；与响应 oneof 唯一消息类型一致 | 未支持类型 `INVALID_ARGUMENT`；禁止降级替代其他类型 |
+| `GetServiceRuntimeConfigRequest.service_id` (2) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 `NOT_FOUND`；不可跨 Farm 返回其他 Service 数据 |
 | `ServiceRuntimeConfigResponse.config_hash` (2) | `string` | — | SHA-256 摘要：64 位小写十六进制；对应同一快照/完整文件内容 | 摘要计算/校验失败不得视为成功或改变已生效配置 |
-| `ServiceRuntimeConfigResponse.service_type` (3) | `ServiceType` | — | 非 UNSPECIFIED；与响应 oneof 唯一消息类型一致 | 未支持类型 INVALID_ARGUMENT；禁止降级替代其他类型 |
-| `ServiceRuntimeConfigResponse.service_id` (4) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 NOT_FOUND；不可跨 Farm 返回其他 Service 数据 |
-| `ServiceRuntimeConfigResponse.collector` (10) | `CollectorRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.sink` (11) | `SinkRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.storage` (12) | `StorageRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.commander` (13) | `CommanderRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.gateway` (14) | `GatewayRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.data_generator` (15) | `DataGeneratorRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.energy_manager` (16) | `windhub.energy_manager.EnergyManagerRuntimeConfig` | — | oneof config 必须且只能选择与 service_type 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
-| `ServiceRuntimeConfigResponse.energy_evaluator` (17) | `windhub.energy_evaluator.EnergyEvaluatorServiceConfig` | — | 仅 SERVICE_ENERGY_EVALUATOR，包含同场规则、任务、映射与来源 | 缺少必需引用拒绝整个候选 |
-| `ScalarField.column` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `ServiceRuntimeConfigResponse.service_type` (3) | `ServiceType` | — | 非 UNSPECIFIED；与响应 oneof 唯一消息类型一致 | 未支持类型 `INVALID_ARGUMENT`；禁止降级替代其他类型 |
+| `ServiceRuntimeConfigResponse.service_id` (4) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 `NOT_FOUND`；不可跨 Farm 返回其他 Service 数据 |
+| `ServiceRuntimeConfigResponse.collector` (10) | `CollectorRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.sink` (11) | `SinkRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.storage` (12) | `StorageRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.commander` (13) | `CommanderRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.gateway` (14) | `GatewayRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.data_generator` (15) | `DataGeneratorRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.energy_manager` (16) | `windhub.energy_manager.EnergyManagerRuntimeConfig` | — | oneof config 必须且只能选择与 `service_type` 相符的一支，关联对象完整 | 禁止部分 DTO/错误类型；失败不能被编码为默认成功响应 |
+| `ServiceRuntimeConfigResponse.energy_evaluator` (17) | `windhub.energy_evaluator.EnergyEvaluatorServiceConfig` | — | 仅 `SERVICE_ENERGY_EVALUATOR`，包含同场规则、任务、映射与来源 | 缺少必需引用拒绝整个候选 |
+| `ScalarField.column` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `ScalarField.value` (2) | `windhub.common.ScalarValue` | — | 必须设置 oneof kind 中唯一分支，值类型与正式 View/资源列声明匹配 | 空 oneof/类型不匹配直接拒绝，绝不自动猜测转换 |
 | `ResourceKey.type` (1) | `ResourceType` | — | 已公布源表资源类型，不允许 UNSPECIFIED 或越权类型 | 非法类型/权限拒绝，禁止任意表操作 |
 | `ResourceKey.key_fields` (2) | `repeated ScalarField` | — | 必须覆盖对应源表或 View 可验证逻辑键，列名不可重复 | 缺键/重复键/非法列拒绝，不允许任意 SQL |
@@ -2150,7 +2308,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `ViewRecord.fields` (2) | `repeated ScalarField` | — | 键和值符合 ResourceType/ViewType 字段白名单，列不重复，ScalarValue 必须有 oneof | 无权限或字段非法时整个操作拒绝 |
 | `GetResourceRequest.key` (1) | `ViewKey` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `ResourceResponse.resource` (1) | `ViewRecord` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
-| `FieldPredicate.field_name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `FieldPredicate.field_name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `FieldPredicate.equal_to` (2) | `windhub.common.ScalarValue` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `ListResourcesRequest.view` (1) | `ViewType` | — | 已公布 ViewType 白名单；GetViewSchemaRequest 可不设置；显式 0/未知值非法 | 不开放未授权 View，非法类型拒绝 |
 | `ListResourcesRequest.filters` (2) | `repeated FieldPredicate` | — | 只允许可过滤白名单列和标量相等条件；与分页 token 绑定 | 非法过滤表达式拒绝，不允许客户端 SQL |
@@ -2167,28 +2325,28 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `MutationResult.result` (2) | `string` | — | 明确实际操作结果；不应虚报事务外的执行已完成 | 结果未知时保留 UNKNOWN/错误证据 |
 | `UpdateResourcesResponse.results` (2) | `repeated MutationResult` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `UpdateResourcesResponse.config_hash` (3) | `string` | — | SHA-256 摘要：64 位小写十六进制；对应同一快照/完整文件内容 | 摘要计算/校验失败不得视为成功或改变已生效配置 |
-| `RuntimeFarm.farm_id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeFarm.enabled` (2) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeServiceBase.service_id` (1) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 NOT_FOUND；不可跨 Farm 返回其他 Service 数据 |
-| `RuntimeServiceBase.hostname` (2) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
-| `RuntimeServiceBase.bind_host` (3) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeFarm.farm_id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeFarm.enabled` (2) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeServiceBase.service_id` (1) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 `NOT_FOUND`；不可跨 Farm 返回其他 Service 数据 |
+| `RuntimeServiceBase.hostname` (2) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeServiceBase.bind_host` (3) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
 | `RuntimeServiceBase.port` (4) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
-| `RuntimeServiceBase.enabled` (5) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeServiceBase.farm_id` (6) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeDevice.device_id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeDevice.farm_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeServiceBase.enabled` (5) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeServiceBase.farm_id` (6) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeDevice.device_id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeDevice.farm_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeDevice.group` (3) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
-| `RuntimeDevice.model_id` (4) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeDevice.model_id` (4) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeDevice.protocol` (5) | `string` | — | 来自已登记协议集合，须与点表/设备协议一致 | 不支持或设备与点表不匹配则拒绝 |
-| `RuntimeDevice.ip` (6) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeDevice.ip` (6) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
 | `RuntimeDevice.port` (7) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
-| `RuntimeDevice.enabled` (8) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeDevice.enabled` (8) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeDevice.device_type` (9) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeDevice.point_table_name` (10) | `string` | — | 存在于同一闭包的点表，协议与设备引用一致 | 缺表/协议不一致拒绝整个配置闭包 |
 | `RuntimeDevice.protocol_parameters` (11) | `repeated ScalarField` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `RuntimePoint.point_name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimePoint.point_set_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimePoint.business_point_name` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimePoint.point_name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimePoint.point_set_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimePoint.business_point_name` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimePoint.protocol` (4) | `string` | — | 来自已登记协议集合，须与点表/设备协议一致 | 不支持或设备与点表不匹配则拒绝 |
 | `RuntimePoint.raw_dtype` (5) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimePoint.dtype` (6) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
@@ -2206,60 +2364,60 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `RuntimePoint.raw_offset_to_base` (18) | `double` | 原/业务单位偏移 | 有限数，必须与指定单位和转换顺序一致 | 变换无效拒绝 DTO 装配 |
 | `RuntimePoint.business_scale_to_base` (19) | `double` | 无量纲 | 有限数；单位基础转换比例必须非零，量纲和协议点类型必须一致 | 非法变换拒绝装配，不能默默归零 |
 | `RuntimePoint.business_offset_to_base` (20) | `double` | 原/业务单位偏移 | 有限数，必须与指定单位和转换顺序一致 | 变换无效拒绝 DTO 装配 |
-| `RuntimePointTable.table_name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimePointTable.table_name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimePointTable.protocol` (2) | `string` | — | 来自已登记协议集合，须与点表/设备协议一致 | 不支持或设备与点表不匹配则拒绝 |
 | `RuntimePointTable.points` (3) | `repeated RuntimePoint` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `RuntimeBroker.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeBroker.hostname` (2) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeBroker.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeBroker.hostname` (2) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
 | `RuntimeBroker.port` (3) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
-| `RuntimeBroker.enabled` (4) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeSinkTarget.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeBroker.enabled` (4) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeSinkTarget.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeSinkTarget.target_type` (2) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
-| `RuntimeSinkTarget.hostname` (3) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
-| `RuntimeSinkTarget.ip` (4) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeSinkTarget.hostname` (3) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeSinkTarget.ip` (4) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
 | `RuntimeSinkTarget.port` (5) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
-| `RuntimeSinkTarget.enabled` (6) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeSinkTarget.enabled` (6) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeSinkTarget.target_parameters` (7) | `repeated ScalarField` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `RuntimeCollectorTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeCollectorTask.collector_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeCollectorTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeCollectorTask.collector_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeCollectorTask.device_group` (3) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeCollectorTask.point_group` (4) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeCollectorTask.interval_ms` (5) | `uint32` | ms | 启用任务时必须为正数；停用任务是否允许零值按 §9 的任务约束 | 非法节拍拒绝，不产生无界循环 |
-| `RuntimeCollectorTask.enabled` (6) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeCollectorTask.effective_enabled` (7) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeDeliveryTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeDeliveryTask.sink_service_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeDeliveryTask.collector_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeDeliveryTask.sink_id` (4) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeCollectorTask.enabled` (6) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeCollectorTask.effective_enabled` (7) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeDeliveryTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeDeliveryTask.sink_service_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeDeliveryTask.collector_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeDeliveryTask.sink_id` (4) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeDeliveryTask.device_group` (5) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeDeliveryTask.point_group` (6) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeDeliveryTask.data_level` (7) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeDeliveryTask.delivery_mode` (8) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
-| `RuntimeDeliveryTask.enabled` (9) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeDeliveryTask.effective_enabled` (10) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeDeliveryTask.enabled` (9) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeDeliveryTask.effective_enabled` (10) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeDeliveryTask.delivery_parameters` (11) | `repeated ScalarField` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `RuntimeGatewayTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeGatewayTask.gateway_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeGatewayTask.device_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeGatewayTask.listen_host` (4) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；bind_host 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
+| `RuntimeGatewayTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeGatewayTask.gateway_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeGatewayTask.device_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeGatewayTask.listen_host` (4) | `string` | — | 有效网络地址/主机名；hostname/ip 至少一项按实体要求提供；`bind_host` 为本服务实际绑定地址 | 地址不合法/不可绑定禁止加载对应服务 |
 | `RuntimeGatewayTask.listen_port` (5) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
-| `RuntimeGatewayTask.enabled` (6) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeGatewayTask.effective_enabled` (7) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeGatewayTask.enabled` (6) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeGatewayTask.effective_enabled` (7) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeGatewayTask.control_parameters` (8) | `repeated ScalarField` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `RuntimeGatewayTask.gateway_hostname` (9) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeGatewayTask.gateway_port` (10) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
-| `RuntimeCommanderTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeCommanderTask.commander_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeCommanderTask.device_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeCommanderTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeCommanderTask.commander_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeCommanderTask.device_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeCommanderTask.control_points` (7) | map | — | 逐点核验 continuous 或 discrete | 无效拒绝 |
-| `RuntimeCommanderTask.enabled` (5) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeCommanderTask.effective_enabled` (6) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeGeneratorTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
-| `RuntimeGeneratorTask.generator_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `RuntimeCommanderTask.enabled` (5) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeCommanderTask.effective_enabled` (6) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeGeneratorTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
+| `RuntimeGeneratorTask.generator_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeGeneratorTask.scenario_json` (3) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `RuntimeGeneratorTask.model_parameters_json` (4) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
-| `RuntimeGeneratorTask.enabled` (5) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
-| `RuntimeGeneratorTask.effective_enabled` (6) | `bool` | — | 布尔配置意图；effective_enabled 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeGeneratorTask.enabled` (5) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
+| `RuntimeGeneratorTask.effective_enabled` (6) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `CollectorRuntimeConfig.service` (1) | `RuntimeServiceBase` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `CollectorRuntimeConfig.farm` (2) | `RuntimeFarm` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `CollectorRuntimeConfig.service_parameters` (3) | `ResourceRecord` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
@@ -2314,11 +2472,11 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `DatabaseFileHeader.schema_version` (3) | `string` | — | SQLite 应用标识，固定为 `wind-hub`。配置变更由内容摘要标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseChunk.header` (1) | `DatabaseFileHeader` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `DatabaseChunk.data` (2) | `bytes` | B | 连续二进制分片，必须属于本次备份/恢复文件，大小受限 | 分片丢失、中断、越限则恢复失败且保留原库 |
-| `DatabaseChunk.conditional_header` (3) | `ConditionalRestoreHeader` | — | 条件恢复首帧携带文件头和预期配置摘要，与普通首帧互斥。提交前在写入互斥区内核对当前摘要，失配时禁止替换；后续只允许数据帧。导出使用普通文件头。 |
+| `DatabaseChunk.conditional_header` (3) | `ConditionalRestoreHeader` | — | 条件恢复首帧携带文件头和预期配置摘要，与普通首帧互斥。后续只允许数据帧。导出使用普通文件头。 | 提交前在写入互斥区内核对当前摘要，失配时禁止替换。 |
 | `DatabaseRestoreResult.restored` (1) | `bool` | — | 仅当完整 SQLite 备份校验、替换、重开及完整性核验成功才为 true | 中途任何失败必须报告 false/异常并保留或恢复原库 |
 | `DatabaseRestoreResult.schema_version` (2) | `string` | — | SQLite 应用标识，固定为 `wind-hub`。配置变更由内容摘要标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseRestoreResult.message` (3) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
-| `ConfigurationBootstrapConfig.service_id` (1) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 NOT_FOUND；不可跨 Farm 返回其他 Service 数据 |
+| `ConfigurationBootstrapConfig.service_id` (1) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 `NOT_FOUND`；不可跨 Farm 返回其他 Service 数据 |
 | `ConfigurationBootstrapConfig.hostname` (2) | `string` | — | 必须精确为 `configuration`；是客户端访问的服务名称，不是 IP，也不等同监听地址 | 不符合固定名称时拒绝引导及 Reload，不得进入 READY |
 | `ConfigurationBootstrapConfig.bind_host` (3) | `string` | — | 本进程 gRPC 监听绑定地址，与固定客户端 hostname 分离；仅允许部署网络内可绑定的地址 | 不可绑定则拒绝启动，改变监听地址需重启 |
 | `ConfigurationBootstrapConfig.port` (4) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
@@ -2326,15 +2484,15 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `ConfigurationBootstrapConfig.max_concurrent_queries` (6) | `uint32` | — | 整数与线类型范围一致；枚举/端口/容量/时限等需再满足业务域 | 越界拒绝，不发生部分写入 |
 | `ConfigurationBootstrapConfig.page_size` (7) | `uint32` | 条 | 0 按服务默认分页，非零需在 §9 最大分页上限内 | 越限 INVALID_ARGUMENT/RESOURCE_EXHAUSTED，不全表无界返回 |
 | `ConfigurationBootstrapConfig.max_workers` (8) | `uint32` | — | 整数与线类型范围一致；枚举/端口/容量/时限等需再满足业务域 | 越界拒绝，不发生部分写入 |
-| `GetViewSchemaRequest.view` (1) | `optional ViewType` | — | optional presence：未给出列出全部正式 View；显式给出时仅查询指定合法 View；0 非法 | 未知类型 NOT_FOUND/INVALID_ARGUMENT；未授权 PERMISSION_DENIED |
-| `ViewColumnSchema.name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `GetViewSchemaRequest.view` (1) | `optional ViewType` | — | optional presence：未给出列出全部正式 View；显式给出时仅查询指定合法 View；0 非法 | 未知类型 NOT_FOUND/INVALID_ARGUMENT；未授权 `PERMISSION_DENIED` |
+| `ViewColumnSchema.name` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `ViewColumnSchema.sqlite_type` (2) | `string` | — | 按实际 View 声明类型及正式查询投影确定，不使用某行 SQLite typeof 代替声明 | 推导不可靠应显式错误，不虚报精确类型 |
 | `ViewColumnSchema.nullable` (3) | `bool` | — | 仅真实可验证的 View 列可空属性，不得依据查询样本推断 | 未知约束按实际声明处理，不伪造 NOT NULL |
 | `ViewColumnSchema.description` (4) | `string` | — | 用于解释公开 View/列的业务意义，不允许携带凭据、私有路径或源表 SQL | 缺失必要元信息须明确失败，不伪造 |
 | `ViewColumnSchema.filterable` (5) | `bool` | — | 仅列级白名单认定可过滤/排序；bool=false 表示不支持 | 无权限字段不作为操作入口暴露 |
 | `ViewColumnSchema.sortable` (6) | `bool` | — | 仅列级白名单认定可过滤/排序；bool=false 表示不支持 | 无权限字段不作为操作入口暴露 |
 | `ViewSchema.view` (1) | `ViewType` | — | 已公布 ViewType 白名单；GetViewSchemaRequest 可不设置；显式 0/未知值非法 | 不开放未授权 View，非法类型拒绝 |
-| `ViewSchema.name` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 NOT_FOUND；非法字段 INVALID_ARGUMENT；引用不闭合 FAILED_PRECONDITION |
+| `ViewSchema.name` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `ViewSchema.columns` (3) | `repeated ViewColumnSchema` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `ViewSchema.logical_key_fields` (4) | `repeated string` | — | 仅包含有可验证唯一性支撑的列；不存在时返回空集合 | 不能将无物理 PK 的 View 错误声明为唯一 |
 | `ViewSchema.description` (5) | `string` | — | 用于解释公开 View/列的业务意义，不允许携带凭据、私有路径或源表 SQL | 缺失必要元信息须明确失败，不伪造 |
@@ -2342,23 +2500,29 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 
 ## 7.3 公共接口实现和错误映射
 
-Configuration 实现《Common_接口设计.md》规定的九项公共 RPC，不在本设计中重定义共享 Proto 字段号。以下定义本服务**实际字段来源、取值与失败口径**，不把 SQLite 业务配置与本进程 Bootstrap 混为一谈；所有管理权限与 Bearer 访问控制均按 Common 及本模块安全需求验证。
+Configuration 实现《Common_接口设计.md》规定的九项公共 RPC，不在本设计中重定义共享 Proto 字段号。
+
+以下定义本服务**实际字段来源、取值与失败口径**，不把 SQLite 业务配置与本进程 Bootstrap 混为一谈；所有管理权限与 Bearer 访问控制均按 Common 及本模块安全需求验证。
 
 <p class="table-caption">表 7-8 Configuration 公共 RPC 实现数据来源与错误映射</p>
 
 | Common RPC | 本模块数据来源和响应口径 | 验收边界 | 错误、权限和副作用 |
 |---|---|---|---|
-| `GetServiceInfo` | 当前 gRPC 进程的 service_id、process_role、软件和公共契约版本、started_at、runtime_instance_id | 进程重启后实例身份/启动时刻改变；绝不返回数据库中其他 Service 身份 | 服务未初始化明确 NOT_READY；不能访问数据库时不伪造本进程身份 |
-| `GetServiceStatus` | 本进程生命周期、SQLite 连接与校验结果、观察时间、当前全部正式 View 的 config_hash、最近一次 Bootstrap 生效时间及 Reload 结果 | 不把数据库在线视作所有业务模块 READY；Hash 必须和同一有效 DB 快照匹配 | 数据库不可读报告真实依赖失败；禁止用旧 Hash 伪装当前库 |
+| `GetServiceInfo` | 当前 gRPC 进程的 `service_id`、`process_role`、软件和公共契约版本、`started_at`、`runtime_instance_id` | 进程重启后实例身份/启动时刻改变；绝不返回数据库中其他 Service 身份 | 服务未初始化明确 `NOT_READY`；不能访问数据库时不伪造本进程身份 |
+| `GetServiceStatus` | 本进程生命周期、SQLite 连接与校验结果、观察时间、当前全部正式 View 的 `config_hash`、最近一次 Bootstrap 生效时间及 Reload 结果 | 不把数据库在线视作所有业务模块 READY；Hash 必须和同一有效 DB 快照匹配 | 数据库不可读报告真实依赖失败；禁止用旧 Hash 伪装当前库 |
 | `GetCapabilities` | 由实际已注册的 Common/Configuration 专用服务及安全允许的功能集合生成；只声明真实支持的 RPC 和特性 | 暴露公开能力，不宣称未实现的下游自动 Reload | 未加载或被禁用功能不得虚报；只读 |
-| `GetMetrics` | SQLite 事务、只读查询、Hash/装配、运维操作及 gRPC 的真实计数和耗时窗口；逐项包含单位与采样时间 | 无实际观测不返回伪 0；scope/window_ms 必须在本服务支持范围内 | 无效统计窗口 INVALID_ARGUMENT；读取不改变业务资源 |
-| `GetEvents` | 本进程发生的配置写入、Restore、Bootstrap 应用、DB 错误、安全拒绝等已记录事件 | 时间过滤、权限和分页 token 绑定；不承诺跨重启永久完整事件历史 | 无效区间/游标 INVALID_ARGUMENT；管理员敏感信息脱敏 |
+| `GetMetrics` | SQLite 事务、只读查询、Hash/装配、运维操作及 gRPC 的真实计数和耗时窗口；逐项包含单位与采样时间 | 无实际观测不返回伪 0；scope/window_ms 必须在本服务支持范围内 | 无效统计窗口 `INVALID_ARGUMENT`；读取不改变业务资源 |
+| `GetEvents` | 本进程发生的配置写入、Restore、Bootstrap 应用、DB 错误、安全拒绝等已记录事件 | 时间过滤、权限和分页 token 绑定；不承诺跨重启永久完整事件历史 | 无效区间/游标 `INVALID_ARGUMENT`；管理员敏感信息脱敏 |
 | `Diagnose` | 对当前 SQLite 连通、完整性、外键、事务可用性和必要服务资源执行有界检查并返回分阶段证据 | 未实际执行的关键阶段必须明确 UNKNOWN，不以端口可连接推断数据库健康 | 单阶段超时/故障单独返回；不得执行备份恢复、修复或业务 Reload |
-| `GetConfig` | **本服务最后成功生效的 ConfigurationBootstrapConfig**，作为公共 applied_config 强类型 Any；返回实际 config_loaded_at 和**当前数据库全局 config_hash**，凭据与 sqlite_path 不进入消息 | 区分 Bootstrap 生效时间与业务 View Hash 所对应快照；与 GetServiceStatus 同一观测口径 | 无已生效 Bootstrap 为 FAILED_PRECONDITION；不得泄露管理员 Token、受控路径或返回候选引导值 |
+| `GetConfig` | **本服务最后成功生效的 ConfigurationBootstrapConfig**，作为公共 `applied_config` 强类型 Any；返回实际 `config_loaded_at` 和**当前数据库全局 `config_hash`**，凭据与 `sqlite_path` 不进入消息 | 区分 Bootstrap 生效时间与业务 View Hash 所对应快照；与 GetServiceStatus 同一观测口径 | 无已生效 Bootstrap 为 `FAILED_PRECONDITION`；不得泄露管理员 Token、受控路径或返回候选引导值 |
 | `ReloadConfig` | 独立加载本服务 Bootstrap 候选，校验并判定 UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED；返回最后成功生效的 Bootstrap 与当前业务 Hash | 变更 bind_host/port/sqlite_path 等需重启的资源不能伪装热应用；不向其他业务 Service 发出 Reload | 只允许管理权限；失败/不可安全切换保留旧 Bootstrap；不得修改 SQLite 业务 View 或源表 |
 | `Watch` | 只读 service.status Topic：建立订阅先发布真实 GetServiceStatusResponse 快照，再发布状态变化；WatchFrame 带实例身份、流内序号、发出时间和 Hash | 强类型 Any、序号连续递增、缓冲有界，慢订阅者产生 Gap；不默认补发历史 | Topic/filter/权限非法拒绝，权限撤销终止；取消释放句柄，绝不反向触发数据库维护和业务 Reload |
 
-**统一错误映射：**参数不合法为 INVALID_ARGUMENT；身份不存在为 NOT_FOUND；越权为 PERMISSION_DENIED；活动配置/事务前置条件不成立为 FAILED_PRECONDITION；并发冲突为 ABORTED；资源和流式容量超限为 RESOURCE_EXHAUSTED；依赖不可达为 UNAVAILABLE。对已经持久提交但响应丢失的资源变更不得因为传输超时而隐式重复执行。Common 的标准字段和完整 Watch 线协议仍以冻结 Common v1_9 唯一权威为准。
+**统一错误映射：**参数不合法为 `INVALID_ARGUMENT`；身份不存在为 `NOT_FOUND`；越权为 `PERMISSION_DENIED`；
+
+活动配置/事务前置条件不成立为 `FAILED_PRECONDITION`；并发冲突为 ABORTED；资源和流式容量超限为 `RESOURCE_EXHAUSTED`；
+
+依赖不可达为 UNAVAILABLE。对已经持久提交但响应丢失的资源变更不得因为传输超时而隐式重复执行。Common 的标准字段和完整 Watch 线协议仍以冻结 Common 公共契约 唯一权威为准。
 
 ## 7.4 关键接口时序
 
@@ -2369,25 +2533,25 @@ sequenceDiagram
     participant C as Configuration
     participant D as SQLite
     participant S as 业务 Service
-    S->>S: 解析 configuration 并建立 gRPC 连接
-    S->>C: GetServiceRuntimeConfig(service_type, service_id)
-    C->>D: 同事务读取 DTO 与全部 View
+    S->>S: 解析 configuration<br/>并建立 gRPC 连接
+    S->>C: GetServiceRuntimeConfig<br/>(service_type,<br/>service_id)
+    C->>D: 同事务读取 DTO<br/>与全部 View
     D-->>C: 一致性快照
-    C-->>S: 类型化 DTO + 全局 config_hash
-    Note over S: 安全成功应用后才更新本地 Hash
-    A->>C: RestoreDatabase(备份文件)
-    C->>D: 隔离校验、停止新读写、安全替换并重开
+    C-->>S: 类型化 DTO + 全局<br/>config_hash
+    Note over S: 安全成功应用后才更<br/>新本地 Hash
+    A->>C: RestoreDatabase(备<br/>份文件)
+    C->>D: 隔离校验、停止新读<br/>写、安全替换并重开
     alt 恢复成功
       C-->>A: restored=true
-      Note over S: 旧生效配置和 Hash 保持不变
-      A->>S: Common.ReloadConfig(request_id)
-      S->>S: 复用连接或经 configuration 重新解析重连
-      S->>C: GetServiceRuntimeConfig(service_type, service_id)
-      C-->>S: 新 DTO + 同事务全局 Hash
-      S-->>A: 四态结果与最后成功生效 Hash
+      Note over S: 旧生效配置和 Hash<br/>保持不变
+      A->>S: Common.ReloadConfig<br/>(request_id)
+      S->>S: 复用连接或经<br/>configuration<br/>重新解析重连
+      S->>C: GetServiceRuntimeConfig<br/>(service_type,<br/>service_id)
+      C-->>S: 新 DTO + 同事务全<br/>局 Hash
+      S-->>A: 四态结果与最后成功<br/>生效 Hash
     else 恢复失败
       C->>D: 保留/恢复旧库并复核
-      C-->>A: 真实失败，必要时 NOT_READY
+      C-->>A: 真实失败，必要时<br/>NOT_READY
       Note over S: 不自动 Reload
     end
 ```
@@ -2396,19 +2560,43 @@ sequenceDiagram
 
 数据库恢复成功、业务请求被接收及目标业务 Service 真正成功应用配置必须分开报告。
 
+## 7.5 任务绑定与条件恢复
+
+<p class="table-caption">表 7-9 任务绑定与条件恢复</p>
+
+| 消息 | 字段或方法 | 核查要求 |
+| --- | --- | --- |
+| RuntimeCollectorTask | `model_id`、`requires_ack` | 按型号核对实际点序，确认需求来自任务投影 |
+| RuntimeDeliveryTask | `collector_task_id`、`model_id`、`source_point_group`、`source_requires_ack` | 核对同场采集任务、型号、源点组及确认责任 |
+| StorageRuntimeConfig | projections | 按设备、点组及分发标识恢复绑定，不能把历史数据套入其他任务 |
+| DatabaseChunk | `conditional_header` | 条件恢复首帧携带文件头和预期业务摘要，在替换锁内核对后才允许切换 |
+| RecordTasks | RecordTaskRequest → RecordTaskList | 按风场查询。变更须指定角色与匹配的 `expected_revision`，区分未提供和明确关闭，只更新显式字段 |
+
 # 8. 专题技术设计
 
 离线迁移应在副本上验证旧结构、清理废弃参数并检查全部生效配置，失败不切换运行库。运行中的任务仍须遵守不可变边界。
 
 ## 8.1 SQLite 数据模型与约束
 
-**普通自动控制反馈。** 复用 DomainPolicy 的只读 binding，consumer 为对应 Commander，purpose 为 command_feedback，resource_id 指向同场站的业务级实时 Redis，inputs 枚举获准的直接遥测信号。各 signal 的 role 为 `feedback:<命令点名>`，绑定同设备、同业务单位的独立回读点，max_skew_ms 同时限定读数新鲜度与发送后的反馈观察期。映射必须唯一且在有效期内，校核点表身份及审核摘要。只读绑定不授予控制权限。
+**普通自动控制反馈。** 复用 DomainPolicy 的只读 binding，consumer 为对应 Commander，purpose 为 `command_feedback`，`resource_id` 指向同场站的业务级实时 Redis，inputs 枚举获准的直接遥测信号。
 
-**数据库模型约束：**正式 Schema 版本为 `wind-hub`，包含 55 张业务源表、28 个只读 View 及对应 Trigger。`meta_db_version.version` 仅标识 Schema 兼容性；没有 `meta_config_revision` 或独立业务配置版本表。所有源表、外键、索引、Trigger、View 与标准 Seed 均须遵守本章定义，实际部署数据库必须通过 Schema 与内容完整性校验，不接受版本不兼容的 Seed。
+各 signal 的 role 为 `feedback:<命令点名>`，绑定同设备、同业务单位的独立回读点，`max_skew_ms` 同时限定读数新鲜度与发送后的反馈观察期。
+
+映射必须唯一且在有效期内，校核点表身份及审核摘要。只读绑定不授予控制权限。
+
+**数据库模型约束：**正式 Schema 版本为 `wind-hub`，包含 55 张业务源表、28 个只读 View 及对应 Trigger。
+
+`meta_db_version.version` 仅标识 Schema 兼容性；没有 `meta_config_revision` 或独立业务配置版本表。
+
+所有源表、外键、索引、Trigger、View 与标准 Seed 均须遵守本章定义，实际部署数据库必须通过 Schema 与内容完整性校验，不接受版本不兼容的 Seed。
 
 ### 8.1.1 模型范围与单一权威
 
-本章以 `deploy/windhub_configuration.sqlite3` 为物理迁移验收基准：**目标模型 55 张源表、28 个只读 View；56 个业务触发器，部署层另有四表、两视图、四触发器**。下文按 `inst_`、`meta_`、`dev_`、`pt_`、`serv_`、`task_`、Views/Triggers 分主题展开；表与 View 的完整 SQLite DDL 均随本章保留，避免只有概念模型而缺可核对的物理约束。当前软件目标由 Configuration 独立容器独占 SQLite 写入。
+本章以 `deploy/windhub_configuration.sqlite3` 为物理迁移验收基准：**目标模型 55 张源表、28 个只读 View；56 个业务触发器，部署层另有四表、两视图、四触发器**。
+
+下文按 `inst_`、`meta_`、`dev_`、`pt_`、`serv_`、`task_`、Views/Triggers 分主题展开；
+
+表与 View 的完整 SQLite DDL 均随本章保留，避免只有概念模型而缺可核对的物理约束。当前软件目标由 Configuration 独立容器独占 SQLite 写入。
 
 **标准 SQLite 与测试、生产配置的复用**
 
@@ -2418,11 +2606,19 @@ sequenceDiagram
 
 **ID 命名与身份约束**
 
-ID 是引用身份而非配置版本：`dev_farm` 使用可辨认的场站标识，`dev_model.id` 使用稳定型号名，`inst_device.id` 使用场站/设备唯一标识，`pt_table.name` 使用稳定协议点表名，`serv_*.id` 使用实际 Service 身份（须与 Compose 的 `SERVICE_ID` 一致），`task_*.id` 使用任务类型及对象标识。通用点表、Service 与 Task 不强制添加 `test`/`prod` 前缀；发生实际身份冲突时由 ID 区分，不增加新的环境类型列、分支/候选配置对象或全局 active_farm。唯一性依实际表主键、外键及跨 Farm 事务约束保证，不依靠文字前缀推断。
+ID 是引用身份而非配置版本：`dev_farm` 使用可辨认的场站标识，`dev_model.id` 使用稳定型号名，`inst_device.id` 使用场站/设备唯一标识，`pt_table.name` 使用稳定协议点表名，`serv_*.id` 使用实际 Service 身份（须与 Compose 的 `SERVICE_ID` 一致），`task_*.id` 使用任务类型及对象标识。
+
+通用点表、Service 与 Task 不强制添加 `test`/`prod` 前缀；发生实际身份冲突时由 ID 区分，不增加新的环境类型列、分支/候选配置对象或全局 `active_farm`。
+
+唯一性依实际表主键、外键及跨 Farm 事务约束保证，不依靠文字前缀推断。
 
 配置对象 ID 不追加软件版本。任务以独立身份保留冻结点表，配置内容由摘要校验。
 
-数据库结构版本只有一条 `meta_db_version.version='现行结构'`，启动、备份恢复时检查；不存在配置修订表，业务配置内容的全局 Hash 由正式 View 规范化计算。PointTable 数据与单位映射是业务对象，不能用通用配置版本仓库管理。业务 Service 不访问 SQLite 或 View；由 Configuration 在一个读事务内组装 `GetServiceRuntimeConfig`。
+数据库结构版本只有一条 `meta_db_version.version='现行结构'`，启动、备份恢复时检查；不存在配置修订表，业务配置内容的全局 Hash 由正式 View 规范化计算。
+
+PointTable 数据与单位映射是业务对象，不能用通用配置版本仓库管理。业务 Service 不访问 SQLite 或 View；
+
+由 Configuration 在一个读事务内组装 `GetServiceRuntimeConfig`。
 
 ### 8.1.2 总体 ER 图
 
@@ -2439,6 +2635,14 @@ erDiagram
   pt_point ||--o{ pt_member : member
   pt_table ||--o{ dev_model : assigned
   dev_model ||--o{ inst_device : instantiates
+```
+
+<p class="figure-caption">图 8-1 Configuration 实体关系 · 协议、点表与设备模型</p>
+
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
+  direction LR
   dev_farm ||--o{ dev_group : contains
   dev_group ||--o{ inst_device : groups
   dev_farm ||--o{ serv_collector : owns
@@ -2446,24 +2650,54 @@ erDiagram
   dev_farm ||--o{ serv_gateway : owns
   dev_farm ||--o{ serv_commander : owns
   dev_farm ||--o{ serv_data_generator : owns
+```
+
+<p class="figure-caption">图 8-2 Configuration 实体关系 · 设备分组和场站服务</p>
+
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
+  direction LR
   serv_configuration ||--o{ serv_collector : provides
   serv_configuration ||--o{ serv_sink : provides
-  serv_configuration ||--o{ serv_storage : provides
   inst_broker ||--o{ serv_collector : broker
   inst_broker ||--o{ serv_sink : broker
   serv_collector ||--o{ task_collector : runs
   serv_collector ||--o{ task_delivery : source
   serv_sink ||--o{ task_delivery : routes
   inst_sink ||--o{ task_delivery : target
+```
+
+<p class="figure-caption">图 8-3 Configuration 实体关系 · 采集与分发</p>
+
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
+  direction LR
   serv_gateway ||--o{ task_gateway : hosts
   inst_device ||--o{ task_gateway : device
   serv_commander ||--o{ task_commander : controls
   inst_device ||--o{ task_commander : target
   serv_data_generator ||--o{ task_data_generator : scenarios
+```
+
+<p class="figure-caption">图 8-4 Configuration 实体关系 · 网关、控制与数据生成</p>
+
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
+  serv_configuration ||--o{ serv_storage : provides
   serv_storage ||--o{ serv_storage_farm : serves
   dev_farm ||--o{ serv_storage_farm : includes
   inst_sink ||--o| inst_sink_ext_kafka : kafka
   inst_sink_ext_kafka ||--o{ serv_storage : source
+```
+
+<p class="figure-caption">图 8-5 Configuration 实体关系 · 历史存储与场站归属</p>
+
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
   dev_farm ||--o{ serv_energy_manager : owns
   serv_configuration ||--o{ serv_energy_manager : provides
   serv_energy_manager ||--o{ serv_energy_manager_mode : modes
@@ -2473,9 +2707,13 @@ erDiagram
   serv_energy_manager ||--o{ serv_energy_manager_point : points
 ```
 
-<p class="figure-caption">图 8-1 Configuration 全域概括性 ER 关系图（省略部分协议扩展表以便可读）</p>
+<p class="figure-caption">图 8-6 Configuration 实体关系 · 能量管理与控制策略</p>
 
-图中关系以当前文档的 SQLite 外键定义为基础；实际逻辑多重性还需结合 enabled/Farm/协议类型和复合唯一性约束核实。协议点与业务点在指定 PointTable/点集作用域内的一对一业务规则由 Configuration 写事务和运行配置装配校验共同约束；当前 DDL 的外键仅保证引用存在，不以它替代业务唯一性校验。为防止单图过密，子主题的扩展表、单位及任务链由图 8-2～图 8-11 展开。
+图中关系以当前文档的 SQLite 外键定义为基础；实际逻辑多重性还需结合 enabled/Farm/协议类型和复合唯一性约束核实。
+
+协议点与业务点在指定 PointTable/点集作用域内的一对一业务规则由 Configuration 写事务和运行配置装配校验共同约束；
+
+当前 DDL 的外键仅保证引用存在，不以它替代业务唯一性校验。为防止单图过密，子主题的扩展表、单位及任务链由图 8-7～图 8-16 展开。
 
 #### 8.1.2.1 各数据主题局部 ER 图
 
@@ -2486,6 +2724,7 @@ erDiagram
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
  meta_protocol ||--o{ meta_protocol_datatype : defines
  meta_quantity ||--o{ meta_unit : units
  meta_unit ||--o{ pt_business_point : measures
@@ -2493,7 +2732,7 @@ erDiagram
  meta_protocol ||--o{ pt_table : protocol
 ```
 
-<p class="figure-caption">图 8-2 meta_：基础元数据关系</p>
+<p class="figure-caption">图 8-7 meta_：基础元数据关系</p>
 
 ##### 8.1.2.1.2 pt_：点表与业务点关系
 
@@ -2508,7 +2747,7 @@ erDiagram
  pt_point ||--o{ pt_point_group : grouped
 ```
 
-<p class="figure-caption">图 8-3 pt_：点表与业务点关系</p>
+<p class="figure-caption">图 8-8 pt_：点表与业务点关系</p>
 
 ##### 8.1.2.1.3 dev_：Farm、Group 与型号关系
 
@@ -2521,13 +2760,14 @@ erDiagram
  pt_table ||--o{ dev_model : pointtable
 ```
 
-<p class="figure-caption">图 8-4 dev_：Farm、Group 与型号关系</p>
+<p class="figure-caption">图 8-9 dev_：Farm、Group 与型号关系</p>
 
 ##### 8.1.2.1.4 inst_：设备、协议及 Sink 关系
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
  inst_device ||--o| inst_dev_ext_ads : ads
  inst_device ||--o| inst_dev_ext_modbus : modbus
  inst_device ||--o| inst_dev_ext_iec104 : iec104
@@ -2537,13 +2777,14 @@ erDiagram
  inst_sink ||--o| inst_sink_ext_gateway : gateway
 ```
 
-<p class="figure-caption">图 8-5 inst_：设备、协议及 Sink 关系</p>
+<p class="figure-caption">图 8-10 inst_：设备、协议及 Sink 关系</p>
 
 ##### 8.1.2.1.5 serv_：服务与 Farm 关系
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
  dev_farm ||--o{ serv_collector : owns
  dev_farm ||--o{ serv_sink : owns
  dev_farm ||--o{ serv_gateway : owns
@@ -2554,13 +2795,14 @@ erDiagram
  dev_farm ||--o{ serv_storage_farm : includes
 ```
 
-<p class="figure-caption">图 8-6 serv_：服务与 Farm 关系</p>
+<p class="figure-caption">图 8-11 serv_：服务与 Farm 关系</p>
 
 ##### 8.1.2.1.6 task_：任务到设备和服务关系
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
  serv_collector ||--o{ task_collector : runs
  serv_sink ||--o{ task_delivery : dispatches
  serv_gateway ||--o{ task_gateway : hosts
@@ -2570,14 +2812,14 @@ erDiagram
  inst_sink ||--o{ task_delivery : target
 ```
 
-<p class="figure-caption">图 8-7 task_：任务到设备和服务关系</p>
+<p class="figure-caption">图 8-12 task_：任务到设备和服务关系</p>
 
 ### 8.1.3 inst_：实例与通信资源
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
-%%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
   dev_farm ||--o{ inst_device : owns
   dev_group ||--o{ inst_device : group
   dev_model ||--o{ inst_device : model
@@ -2592,7 +2834,8 @@ erDiagram
   inst_broker ||--o{ serv_collector : nats
   inst_broker ||--o{ serv_sink : nats
 ```
-<p class="figure-caption">图 8-8 设备协议扩展、Sink 出口及 Broker 关系</p>
+
+<p class="figure-caption">图 8-13 设备协议扩展、Sink 出口及 Broker 关系</p>
 
 **部署资源扩展。** 以 `deploy/windhub_configuration.sqlite3` 为发布源。沿用 Schema 现行结构 的服务接口、官方视图及 RPC 枚举，扩展表随完整工作库备份、恢复。扩展结构必备，允许无部署记录。缺表、悬空关联或绑定端点不一致时拒绝使用该扩展库。
 
@@ -2605,7 +2848,9 @@ erDiagram
   inst_infrastructure ||--o{ inst_dependency : provides
 ```
 
-<p class="figure-caption">图 8-9 风场、服务器与基础设施依赖</p>
+<p class="figure-caption">图 8-14 风场、服务器与基础设施依赖</p>
+
+<p class="table-caption">表 8-1 inst_：实例与通信资源</p>
 
 | 表 | 关键字段 | 约束与用途 |
 |---|---|---|
@@ -2631,6 +2876,7 @@ erDiagram
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
   meta_protocol ||--o{ pt_table : protocol
   meta_protocol_datatype ||--o{ pt_point : rawtype
   meta_datatype ||--o{ pt_business_point : type
@@ -2645,7 +2891,8 @@ erDiagram
   pt_point ||--o{ pt_point_group : groups
   pt_group ||--o{ pt_point_group : grouped
 ```
-<p class="figure-caption">图 8-10 点集、协议点、业务点与点表组合关系</p>
+
+<p class="figure-caption">图 8-15 点集、协议点、业务点与点表组合关系</p>
 
 `pt_point(name,set_id)` 和 `pt_member(table_name,point_name,point_set_id)` 使用联合主键。业务点映射的 **1:1 语义需在指定 PointTable/点集作用域内保证**；物理外键只保证被引用业务点存在，**作用域内一对一映射由 Configuration 写事务校验并拒绝重复关联**；读配置时再次校验映射闭包，禁止把非法重复映射装配为有效 RuntimeConfig。配置写事务必须拒绝同一适用点表中重复的业务点映射，维护协议/原始值到业务值的确定性关系。
 
@@ -2653,13 +2900,24 @@ erDiagram
 
 `serv_configuration` 的配置从 `deploy/configuration.yaml` 引导并同步；每次引导、同步、受控恢复与服务有效性验证必须核验该表的 `hostname='configuration'`，不合规时拒绝对应操作。该约束由服务身份与 Bootstrap 语义校验执行，保留既有 SQLite Schema `wind-hub` 的通用字符串 CHECK，不通过改变现有 DDL 暗中变更 Schema 版本。Configuration 自身独立容器，其他 `serv_*` 通过 `configuration_id` 关联；CLI 不在 DB 中有 `serv_cli`。除 Storage 外各业务 Service 具有 `farm_id`，Storage 通过联合主键 `(storage_id,farm_id)` 的 `serv_storage_farm` 关联多个 Farm，不为 Storage 伪造 `task_storage`。各 Service 的 `hostname` 仅供 Docker bridge DNS/服务发现，设备实例为 IP/port。
 
-**Service/Task/View 统一建模规则：**每种受管业务 Service 使用一张 `serv_*` 主配置表及一个一行对应一个 Service 的主 View；只有存在独立业务关系时才建立 `task_*` 或 `serv_*` 明细表及相应的正式只读 View，不按模块强制相同表数。单 Farm 业务 Service 主 View 统一投影 `farm_name`、`farm_enabled` 和 `effective_enabled=(service.enabled AND farm.enabled)`，该值只代表配置许可，不代表进程 READY 或控制执行成功。`serv_configuration` 使用独立引导，无 Farm；`serv_storage` 的多 Farm 许可由 `serv_storage_farm_view.accept_new_data` 表达；EnergyManager 的模式、策略、设备、测点绑定为受控配置明细，不另设虚假的 `task_energy_manager`。所有正式 View 在同一 SQLite 只读事务参与全局 `config_hash` 计算；运行配置的主表/明细表读取、引用闭合校验和类型化 DTO 装配在同一事务完成，禁止模块直读源表或按数据库文件版本推断配置变化。
+**Service/Task/View 统一建模规则：**每种受管业务 Service 使用一张 `serv_*` 主配置表及一个一行对应一个 Service 的主 View；
+
+只有存在独立业务关系时才建立 `task_*` 或 `serv_*` 明细表及相应的正式只读 View，不按模块强制相同表数。
+
+单 Farm 业务 Service 主 View 统一投影 `farm_name`、`farm_enabled` 和 `effective_enabled=(service.enabled AND farm.enabled)`，该值只代表配置许可，不代表进程 READY 或控制执行成功。
+
+`serv_configuration` 使用独立引导，无 Farm；`serv_storage` 的多 Farm 许可由 `serv_storage_farm_view.accept_new_data` 表达；
+
+EnergyManager 的模式、策略、设备、测点绑定为受控配置明细，不另设虚假的 `task_energy_manager`。
+
+所有正式 View 在同一 SQLite 只读事务参与全局 `config_hash` 计算；运行配置的主表/明细表读取、引用闭合校验和类型化 DTO 装配在同一事务完成，禁止模块直读源表或按数据库文件版本推断配置变化。
 
 ### 8.1.8 task_：任务与跨模块引用
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
+  direction LR
   serv_collector ||--o{ task_collector : collects
   serv_collector ||--o{ task_delivery : source
   serv_sink ||--o{ task_delivery : delivers
@@ -2670,9 +2928,12 @@ erDiagram
   inst_device ||--o{ task_commander : device
   serv_data_generator ||--o{ task_data_generator : scenarios
 ```
-<p class="figure-caption">图 8-11 Task 与 Service、设备、投递目标的关系</p>
 
-控制任务与目标设备必须同场；`task_delivery` 同时指向 Collector、Sink Service、inst_sink，须校验同 Farm 和 delivery mode/target_type 兼容；`task_data_generator.id` 是场景唯一身份。所有 Task 没有多余 `name` 字段。有效任务须满足其 Farm、Service、Task 启用许可，禁用 Farm 不抹除可靠消息的既有 ACK/DLQ 或存储查询责任。
+<p class="figure-caption">图 8-16 Task 与 Service、设备、投递目标的关系</p>
+
+控制任务与目标设备必须同场；`task_delivery` 同时指向 Collector、Sink Service、`inst_sink`，须校验同 Farm 和 delivery mode/target_type 兼容；
+
+`task_data_generator.id` 是场景唯一身份。所有 Task 没有多余 `name` 字段。有效任务须满足其 Farm、Service、Task 启用许可，禁用 Farm 不抹除可靠消息的既有 ACK/DLQ 或存储查询责任。
 
 ### 8.1.9 Views：业务查询投影
 
@@ -2680,7 +2941,7 @@ erDiagram
 
 ### 8.1.10 约束与索引
 
-<p class="table-caption">表 8-1 约束与索引</p>
+<p class="table-caption">表 8-2 约束与索引</p>
 
 | 类型 | 必须检查 | 事实/缺口 |
 |---|---|---|
@@ -2690,30 +2951,28 @@ erDiagram
 | enabled | Farm/Service/Task/资源启用值只能 0/1 | 有效启动与业务状态分离；禁用保留可靠处理与历史数据 |
 | 跨 Farm | Device/Group、Collector/Sink、Commander/Gateway/Device 不能越界 | 物理 Trigger 和应用层完整资源验证并用 |
 | 业务点 1:1 | 指定点表/点集作用域内协议点与业务点对应唯一 | 写事务必须以完整业务点映射闭包校验，重复关联拒绝并回滚；运行配置读取再次校验，违规拒绝返回 |
-| 设备网络 | inst_device IP/port、no hostname；Service hostname/port | 区分工业设备与 Docker DNS，不把容器地址写入业务设备表 |
+| 设备网络 | `inst_device` IP/port、no hostname；Service hostname/port | 区分工业设备与 Docker DNS，不把容器地址写入业务设备表 |
 | Task 字段 | `task_*` 无 name 冗余；控制任务显式配置授权点 | 禁止从非受控 JSON 字段重建关系 |
 | 查询一致性 | Service View 一行一服务；明细单事务；分页有界 | 不物化缓存、不执行任意 SQL |
 | 版本/数据无损 | 239 Point、444 PointTable Member，以及标准 Seed 中 3 条已启用 Delivery 等持久记录 | 不得因结构调整无故删除 Point、PointTable Member 或现行 Delivery |
 | 性能 | 对实际 FK/查询与写入规模评估索引 | 显式索引 0 个，主键使用 SQLite 自动索引；高频查询索引遵循必要性原则 |
 
-
 ### 8.1.11 inst_：源表详细结构及完整 DDL（10）
 
-<p class="table-caption">表 8-2 inst_：源表详细结构及完整 DDL（10）</p>
+<p class="table-caption">表 8-3 inst_：源表详细结构及完整 DDL（10）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
-| `inst_broker` | `id` | — | 共享 NATS Broker，Service 用 broker_id 引用 |
-| `inst_dev_ext_ads` | `device_id` | device_id→inst_device(id) | 实例与通信资源 |
-| `inst_dev_ext_iec104` | `device_id` | device_id→inst_device(id) | 实例与通信资源 |
-| `inst_dev_ext_modbus` | `device_id` | device_id→inst_device(id) | 实例与通信资源 |
-| `inst_device` | `id` | farm_id,group→dev_group(farm_id,group), protocol→meta_protocol(protocol), farm_id→dev_farm(id), model_id→dev_model(id) | 实际设备 IP/port + (farm_id,group) + model_id，禁止 hostname |
-| `inst_sink` | `id` | — | 输出目标与 target_type，按扩展表确定协议细节 |
-| `inst_sink_ext_gateway` | `sink_id` | sink_id→inst_sink(id) | 实例与通信资源 |
-| `inst_sink_ext_kafka` | `sink_id` | sink_id→inst_sink(id) | 实例与通信资源 |
-| `inst_sink_ext_modbus` | `sink_id` | sink_id→inst_sink(id) | 实例与通信资源 |
-| `inst_sink_ext_redis` | `sink_id` | sink_id→inst_sink(id) | 实例与通信资源 |
-
+| `inst_broker` | `id` | — | 共享 NATS Broker，Service 用 `broker_id` 引用 |
+| `inst_dev_ext_ads` | `device_id` | `device_id`→`inst_device`(id) | 实例与通信资源 |
+| `inst_dev_ext_iec104` | `device_id` | `device_id`→`inst_device`(id) | 实例与通信资源 |
+| `inst_dev_ext_modbus` | `device_id` | `device_id`→`inst_device`(id) | 实例与通信资源 |
+| `inst_device` | `id` | `farm_id`,group→`dev_group`(`farm_id`,group), protocol→`meta_protocol`(protocol), `farm_id`→`dev_farm`(id), `model_id`→`dev_model`(id) | 实际设备 IP/port + (`farm_id`,group) + `model_id`，禁止 hostname |
+| `inst_sink` | `id` | — | 输出目标与 `target_type`，按扩展表确定协议细节 |
+| `inst_sink_ext_gateway` | `sink_id` | `sink_id`→`inst_sink`(id) | 实例与通信资源 |
+| `inst_sink_ext_kafka` | `sink_id` | `sink_id`→`inst_sink`(id) | 实例与通信资源 |
+| `inst_sink_ext_modbus` | `sink_id` | `sink_id`→`inst_sink`(id) | 实例与通信资源 |
+| `inst_sink_ext_redis` | `sink_id` | `sink_id`→`inst_sink`(id) | 实例与通信资源 |
 
 #### 8.1.11.1 字段定义与约束摘要
 
@@ -2721,7 +2980,7 @@ erDiagram
 
 ##### 8.1.11.1.1 `inst_broker`
 
-<p class="table-caption">表 8-3 inst_broker 字段定义</p>
+<p class="table-caption">表 8-4 inst_broker 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2735,7 +2994,7 @@ erDiagram
 
 ##### 8.1.11.1.2 `inst_dev_ext_ads`
 
-<p class="table-caption">表 8-4 inst_dev_ext_ads 字段定义</p>
+<p class="table-caption">表 8-5 inst_dev_ext_ads 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2748,7 +3007,7 @@ erDiagram
 
 ##### 8.1.11.1.3 `inst_dev_ext_iec104`
 
-<p class="table-caption">表 8-5 inst_dev_ext_iec104 字段定义</p>
+<p class="table-caption">表 8-6 inst_dev_ext_iec104 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2762,7 +3021,7 @@ erDiagram
 
 ##### 8.1.11.1.4 `inst_dev_ext_modbus`
 
-<p class="table-caption">表 8-6 inst_dev_ext_modbus 字段定义</p>
+<p class="table-caption">表 8-7 inst_dev_ext_modbus 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2774,7 +3033,7 @@ erDiagram
 
 ##### 8.1.11.1.5 `inst_device`
 
-<p class="table-caption">表 8-7 inst_device 字段定义</p>
+<p class="table-caption">表 8-8 inst_device 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2791,7 +3050,7 @@ erDiagram
 
 ##### 8.1.11.1.6 `inst_sink`
 
-<p class="table-caption">表 8-8 inst_sink 字段定义</p>
+<p class="table-caption">表 8-9 inst_sink 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2805,7 +3064,7 @@ erDiagram
 
 ##### 8.1.11.1.7 `inst_sink_ext_gateway`
 
-<p class="table-caption">表 8-9 inst_sink_ext_gateway 字段定义</p>
+<p class="table-caption">表 8-10 inst_sink_ext_gateway 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2817,7 +3076,7 @@ erDiagram
 
 ##### 8.1.11.1.8 `inst_sink_ext_kafka`
 
-<p class="table-caption">表 8-10 inst_sink_ext_kafka 字段定义</p>
+<p class="table-caption">表 8-11 inst_sink_ext_kafka 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2833,7 +3092,7 @@ erDiagram
 
 ##### 8.1.11.1.9 `inst_sink_ext_modbus`
 
-<p class="table-caption">表 8-11 inst_sink_ext_modbus 字段定义</p>
+<p class="table-caption">表 8-12 inst_sink_ext_modbus 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -2848,7 +3107,7 @@ erDiagram
 
 ##### 8.1.11.1.10 `inst_sink_ext_redis`
 
-<p class="table-caption">表 8-12 inst_sink_ext_redis 字段定义</p>
+<p class="table-caption">表 8-13 inst_sink_ext_redis 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3809,7 +4068,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ### 8.1.12 meta_：源表详细结构及完整 DDL（8）
 
-<p class="table-caption">表 8-13 meta_：源表详细结构及完整 DDL（9）</p>
+<p class="table-caption">表 8-14 meta_：源表详细结构及完整 DDL（9）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
@@ -3819,10 +4078,9 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `meta_iec104_cot` | `code` | — | 元数据、类型、单位及数据库修订 |
 | `meta_iec104_type` | `name` | — | 元数据、类型、单位及数据库修订 |
 | `meta_protocol` | `protocol` | — | 元数据、类型、单位及数据库修订 |
-| `meta_protocol_datatype` | `protocol, raw_dtype` | protocol→meta_protocol(protocol) | 协议原始类型映射，联合主键 |
-| `meta_quantity` | `name` | base_unit→meta_unit(unit) | 元数据、类型、单位及数据库修订 |
-| `meta_unit` | `unit` | quantity→meta_quantity(name) | 统一单位、基本量及换算系数 |
-
+| `meta_protocol_datatype` | `protocol, raw_dtype` | protocol→`meta_protocol`(protocol) | 协议原始类型映射，联合主键 |
+| `meta_quantity` | `name` | `base_unit`→`meta_unit`(unit) | 元数据、类型、单位及数据库修订 |
+| `meta_unit` | `unit` | quantity→`meta_quantity`(name) | 统一单位、基本量及换算系数 |
 
 #### 8.1.12.1 字段定义与约束摘要
 
@@ -3830,7 +4088,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.1 `meta_datatype`
 
-<p class="table-caption">表 8-14 meta_datatype 字段定义</p>
+<p class="table-caption">表 8-15 meta_datatype 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3841,7 +4099,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.2 `meta_db_version`
 
-<p class="table-caption">表 8-15 meta_db_version 字段定义</p>
+<p class="table-caption">表 8-16 meta_db_version 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3849,7 +4107,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.3 `meta_iec104_cot`
 
-<p class="table-caption">表 8-16 meta_iec104_cot 字段定义</p>
+<p class="table-caption">表 8-17 meta_iec104_cot 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3859,7 +4117,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.4 `meta_iec104_type`
 
-<p class="table-caption">表 8-17 meta_iec104_type 字段定义</p>
+<p class="table-caption">表 8-18 meta_iec104_type 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3869,7 +4127,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.5 `meta_protocol`
 
-<p class="table-caption">表 8-18 meta_protocol 字段定义</p>
+<p class="table-caption">表 8-19 meta_protocol 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3878,7 +4136,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.6 `meta_protocol_datatype`
 
-<p class="table-caption">表 8-19 meta_protocol_datatype 字段定义</p>
+<p class="table-caption">表 8-20 meta_protocol_datatype 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3889,7 +4147,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.7 `meta_quantity`
 
-<p class="table-caption">表 8-20 meta_quantity 字段定义</p>
+<p class="table-caption">表 8-21 meta_quantity 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3898,7 +4156,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.12.1.8 `meta_unit`
 
-<p class="table-caption">表 8-21 meta_unit 字段定义</p>
+<p class="table-caption">表 8-22 meta_unit 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3912,14 +4170,13 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ### 8.1.13 dev_：源表详细结构及完整 DDL（3）
 
-<p class="table-caption">表 8-22 dev_：源表详细结构及完整 DDL（3）</p>
+<p class="table-caption">表 8-23 dev_：源表详细结构及完整 DDL（3）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
 | `dev_farm` | `id` | — | 多 Farm 可同时 enabled |
-| `dev_group` | `farm_id, group` | farm_id→dev_farm(id) | 复合主键(farm_id,group)，组名可跨 Farm 重复 |
-| `dev_model` | `id` | point_table_name→pt_table(name) | 复用型号； point_table_name→pt_table.name |
-
+| `dev_group` | `farm_id, group` | `farm_id`→`dev_farm`(id) | 复合主键(`farm_id`,group)，组名可跨 Farm 重复 |
+| `dev_model` | `id` | `point_table_name`→`pt_table`(name) | 复用型号； `point_table_name`→`pt_table.name` |
 
 #### 8.1.13.1 字段定义与约束摘要
 
@@ -3927,7 +4184,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.13.1.1 `dev_farm`
 
-<p class="table-caption">表 8-23 dev_farm 字段定义</p>
+<p class="table-caption">表 8-24 dev_farm 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3938,7 +4195,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.13.1.2 `dev_group`
 
-<p class="table-caption">表 8-24 dev_group 字段定义</p>
+<p class="table-caption">表 8-25 dev_group 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3948,7 +4205,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.13.1.3 `dev_model`
 
-<p class="table-caption">表 8-25 dev_model 字段定义</p>
+<p class="table-caption">表 8-26 dev_model 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3962,21 +4219,20 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ### 8.1.14 pt_：源表详细结构及完整 DDL（10）
 
-<p class="table-caption">表 8-26 pt_：源表详细结构及完整 DDL（10）</p>
+<p class="table-caption">表 8-27 pt_：源表详细结构及完整 DDL（10）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
-| `pt_business_point` | `name` | unit→meta_unit(unit), dtype→meta_datatype(dtype) | PointTable、点组与协议点 |
+| `pt_business_point` | `name` | unit→`meta_unit`(unit), dtype→`meta_datatype`(dtype) | PointTable、点组与协议点 |
 | `pt_group` | `group` | — | PointTable、点组与协议点 |
-| `pt_member` | `table_name, point_name, point_set_id` | point_name,point_set_id→pt_point(name,set_id), table_name→pt_table(name) | 点表成员 (table_name,point_name,point_set_id) |
-| `pt_point` | `name, set_id` | protocol,raw_dtype→meta_protocol_datatype(protocol,raw_dtype), raw_unit→meta_unit(unit), business_point_name→pt_business_point(name), set_id→pt_set(id) | 点集内协议点，(name,set_id) 联合身份；business_point_name 一对一的身份匹配须受业务校验 |
-| `pt_point_ext_ads` | `point_name, point_set_id` | point_name,point_set_id→pt_point(name,set_id) | PointTable、点组与协议点 |
-| `pt_point_ext_iec104` | `point_name, point_set_id` | point_name,point_set_id→pt_point(name,set_id), type→meta_iec104_type(name) | PointTable、点组与协议点 |
-| `pt_point_ext_modbus` | `point_name, point_set_id` | point_name,point_set_id→pt_point(name,set_id) | PointTable、点组与协议点 |
-| `pt_point_group` | `point_name, point_set_id, group` | point_name,point_set_id→pt_point(name,set_id), group→pt_group(group) | PointTable、点组与协议点 |
+| `pt_member` | `table_name, point_name, point_set_id` | `point_name`,`point_set_id`→`pt_point`(name,`set_id`), `table_name`→`pt_table`(name) | 点表成员 (`table_name`,`point_name`,`point_set_id`) |
+| `pt_point` | `name, set_id` | protocol,`raw_dtype`→`meta_protocol_datatype`(protocol,`raw_dtype`), `raw_unit`→`meta_unit`(unit), `business_point_name`→`pt_business_point`(name), `set_id`→`pt_set`(id) | 点集内协议点，(name,`set_id`) 联合身份；`business_point_name` 一对一的身份匹配须受业务校验 |
+| `pt_point_ext_ads` | `point_name, point_set_id` | `point_name`,`point_set_id`→`pt_point`(name,`set_id`) | PointTable、点组与协议点 |
+| `pt_point_ext_iec104` | `point_name, point_set_id` | `point_name`,`point_set_id`→`pt_point`(name,`set_id`), type→`meta_iec104_type`(name) | PointTable、点组与协议点 |
+| `pt_point_ext_modbus` | `point_name, point_set_id` | `point_name`,`point_set_id`→`pt_point`(name,`set_id`) | PointTable、点组与协议点 |
+| `pt_point_group` | `point_name, point_set_id, group` | `point_name`,`point_set_id`→`pt_point`(name,`set_id`), group→`pt_group`(group) | PointTable、点组与协议点 |
 | `pt_set` | `id` | — | PointTable、点组与协议点 |
-| `pt_table` | `name` | protocol→meta_protocol(protocol) | 协议点表主键 name；需按实际版本机制独立管理业务兼容性 |
-
+| `pt_table` | `name` | protocol→`meta_protocol`(protocol) | 协议点表主键 name；需按实际版本机制独立管理业务兼容性 |
 
 #### 8.1.14.1 字段定义与约束摘要
 
@@ -3984,7 +4240,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.1 `pt_business_point`
 
-<p class="table-caption">表 8-27 pt_business_point 字段定义</p>
+<p class="table-caption">表 8-28 pt_business_point 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3995,7 +4251,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.2 `pt_group`
 
-<p class="table-caption">表 8-28 pt_group 字段定义</p>
+<p class="table-caption">表 8-29 pt_group 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4004,7 +4260,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.3 `pt_member`
 
-<p class="table-caption">表 8-29 pt_member 字段定义</p>
+<p class="table-caption">表 8-30 pt_member 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4014,15 +4270,15 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.4 `pt_point`
 
-<p class="table-caption">表 8-30 pt_point 字段定义</p>
+<p class="table-caption">表 8-31 pt_point 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
 | `name` | `TEXT` | 是 | PK | `—` | 名称 |
-| `set_id` | `TEXT` | 是 | PK | `—` | 引用 pt_set 的关联资源 |
+| `set_id` | `TEXT` | 是 | PK | `—` | 引用 `pt_set` 的关联资源 |
 | `protocol` | `TEXT` | 是 | FK | `—` | 协议类型 |
 | `raw_dtype` | `TEXT` | 是 | FK | `—` | 原始协议类型 |
-| `business_point_name` | `TEXT` | 是 | FK | `—` | 引用 pt_business_point 的关联资源 |
+| `business_point_name` | `TEXT` | 是 | FK | `—` | 引用 `pt_business_point` 的关联资源 |
 | `raw_unit` | `TEXT` | 是 | FK | `—` | 原始数据单位 |
 | `scale` | `REAL` | 是 | — | `—` | 缩放系数 |
 | `offset` | `REAL` | 是 | — | `—` | 偏置 |
@@ -4030,7 +4286,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.5 `pt_point_ext_ads`
 
-<p class="table-caption">表 8-31 pt_point_ext_ads 字段定义</p>
+<p class="table-caption">表 8-32 pt_point_ext_ads 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4042,7 +4298,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.6 `pt_point_ext_iec104`
 
-<p class="table-caption">表 8-32 pt_point_ext_iec104 字段定义</p>
+<p class="table-caption">表 8-33 pt_point_ext_iec104 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4050,13 +4306,13 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `point_set_id` | `TEXT` | 是 | PK/FK | `—` | 业务配置字段，具体合法范围见 DDL |
 | `ca` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `ioa` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `type` | `TEXT` | 是 | FK | `—` | 引用 meta_iec104_type 的关联资源 |
+| `type` | `TEXT` | 是 | FK | `—` | 引用 `meta_iec104_type` 的关联资源 |
 | `command_mode` | `TEXT` | 否 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `confirmation` | `TEXT` | 否 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 
 ##### 8.1.14.1.7 `pt_point_ext_modbus`
 
-<p class="table-caption">表 8-33 pt_point_ext_modbus 字段定义</p>
+<p class="table-caption">表 8-34 pt_point_ext_modbus 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4069,7 +4325,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.8 `pt_point_group`
 
-<p class="table-caption">表 8-34 pt_point_group 字段定义</p>
+<p class="table-caption">表 8-35 pt_point_group 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4079,7 +4335,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.9 `pt_set`
 
-<p class="table-caption">表 8-35 pt_set 字段定义</p>
+<p class="table-caption">表 8-36 pt_set 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4089,7 +4345,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.14.1.10 `pt_table`
 
-<p class="table-caption">表 8-36 pt_table 字段定义</p>
+<p class="table-caption">表 8-37 pt_table 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4101,24 +4357,23 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ### 8.1.15 serv_ 基础表 DDL（13 张，另 4 张见 §8.1.16.2）
 
-<p class="table-caption">表 8-37 serv_ 基础表 DDL（13 张，另 4 张见 §8.1.16.2）</p>
+<p class="table-caption">表 8-38 serv_ 基础表 DDL（13 张，另 4 张见 §8.1.16.2）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
-| `serv_collector` | `id` | broker_id→inst_broker(id), farm_id→dev_farm(id), configuration_id→serv_configuration(id) | 各业务服务配置 |
-| `serv_commander` | `id` | farm_id→dev_farm(id), configuration_id→serv_configuration(id) | 各业务服务配置 |
+| `serv_collector` | `id` | `broker_id`→`inst_broker`(id), `farm_id`→`dev_farm`(id), `configuration_id`→`serv_configuration`(id) | 各业务服务配置 |
+| `serv_commander` | `id` | `farm_id`→`dev_farm`(id), `configuration_id`→`serv_configuration`(id) | 各业务服务配置 |
 | `serv_configuration` | `id` | — | 独立 YAML 引导，不可由 CLI 普通 CRUD 修改 |
-| `serv_data_generator` | `id` | farm_id→dev_farm(id), configuration_id→serv_configuration(id) | 各业务服务配置 |
-| `serv_gateway` | `id` | farm_id→dev_farm(id), configuration_id→serv_configuration(id) | 各业务服务配置 |
-| `serv_sink` | `id` | broker_id→inst_broker(id), farm_id→dev_farm(id), configuration_id→serv_configuration(id) | 各业务服务配置 |
-| `serv_storage` | `id` | kafka_sink_id→inst_sink_ext_kafka(sink_id), configuration_id→serv_configuration(id) | 单实例 Storage；通过 serv_storage_farm 关联多 Farm |
-| `serv_storage_farm` | `storage_id, farm_id` | farm_id→dev_farm(id), storage_id→serv_storage(id) | 双外键联合主键(storage_id,farm_id) |
-| `serv_energy_manager` | `id` | farm_id, configuration_id | 服务身份、控制执行与观测资源 |
-| `serv_energy_manager_mode` | `service_id,control_mode` | serv_energy_manager | 模式强类型参数 |
-| `serv_energy_manager_policy` | `service_id,control_mode,channel,direction` | serv_energy_manager_mode | 策略强类型参数 |
-| `serv_energy_manager_device` | `service_id,device_id` | serv_energy_manager, inst_device | 单机控制策略绑定 |
-| `serv_energy_manager_point` | `id` | serv_energy_manager, inst_device | 源数据/指令点映射 |
-
+| `serv_data_generator` | `id` | `farm_id`→`dev_farm`(id), `configuration_id`→`serv_configuration`(id) | 各业务服务配置 |
+| `serv_gateway` | `id` | `farm_id`→`dev_farm`(id), `configuration_id`→`serv_configuration`(id) | 各业务服务配置 |
+| `serv_sink` | `id` | `broker_id`→`inst_broker`(id), `farm_id`→`dev_farm`(id), `configuration_id`→`serv_configuration`(id) | 各业务服务配置 |
+| `serv_storage` | `id` | `kafka_sink_id`→`inst_sink_ext_kafka`(`sink_id`), `configuration_id`→`serv_configuration`(id) | 单实例 Storage；通过 `serv_storage_farm` 关联多 Farm |
+| `serv_storage_farm` | `storage_id, farm_id` | `farm_id`→`dev_farm`(id), `storage_id`→`serv_storage`(id) | 双外键联合主键(`storage_id`,`farm_id`) |
+| `serv_energy_manager` | `id` | `farm_id`, `configuration_id` | 服务身份、控制执行与观测资源 |
+| `serv_energy_manager_mode` | `service_id,control_mode` | `serv_energy_manager` | 模式强类型参数 |
+| `serv_energy_manager_policy` | `service_id,control_mode,channel,direction` | `serv_energy_manager_mode` | 策略强类型参数 |
+| `serv_energy_manager_device` | `service_id,device_id` | `serv_energy_manager`, `inst_device` | 单机控制策略绑定 |
+| `serv_energy_manager_point` | `id` | `serv_energy_manager`, `inst_device` | 源数据/指令点映射 |
 
 #### 8.1.15.1 字段定义与约束摘要
 
@@ -4126,7 +4381,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.1 `serv_collector`
 
-<p class="table-caption">表 8-38 serv_collector 字段定义</p>
+<p class="table-caption">表 8-39 serv_collector 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4161,7 +4416,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.2 `serv_commander`
 
-<p class="table-caption">表 8-39 serv_commander 字段定义</p>
+<p class="table-caption">表 8-40 serv_commander 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4195,7 +4450,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.3 `serv_configuration`
 
-<p class="table-caption">表 8-40 serv_configuration 字段定义</p>
+<p class="table-caption">表 8-41 serv_configuration 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4216,7 +4471,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.4 `serv_data_generator`
 
-<p class="table-caption">表 8-41 serv_data_generator 字段定义</p>
+<p class="table-caption">表 8-42 serv_data_generator 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4244,7 +4499,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.5 `serv_gateway`
 
-<p class="table-caption">表 8-42 serv_gateway 字段定义</p>
+<p class="table-caption">表 8-43 serv_gateway 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4264,7 +4519,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.6 `serv_sink`
 
-<p class="table-caption">表 8-43 serv_sink 字段定义</p>
+<p class="table-caption">表 8-44 serv_sink 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4312,7 +4567,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `pull_max_wait_ms` | `INTEGER` | 是 | 100 | `pull_max_wait_ms BETWEEN 1 AND 1000` | 单次拉取最长等待时间（ms），必须短于 ACK 租期 |
 | `buffer_seconds` | `INTEGER` | 是 | 60 | 正整数 | 计算各任务内存条数上限的目标秒数 |
 | `buffer_max_bytes` | `INTEGER` | 是 | — | 正整数 | 实例内存字节硬限，包含待发与在途 |
-| `max_age_seconds` | `INTEGER` | 是 | — | 正整数 | 从源时标计算的保留秒数，不小于 buffer_seconds |
+| `max_age_seconds` | `INTEGER` | 是 | — | 正整数 | 从源时标计算的保留秒数，不小于 `buffer_seconds` |
 | `drain_timeout_ms` | `INTEGER` | 是 | 5000 | 正整数 | 停止排空预算，单位 ms，另预留保存和关闭时间 |
 | `replay_max_rate_per_second` | `INTEGER` | 是 | — | `—` | 单实例每秒回放记录数上限，与比例上限同时生效 |
 | `replay_starvation_alarm_seconds` | `INTEGER` | 是 | — | `—` | 以秒为单位的配置参数 |
@@ -4326,7 +4581,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.7 `serv_storage`
 
-<p class="table-caption">表 8-44 serv_storage 字段定义</p>
+<p class="table-caption">表 8-45 serv_storage 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4391,7 +4646,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.15.1.8 `serv_storage_farm`
 
-<p class="table-caption">表 8-45 serv_storage_farm 字段定义</p>
+<p class="table-caption">表 8-46 serv_storage_farm 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4402,19 +4657,43 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 #### 8.1.15.2 EnergyManager 配置源表与约束
 
-五张表对应第 7 章类型化运行配置闭包。`options` 为冻结 EnergyManager v2_26 的正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（依次为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；`serv_energy_manager.startup_control_policy` 为 `EnergyStartupControlPolicy` 的规范二进制，**不是任意 JSON、自由键值或策略字符串**。启动策略零字节编码表示全禁用，必须合法接收；其他四类 options 要求完整、显式且符合各自业务约束，不能以空 BLOB 冒充合法配置。Configuration 在写事务校验所有枚举、Proto 已废弃字段、模式/通道/方向唯一性、模型实参、设备 Farm、Point 类型和单位、可写方向及参数合法域；任何失败使整个事务回滚。SQLite FK 不能替代跨表业务校验。
+五张表对应第 7 章类型化运行配置闭包。`options` 为冻结 EnergyManager 的正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（依次为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；
 
-**EnergyManager 启动许可字段的类型化约束：** `startup_control_policy` 使用 `EnergyStartupControlPolicy` 的规范 Protobuf BLOB，合法空字节代表全禁用默认值，非空内容须满足强类型编码且不得混入旧 TEXT 字符串；`GetServiceRuntimeConfig` 装配 `EnergyManagerServiceOptions.startup_control_policy` 时严禁默默跳过反序列化错误。`UpdateResources` 使用 Common.ScalarValue 的 bytes 分支更新此资源，不允许以 string 自由传入。正式 View 和全局 config_hash 的规范化 BLOB 值保持原字节，任何有效策略内容变化都必须改变 Hash。旧 SQLite TEXT 列不允许直接沿用，数据库 Schema 迁移和 Seed 必须一并更新；启动时应检查物理类型兼容性。
+`serv_energy_manager.startup_control_policy` 为 `EnergyStartupControlPolicy` 的规范二进制，**不是任意 JSON、自由键值或策略字符串**。
+
+启动策略零字节编码表示全禁用，必须合法接收；其他四类 options 要求完整、显式且符合各自业务约束，不能以空 BLOB 冒充合法配置。
+
+Configuration 在写事务校验所有枚举、Proto 已废弃字段、模式/通道/方向唯一性、模型实参、设备 Farm、Point 类型和单位、可写方向及参数合法域；任何失败使整个事务回滚。SQLite FK 不能替代跨表业务校验。
+
+**EnergyManager 启动许可字段的类型化约束：** `startup_control_policy` 使用 `EnergyStartupControlPolicy` 的规范 Protobuf BLOB，合法空字节代表全禁用默认值，非空内容须满足强类型编码且不得混入旧 TEXT 字符串；
+
+`GetServiceRuntimeConfig` 装配 `EnergyManagerServiceOptions.startup_control_policy` 时严禁默默跳过反序列化错误。
+
+`UpdateResources` 使用 Common.ScalarValue 的 bytes 分支更新此资源，不允许以 string 自由传入。
+
+正式 View 和全局 `config_hash` 的规范化 BLOB 值保持原字节，任何有效策略内容变化都必须改变 Hash。
+
+旧 SQLite TEXT 列不允许直接沿用，数据库 Schema 迁移和 Seed 必须一并更新；启动时应检查物理类型兼容性。
 
 本组数据对象统一按本章的完整原生配置结构创建。
 
-装配 `EnergyManagerRuntimeConfig` 时，四类 `options` 均须按 §8.1.15.2（1）～（3） 的正式消息结构严格解码；设备与点身份以 `inst_/pt_/dev_` 权威关联校验，不以 BLOB 内字符串替代 FK。既有五张 EnergyManager 业务 View 必须和其他正式 View 一起参与同事务的全局 SHA-256；任何有效 BLOB 或关联改变必须反映在 Hash 中。本轮 SQLite 表、View 和索引不变，但 Protobuf Descriptor、Seed、装配器、配置更新校验及所有调用方均须同步迁移；旧字段一律拒绝，不因旧代码能够忽略 unknown field 就默认成功。
+装配 `EnergyManagerRuntimeConfig` 时，四类 `options` 均须按 §8.1.15.2（1）～（3） 的正式消息结构严格解码；
+
+设备与点身份以 `inst_/pt_/dev_` 权威关联校验，不以 BLOB 内字符串替代 FK。既有五张 EnergyManager 业务 View 必须和其他正式 View 一起参与同事务的全局 SHA-256；
+
+任何有效 BLOB 或关联改变必须反映在 Hash 中。Protobuf 描述符、种子、装配器、配置校验与调用方必须一致。拒绝保留字段及未知字段。
 
 **（1）EnergyManager 类型化设备模型与命令映射校验**
 
-以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。持久化 device options 的 `device_type` 字段必须为空，装配时通过 `inst_device.model_id` 关联 `dev_model.device_type` 并填充 `EnergyDeviceBinding.device_type = 18`；不得由 EnergyManager 根据型号名称、测点或功率模型猜测。
+以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；
 
-<p class="table-caption">表 8-46 EnergyManager 设备强类型配置装配与禁止行为</p>
+不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。
+
+本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。持久化 device options 的 `device_type` 字段必须为空，装配时通过 `inst_device.model_id` 关联 `dev_model.device_type` 并填充 `EnergyDeviceBinding.device_type = 18`；
+
+不得由 EnergyManager 根据型号名称、测点或功率模型猜测。
+
+<p class="table-caption">表 8-47 EnergyManager 设备强类型配置装配与禁止行为</p>
 
 | 来源与目标类型 | 必备内容及校验 | 不合法数据处理 |
 |---|---|---|
@@ -4422,15 +4701,15 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions`；可控设备必配，kind/policy 采用冻结枚举；P/Q 物理上下限有限且有序；圆域有可信正 `s_max_kva`；预留、额定容量、变化率及滤波参数按物理语义校验 | 整个候选拒绝，不能用额定有功猜测视在容量、用无功能力替代 P-Q 联合能力或按设备型号默认放宽 |
 | `EnergyDeviceBinding.power_model` (15) | 有理论功率计算时按 `dev_model.device_type` 明确装配风机曲线或光伏模型；风速节点有序且非负、光伏参考条件和温度系数有效；含内部降额只应用一次 | 类型不匹配、参数不完整、曲线无有效域拒绝；不适用型号可无理论模型，运行时不得伪报理论功率 |
 | `EnergyCommandChannelOptions.release_setpoint/command_lower/command_upper` (5–7) | FREE/样板机释放指令必须声明经厂商校验的释放值及命令上下限；无声明不得猜测额定值代替释放设定；FIXED 通道须为直接功率跟踪语义 | 无可信命令区间或值越界拒绝释放写入；命令配置缺失时不自动推断 |
-| `EnergyDeviceBinding.command_p/command_q` (16/17) | 可写通道使用 `EnergyCommandChannelOptions` 明确跟踪/限发上限、量测位置、标定尺度与偏置；Q 通道仅允许 POWER_TRACKING；与该设备在 `serv_energy_manager_point` 的唯一 P 或 Q 可写点绑定关联；禁止以 BOTH 或仅凭 role 猜测方向 | 缺测点、重复控制点、语义不明、计量位置不一致、修订号缺失均拒绝可控闭包；限发上限不得推断实际出力 |
+| `EnergyDeviceBinding.command_p/command_q` (16/17) | 可写通道使用 `EnergyCommandChannelOptions` 明确跟踪/限发上限、量测位置、标定尺度与偏置；Q 通道仅允许 `POWER_TRACKING`；与该设备在 `serv_energy_manager_point` 的唯一 P 或 Q 可写点绑定关联；禁止以 BOTH 或仅凭 role 猜测方向 | 缺测点、重复控制点、语义不明、计量位置不一致、修订号缺失均拒绝可控闭包；限发上限不得推断实际出力 |
 | `EnergyPointBinding` | DEVICE 点须属于当前绑定及其型号点表；FARM 点无设备 ID；强类型 `channel=11` 与源表 P/Q/BOTH 一致，BOTH 不得用于写点；按 `point_role`、`business_point_id` 验证 `pt_` 权威、单位/数据类型和读写方向；写点由 Commander 的点身份及修订信息授权 | 不允许以任意 Redis key、设备名推断点语义，不能把只读测点误用为 Commander 写点 |
 | 设备能力动态使用 | 物理参数来自配置；实时状态、SOC、温度、权限、质量与原始时标必须由运行测量提供 | Configuration 不预先将静态额定参数假装为实时许可，也不替 EnergyManager 提交控制命令 |
 
-`command_p/command_q` 不持有另一个控制点 ID；`command_mapping_id` 已被删除并保留 Proto 字段号 13 及名称，配置写入不得用它表达授权。待下发控制点由 `point_bindings` 唯一确定，实际执行前仍必须向 Commander 核验当前修订、PointMetadata、可写性和权限。Commander 和 Common 契约不因本次变更重新定义。
+`command_p/command_q` 不持有另一个控制点 ID；`command_mapping_id` 不参与配置，保留 Proto 字段号 13 及名称，配置写入不得用它表达授权。待下发控制点由 `point_bindings` 唯一确定，实际执行前仍必须向 Commander 核验当前修订、PointMetadata、可写性和权限。Commander 和 Common 契约不因本次变更重新定义。
 
 **（2）控制模式、权重及求解器的强类型校验**
 
-<p class="table-caption">表 8-47 EnergyManager 模式与优化配置校验</p>
+<p class="table-caption">表 8-48 EnergyManager 模式与优化配置校验</p>
 
 | 来源与目标字段 | 完整性及约束 |
 |---|---|
@@ -4445,29 +4724,30 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `EnergyOptimizationOptions.objective_weights` (5) | 基础三目标必须为空；未冻结成本、疲劳、多目标、自由约束集均不得假称可配置 |
 | `EnergyManagerServiceOptions` | 服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 |
 
-旧字段 `target_bias_model_id`/`target_rate_limit_id`/`activation_model_id` (19–21)、`weight_mix` (6)、`objective_model_id`/`solver_id`/`constraint_set_id` (1/2/6)、`capability_model_id`/`power_model_id`/`command_mapping_id` (11–13) 仅作为对应消息的 `reserved` 字段号/名称存在。受控写入必须拒绝旧格式 BLOB，不能添加兼容解释器或在新模型缺项时重建一个默认宽松模型。
+保留名称 `target_bias_model_id`/`target_rate_limit_id`/`activation_model_id` (19–21)、`weight_mix` (6)、`objective_model_id`/`solver_id`/`constraint_set_id` (1/2/6)、`capability_model_id`/`power_model_id`/`command_mapping_id` (11–13) 仅作为对应消息的 `reserved` 字段号/名称存在。
+
+受控写入必须拒绝旧格式 BLOB，不能添加兼容解释器或在新模型缺项时重建一个默认宽松模型。
 
 **（3）BLOB 规范化与全局 Hash 的一致性**
 
-1. 写入/读取四类 `options` 时，先按其唯一 Protobuf 消息类型解码，执行参数合法性、未知字段及冗余字段检查；弃用旧字段必须拒绝而非默默丢弃。未知字段校验须使用消息副本清除未知字段后对比确定性序列化字节，同时检查输入原 BLOB 的规范编码是否与确定性序列化完全一致；任一失败即拒绝，不能依赖 Protobuf 自动保留未知字段放行旧载荷。不为旧结构创建兼容入口。启动许可独立保留合法的空 BLOB 默认值。
+1. 写入/读取四类 `options` 时，先按其唯一 Protobuf 消息类型解码，执行参数合法性、未知字段及冗余字段检查；含禁用字段的输入必须拒绝而非默默丢弃。未知字段校验须使用消息副本清除未知字段后对比确定性序列化字节，同时检查输入原 BLOB 的规范编码是否与确定性序列化完全一致；任一失败即拒绝，不能依赖 Protobuf 自动保留未知字段放行旧载荷。不为旧结构创建兼容入口。启动许可独立保留合法的空 BLOB 默认值。
 2. `UpdateResources` 对 BLOB 使用 Common `ScalarValue.bytes_value`，不接受自由字符串或 JSON。一个事务内同时校验服务身份、四类 options 的相互关联、设备型号与点表、`EnergyPointBinding.channel` 与源表通道、所有可写控制点及完整的 Farm 关系。失败全事务回滚，原正式 View 与全局 Hash 不变；必要时在写入同事务内完成原子替换，不能留下半份可控配置。
 3. `GetServiceRuntimeConfig` 在一个 SQLite 一致性读事务内取出所有正式 View 计算全局 SHA-256，并从相同快照装配完整强类型 `EnergyManagerRuntimeConfig`；任何一行无法解析、引用不闭合、缺模型或缺写点映射，整个调用拒绝，不返回带成功 Hash 的残缺 DTO。BLOB 的正式 View 原始字节参与 Hash，不以解码后浮点近似值或模型 ID 替代。
-4. 同 Hash 且 EnergyManager 生效配置未变应返回 UNCHANGED；其他 Service 的 View 改变可只更新全局 Hash 而不重建 EnergyManager 控制资源。可安全热更的模式、系数、能力及点绑定应在控制安全边界原子切换；不安全资源变更返回 RESTART_REQUIRED 并保留最后成功生效的 Hash，不能因配置服务已更新而错误报告生效。Configuration 不触发自动 Reload。
+4. 同 Hash 且 EnergyManager 生效配置未变应返回 UNCHANGED；其他 Service 的 View 改变可只更新全局 Hash 而不重建 EnergyManager 控制资源。可安全热更的模式、系数、能力及点绑定应在控制安全边界原子切换；不安全资源变更返回 `RESTART_REQUIRED` 并保留最后成功生效的 Hash，不能因配置服务已更新而错误报告生效。Configuration 不触发自动 Reload。
 
 **装配边界。** 五张 EM 运行参数表提供生产控制闭包。试验计划与生产配置分表，解码时一并校验。未配置方案或未启用时禁止主动试验，正常生产控制不依赖 EE。
 
 ### 8.1.16 task_ 基础表与能管扩展 DDL（5 张基础表，扩展见 §8.1.16.2）
 
-<p class="table-caption">表 8-48 task_ 基础表与能管扩展 DDL（5 张基础表，扩展见 §8.1.16.2）</p>
+<p class="table-caption">表 8-49 task_ 基础表与能管扩展 DDL（5 张基础表，扩展见 §8.1.16.2）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
-| `task_collector` | `id` | point_group→pt_group(group), collector_id→serv_collector(id) | 执行 Collector Service 的组/点组采集任务 |
-| `task_commander` | `id` | device_id→inst_device(id), commander_id→serv_commander(id) | 同场唯一控制任务，显式授权点 |
-| `task_data_generator` | `id` | generator_id→serv_data_generator(id) | Task ID 即场景身份，场景参数在本任务 |
-| `task_delivery` | `id` | sink_id→inst_sink(id), point_group→pt_group(group), collector_id→serv_collector(id), sink_service_id→serv_sink(id) | Sink Delivery 关联 Collector 与 inst_sink，四条历史 disabled 必须保持 |
-| `task_gateway` | `id` | device_id→inst_device(id), gateway_id→serv_gateway(id) | 协议 Server Task，设备与 Gateway Service 必须同 Farm |
-
+| `task_collector` | `id` | `point_group`→`pt_group`(group), `collector_id`→`serv_collector`(id) | 执行 Collector Service 的组/点组采集任务 |
+| `task_commander` | `id` | `device_id`→`inst_device`(id), `commander_id`→`serv_commander`(id) | 同场唯一控制任务，显式授权点 |
+| `task_data_generator` | `id` | `generator_id`→`serv_data_generator`(id) | Task ID 即场景身份，场景参数在本任务 |
+| `task_delivery` | `id` | `sink_id`→`inst_sink`(id), `point_group`→`pt_group`(group), `collector_id`→`serv_collector`(id), `sink_service_id`→`serv_sink`(id) | Sink Delivery 关联 Collector 与 `inst_sink`，四条历史 disabled 必须保持 |
+| `task_gateway` | `id` | `device_id`→`inst_device`(id), `gateway_id`→`serv_gateway`(id) | 协议 Server Task，设备与 Gateway Service 必须同 Farm |
 
 #### 8.1.16.1 字段定义与约束摘要
 
@@ -4475,7 +4755,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.16.1.1 `task_collector`
 
-<p class="table-caption">表 8-49 task_collector 字段定义</p>
+<p class="table-caption">表 8-50 task_collector 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4489,12 +4769,12 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.16.1.2 `task_commander`
 
-<p class="table-caption">表 8-50 task_commander 字段定义</p>
+<p class="table-caption">表 8-51 task_commander 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
 | `id` | `TEXT` | 是 | PK | `—` | 业务唯一标识 |
-| `commander_id` | `TEXT` | 是 | FK | `—` | 引用 serv_commander 的关联资源 |
+| `commander_id` | `TEXT` | 是 | FK | `—` | 引用 `serv_commander` 的关联资源 |
 | `device_id` | `TEXT` | 是 | FK | `—` | 设备实例引用 |
 | `control_points` | TEXT | 是 | JSON | `{}` | 点名到控制类型的映射 |
 | `enabled` | `INTEGER` | 是 | — | `0` | 持久化期望启用状态（非实际运行状态） |
@@ -4502,7 +4782,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.16.1.3 `task_data_generator`
 
-<p class="table-caption">表 8-51 task_data_generator 字段定义</p>
+<p class="table-caption">表 8-52 task_data_generator 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4515,12 +4795,12 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.16.1.4 `task_delivery`
 
-<p class="table-caption">表 8-52 task_delivery 字段定义</p>
+<p class="table-caption">表 8-53 task_delivery 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
 | `id` | `TEXT` | 是 | PK | `—` | 业务唯一标识 |
-| `sink_service_id` | `TEXT` | 是 | FK | `—` | 引用 serv_sink 的关联资源 |
+| `sink_service_id` | `TEXT` | 是 | FK | `—` | 引用 `serv_sink` 的关联资源 |
 | `collector_id` | `TEXT` | 是 | FK | `—` | 采集服务引用 |
 | `device_group` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `point_group` | `TEXT` | 否 | FK | `—` | 测点分组 |
@@ -4541,7 +4821,7 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 ##### 8.1.16.1.5 `task_gateway`
 
-<p class="table-caption">表 8-53 task_gateway 字段定义</p>
+<p class="table-caption">表 8-54 task_gateway 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4558,45 +4838,117 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 
 #### 8.1.16.2 评价服务与主动试验配置
 
-**结构与迁移。** 正式业务模型包括前述 49 张基础源表、以下 5 张源表和一张领域策略表。单独列出的部署资源扩展不在该计数内。2.1.0 的既有库仅可在隔离副本上离线升级。先备份、验证结构及外键，按目标 DDL 新建含视图和触发器的空库，缺少的部署扩展建空结构，复制除版本表以外的既有源记录，版本表写入唯一 现行结构 行，再校核全部对象、业务摘要、还原测试及原记录主键集合。失败回滚并保留原件。禁止启动时改写旧库或仅更改版本号。发布必须同步发行 Seed、描述符和所有消费者。
+**结构与迁移。** 正式业务模型包括前述 49 张基础源表、以下 5 张源表和一张领域策略表。单独列出的部署资源扩展不在该计数内。
+
+2.1.0 的既有库仅可在隔离副本上离线升级。先备份、验证结构及外键，按目标 DDL 新建含视图和触发器的空库，缺少的部署扩展建空结构，复制除版本表以外的既有源记录，版本表写入唯一 现行结构 行，再校核全部对象、业务摘要、还原测试及原记录主键集合。
+
+失败回滚并保留原件。禁止启动时改写旧库或仅更改版本号。发布必须同步发行 Seed、描述符和所有消费者。
 
 本组数据对象统一按本章的完整原生配置结构创建。
 
-**内容类型与唯一权威。** 服务 options 存 queue_limit、result_path 及可选 EM、Storage 服务引用。依据 options 存标题、发布机构、依据类别、管辖地区和原文引用。规则 options 存策略版本、固定项和可调参数、阈值、条件组、豁免及计价策略标识。任务 options 存 target_scope、target_ids、signal_bindings、late_ms、账期和价格引用。试验 options 存 EnergyManager 的 TrialPlan，plan_id 与 enabled 必须与关系列相符。配置表不得保存实时任务意图、事件、人工复核、费用结果或试验进度。
+**内容类型与唯一权威。** 服务 options 存 `queue_limit`、`result_path` 及可选 EM、Storage 服务引用。
 
-**类型化服务配置。** `contracts/energy_evaluator_config.proto` 归 EE，包名 `windhub.energy_evaluator`。EnergyEvaluatorServiceConfig 字段为 1 service_id、2 farm_id、3 enabled、4 bind_host、5 port、6 服务选项、7 任务集合、8 规则集合、9 依据集合、10 Kafka 业务值来源集合。标识与地址为 string，端口 uint32，许可 bool，选项和集合元素为强类型消息。各集合按 ID 唯一有序。来源从 Delivery 与 Kafka 实例解析，包含分发标识、主题、集群引用、设备范围、等级、点表及受控凭据引用。配置不得携带明文密钥。options 使用所属消息的规范 Protobuf 二进制，拒绝未知字段、重复键和无类型 JSON。
+依据 options 存标题、发布机构、依据类别、管辖地区和原文引用。规则 options 存策略版本、固定项和可调参数、阈值、条件组、豁免及计价策略标识。
 
-**评价输入。** SignalBinding 保留原字段号 4 及名称 period_ms，禁止复用。仅校验来源、点表、角色、单位及正的最大间隔，不要求任务声明周期或与上游频率同步变更。既有任务选项上线前须离线重导出并核对其余字段，禁止覆盖历史快照。采集任务不可变保护保持原状。
+任务 options 存 `target_scope`、`target_ids`、`signal_bindings`、`late_ms`、账期和价格引用。
 
-**原子校验。** 所有资源键为 id。按依据、规则、任务、对象及分发逐层核对同一风场。允许先建依据和规则，绑定任务时必须选定 EE 与 Kafka Reliable 的 business 分发，逐个解析业务点及单位。区间采用 UTC 毫秒左闭右开，截止为空表示持续有效。同一任务与对象同一时刻仅命中一版本，独立合同允许并行。失效引用、越权分组、无兼容算法、非法豁免、未覆盖的目标设备、任务跨场或缺少必需输入均拒绝。删除按外键逆序，不级联清除证据。受控写入、Restore 和运行配置装配均执行这些检查。
+试验 options 存 EnergyManager 的 TrialPlan，`plan_id` 与 enabled 必须与关系列相符。配置表不得保存实时任务意图、事件、人工复核、费用结果或试验进度。
+
+**类型化服务配置。** `contracts/energy_evaluator_config.proto` 归 EE，包名 `windhub.energy_evaluator`。
+
+EnergyEvaluatorServiceConfig 字段为 1 `service_id`、2 `farm_id`、3 enabled、4 `bind_host`、5 port、6 服务选项、7 任务集合、8 规则集合、9 依据集合、10 Kafka 业务值来源集合。
+
+标识与地址为 string，端口 uint32，许可 bool，选项和集合元素为强类型消息。各集合按 ID 唯一有序。来源从 Delivery 与 Kafka 实例解析，包含分发标识、主题、集群引用、设备范围、等级、点表及受控凭据引用。
+
+配置不得携带明文密钥。options 使用所属消息的规范 Protobuf 二进制，拒绝未知字段、重复键和无类型 JSON。
+
+**评价输入。** SignalBinding 保留原字段号 4 及名称 `period_ms`，禁止复用。仅校验来源、点表、角色、单位及正的最大间隔，不要求任务声明周期或与上游频率同步变更。既有任务选项上线前须离线重导出并核对其余字段，禁止覆盖历史快照。采集任务不可变保护保持原状。
+
+**原子校验。** 所有资源键为 id。按依据、规则、任务、对象及分发逐层核对同一风场。允许先建依据和规则，绑定任务时必须选定 EE 与 Kafka Reliable 的 business 分发，逐个解析业务点及单位。
+
+区间采用 UTC 毫秒左闭右开，截止为空表示持续有效。同一任务与对象同一时刻仅命中一版本，独立合同允许并行。失效引用、越权分组、无兼容算法、非法豁免、未覆盖的目标设备、任务跨场或缺少必需输入均拒绝。
+
+删除按外键逆序，不级联清除证据。受控写入、Restore 和运行配置装配均执行这些检查。
 
 EE 与 EM 在各自单读事务中取得完整闭包和同一计算规则下的全局摘要。试验仅装配指定 EM 的方案。评价、试验和领域策略共六个视图即使为空也必须纳入全局 Hash 计算。服务间版本偏差通过显式 Reload 与 GetConfig 核验，禁止以任务启停替代配置发布。
 
-**离线复制顺序。** 以只读连接核对源文件摘要、版本、源表清单与各表行数，禁止把缺文件或空连接当作空项目。目标连接先启用外键，再开启事务并设置 PRAGMA defer_foreign_keys=ON。按目标外键依赖拓扑排序，meta_quantity 和 meta_unit 相互引用，先复制量再复制单位，提交前检查双向外键。所有扩展在主记录后插入，pt_member 另须等三种 pt_point_ext 协议扩展完成，inst_dependency 须等全部 inst_sink_ext 完成。不得停用触发器。显式列出非生成列，按列名复制，全部触发器执行后按表核对行数与双向 EXCEPT，核对 infrastructure_conflict 为空。若触发器改变源业务值则停止迁移，禁止静默修正。提交后重开、查询全部视图、核验摘要，再从备份恢复复核。
+**离线复制顺序。** 以只读连接核对源文件摘要、版本、源表清单与各表行数，禁止把缺文件或空连接当作空项目。目标连接先启用外键，再开启事务并设置 PRAGMA `defer_foreign_keys`=ON。
+
+按目标外键依赖拓扑排序，`meta_quantity` 和 `meta_unit` 相互引用，先复制量再复制单位，提交前检查双向外键。
+
+所有扩展在主记录后插入，`pt_member` 另须等三种 `pt_point_ext` 协议扩展完成，`inst_dependency` 须等全部 `inst_sink_ext` 完成。
+
+不得停用触发器。显式列出非生成列，按列名复制，全部触发器执行后按表核对行数与双向 EXCEPT，核对 `infrastructure_conflict` 为空。
+
+若触发器改变源业务值则停止迁移，禁止静默修正。提交后重开、查询全部视图、核验摘要，再从备份恢复复核。
 
 **领域策略与部署结构。** 部署扩展只参与物理校验，不参与业务摘要。下列正式策略表按类型共享版本、作用域与有效期。每个版本独立 id，引用固定版本，已发布内容不可原位改写。停用不删除历史证据。
 
 本组数据对象统一按本章的完整原生配置结构创建。
 
-**编解码。** 服务响应第 18 字段 policies 按 id 排序，只含授权闭包。源、同名 View、DomainPolicy 与只读 DTO 的前十个字段逐列同名，整数许可转 bool，其余按 Proto 标量检查范围，NULL 表示 absent。payload 是完整 DomainPolicy 的确定性序列化，前十项须与列严格一致，inputs 为有序输入角色 ID，oneof 必须命中 kind 对应的 spec，所有子字段按第 7 章同名同类型映射。拒绝未知字段、非法枚举、非有限数、重复输入、跨场引用、环、同优先级有效期交叠和不可解析单位。整库导入、UpdateResources、启动和装配同用校验器。Web 常驻业务从授权 ExportDatabase 一致快照只读装配并核验正式摘要，禁止使用工作稿驱动线上告警。
+**编解码。** 服务响应第 18 字段 policies 按 id 排序，只含授权闭包。源、同名 View、DomainPolicy 与只读 DTO 的前十个字段逐列同名，整数许可转 bool，其余按 Proto 标量检查范围，NULL 表示 absent。
 
-**适用域。** farm 对象等于 farm_id，model 引用 dev_model，device 引用本场 inst_device。按事件 UTC 毫秒取左闭右开版本。设备优先于型号，再取场级。只允许覆盖可覆盖项，子项不得放宽上级范围。所有时间窗为正整数毫秒，允许零确认、恢复、合并和前置时长。角色与条件按拓扑序解析，不接受脚本。
+payload 是完整 DomainPolicy 的确定性序列化，前十项须与列严格一致，inputs 为有序输入角色 ID，oneof 必须命中 kind 对应的 spec，所有子字段按第 7 章同名同类型映射。
 
-**测点与参数。** signal 直接绑定设备点表业务点，或对已绑定输入执行 sum、difference、mean、ratio、available_power，除零、超时差和缺失返回质量无效。公共角色包括并网实测、调度目标、单机目标、可发、气象、状态、故障、计量和反馈。EM、EE 及 Web 共享解析结果，专用绑定仅作投影，冲突拒绝。候选点即使在表内也不得未经工程审核用于控制、计费和保护。核查原文、量纲、读写方向、位义及型号，device_fault_active、device_warning_active、battery_balancing_active 表示故障、告警、均衡是否激活。额定功率、容量、直径、高度须为正，SOC 上下限有序且位于 0～100%。曲线覆盖风速功率、推力系数、转速转矩、P-Q、充放电能力、效率与 S-N。按工况及分支分表，至少两对等长有限坐标，横轴严格递增，线性或阶梯插值，S-N 仅正数可双对数，越界默认拒绝，显示可显式钳位，禁止控制外推。
+拒绝未知字段、非法枚举、非有限数、重复输入、跨场引用、环、同优先级有效期交叠和不可解析单位。整库导入、UpdateResources、启动和装配同用校验器。
 
-**绑定审核和计算顺序。** DomainPolicy.inputs 是 signal 派生操作唯一有序实参，直接点必须为空；派生点不得同时给物理点，difference、ratio 要求两个输入，sum、mean 至少一个。available_power 只允许引用已批准的可发功率角色集合求和，缺项不得按零补齐。跨对象引用只允许同场且作用域可解析。所有条件、录波与质量输入通过 signal 角色解析，禁用时依赖方不得继续按旧键取值。
+Web 常驻业务从授权 ExportDatabase 一致快照只读装配并核验正式摘要，禁止使用工作稿驱动线上告警。
 
-控制、互锁、独立反馈与结算的每个直接输入按点表版本、型号及角色单独审核。缺审核视作候选。SignalSpec.approved_digest 取下列字段按第 7.2.1 节单行值帧编码拼接后的 SHA-256 小写十六进制，顺序为风场 ID、型号 ID、设备 ID、点表全名、业务点名、协议地址、读写方向、位定义、数据类型、单位、换算、角色和操作用途。复合属性采用正式 View 对应原始列的顺序拼接值帧作为 BLOB，缺省为 NULL；多用途按唯一用途名 UTF-8 字节序排列后逐项分帧。reviewer_id、reviewed_ms 来自授权审核事务，三字段同缺或同存。变更后重新算摘要，不匹配即撤销使用资格。外部文件自报审核信息不具授权效力，导入后须由发布责任人核对受信审批记录或重新审核。旧绑定未审不得直接用于新控制、结算或自动保护。
+**适用域。** farm 对象等于 `farm_id`，model 引用 `dev_model`，device 引用本场 `inst_device`。
 
-**状态、质量和事件。** state 分运行、控制模式、通信、告警四轴，厂家码或 all/any 条件命中最高优先级，同级冲突拒绝，无匹配 unknown。运行码 stop、standby、run、maintenance、fault；模式 local、remote、auto、manual；通信 online、stale、offline；告警 normal、warning、critical。quality 按监控、控制、评价、统计分别执行完整率、连续间隔、延迟、范围、突变、冻结、时偏、乱序、重复及多量一致性检查，窗口按源时间，动作 mark、exclude 或 block，控制无效禁止放行。alarm 按厂家型号与代码匹配 enum、mask、bool、range、rate、freeze、offline、quality 或 all/any 子条件。掩码非零且按位与非零命中，越上下界触发，返回阈内迟滞带后计恢复。多级每级一条，等级取状态字典。检修角色仅抑制通知，仍记录事实。分发变化阈值不得复用，监控禁止替代设备保护。
+按事件 UTC 毫秒取左闭右开版本。设备优先于型号，再取场级。只允许覆盖可覆盖项，子项不得放宽上级范围。所有时间窗为正整数毫秒，允许零确认、恢复、合并和前置时长。角色与条件按拓扑序解析，不接受脚本。
 
-**操作与录波。** operation 的 start、stop、reset、restart、mode、limit、release 映射唯一 Commander 任务及物理输出，固定码与区间设值互斥，权限、互锁和独立反馈必填。release 使用明确解除码，禁止猜测零值。recording 由 alarm.recording_id 触发，点集按角色冻结，采样周期不得快于源，前后窗之和不得超过上限，容量及天数均为正。
+**测点与参数。** signal 直接绑定设备点表业务点，或对已绑定输入执行 sum、difference、mean、ratio、`available_power`，除零、超时差和缺失返回质量无效。
 
-**逻辑资源。** resource 引用同类型 inst_infrastructure。实时 Redis 的 db_index、key_prefix 从 inst_sink_ext_redis 投影，目标和分发须一致。缓存强制配置库、非空独占前缀、TTL、字节限额及每秒速率。库号须经连接探测，Cluster 仅允许 0。共享实例禁止重叠或互为前缀的写域。namespace 对应 NATS 账号、Kafka 集群或 TDengine 库，Subject、Stream、消费者、Topic 与表按原有规则派生。binding 以 consumer、purpose、resource_id 唯一，access 限 read、write、subscribe、publish，凭据仅存引用。消费者可多绑，同用途单一实时来源，跨场共享物理实例须各自授权。旧端点与引用矛盾时阻止发布。缺少 business + reliable Kafka 分发时 EE 禁止启用，保留原 protocol 分发并为业务值派生独立目标。
+公共角色包括并网实测、调度目标、单机目标、可发、气象、状态、故障、计量和反馈。EM、EE 及 Web 共享解析结果，专用绑定仅作投影，冲突拒绝。
+
+候选点即使在表内也不得未经工程审核用于控制、计费和保护。核查原文、量纲、读写方向、位义及型号，`device_fault_active`、`device_warning_active`、`battery_balancing_active` 表示故障、告警、均衡是否激活。
+
+额定功率、容量、直径、高度须为正，SOC 上下限有序且位于 0～100%。曲线覆盖风速功率、推力系数、转速转矩、P-Q、充放电能力、效率与 S-N。
+
+按工况及分支分表，至少两对等长有限坐标，横轴严格递增，线性或阶梯插值，S-N 仅正数可双对数，越界默认拒绝，显示可显式钳位，禁止控制外推。
+
+**绑定审核和计算顺序。** DomainPolicy.inputs 是 signal 派生操作唯一有序实参，直接点必须为空；
+
+派生点不得同时给物理点，difference、ratio 要求两个输入，sum、mean 至少一个。`available_power` 只允许引用已批准的可发功率角色集合求和，缺项不得按零补齐。
+
+跨对象引用只允许同场且作用域可解析。所有条件、录波与质量输入通过 signal 角色解析，禁用时依赖方不得继续按旧键取值。
+
+控制、互锁、独立反馈与结算的每个直接输入按点表版本、型号及角色单独审核。缺审核视作候选。SignalSpec.approved_digest 取下列字段按第 7.2.1 节单行值帧编码拼接后的 SHA-256 小写十六进制，顺序为风场 ID、型号 ID、设备 ID、点表全名、业务点名、协议地址、读写方向、位定义、数据类型、单位、换算、角色和操作用途。
+
+复合属性采用正式 View 对应原始列的顺序拼接值帧作为 BLOB，缺省为 NULL；多用途按唯一用途名 UTF-8 字节序排列后逐项分帧。
+
+`reviewer_id`、`reviewed_ms` 来自授权审核事务，三字段同缺或同存。变更后重新算摘要，不匹配即撤销使用资格。
+
+外部文件自报审核信息不具授权效力，导入后须由发布责任人核对受信审批记录或重新审核。旧绑定未审不得直接用于新控制、结算或自动保护。
+
+**状态、质量和事件。** state 分运行、控制模式、通信、告警四轴，厂家码或 all/any 条件命中最高优先级，同级冲突拒绝，无匹配 unknown。
+
+运行码 stop、standby、run、maintenance、fault；模式 local、remote、auto、manual；
+
+通信 online、stale、offline；告警 normal、warning、critical。quality 按监控、控制、评价、统计分别执行完整率、连续间隔、延迟、范围、突变、冻结、时偏、乱序、重复及多量一致性检查，窗口按源时间，动作 mark、exclude 或 block，控制无效禁止放行。
+
+alarm 按厂家型号与代码匹配 enum、mask、bool、range、rate、freeze、offline、quality 或 all/any 子条件。
+
+掩码非零且按位与非零命中，越上下界触发，返回阈内迟滞带后计恢复。多级每级一条，等级取状态字典。检修角色仅抑制通知，仍记录事实。分发变化阈值不得复用，监控禁止替代设备保护。
+
+**操作与录波。** operation 的 start、stop、reset、restart、mode、limit、release 映射唯一 Commander 任务及物理输出，固定码与区间设值互斥，权限、互锁和独立反馈必填。
+
+release 使用明确解除码，禁止猜测零值。recording 由 alarm.recording_id 触发，点集按角色冻结，采样周期不得快于源，前后窗之和不得超过上限，容量及天数均为正。
+
+**逻辑资源。** resource 引用同类型 `inst_infrastructure`。实时 Redis 的 `db_index`、`key_prefix` 从 `inst_sink_ext_redis` 投影，目标和分发须一致。
+
+缓存强制配置库、非空独占前缀、TTL、字节限额及每秒速率。库号须经连接探测，Cluster 仅允许 0。共享实例禁止重叠或互为前缀的写域。
+
+namespace 对应 NATS 账号、Kafka 集群或 TDengine 库，Subject、Stream、消费者、Topic 与表按原有规则派生。
+
+binding 以 consumer、purpose、`resource_id` 唯一，access 限 read、write、subscribe、publish，凭据仅存引用。
+
+消费者可多绑，同用途单一实时来源，跨场共享物理实例须各自授权。旧端点与引用矛盾时阻止发布。缺少 business + reliable Kafka 分发时 EE 禁止启用，保留原 protocol 分发并为业务值派生独立目标。
 
 ### 8.1.17 Views：完整 View 查询定义（28）
 
-<p class="table-caption">表 8-54 Views：完整 View 查询定义（28）</p>
+<p class="table-caption">表 8-55 Views：完整 View 查询定义（28）</p>
 
 | View | 分类 | 读取用途 |
 |---|---|---|
@@ -4637,26 +4989,51 @@ Trigger 只实现实际定义过的物理约束。不能把应用层跨 Farm/协
 
 本组数据对象统一按本章的完整原生配置结构创建。
 
+**Gateway 角色归属约束**：`serv_gateway` 与 `task_gateway` 记录 Service/Task/Device 及其监听地址，不另外引入内容重复、可能漂移的 `G1/G2` 角色列。
 
-**Gateway 角色归属约束**：`serv_gateway` 与 `task_gateway` 记录 Service/Task/Device 及其监听地址，不另外引入内容重复、可能漂移的 `G1/G2` 角色列。G1/G2 角色由正式 `deploy/compose.yaml` 的服务实例标识（`G1_SERVICE_ID`、`G2_SERVICE_ID`）及各自独占的 `plant_control`、`device_field` 外部工业网络绑定确定：两标识不得相同，每个 Task 的 `gateway_id` 必须关联对应 Service，监听 IP 必须归属于该角色工业网络，交叉角色配置必须在启动前被拒绝。Configuration 的数据库 FK/一致性校验负责服务、Task、Farm、设备引用闭合；只有部署/CLI 可见工业网络和服务身份，应由其负责最终 G1/G2 角色校验，不能要求仅有 SQLite 的 Configuration 自行判断现场网络。正式 DEP-UC-002 与部署预检专用 DEP-UC-008 必须负向验证角色交换、错网段、同标识和非法 Task 绑定；DEP-UC-004 专注手动 Compose 与 CLI 的正向等价性。设计不增加冗余角色字段，也不宣称现行 Schema 已含角色。
+G1/G2 角色由正式 `deploy/compose.yaml` 的服务实例标识（`G1_SERVICE_ID`、`G2_SERVICE_ID`）及各自独占的 `plant_control`、`device_field` 外部工业网络绑定确定：两标识不得相同，每个 Task 的 `gateway_id` 必须关联对应 Service，监听 IP 必须归属于该角色工业网络，交叉角色配置必须在启动前被拒绝。
+
+Configuration 的数据库 FK/一致性校验负责服务、Task、Farm、设备引用闭合；只有部署/CLI 可见工业网络和服务身份，应由其负责最终 G1/G2 角色校验，不能要求仅有 SQLite 的 Configuration 自行判断现场网络。
+
+正式 DEP-UC-002 与部署预检专用 DEP-UC-008 必须负向验证角色交换、错网段、同标识和非法 Task 绑定；
+
+DEP-UC-004 专注手动 Compose 与 CLI 的正向等价性。设计不增加冗余角色字段，也不宣称现行 Schema 已含角色。
 
 ## 8.2 SQLite 当前配置与一致性查询
 
-数据库直接保存当前业务配置；唯一 Schema 版本字段为 `meta_db_version.version`，配置一致性由所有正式业务 View 的全局 `config_hash` 表示。第 8.1 节为唯一数据模型定义，本章不再复制 YAML Repository、版本目录、Deployment、Candidate 或 Bundle 表模型。配置导出结果是结构化数据而非 YAML 文件。查询由规范化源表和只读 View 组成；主 View 一 Service 一行；Task/设备/测点采用独立明细 View。
+数据库直接保存当前业务配置；唯一 Schema 版本字段为 `meta_db_version.version`，配置一致性由所有正式业务 View 的全局 `config_hash` 表示。
 
-**运行投影。** 业务闭包按 service_id、风场及任务解析 bindings，先构建 resources 再装配 consumers。RuntimeSinkTarget.target_parameters 按原列名承载 db_index、key_prefix、write_timeout_ms，RuntimeDeliveryTask 引用 sink_id。EM 的 redis_endpoint 和 redis_key 由同一目标及角色派生，库号、前缀由 ResourceSpec 提供。Commander 只取设备操作、互锁、状态、反馈与只读绑定；EE 只取规则依赖的角色、质量、参数和曲线。Web 以正式快照装配全部授权策略。ServiceRuntimeConfigResponse.policies 与 oneof 同时切换，模块不得丢弃外层策略后只保存内层消息。未引用的空策略集合合法，明确需要的角色或绑定缺失则阻止相应任务启用。部署四表和两视图不注册通用资源 CRUD，随整库校验。管理地址、受管标志和探测结果不进入策略载荷。
+第 8.1 节为唯一数据模型定义，本章不再复制 YAML Repository、版本目录、Deployment、Candidate 或 Bundle 表模型。
 
-**规则字段。** RuleOptions.settlement 第 7 字段采用 EE 的 Settlement。除普通价格档外，fixed 使用 fixed_minor，contract 使用递增 period_edges_ms。时段、计量边界、分档、费率、封顶、连续判定、最低覆盖和证据按同名 Proto 字段投影。比率限 0～1，计量方向与计价单位必须一致。涉及金额但缺计价依据时禁止发布为正式结算任务。
+配置导出结果是结构化数据而非 YAML 文件。查询由规范化源表和只读 View 组成；主 View 一 Service 一行；Task/设备/测点采用独立明细 View。
+
+**运行投影。** 业务闭包按 `service_id`、风场及任务解析 bindings，先构建 resources 再装配 consumers。
+
+RuntimeSinkTarget.target_parameters 按原列名承载 `db_index`、`key_prefix`、`write_timeout_ms`，RuntimeDeliveryTask 引用 `sink_id`。
+
+EM 的 `redis_endpoint` 和 `redis_key` 由同一目标及角色派生，库号、前缀由 ResourceSpec 提供。
+
+Commander 只取设备操作、互锁、状态、反馈与只读绑定；EE 只取规则依赖的角色、质量、参数和曲线。Web 以正式快照装配全部授权策略。
+
+ServiceRuntimeConfigResponse.policies 与 oneof 同时切换，模块不得丢弃外层策略后只保存内层消息。
+
+未引用的空策略集合合法，明确需要的角色或绑定缺失则阻止相应任务启用。部署四表和两视图不注册通用资源 CRUD，随整库校验。管理地址、受管标志和探测结果不进入策略载荷。
+
+**规则字段。** RuleOptions.settlement 第 7 字段采用 EE 的 Settlement。除普通价格档外，fixed 使用 `fixed_minor`，contract 使用递增 `period_edges_ms`。
+
+时段、计量边界、分档、费率、封顶、连续判定、最低覆盖和证据按同名 Proto 字段投影。比率限 0～1，计量方向与计价单位必须一致。涉及金额但缺计价依据时禁止发布为正式结算任务。
 
 ## 8.3 全局 View Hash 与同事务类型化装配
 
-全局内容哈希的输入、规范化排序、空值与二进制序列化及返回语义由第 7.2.1 节唯一确定；本节只规定实现边界：在一个 SQLite 一致性只读事务内完成所有正式业务 View 的 Hash 与目标服务 DTO 组装。源表和视图必须匹配第 8.1 节的完整模型，任何 Schema 缺失或 DTO 引用不闭合均整包失败。View Schema 发现只暴露白名单元数据，不参与内容哈希。
+全局内容哈希的输入、规范化排序、空值与二进制序列化及返回语义由第 7.2.1 节唯一确定；本节只规定实现边界：在一个 SQLite 一致性只读事务内完成所有正式业务 View 的 Hash 与目标服务 DTO 组装。
+
+源表和视图必须匹配第 8.1 节的完整模型，任何 Schema 缺失或 DTO 引用不闭合均整包失败。View Schema 发现只暴露白名单元数据，不参与内容哈希。
 
 ## 8.4 运行状态与故障恢复
 
 **发布前校验。** PFR 来源、目标类型、模式和 AGC 混合系数作为同一配置检查。内部仅允许增量模式 1，混合系数初始为零。对各 Commander 实例按单次最大并行请求所需写点数检查批次容量。拒绝非法组合时保留原生效配置。配置服务重连后分别检查依赖可用性与已应用摘要，未完成核对不宣称已恢复。
 
-<p class="table-caption">表 8-55 运行状态、处置与验证</p>
+<p class="table-caption">表 8-56 运行状态、处置与验证</p>
 
 | 状态或事件 | 处理规则与恢复依据 |
 |---|---|
@@ -4668,27 +5045,63 @@ Trigger 只实现实际定义过的物理约束。不能把应用层跨 Farm/协
 | 重启与重放 | 只读已提交状态，结果不明先查操作及摘要，禁止启动时迁移旧库。 |
 | 配置切换 | 同批变更队列预算、目标和任务，检查总量及单位，回退重新校验并发布。 |
 | 观测与人工处置 | 报告活动摘要、失败字段、运行差异，冲突需重新装配。 |
-| 故障验证 | 提交前后中断并尝试旧字段，核对原库、工作库、视图与消费者摘要。 |
+| 故障验证 | 提交前后中断并尝试写入禁用字段，核对原库、工作库、视图与消费者摘要。 |
 
 **实现取舍。** 删除失效的恢复审批参数及映射、旧模板和别名，保留业务历史任务、审计与必要的外部协议标识。
 
-**Web 设置与存储。** 每个 serv_sink 实例只有一份缓存配置。内存上限映射 buffer_max_bytes，目标时长映射 buffer_seconds，最长保留时间映射 max_age_seconds，排空时间映射 drain_timeout_ms。容量以整数 bytes 持久化，页面使用 MiB，1 MiB 对应 1 048 576 bytes。拒绝非正值、非整字节、数值溢出、保留时间小于目标时长及超过已配置实例可用预算的变更。既有字节值在无编辑时原样保留。无可用资源观测时标记未知，不用虚构的主机容量代替配置校验。
+**Web 设置与存储。** 每个 `serv_sink` 实例只有一份缓存配置。内存上限映射 `buffer_max_bytes`，目标时长映射 `buffer_seconds`，最长保留时间映射 `max_age_seconds`，排空时间映射 `drain_timeout_ms`。
 
-**配置与资源预算。** 以 Configuration 的 serv_sink 为进程预算权威来源，按活动历史分发的设备数、采样周期和分发倍数计算每秒预计记录数。按任务分配条数与字节，所有任务连同在途及编码开销之和不得超过实例限额。启动时给出分配结果和实际可覆盖时长，不预分配全部载荷。目标身份由现行 Kafka 绑定提供。
+容量以整数 bytes 持久化，页面使用 MiB，1 MiB 对应 1 048 576 bytes。拒绝非正值、非整字节、数值溢出、保留时间小于目标时长及超过已配置实例可用预算的变更。
 
-以下为建议初始值，供带载验证，不能据此修改正式验收门槛。新增 buffer_seconds 默认 60 秒，用于推算条数上限。buffer_max_bytes 为实例正整数字节上限，交付配置须按实例资源明确给出。max_age_seconds 为从原采样时刻计算的最大保留秒数，须显式配置且不小于缓存目标时长。超龄不能因重启或重试刷新。drain_timeout_ms 默认 5000，受总停机期限约束。
+既有字节值在无编辑时原样保留。无可用资源观测时标记未知，不用虚构的主机容量代替配置校验。
 
-继续使用 replay_max_rate_per_second 表示每秒回放记录硬上限，取该值与预计正常速率的 20% 中较小者，允许小数令牌累积到一条。新数据待发与在途占用按条数和字节较高比例计算，达到 70% 暂停，降至 30% 及以下且有空闲资源才恢复。积压本身不计入该暂停条件，避免永久停摆。另以总内存硬限约束预读，满时先释放可发送的内存积压。沿用 replay_starvation_alarm_seconds、retry_base_ms、retry_max_ms 与源侧 ack_wait_seconds，不重复引入同义参数。 单实例同时只允许一个回放小批。删除固定枚举 transient_retry_policy、permanent_error_action、replay_max_inflight、dedup_key 及其各层透传。新字段仅由 serv_sink_view 投影，统一进入运行配置、摘要、发布校验和交付库。历史任务及现行外部协议字段不随之删除。
+**配置与资源预算。** 以 Configuration 的 `serv_sink` 为进程预算权威来源，按活动历史分发的设备数、采样周期和分发倍数计算每秒预计记录数。按任务分配条数与字节，所有任务连同在途及编码开销之和不得超过实例限额。启动时给出分配结果和实际可覆盖时长，不预分配全部载荷。目标身份由现行 Kafka 绑定提供。
 
-**离线切换。** 在副本中移除旧 Sink 退出快照容量列，不改其余实例参数。 仅识别完整当前结构、带 gateway_task_id 的旧 Commander 结构及已知 EM 分阶段周期结构。旧字段仅允许离线工具读取。控制周期由操作者明确指定，保留原查询周期，移除废弃阶段及 EE 采样字段，拒绝未知选项。原库只读，先在副本完成结构、映射唯一性、外键和完整性检查，复核后才发布新路径。未识别混合结构、重名输出或失败均不得覆盖原库。应用切换前复核实际控制权，失败回到原版本及原库。
+以下为建议初始值，供带载验证，不能据此修改正式验收门槛。新增 `buffer_seconds` 默认 60 秒，用于推算条数上限。
 
-**控制并发。** 复用 serv_commander 的 max_concurrency 与 max_batch_size，前者限制独立设备并发，后者限制一次提交点数。连续设定资格由任务有效配置及控制点类型确定，配置切换时刷新索引，不能通过请求号自行提升权限。
+`buffer_max_bytes` 为实例正整数字节上限，交付配置须按实例资源明确给出。`max_age_seconds` 为从原采样时刻计算的最大保留秒数，须显式配置且不小于缓存目标时长。
+
+超龄不能因重启或重试刷新。`drain_timeout_ms` 默认 5000，受总停机期限约束。
+
+继续使用 `replay_max_rate_per_second` 表示每秒回放记录硬上限，取该值与预计正常速率的 20% 中较小者，允许小数令牌累积到一条。
+
+新数据待发与在途占用按条数和字节较高比例计算，达到 70% 暂停，降至 30% 及以下且有空闲资源才恢复。积压本身不计入该暂停条件，避免永久停摆。
+
+另以总内存硬限约束预读，满时先释放可发送的内存积压。沿用 `replay_starvation_alarm_seconds`、`retry_base_ms`、`retry_max_ms` 与源侧 `ack_wait_seconds`，不重复引入同义参数。
+
+单实例同时只允许一个回放小批。删除固定枚举 `transient_retry_policy`、`permanent_error_action`、`replay_max_inflight`、`dedup_key` 及其各层透传。
+
+新字段仅由 `serv_sink_view` 投影，统一进入运行配置、摘要、发布校验和交付库。历史任务及现行外部协议字段不随之删除。
+
+**离线配置转换。** 仅在只读源库的独立副本上处理明确定义的输入结构。识别完整目标结构、含 `gateway_task_id` 的 Commander 结构及 EM 分阶段周期结构。
+
+运行服务不按输入布局分支启动。仅离线工具可读待转换字段。删除 Sink 退出快照容量列，其他实例参数不变。由操作者指定控制周期，保留查询周期，剔除分阶段调度和 EE 采样字段，未知选项拒绝。
+
+完成结构、映射唯一性、外键、完整性及控制权核查后发布新路径。混合结构、重名或失败时保留原库与原部署。
+
+**控制并发。** 复用 `serv_commander` 的 `max_concurrency` 与 `max_batch_size`，前者限制独立设备并发，后者限制一次提交点数。连续设定资格由任务有效配置及控制点类型确定，配置切换时刷新索引，不能通过请求号自行提升权限。
+
+## 8.5 控制能力来源
+
+**控制能力来源。** 从设备实际绑定的点表、业务点及授权映射确定绝对有功和无功设定资格。禁止凭协议、调用参数、字符串后缀或数值类型推定。
+
+未声明、映射不明及带操作身份的请求使用保守串行策略。IEC104 控制点按互操作清单分别配置 `command_mode` 与 confirmation。
+
+监视点禁止配置这两个字段，设备不匹配须在调试时显式报告，不自动降级。
 
 # 9. 配置设计
 
-**标准生产种子与现场差量。** 发行库 `deploy/windhub_configuration.sqlite3` 是标准型号、点表、任务及关联关系的权威配置。风机按型号和数量批量实例化，储能按项目需要扩展。每场默认预置一组 AGC/AVC、快频快压、升压站测控和场站公共测量逻辑点表，集控按需启用。固定的是业务定义和默认映射。允许同一物理装置承担多个功能或多个装置分担功能，按真实采集来源去重，禁止重复采集。
+**标准生产种子与现场差量。** 发行库 `deploy/windhub_configuration.sqlite3` 是标准型号、点表、任务及关联关系的权威配置。
 
-两个控制场景共享设备类型、型号、实例、协议点表、采集任务和历史分发。AGC、AVC 和升压站默认使用 IEC 60870-5-104，PFR、PVR 和 INR 默认由一台快速控制装置提供，采用 Modbus TCP，并网点测量独立采用 Modbus TCP。风机按型号绑定现场协议，标准模板采用 Modbus TCP。设备合设时合并采集来源，禁止同一物理端点按功能重复采集。现场地址、公共地址和量程须与装置点表核对。
+风机按型号和数量批量实例化，储能按项目需要扩展。每场默认预置一组 AGC/AVC、快频快压、升压站测控和场站公共测量逻辑点表，集控按需启用。
+
+固定的是业务定义和默认映射。允许同一物理装置承担多个功能或多个装置分担功能，按真实采集来源去重，禁止重复采集。
+
+两个控制场景共享设备类型、型号、实例、协议点表、采集任务和历史分发。AGC、AVC 和升压站默认使用 IEC 60870-5-104，PFR、PVR 和 INR 默认由一台快速控制装置提供，采用 Modbus TCP，并网点测量独立采用 Modbus TCP。
+
+风机按型号绑定现场协议，标准模板采用 Modbus TCP。设备合设时合并采集来源，禁止同一物理端点按功能重复采集。现场地址、公共地址和量程须与装置点表核对。
+
+<p class="table-caption">表 9-1 标准配置对象的发行条件</p>
 
 | 标准配置对象 | 发行前必须具备的内容 |
 |---|---|
@@ -4696,7 +5109,9 @@ Trigger 只实现实际定义过的物理约束。不能把应用层跨 Farm/协
 | 场站公共部分 | 固定业务点、质量与时效、协议点表、逻辑来源、分发范围和可选功能依赖 |
 | 运行绑定 | Collector、Sink、G1、Commander、EM、EE 及隔离模拟场景相互可解析的设备、任务、点序及目标身份 |
 
-**批量变更。** 标准同型号项目允许仅输入风机数量和 IP 列表或起始 IP 规则生成候选。核验地址范围、重复 IP 与协议单元组合、端口占用及地址溢出。既有实例按稳定身份保留，排序或改 IP 不得重排机号。缩容显式列出退出设备，保护在途控制、未决可靠责任和原冻结定义。新增实例一次派生分组、采集、分发、命令与反馈、EM 参与范围、EE 解释绑定及 G1 对照表。相同输入重复预览不得新增身份。关键解释变化创建新任务，保留历史。
+**批量变更。** 标准同型号项目允许仅输入风机数量和 IP 列表或起始 IP 规则生成候选。核验地址范围、重复 IP 与协议单元组合、端口占用及地址溢出。
+
+既有实例按稳定身份保留，排序或改 IP 不得重排机号。缩容显式列出退出设备，保护在途控制、未决可靠责任和原冻结定义。新增实例一次派生分组、采集、分发、命令与反馈、EM 参与范围、EE 解释绑定及 G1 对照表。相同输入重复预览不得新增身份。关键解释变化创建新任务，保留历史。
 
 **发布前校验。** 逐点检查可读性、输入唯一性、冻结列序、倍率、符号、上下限、时效、读写隔离、动作与目标成组关系。输出逐设备差异及可定位的冲突。校验失败保持原配置。现场只核实实际接线、型号、端点、容量、安全限值、授权等项目差异，不要求实施人员推导寄存器或编辑数据库。
 
@@ -4704,7 +5119,7 @@ Trigger 只实现实际定义过的物理约束。不能把应用层跨 Farm/协
 
 Configuration 与 CLI 分别拥有独立 Bootstrap YAML；本服务仅从 `deploy/configuration.yaml` 加载自身引导，管理员凭据从环境变量注入。业务服务不得读取该 YAML 或直接持有 SQLite。
 
-<p class="table-caption">表 9-1 Bootstrap 配置参数及校验</p>
+<p class="table-caption">表 9-2 Bootstrap 配置参数及校验</p>
 
 | 配置字段 | 类型与单位 | 合法域/缺失语义 | 生效机制 |
 |---|---|---|---|
@@ -4725,7 +5140,15 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 ## 9.2 业务配置
 
-业务配置唯一权威为 SQLite 规范化源表，全部28个正式只读 View 参与全局 Hash；第8.1节定义源表和 View，第7章定义查询/维护 RPC。业务 Service 仅通过 `GetServiceRuntimeConfig(service_type,service_id)` 获得同一读事务的类型化 DTO 与全局 `config_hash`。EnergyManager 的强类型 `EnergyDeviceBinding` 完整物理参数存储于既有设备 options BLOB，`dev_model` 只作为型号及点表身份权威；不再存在无法解析的能力/理论功率/指令映射 ID。详细闭合校验见 §8.1.15.2（1）～（3）。
+业务配置唯一权威为 SQLite 规范化源表，全部28个正式只读 View 参与全局 Hash；第8.1节定义源表和 View，第7章定义查询/维护 RPC。
+
+业务 Service 仅通过 `GetServiceRuntimeConfig(service_type,service_id)` 获得同一读事务的类型化 DTO 与全局 `config_hash`。
+
+EnergyManager 的强类型 `EnergyDeviceBinding` 完整物理参数存储于既有设备 options BLOB，`dev_model` 只作为型号及点表身份权威；
+
+不再存在无法解析的能力/理论功率/指令映射 ID。详细闭合校验见 §8.1.15.2（1）～（3）。
+
+<p class="table-caption">表 9-3 业务配置操作与校验责任</p>
 
 | 操作 | Configuration 当前配置 | 已运行业务 Service 生效状态 | 本服务 Bootstrap |
 |---|---|---|---|
@@ -4739,11 +5162,61 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 ## 9.3 配置模型与完整性
 
-启动、Restore 及 RuntimeConfig 查询必须验证 Schema 唯一版本、全部正式 View、FK/跨 Farm 关系、DTO 完整闭包及 Hash 与同一事务快照的一致性。对 EnergyManager 附加验证新 BLOB 的类型、旧 `reserved` 编号禁止、设备模型实参、权限点映射与安全上界；写入、Restore 和查询均不得放过残缺或未知参数。失败应整包拒绝，不得使用残缺 DTO 或混合不同数据库快照。发行 Seed 与运行实例隔离，实例变更不得回写 `deploy/windhub_configuration.sqlite3`。
+启动、Restore 及 RuntimeConfig 查询必须验证 Schema 唯一版本、全部正式 View、FK/跨 Farm 关系、DTO 完整闭包及 Hash 与同一事务快照的一致性。
 
-本服务 Common.GetConfig 返回最后成功生效的脱敏 `ConfigurationBootstrapConfig`，其 `config_hash` 按 Common v1_9 使用当前权威业务 View 的全局摘要；`config_loaded_at` 代表 Bootstrap 最近成功应用的时刻，不是业务配置生效时间。本服务 Common.ReloadConfig 仅影响自身 Bootstrap，路径/监听等不安全热更的资源返回 `RELOAD_RESTART_REQUIRED` 并保留旧值。其他业务 Service 的应用状态必须通过其实际 GetConfig/GetServiceStatus 证明。
+对 EnergyManager 附加验证新 BLOB 的类型、旧 `reserved` 编号禁止、设备模型实参、权限点映射与安全上界；
+
+写入、Restore 和查询均不得放过残缺或未知参数。失败应整包拒绝，不得使用残缺 DTO 或混合不同数据库快照。发行 Seed 与运行实例隔离，实例变更不得回写 `deploy/windhub_configuration.sqlite3`。
+
+本服务 Common.GetConfig 返回最后成功生效的脱敏 `ConfigurationBootstrapConfig`，其 `config_hash` 按 Common 公共契约 使用当前权威业务 View 的全局摘要；
+
+`config_loaded_at` 代表 Bootstrap 最近成功应用的时刻，不是业务配置生效时间。本服务 Common.ReloadConfig 仅影响自身 Bootstrap，路径/监听等不安全热更的资源返回 `RELOAD_RESTART_REQUIRED` 并保留旧值。
+
+其他业务 Service 的应用状态必须通过其实际 GetConfig/GetServiceStatus 证明。
 
 非法身份、View、分页、外键、授权或文件恢复必须返回明确错误；无法验证数据库不得 READY；受控恢复失败必须复核旧库并阻止半替换成功。完整验收条件参见第10章。
+
+## 9.4 控制与查询时基
+
+服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。
+
+状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 Redis 读取使用控制时基。
+
+不使用独立模式与分配时钟或事件调度枚举，不符合契约的 BLOB 拒绝载入。配置切换在安全边界完成，撤权即时生效。
+
+## 9.5 控制配置预检
+
+给同一 Commander 的单请求累计启用写点，逐服务核对 `max_batch_size`。等待额度的单位为批，均为正整数，全局不少于单设备。一个双通道请求只占一个等待批次。场站装配、配置服务与运行时采用同一计数方式，不得用待处理点数代替批次。
+
+## 9.6 控制角色配置
+
+Commander 不配置审计消息地址、发布重试或历史清理。保留安全库路径、容量、事务超时及设备执行限制。模拟器不配置输出积压批数、录制开关或录制目录。既有用户库仅离线备份后迁移。
+
+## 9.7 运行记录配置与校验
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 9-4 运行记录配置与校验</p>
+
+| Input | Output |
+|---|---|
+| 模块字段、维度上界、任务参数、风场、设备排列、测点、构建及算法配置 | 不可变布局、实例映射、任务及 Kafka 到 TDengine 映射 |
+
+发布前校验名称唯一、整数范围、维度乘积和位图后的最大长度。布局与配置分别按内容生成标识，碰撞拒绝。历史资源至少保留至最后关联记录到期。
+
+在配置管理锁内读取 SQLite 一致快照。每个发布目录绑定一个风场，设备按启用实例 ID 排序，测点字典覆盖业务点、协议点、模型输入和信号角色。配置摘要包含全局配置、设备顺序、字典和轴映射。每次业务配置变更后须重新发布对应任务。任务目录是独立的持久化配置，须与配置库共同备份，禁止删除仍有数据引用的历史文件。
+
+## 9.8 场站功率选源配置
+
+<p class="table-caption">表 9-5 场站功率选源配置</p>
+
+| 配置路径 | 类型与默认值 | 校验与生效 |
+| --- | --- | --- |
+| `EnergyStartupControlPolicy.farm_power_source` | `FarmPowerSource`，字段 4，默认 `GRADIENT` | 只接收声明的枚举，非法值拒绝整份候选 |
+| `startup_control_policy` | 规范 Protobuf BLOB | 空载荷不授予启动许可，选源策略不改变控制权 |
+| `service.startup_control_policy` | 运行参数投影 | P、Q 使用同一策略，分别判定测量有效性 |
+
+[EnergyManager 设计](EnergyManager_软件设计.md)定义候选来源、降级和恢复。测点位置与选源策略分别校验。升压站备用测点的测量口径和功率正方向必须与并网点一致，不能仅凭单位相同判定可替代。
 
 # 10. 测试与验收
 
@@ -4755,11 +5228,19 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 Configuration 进程、SQLite 正式业务 View、完整事务/备份/恢复、正式 gRPC 和授权；Collector、Sink、EnergyManager 等业务客户端允许契约 Mock/Fake，不要求部署真实下游模块；配置 Hash、DTO、事务回滚和服务自身资源完整性必须由真实 Configuration 与真实 SQLite 验证。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Configuration 进程、SQLite 正式业务 View、完整事务/备份/恢复、正式 gRPC 和授权；
+
+Collector、Sink、EnergyManager 等业务客户端允许契约 Mock/Fake，不要求部署真实下游模块；
+
+配置 Hash、DTO、事务回滚和服务自身资源完整性必须由真实 Configuration 与真实 SQLite 验证。
 
 **系统测试责任边界**：Configuration→业务模块的真实 Reload 四态与跨模块 Hash 同步归跨模块测试；本模块仍须独立验证 DTO/Hash、版本兼容、静态归属合法性及 Restore 后校验等自身责任。
 
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/configuration_service/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/configuration_service/` 的 unit/module 范围执行；
+
+形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
+
+本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -4772,7 +5253,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-01；CFG-UC-01、CFG-UC-02；UR-01、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：合法 Seed/单行 Schema 版本；损坏库、版本不兼容、缺令牌、Bootstrap Reload、停止与重启；固定 hostname、错误 hostname、DNS 失效/恢复、服务重建后 IP 变化；全部异常 CFG-UR01-E01～E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）记录原库和进程资源；2）分别启动合法、损坏与不兼容库；3）调用 Common 健康和配置 RPC；4）注入授权失败及 Bootstrap Reload；5）修复依赖、重新启动并核对连接与 Hash。 |
@@ -4787,12 +5268,12 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-02；CFG-UC-01、CFG-UC-02、CFG-UC-03；UR-01～UR-03 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
-| 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、并发修改；全部异常 CFG-UR02-E01、CFG-UR02-E02、CFG-UR02-E03、CFG-UR02-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
+| 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、含禁用字段的 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、并发修改；全部异常 CFG-UR02-E01、CFG-UR02-E02、CFG-UR02-E03、CFG-UR02-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）在同一事务查询正式 View 与 Service DTO；2）独立计算全局 Hash；3）注入跨 Farm、悬空引用和非法 View；4）并发修改数据库再查询；5）恢复有效数据并比较返回闭包。 |
 | 执行与观测 | 经真实管理/查询 RPC 完成业务操作，记录事务、响应、View/DTO/Hash、拒绝及恢复前后的实际状态 |
-| 验收判据 | 所有业务 View 和 DTO 同事务一致，Hash 可复算；EnergyManager 强类型配置与 v2_26 目标 Descriptor、范围、点/设备关联完整一致，模型缺失、旧保留字段或非法映射整体拒绝；非法引用整体拒绝、不读取/暴露原始源表；第 1 章所列全部异常不得出现非法部分结果与不受权副作用，恢复后状态/Hash 必须一致 |
+| 验收判据 | 所有业务 View 和 DTO 同事务一致，Hash 可复算；EnergyManager 强类型配置与 专用协议 Descriptor、范围、点/设备关联完整一致，模型缺失、旧保留字段或非法映射整体拒绝；非法引用整体拒绝、不读取/暴露原始源表；第 1 章所列全部异常不得出现非法部分结果与不受权副作用，恢复后状态/Hash 必须一致 |
 | 证据要求 | SQLite 输入/输出快照、事务及 RPC 日志、Schema、全局 Hash、故障注入、源码 SHA、恢复记录；验收结果另存独立报告 |
 
 ### 10.2.3 TC-03 原子维护配置资源
@@ -4802,7 +5283,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-03；CFG-UC-02、CFG-UC-03；UR-02、UR-03 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：合法 CRUD、EnergyManager options BLOB 原子替换/非规范或旧式 BLOB 拒绝、全局 Hash 更新、SQLite 写锁冲突/外键/值域冲突、并发写、回滚及无关 View 改变；全部异常 CFG-UR03-E01、CFG-UR03-E02、CFG-UR03-E03，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）记录全部相关源表及 View；2）通过授权 RPC 执行合法 CRUD；3）分别构造唯一/FK/值域冲突、重复业务点映射、写事务锁竞争及可控 I/O 故障；4）对比事务前后的全部相关源表、View、Hash 与下游生效状态，验证失败零部分提交；5）解除故障后显式重新提交合法操作并验证一次原子提交。 |
@@ -4817,7 +5298,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-04；CFG-UC-01、CFG-UC-04；UR-01、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：Check/Backup/Restore、损坏备份、Schema/引用非法、无权限、并发事务与停止；全部异常 CFG-UR04-E01、CFG-UR04-E02、CFG-UR04-E03、CFG-UR04-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）对合法库做完整性检查和备份；2）隔离恢复并读回全部 View；3）注入截断、版本错误、外键损坏、权限失败、替换 I/O 故障；4）验证原库保护及状态；5）恢复后复测。 |
@@ -4829,7 +5310,9 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 ## 10.3 非功能验收与能力探索
 
-以第 1 章已经确定的性能、容量、可靠性、安全等**定量强制指标**为优先标准；记录正式业务 View 数量、设备/点表规模、DTO 装配/Hash 计算、SQLite 事务与 Backup/Restore 的 P50/P95/P99、CPU/RSS、锁持有和并发一致性。没有可信数值阈值时在**最多两轮优化或累计2小时优化编码，以先到者为限**探索正确方案，并以同一工况重复可达的稳定能力上限作为能力验收基线；安全、正确性、配置完整性与事务原子性不可放宽。
+以第 1 章已经确定的性能、容量、可靠性、安全等**定量强制指标**为优先标准；记录正式业务 View 数量、设备/点表规模、DTO 装配/Hash 计算、SQLite 事务与 Backup/Restore 的 P50/P95/P99、CPU/RSS、锁持有和并发一致性。
+
+没有可信数值阈值时在**最多两轮优化或累计2小时优化编码，以先到者为限**探索正确方案，并以同一工况重复可达的稳定能力上限作为能力验收基线；安全、正确性、配置完整性与事务原子性不可放宽。
 
 <p class="table-caption">表 10-5 非功能测量与裁决</p>
 
@@ -4856,32 +5339,4 @@ CFG-UR01-E04 由 CFG-UC-01 的 TC-01 注入主机名冲突和 DNS 中断，确�
 
 逐 TC 及其关联 UC/SC 工况分别记录设计覆盖、测试实现、收集、实际执行和裁决；PASS/FAIL/BLOCKED/NOT_RUN 均需环境与源码 SHA、真实输入、异常/恢复时刻、实际 RPC/数据库输出作为证据。任何事务原子性、身份授权或数据完整性门禁失败均不得 PASS；未执行不算通过。
 
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
-
-## 附录 AR112 控制链路追溯与安全边界
-
-服务只配置 `control_period_s` 与 `query_period_s`，均为正有限秒，站场基线各 0.2 s。状态、目标、分配、联合校核、一次批量提交共用一个单调时钟控制槽。查询按独立时基运行，慢查询不占用控制槽。 Redis 读取使用控制时基。移除模式与分配时钟和事件调度枚举，旧 BLOB 拒绝载入。配置切换在安全边界完成，撤权即时生效。
-
-## 附录 AR283 运行与验证约束
-
-**控制能力来源。** 从设备实际绑定的点表、业务点及授权映射确定绝对有功和无功设定资格。禁止凭协议、调用参数、字符串后缀或数值类型推定。未声明、映射不明及带操作身份的请求使用保守串行策略。IEC104 控制点按互操作清单分别配置 command_mode 与 confirmation。监视点禁止配置这两个字段，设备不匹配须在调试时显式报告，不自动降级。
-
-## 附录 AR242 控制配置预检
-
-给同一 Commander 的单请求累计启用写点，逐服务核对 max_batch_size。等待额度的单位为批，均为正整数，全局不少于单设备。一个双通道请求只占一个等待批次。场站装配、配置服务与运行时采用同一计数方式，不得用待处理点数代替批次。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-Commander 不配置审计消息地址、发布重试或历史清理。保留安全库路径、容量、事务超时及设备执行限制。模拟器不配置输出积压批数、录制开关或录制目录。既有用户库仅离线备份后迁移。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| 模块字段、维度上界、任务参数、风场、设备排列、测点、构建及算法配置 | 不可变布局、实例映射、任务及 Kafka 到 TDengine 映射 |
-
-发布前校验名称唯一、整数范围、维度乘积和位图后的最大长度。布局与配置分别按内容生成标识，碰撞拒绝。历史资源至少保留至最后关联记录到期。
-
-在配置管理锁内读取 SQLite 一致快照。每个发布目录绑定一个风场，设备按启用实例 ID 排序，测点字典覆盖业务点、协议点、模型输入和信号角色。配置摘要包含全局配置、设备顺序、字典和轴映射。每次业务配置变更后须重新发布对应任务。任务目录是独立的持久化配置，须与配置库共同备份，禁止删除仍有数据引用的历史文件。
+独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。

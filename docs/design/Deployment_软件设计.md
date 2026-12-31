@@ -1,6 +1,6 @@
 <h1 class="title">Deployment 软件设计</h1>
 
-<p class="subtitle">20261230 · wind-hub Deployment 软件设计</p>
+<p class="subtitle">20261231 · wind-hub Deployment 软件设计</p>
 
 <style>
 body {
@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -249,6 +247,7 @@ pre code {
   - 3.3 状态机
   - 3.4 错误类设计
   - 3.5 组件协作
+  - 3.6 运行边界
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
@@ -257,6 +256,8 @@ pre code {
   - 4.3 运行时执行单元与任务映射
   - 4.4 并发、同步与调度
   - 4.5 资源管理与故障恢复
+  - 4.6 恢复与进程退出
+  - 4.7 项目归属与操作结果
 - 5. 开发视图
   - 5.1 工程目录结构
   - 5.2 分层职责及对应测试
@@ -266,6 +267,11 @@ pre code {
 - 6. 物理视图（部署视图）
   - 6.1 部署拓扑及网络依赖
   - 6.2 配置、资源和故障域
+  - 6.3 诊断部署
+  - 6.4 数据卷与存量实例
+  - 6.5 消息基础设施与时钟
+  - 6.6 仿真环境隔离
+  - 6.7 运行记录部署
 - 7. 对外接口与通信契约
   - 7.1 接口分类与责任
   - 7.2 专用接口契约
@@ -314,20 +320,23 @@ pre code {
     - 10.3.1 EnergyManager 专项工况（属于 DEP-TC-009-01）
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
-
-
-
-
+  - 10.6 单机部署验收边界
 
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
-允许加载项目本地构建的 DCEMS 和 TimescaleDB 镜像。记录构建来源、实际标签、文件摘要和加载后的镜像身份。预构建发行件遵守随附清单。本地构建产物单独登记，不以其他构建的固定版本或摘要作为准入条件。不得修改厂商清单。验证加载、许可、登录、三设备控制、撤控及 EE。切换采集前核对旧队列、流和消费位点，存在未封存责任时拒绝清理。
+允许加载项目本地构建的 DCEMS 和 TimescaleDB 镜像。记录构建来源、实际标签、文件摘要和加载后的镜像身份。预构建发行件遵守随附清单。
 
-隔离仿真场站逐机核对 G1 离散输入。地址 12801（`emsLocalOnOff`）取自 `wtg_local_control`，地址 12806（`emsLocalActPowerEnableState`）取自 G2 离散输入 628（`wtg_local_active_enabled`）。生成场站包时任一来源错配均拒绝交付。保留 `wtg_p_enabled` 供能量管理使用，不得用于表示就地有功使能。切换时成套重新生成并验证采集、投递与网关配置，禁止原位修改已发布任务。现场接线按实际 PLC 点表独立核实。
+本地构建产物单独登记，不以其他构建的固定版本或摘要作为准入条件。不得修改厂商清单。验证加载、许可、登录、三设备控制、撤控及 EE。切换采集前核对旧队列、流和消费位点，存在未封存责任时拒绝清理。
 
-默认 Compose 仅启动一个采集实例，沿用 collector 服务身份以保持设备绑定。空卷从只读种子在临时副本上编译并校验 2.4 任务后原子发布。已有旧库拒绝静默升级，停机备份后使用 compile_tasks.py 生成新库，核对分发、网关和评价引用后挂载独立卷。回滚时恢复成套旧镜像、配置与原卷，不得混用不同代际游标。
+隔离仿真场站逐机核对 G1 离散输入。地址 12801（`emsLocalOnOff`）取自 `wtg_local_control`，地址 12806（`emsLocalActPowerEnableState`）取自 G2 离散输入 628（`wtg_local_active_enabled`）。
+
+生成场站包时任一来源错配均拒绝交付。保留 `wtg_p_enabled` 供能量管理使用，不得用于表示就地有功使能。切换时成套重新生成并验证采集、投递与网关配置，禁止原位修改已发布任务。现场接线按实际 PLC 点表独立核实。
+
+默认 Compose 仅启动一个采集实例，沿用 collector 服务身份以保持设备绑定。空卷从只读种子在临时副本上编译并校验 2.4 任务后原子发布。
+
+已有旧库拒绝静默升级，停机备份后使用 `compile_tasks.py` 生成新库，核对分发、网关和评价引用后挂载独立卷。回滚时恢复成套旧镜像、配置与原卷，不得混用不同代际游标。
 
 空卷使用原生种子，已有卷严格校验。先核实 G1 依赖，再开放实时出口。区分 RPC 存活和数据面就绪，部署乱序及重启不得清除历史责任。联合回滚须使用原卷及对应版本。
 
@@ -336,6 +345,8 @@ pre code {
 ### 1.1.1 DEP-UR-01 部署源与发行物唯一性
 
 #### 1.1.1.1 基本信息与触发方式
+
+<p class="table-caption">表 1-1 DEP-UR-01 部署源与发行物唯一性的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -359,15 +370,19 @@ pre code {
 
 #### 1.1.1.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；
+
+不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.1.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.2 DEP-UR-02 离线及可复核交付
 
 #### 1.1.2.1 基本信息与触发方式
+
+<p class="table-caption">表 1-2 DEP-UR-02 离线及可复核交付的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -387,25 +402,27 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.2.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.2.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.2.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.3 DEP-UR-03 Ubuntu 与工业网络部署
 
 #### 1.1.3.1 基本信息与触发方式
 
+<p class="table-caption">表 1-3 DEP-UR-03 Ubuntu 与工业网络部署的基本信息与触发方式</p>
+
 | 字段 | 定义 |
 |---|---|
 | 编号 | DEP-UR-03 |
 | 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
-| 核心目标 | 目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 plant_control、G2 device_field 相互隔离，现场网络在实际物理网口验收。 |
+| 核心目标 | 目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 `plant_control`、G2 `device_field` 相互隔离，现场网络在实际物理网口验收。 |
 | 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
 | 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
 
@@ -415,23 +432,25 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.3.3 业务规则
 
-目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 plant_control、G2 device_field 相互隔离，现场网络在实际物理网口验收。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 `plant_control`、G2 `device_field` 相互隔离，现场网络在实际物理网口验收。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
 
 #### 1.1.3.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.3.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.3.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.4 DEP-UR-04 统一 Compose 业务部署
 
 #### 1.1.4.1 基本信息与触发方式
+
+<p class="table-caption">表 1-4 DEP-UR-04 统一 Compose 业务部署的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -451,19 +470,21 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.4.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.4.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.4.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.5 DEP-UR-05 Configuration 独立生命周期
 
 #### 1.1.5.1 基本信息与触发方式
+
+<p class="table-caption">表 1-5 DEP-UR-05 Configuration 独立生命周期的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -483,19 +504,21 @@ Configuration 由运维独立部署、启动及恢复；恢复后业务配置生
 
 #### 1.1.5.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.5.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.5.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.6 DEP-UR-06 CLI 与手动部署一致性
 
 #### 1.1.6.1 基本信息与触发方式
+
+<p class="table-caption">表 1-6 DEP-UR-06 CLI 与手动部署一致性的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -515,25 +538,27 @@ CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷
 
 #### 1.1.6.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.6.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.6.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.7 DEP-UR-07 配置集中管理与生效
 
 #### 1.1.7.1 基本信息与触发方式
 
+<p class="table-caption">表 1-7 DEP-UR-07 配置集中管理与生效的基本信息与触发方式</p>
+
 | 字段 | 定义 |
 |---|---|
 | 编号 | DEP-UR-07 |
 | 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
-| 核心目标 | 所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 config_hash 固化；CLI 与 Deployment 不持有第二份配置库。 |
+| 核心目标 | 所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 `config_hash` 固化；CLI 与 Deployment 不持有第二份配置库。 |
 | 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
 | 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
 
@@ -543,23 +568,25 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.7.3 业务规则
 
-所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 config_hash 固化；CLI 与 Deployment 不持有第二份配置库。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 `config_hash` 固化；CLI 与 Deployment 不持有第二份配置库。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
 
 #### 1.1.7.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.7.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.7.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.8 DEP-UR-08 部署安全、恢复与完整性
 
 #### 1.1.8.1 基本信息与触发方式
+
+<p class="table-caption">表 1-8 DEP-UR-08 部署安全、恢复与完整性的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -579,19 +606,21 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.8.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.8.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.8.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.9 DEP-UR-09 EnergyManager 控制链运行
 
 #### 1.1.9.1 基本信息与触发方式
+
+<p class="table-caption">表 1-9 DEP-UR-09 EnergyManager 控制链运行的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -611,19 +640,21 @@ EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Co
 
 #### 1.1.9.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.9.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.9.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ### 1.1.10 DEP-UR-10 共享 Deployment 应用服务
 
 #### 1.1.10.1 基本信息与触发方式
+
+<p class="table-caption">表 1-10 DEP-UR-10 共享 Deployment 应用服务的基本信息与触发方式</p>
 
 | 字段 | 定义 |
 |---|---|
@@ -643,27 +674,29 @@ Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和�
 
 #### 1.1.10.4 关键约束
 
-管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+同 §1.1.1.4。
 
 #### 1.1.10.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
+同 §1.1.1.5。
 
 #### 1.1.10.6 异常及处理
 
-无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+同 §1.1.1.6。
 
 ## 1.2 功能需求
+
+<p class="table-caption">表 1-11 功能需求</p>
 
 | 编号 | 部署功能 | 约束 |
 |---|---|---|
 | DEP-FR-01 | 部署源与发行物唯一性 | 仓库根 deploy/ 是唯一部署源；单一 Compose 声明所有业务角色，构建上下文为仓库根目录。 |
 | DEP-FR-02 | 离线及可复核交付 | 发行包含可验证的自有 OCI 镜像、Compose、Bootstrap、SQLite Seed、manifest 和 SHA-256 校验；第三方 Vendor 镜像与许可不随包修改。 |
-| DEP-FR-03 | Ubuntu 与工业网络部署 | 目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 plant_control、G2 device_field 相互隔离，现场网络在实际物理网口验收。 |
+| DEP-FR-03 | Ubuntu 与工业网络部署 | 目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 `plant_control`、G2 `device_field` 相互隔离，现场网络在实际物理网口验收。 |
 | DEP-FR-04 | 统一 Compose 业务部署 | 仅允许业务服务的显式组合选择；Configuration 与第三方中间件不被 CLI 隐式启动、停止或删除。 |
 | DEP-FR-05 | Configuration 独立生命周期 | Configuration 由运维独立部署、启动及恢复；恢复后业务配置生效必须显式 Reload，不允许部署入口替代配置权威。 |
 | DEP-FR-06 | CLI 与手动部署一致性 | CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷和运行参数上一致，部署操作共享一套安全预检逻辑。 |
-| DEP-FR-07 | 配置集中管理与生效 | 所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 config_hash 固化；CLI 与 Deployment 不持有第二份配置库。 |
+| DEP-FR-07 | 配置集中管理与生效 | 所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 `config_hash` 固化；CLI 与 Deployment 不持有第二份配置库。 |
 | DEP-FR-08 | 部署安全、恢复与完整性 | 部署前检查输入、身份、网络、权限、物理所有权；失败拒绝、保留旧容器和数据，超时/中断不得绕开安全预检。 |
 | DEP-FR-09 | EnergyManager 控制链运行 | EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Commander，在独立授权下验证真控制闭环。 |
 | DEP-FR-10 | 共享 Deployment 应用服务 | Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和错误映射；应用模块不得依赖 CLI，也不新增独立 RPC/HTTP 进程或配置数据库。 |
@@ -674,11 +707,17 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 ## 1.4 可靠性需求
 
-调用方构造 DeploymentSettings 时固定 Compose、.env 及调用方声明的附加输入文件的设备号、inode 与 SHA-256；本机 Compose 文件 `flock` 加锁后必须先核对这一基线，再完成配置 DTO/全局 Hash 预检，执行前再次核对输入文件指纹及 Configuration 全局 Hash。中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
+调用方构造 DeploymentSettings 时固定 Compose、.env 及调用方声明的附加输入文件的设备号、inode 与 SHA-256；
+
+本机 Compose 文件 `flock` 加锁后必须先核对这一基线，再完成配置 DTO/全局 Hash 预检，执行前再次核对输入文件指纹及 Configuration 全局 Hash。
+
+中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
 
 ## 1.5 安全需求
 
-仅显式允许的业务服务、统一项目、授权 Docker Socket、受限 Configuration RPC；拒绝 Symlink Bootstrap/Compose/.env；禁止通过命令拼接执行 Shell，不允许 CLI 代管 Configuration、Vendor 或第三方基础设施。所有远程/跨主机归属能力必须先有单独批准的可信机制；缺失时不得声明跨主机部署安全通过。
+仅显式允许的业务服务、统一项目、授权 Docker Socket、受限 Configuration RPC；拒绝 Symlink Bootstrap/Compose/.env；
+
+禁止通过命令拼接执行 Shell，不允许 CLI 代管 Configuration、Vendor 或第三方基础设施。所有远程/跨主机归属能力必须先有单独批准的可信机制；缺失时不得声明跨主机部署安全通过。
 
 ## 1.6 横切能力需求
 
@@ -696,15 +735,16 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 每场输出独立数据库、端口、命名空间和配置摘要。启用前核对实际挂载、工业源、回读与目标映射。调试远控不能继承到现场。厂商源码及原始资产只读，厂商数据文件只在交付副本派生。
 
-**本阶段验收约定**
+**验收约定**
 
-以本轮唯一运行标识登记引擎、项目、容器、镜像、网络、卷和回环端点。仅对已验证归属的临时实例执行故障和清理。项目名称不能单独证明所有权。常规业务按最小依赖部署，拓扑专项保留独立引擎和项目隔离。依次检查配置、服务就绪、业务读回、停机排空、保卷重启和重建，进程运行不足以证明就绪。
+以演练唯一运行标识登记引擎、项目、容器、镜像、网络、卷和回环端点。仅对已验证归属的临时实例执行故障和清理。项目名称不能单独证明所有权。常规业务按最小依赖部署，拓扑专项保留独立引擎和项目隔离。依次检查配置、服务就绪、业务读回、停机排空、保卷重启和重建，进程运行不足以证明就绪。
 
 ## 2.1 系统上下文图
 
 **控制与恢复约束。** 向 Commander 显式传递反馈期限配置，默认 500 ms。PLC 使用业务协议连接，G2 额外使用一次性授权，不可用管理端口代替协议端点。单写者部署保留持久目录、现场访问隔离与换代围栏。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
   OP["授权运维用户"] --> CLI["CLI（Typer）"]
   CLI --> DEP["Deployment（共享应用模块）"]
@@ -756,7 +796,7 @@ flowchart TB
 |---|---|
 | 用例、场景及关联需求 | DEP-UC-002；DEP-SC-002（正常 `DEP-SC-002-N`、异常 `DEP-SC-002-E`、恢复 `DEP-SC-002-R`）；DEP-UR-03、DEP-UR-08 |
 | 参与者与触发 | 现场网络运维、Docker 主机；接收部署操作或现场恢复指令后触发 |
-| 输入及前置条件 | 受控网卡、Bridge、device_field 与 plant_control 网段、两网关 Service ID；需符合当前已批准的安全权限和独立配置生命周期 |
+| 输入及前置条件 | 受控网卡、Bridge、`device_field` 与 `plant_control` 网段、两网关 Service ID；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 核对物理网口和地址→检查网段/路由冲突→分别创建网络→验证 G1/G2 网卡归属、跨网段隔离和授权连接 |
 | 输出与可观察结果 | 网关在各自工业网、管理网共用受控 Bridge；现场网互不混用 |
 | 异常与恢复 | 网口冲突、IP/路由错误、跨网越权拒绝；网络恢复后重新逐段验证，无权限自动修网 |
@@ -862,6 +902,8 @@ flowchart TB
 
 ### 2.2.10 DEP-UC-010 共享 Deployment 业务操作
 
+<p class="table-caption">表 2-11 DEP-UC-010 共享 Deployment 业务操作</p>
+
 | 项目 | 规定 |
 |---|---|
 | 触发 | CLI deploy plan/validate/up/status/down，service compose |
@@ -873,18 +915,19 @@ flowchart TB
 ## 2.3 关键业务交互
 
 ```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
   participant U as 运维 / CLI
   participant D as Deployment
   participant C as Configuration
   participant E as Docker Engine
-  U->>D: up(service IDs, config)
-  D->>E: Compose config --quiet
-  D->>C: GetDatabaseInfo + DTO（全量 Service ID / 网络）
-  C-->>D: 同一全局 config_hash
-  D->>D: flock + 文件指纹前后核验
-  D->>C: GetDatabaseInfo 二次 Hash 校验
-  D->>E: Compose up --no-deps --no-recreate
+  U->>D: up(service IDs,<br/>config)
+  D->>E: Compose config<br/>--quiet
+  D->>C: GetDatabaseInfo +<br/>DTO（全量 Service<br/>ID / 网络）
+  C-->>D: 同一全局<br/>config_hash
+  D->>D: flock + 文件指纹前<br/>后核验
+  D->>C: GetDatabaseInfo<br/>二次 Hash 校验
+  D->>E: Compose up<br/>--no-deps<br/>--no-recreate
   E-->>D: 实际退出码
   D-->>U: 操作结果或明确拒绝
 ```
@@ -900,7 +943,8 @@ DEP-UC-001～010 均有 N/E/R 场景和正式 DEP-TC-001～010 追溯；纯单�
 ## 3.1 模块设计（含 Level 1 DFD）
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
   I["0 外部 CLI 请求"] --> P1["1 部署计划/选择"]
   P1 --> P2["2 安全预检与身份核对"]
   CF[("Configuration RPC 当前 DTO")] --> P2
@@ -916,9 +960,11 @@ flowchart LR
 
 ## 3.2 领域数据模型
 
+<p class="table-caption">表 3-1 领域数据模型</p>
+
 | 概念 | 字段与约束 | 来源 |
 |---|---|---|
-| DeploymentSettings | configuration_endpoint、compose_file、project、input_files | 调用入口传入的只读类型化对象；无文件读取耦合 |
+| DeploymentSettings | `configuration_endpoint`、`compose_file`、project、`input_files` | 调用入口传入的只读类型化对象；无文件读取耦合 |
 | DeploymentPlan | project = windhub-business、显式 Business Service 集 | 当前 Compose |
 | DeploymentIdentity | Service ID、ServiceType、配置 DTO、全局 Hash | Configuration |
 | InputFingerprint | device、inode、SHA-256 | 本地主机受控文件 |
@@ -931,6 +977,7 @@ flowchart LR
 ## 3.3 状态机
 
 ```mermaid
+%%{init: {"state": {"useMaxWidth": true}}}%%
 stateDiagram-v2
   [*] --> INPUT_VALIDATION
   INPUT_VALIDATION --> PREFLIGHT: 文件与项目有效
@@ -954,7 +1001,17 @@ stateDiagram-v2
 
 ## 3.5 组件协作
 
-CLI 调用 `deployment.service` 的 `plan/validate/up/operate_service/status/down`。Deployment 通过 Configuration gRPC、受控文件及 Docker CLI 实现操作；不得导入 CLI、Collector、Sink、Storage 等进程实现。Web Server 在进程内复用相同的 Deployment 组件，浏览器不直接调用该组件。Deployment 不另启独立服务。
+CLI 调用 `deployment.service` 的 `plan/validate/up/operate_service/status/down`。
+
+Deployment 通过 Configuration gRPC、受控文件及 Docker CLI 实现操作；不得导入 CLI、Collector、Sink、Storage 等进程实现。
+
+Web Server 在进程内复用相同的 Deployment 组件，浏览器不直接调用该组件。Deployment 不另启独立服务。
+
+## 3.6 运行边界
+
+控制通路的角色边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 3 章。
+
+时标生产者的凭据、队列与停机交接按[公共接口设计](Common_接口设计.md)第 6 章执行。
 
 # 4. 进程视图
 
@@ -966,13 +1023,17 @@ Deployment 在一次 CLI 调用内同步创建、执行、释放。无常驻进�
 
 ### 4.2.1 冷启动流程
 
-调用入口创建并传入 DeploymentSettings → 校验 Compose 项目及显式服务 → 获取全局 Configuration Hash 和业务 DTO → 加锁及预检 → 执行受控操作；业务启动不包括 Configuration 自动启动。CLI 自行解析其 Bootstrap，Deployment 不负责解析。
+调用入口创建并传入 DeploymentSettings → 校验 Compose 项目及显式服务 → 获取全局 Configuration Hash 和业务 DTO → 加锁及预检 → 执行受控操作；
+
+业务启动不包括 Configuration 自动启动。CLI 自行解析其 Bootstrap，Deployment 不负责解析。
 
 ### 4.2.2 退出流程
 
 CLI 结束时关闭 gRPC Channel、文件描述符与本机锁。容器命令失败须保留业务原有持久卷/外部服务，避免在退出阶段自动删除或盲目重试。
 
 ## 4.3 运行时执行单元与任务映射
+
+<p class="table-caption">表 4-1 运行时执行单元与任务映射</p>
 
 | 单元 | 执行模型 | 资源 |
 |---|---|---|
@@ -990,7 +1051,35 @@ CLI 结束时关闭 gRPC Channel、文件描述符与本机锁。容器命令失
 
 失败时释放锁和 Channel，保留退出码与真实 Docker 状态；若 Configuration、Docker、网络异常则拒绝继续；恢复需重新取得当前配置并重做预检。
 
-当前部署仅承诺单实例运行；Deployment 应在当前受控 Docker 项目内校验 Service ID 与资源身份冲突，拒绝误操作和重复启动。跨主机人工恢复必须由运维先确认旧实例已经停止或被外部物理隔离，并完成数据根、历史语义、Kafka 位点及 TDengine 状态核验；本地 PID、flock、Kafka Consumer Group Empty、NATS 失联及单纯超时均不足以证明旧主机失去写入资格。无法验证时拒绝迁移，不提供自动接管。当前版本不引入分布式 Owner Authority、Epoch、动态 Broker ACL 或自动选主作为业务模块启动条件。
+当前部署仅承诺单实例运行；Deployment 应在当前受控 Docker 项目内校验 Service ID 与资源身份冲突，拒绝误操作和重复启动。
+
+跨主机人工恢复必须由运维先确认旧实例已经停止或被外部物理隔离，并完成数据根、历史语义、Kafka 位点及 TDengine 状态核验；
+
+本地 PID、flock、Kafka Consumer Group Empty、NATS 失联及单纯超时均不足以证明旧主机失去写入资格。
+
+无法验证时拒绝迁移，不提供自动接管。不引入分布式 Owner Authority、Epoch、动态 Broker ACL 或自动选主作为业务模块启动条件。
+
+## 4.6 恢复与进程退出
+
+**恢复与进程退出。** 单一 Docker Engine 使用独立的项目、网络、端口、卷和凭据。记录 Main、Worker 退出、限时排空、连接释放和后继接管各自的证据。退出码零不能代替交接核验。保留故障卷及实时围栏，历史进程终止后由系统释放独占锁。
+
+## 4.7 项目归属与操作结果
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+A["接收受控部署计划"] --> B{"引擎、项目与资源归属一致？"}
+ B -->|否| C["拒绝并保留现场"]
+ B -->|是| D["复核输入与执行许可"]
+ D --> E["执行受控操作"]
+ E --> F{"状态可确认？"}
+ F -->|否| G["记录未知，禁止自动重发"]
+ F -->|是| H["返回逐项实际结果"]
+```
+
+<p class="figure-caption">图 4-1 项目归属与操作结果</p>
+
+Deployment 接收受控设置，不解析 CLI 引导文件。Web Server 与 CLI 分别负责自身的输入和身份。
 
 # 5. 开发视图
 
@@ -998,7 +1087,11 @@ CLI 结束时关闭 gRPC Channel、文件描述符与本机锁。容器命令失
 
 每次计划调用由出站预检读取引擎、容量、镜像、实例、网络、挂载与已占资源，形成 HostSnapshot。计划只消费本次快照和显式输入，不反向查询引擎。业务实例标识与配置端点由领域规则统一核对。显式恢复须重新采集事实和确认计划，不能沿用中断前快照。多主机按依赖顺序预记阻塞，执行前记录未知，只有逐项核实回执才允许下一台执行。
 
-作为共享库保留单一对外服务接口。计划计算消费不可变的主机、资源和预检结果，子进程、SSH、Compose 及配置查询通过技术适配器实施。预检不得隐式启动服务。单管理机操作多个引擎与多个管理机操作同一引擎分别验收，本地锁只保护前者。后者必须提供引擎侧排他证据，否则不授予并发管理资格。遇到不确定结果停止后继操作，重新核对身份、归属、文件及运行状态后才允许显式恢复。
+作为共享库保留单一对外服务接口。计划计算消费不可变的主机、资源和预检结果，子进程、SSH、Compose 及配置查询通过技术适配器实施。
+
+预检不得隐式启动服务。单管理机操作多个引擎与多个管理机操作同一引擎分别验收，本地锁只保护前者。后者必须提供引擎侧排他证据，否则不授予并发管理资格。
+
+遇到不确定结果停止后继操作，重新核对身份、归属、文件及运行状态后才允许显式恢复。
 
 部署计划与资源归属由领域规则约束。应用层编排主机依赖、执行与恢复，基础设施负责 Compose、引擎及配置访问。只对已核实身份的实例执行。跨机失联后保留未知回执，未完成重新核实不得重试。单机锁不提供跨管理机排他保证。
 
@@ -1027,13 +1120,17 @@ tests/e2e/
 
 ## 5.2 分层职责及对应测试
 
-Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真实 Docker/Configuration 责任属于部署 Adapter；代码与相关测试都必须导入同一 Deployment 应用函数。Web Server 只负责鉴权、核对和操作记录，通过 `deployment.service.execute_hosts` 协调多机安装。禁止创建无调用方的抽象接口或空层。
+Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真实 Docker/Configuration 责任属于部署 Adapter；
+
+代码与相关测试都必须导入同一 Deployment 应用函数。Web Server 只负责鉴权、核对和操作记录，通过 `deployment.service.execute_hosts` 协调多机安装。禁止创建无调用方的抽象接口或空层。
 
 ## 5.3 静态依赖方向与端口实现
 
 `cli → deployment → {contracts, core.infrastructure.service_endpoint, Docker CLI}`。部署模块不得依赖 `cli` 或业务进程包，import-linter 强制此依赖约束。
 
 ## 5.4 运行时组件与源码责任映射
+
+<p class="table-caption">表 5-1 运行时组件与源码责任映射</p>
 
 | 部署操作 | Application 入口 | CLI 入口 |
 |---|---|---|
@@ -1053,36 +1150,39 @@ Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真�
 ## 6.1 部署拓扑及网络依赖
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
   subgraph HOST["Ubuntu / Docker"]
-    CF["Configuration（独立项目）"]
+    CF["Configuration（<br/>独立项目）"]
     subgraph BIZ["windhub-business"]
       C["Collector"] --> S["Sink"]
-      S --> G1["Gateway G1 / plant_control"]
+      S --> G1["Gateway G1 /<br/>plant_control"]
       S --> R["Redis"]
       S --> K["Kafka"]
       K --> ST["Storage"]
       EM["EnergyManager"] --> CMD["Commander"]
-      CMD --> G2["Gateway G2 / device_field"]
-      G2 <--> DG["Data Generator（模拟 PLC）"]
+      CMD --> G2["Gateway G2 /<br/>device_field"]
+      G2 <--> DG["Data Generator（<br/>模拟 PLC）"]
     end
   end
-  G1 <-->|Modbus| DC["DCEMS 第三方（不可变）"]
+  G1 <-->|Modbus| DC["DCEMS 第三方（<br/>不可变）"]
   R --> EM
   ST --> TD["TDengine"]
 ```
 
 <p class="figure-caption">图 6-1 实际网络边界与业务路径</p>
 
-现行 `deploy/compose.yaml` 是唯一 Compose 权威，`deploy/Dockerfile` 使用仓库根构建上下文，所有自有业务共用唯一 OCI 镜像。Configuration 独立生命周期，NATS、Kafka、Redis、TDengine 和不可变 DCEMS 保持第三方资源边界；不得在管理侧替代工业协议真实性。
+现行 `deploy/compose.yaml` 是唯一 Compose 权威，`deploy/Dockerfile` 使用仓库根构建上下文，所有自有业务共用唯一 OCI 镜像。
+
+Configuration 独立生命周期，NATS、Kafka、Redis、TDengine 和不可变 DCEMS 保持第三方资源边界；不得在管理侧替代工业协议真实性。
 
 ## 6.2 配置、资源和故障域
 
-管理 Bridge 仅供服务管理 RPC，G1 绑定 plant_control、G2 绑定 device_field；Service ID 和实际 IP/端口从现行 Compose、Configuration 对照；持久数据卷独立于容器删除生命周期，`down` 无 `-v`；外部 Vendor 镜像和许可不修改。
+管理 Bridge 仅供服务管理 RPC，G1 绑定 `plant_control`、G2 绑定 `device_field`；Service ID 和实际 IP/端口从现行 Compose、Configuration 对照；持久数据卷独立于容器删除生命周期，`down` 无 `-v`；外部 Vendor 镜像和许可不修改。
 
 <p class="table-caption">表 6-1 当前部署与未来扩展能力边界</p>
 
-| 模式 | 当前交付状态 | 部署及所有权约束 |
+| 模式 | 适用范围状态 | 部署及所有权约束 |
 |---|---|---|
 | 单实例 | 支持；当前唯一生产验收范围 | 每个逻辑 Service ID 一个运行实例；同一部署域重复启动拒绝；人工恢复需先确认旧实例隔离 |
 | 主备 | 未来扩展，当前不支持自动切换 | 外部选主、旧主脑裂隔离、状态与数据恢复及物理写入围栏须独立设计和实测 |
@@ -1091,15 +1191,57 @@ flowchart TB
 
 Deployment 是可供 CLI、Web Server 等入口复用的独立应用组件；只接收显式部署设置与操作参数，不解析 CLI YAML，不持有业务内部消费或持久化逻辑。高可用演进首先在 Deployment/外部编排侧引入拓扑与归属契约；只有真实多实例语义需要时才修改相应业务接口，并同步检查全部调用方及测试。
 
+## 6.3 诊断部署
+
+按风场独立部署诊断。`WIND_HUB_TRACE_NATS` 指向受控 JetStream，`WIND_HUB_TRACE_KAFKA` 指定 Kafka 地址，`WIND_HUB_TRACE_FARM_ID` 限定风场，WIND_HUB_TIMING_<ROLE>_KEY 为独立随机凭据，仅对应生产者与 Storage 持有。
+
+禁止与原服务令牌复用。仅在受限网络启用，预建 `control_trace` 主题并限定读写权限与容量。业务实例无追溯配置时可独立运行。诊断流限容、文件存储、满时拒绝新消息，禁止抢占测量配额。
+
+## 6.4 数据卷与存量实例
+
+受管 Kafka 将数据目录和 KRaft 元数据目录显式绑定到同一专用可写命名卷的 /var/lib/kafka/data。部署计划核对集群标识、目录、卷身份和覆盖挂载。外部 Kafka 不接管。新建隔离实例须核对运行时有效目录、实际挂载、属主与集群标识，写入后删除并重建容器，回读分区、内容和消费位点。
+
+存量实例禁止直接重建。先冻结生产者和消费者，记录各分区边界与消费位点，停机冷备实际日志、元数据和卷，保留原容器。校验副本摘要，在隔离网络验证原集群身份、数据与重建恢复。经独立批准后迁移。任一核对不符时停止切换，隔离新实例，恢复原容器及原卷，禁止两代同时写入。
+
+## 6.5 消息基础设施与时钟
+
+Kafka 受管部署须在业务启动前供给主题并记录集群与主题标识。禁用自动建主题。验证专用卷、元数据、日志目录及消费组，禁止在有投递责任期间删除或重建目标。旧环境仅作只读盘点，迁移需独立授权、可还原的冷备和逐位置对账。
+
+隔离联验记录宿主、虚拟化层和容器各自的 UTC、单调钟及可用的原始单调钟。保留采样跨度、速率差、校时与暂停事件。缺失的层级必须明示，不得使用容器观测代替物理宿主。
+
+## 6.6 仿真环境隔离
+
+专用仿真机使用同一 Docker 引擎，按测试项目及专用网络清单在任务前后清理容器、网络和测试数据卷。故障及同卷重建验证中不得提前清卷。先导出需要保留的证据，结束时完成归档核验再清理。保留镜像和构建缓存，不清理无关资源。DCEMS 采用原厂固定项目及 `plant_control` 网络，许可只用于隔离实例。
+
+## 6.7 运行记录部署
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 6-2 运行记录部署</p>
+
+| Input | Output |
+|---|---|
+| 风场、实例、独立凭据、任务映射、目录及资源上限 | 按服务隔离的配置挂载、可写交接卷和专用消息资源 |
+
+启动先准备 Storage 和 Sink 再启动生产者，停止反向。禁止复用控制令牌，交接文件限服务用户访问。不得提高业务配额。
+
+部署叠加 deploy/records.compose.yaml。配置服务独占发布目录写权，各服务 UID 65532 只读挂载配置，各生产者独占可写缓冲目录。使用独立角色密钥，消息主题 wh.records.风场.角色，Kafka 消费组按风场隔离。配置目录未挂载时关闭记录通道。
+
+`WIND_HUB_RECORD_STATUS_ROOT` 指向按风场预建的宿主机内存文件系统目录，服务子目录以角色命名，UID 65532 独占写入本角色目录，配置服务只读父目录。状态文件不用于恢复。
+
 # 7. 对外接口与通信契约
 
 ## 7.1 接口分类与责任
 
 EE 独占 /var/lib/windhub/ee 结果卷。分配 QUERY、CONFIG、TASK、DELETE 独立令牌，绑定 Storage 时另配 REPLAY 和 Storage 只读令牌。保留结果卷和消费位点证据，禁止将已有库当空库初始化。
 
-Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持久库。出站是 Configuration Service 的 `GetDatabaseInfo`、`GetServiceRuntimeConfig` 与 Docker Compose 子进程。CLI 与 Web Server 分别作为授权调用方，浏览器不能直接访问部署组件。
+Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持久库。出站是 Configuration Service 的 `GetDatabaseInfo`、`GetServiceRuntimeConfig` 与 Docker Compose 子进程。
+
+CLI 与 Web Server 分别作为授权调用方，浏览器不能直接访问部署组件。
 
 ## 7.2 专用接口契约
+
+<p class="table-caption">表 7-1 专用接口契约</p>
 
 | 方法 | 输入 | 结果/副作用 |
 |---|---|---|
@@ -1132,7 +1274,11 @@ Deployment 不注册 CommonService；它只消费 Configuration 正式 RPC。CLI
 
 ## 8.2 安全预检与 TOCTOU
 
-同一 Compose 项目中所有已声明业务 Service ID 必须全局唯一，包括本轮未选择的服务。G1/G2 不得复用 Service ID，工业 IP/网段必须按冻结配置对应。Deployment 对所选全部业务服务执行 Docker 本机实例身份检查，拒绝同一 Service ID 的其他本机项目、同项目重复运行容器，以及 `--no-recreate` 沿用旧 Service ID 的情况。该检查仅覆盖当前 Docker Daemon，**不能**代替远端主机隔离证明。
+同一 Compose 项目中所有已声明业务 Service ID 必须全局唯一，包括本轮未选择的服务。G1/G2 不得复用 Service ID，工业 IP/网段必须按冻结配置对应。
+
+Deployment 对所选全部业务服务执行 Docker 本机实例身份检查，拒绝同一 Service ID 的其他本机项目、同项目重复运行容器，以及 `--no-recreate` 沿用旧 Service ID 的情况。
+
+该检查仅覆盖当前 Docker Daemon，**不能**代替远端主机隔离证明。
 
 ## 8.3 备份、恢复与外部 DCEMS
 
@@ -1202,7 +1348,11 @@ sudo cp -n deploy/env.example deploy/.env
 sudo chmod 0600 deploy/.env
 ```
 
-在 `deploy/.env` 中配置固定镜像摘要、服务 ID、两个工业地址、各个不同的 Bearer Token、第三方凭据；不得把该文件提交到 Git，不得将管理员令牌记录于镜像层、运行日志或发行物 manifest。`WIND_HUB_CONFIGURATION_ADMIN_TOKEN` 为 Configuration 管理接口独立令牌，仅注入 Configuration 和 CLI；所有配置源表/View 查询、CRUD、备份及恢复需要该令牌，业务运行配置读取不需要管理员身份。缺失令牌时 Configuration 必须拒绝启动。
+在 `deploy/.env` 中配置固定镜像摘要、服务 ID、两个工业地址、各个不同的 Bearer Token、第三方凭据；
+
+不得把该文件提交到 Git，不得将管理员令牌记录于镜像层、运行日志或发行物 manifest。`WIND_HUB_CONFIGURATION_ADMIN_TOKEN` 为 Configuration 管理接口独立令牌，仅注入 Configuration 和 CLI；
+
+所有配置源表/View 查询、CRUD、备份及恢复需要该令牌，业务运行配置读取不需要管理员身份。缺失令牌时 Configuration 必须拒绝启动。
 
 ### 8.4.5 初始化目录与网络
 
@@ -1225,7 +1375,13 @@ sudo docker compose --env-file .env -p windhub-config -f compose.yaml logs --tai
 
 SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `wind-hub`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
 
-随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；G2/G1 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
+随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。
+
+安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；
+
+G2/G1 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。
+
+CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
 
 ### 8.4.7 启动 internal 中间件或校验 external
 
@@ -1262,24 +1418,45 @@ sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no
 
 ### 8.4.10 真实验收
 
-分别检查镜像 ID、Docker Project/网络归属、Configuration 当前配置、各服务 Common Info/Status、NATS/JetStream、Kafka、Redis、TDengine、G2/G1 工业协议连接及 DCEMS 的实际控制反馈。AGC/AVC/PFR、三出口联测、异常恢复及容量必须以现行跨模块测试设计的独立真实环境证据判定，不能以容器已启动代替 PASS。
+分别检查镜像 ID、Docker Project/网络归属、Configuration 当前配置、各服务 Common Info/Status、NATS/JetStream、Kafka、Redis、TDengine、G2/G1 工业协议连接及 DCEMS 的实际控制反馈。
+
+AGC/AVC/PFR、三出口联测、异常恢复及容量必须以现行跨模块测试设计的独立真实环境证据判定，不能以容器已启动代替 PASS。
 
 ### 8.4.11 EnergyManager 完整启动与复核
 
-在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
+在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。
 
+启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；
+
+再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander `request_id`、G2 模型响应和测量反馈。
+
+无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
 
 ### 8.4.12 管理入口与评价服务
 
-**角色与引导。** 发行清单和统一 Compose 声明 web-server 与 energy-evaluator 两个独立角色。Web Server 由运维独立引导，使用独立管理项目，禁止业务批量操作使管理入口自停。EE 为可选业务角色，使用 SERVICE_ID、CONFIGURATION_ENDPOINT 及受管凭据。部署服务本身复用调用方给出的受控计划与运行上下文，不读取 cli.yaml，也不依赖 Configuration 在线才能规划。
+**角色与引导。** 发行清单和统一 Compose 声明 web-server 与 energy-evaluator 两个独立角色。
+
+Web Server 由运维独立引导，使用独立管理项目，禁止业务批量操作使管理入口自停。EE 为可选业务角色，使用 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 及受管凭据。
+
+部署服务本身复用调用方给出的受控计划与运行上下文，不读取 cli.yaml，也不依赖 Configuration 在线才能规划。
 
 **主机与服务。** 同一部署域内在多主机之间校验逻辑服务和实例的唯一性。按正式角色区分采集通道与 G1、G2，不得重复分配同一角色。基础设施按实例标识区分，自管和外部同类服务可以并存。外部实例只校验绑定、认证与连通性，永不进入创建、停止、删除、升级或卷清理列表。目标主机失联时保留末次状态和重试时间，禁止据此自动迁移。
 
-**计划、安装、启动。** 导入 Compose 仅形成候选计划。单项和“全部部署”按同一快照核对角色、目标、镜像摘要、端口、卷、网络、CPU、内存、凭据及操作范围。按授权先创建 Configuration，再创建所选受管依赖和业务容器。独立项目逐项确认，不隐式改变未选服务。仅创建容器并回读停止状态。遇到运行实例或需重建的资源必须另行确认影响范围。逐项记录已创建、已存在、失败和依赖阻断。卷只挂载计划内授权路径。
+**计划、安装、启动。** 导入 Compose 仅形成候选计划。单项和“全部部署”按同一快照核对角色、目标、镜像摘要、端口、卷、网络、CPU、内存、凭据及操作范围。
 
-首次显式启动时落实选定策略，默认 restart: always。未启动容器不得因发布、刷新或普通配置更新自行启动。Configuration 与所需依赖就绪后才允许启动相关业务。容器 Running、Common READY、任务 RUNNING 分别判定。CLI 的 deploy up 属于显式启动动作，不作为 Web“部署”按钮的执行入口。
+按授权先创建 Configuration，再创建所选受管依赖和业务容器。独立项目逐项确认，不隐式改变未选服务。仅创建容器并回读停止状态。
 
-**EE 前置检查。** 验证业务级 Kafka 分发、授权主题、集群身份、独立消费组、结果卷与时间同步。组标识须与 Storage 及其他服务隔离。无 Storage 可运行在线评价，无 EM 可评价具备完整目标与反馈的第三方场站。缺必要输入只阻断受影响任务并保留原因。EE 端口不得具有 Commander 写权限。Web Server 只读挂载内置原始库，独立持久化工作库、审计和备份。EE 结果卷独占，迁移同步保留检查点和群组位点证据。
+遇到运行实例或需重建的资源必须另行确认影响范围。逐项记录已创建、已存在、失败和依赖阻断。卷只挂载计划内授权路径。
+
+首次显式启动时落实选定策略，默认 restart: always。未启动容器不得因发布、刷新或普通配置更新自行启动。Configuration 与所需依赖就绪后才允许启动相关业务。
+
+容器 Running、Common READY、任务 RUNNING 分别判定。CLI 的 deploy up 属于显式启动动作，不作为 Web“部署”按钮的执行入口。
+
+**EE 前置检查。** 验证业务级 Kafka 分发、授权主题、集群身份、独立消费组、结果卷与时间同步。组标识须与 Storage 及其他服务隔离。
+
+无 Storage 可运行在线评价，无 EM 可评价具备完整目标与反馈的第三方场站。缺必要输入只阻断受影响任务并保留原因。EE 端口不得具有 Commander 写权限。
+
+Web Server 只读挂载内置原始库，独立持久化工作库、审计和备份。EE 结果卷独占，迁移同步保留检查点和群组位点证据。
 
 ## 8.5 发行与运行目录合同
 
@@ -1342,18 +1519,23 @@ release/
 
 Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业务数据通过 Compose 各自命名卷保存；不得用旧配置 Snapshot、重复点表 YAML 代替 Configuration SQLite。
 
+**部署资源清单。** 管理入口独立项目与管理网常驻，排除在业务全选之外。计划按主机列出 CPU 核数、可用内存、卷余量、网络、Docker 权限和 SSH 可达性，按实例锁定镜像摘要、端口及协议、网络别名、CPU 与内存硬上限、宿主绝对目录、容器挂载点与读写模式。
 
+逐项校验端口占用、同卷多写、权限、总量和业务余量，任一冲突禁止执行。外部实例只校验连通与逻辑资源权限。受管中间件允许多实例，配置依赖按物理实例、逻辑资源和授权绑定展开，禁止通过逻辑库切分推断可用容量。
 
+单项及全部部署均先生成明确名单，按依赖排序 create，核对容器处于 created 或 stopped，首次启动前策略为 no。
 
-**部署资源清单。** 管理入口独立项目与管理网常驻，排除在业务全选之外。计划按主机列出 CPU 核数、可用内存、卷余量、网络、Docker 权限和 SSH 可达性，按实例锁定镜像摘要、端口及协议、网络别名、CPU 与内存硬上限、宿主绝对目录、容器挂载点与读写模式。逐项校验端口占用、同卷多写、权限、总量和业务余量，任一冲突禁止执行。外部实例只校验连通与逻辑资源权限。受管中间件允许多实例，配置依赖按物理实例、逻辑资源和授权绑定展开，禁止通过逻辑库切分推断可用容量。
+显式启动时切换默认 always 并逐层验证可用性；显式持久停机先设 no 再 stop，防止守护进程重启误拉起。失败只处理本次创建的未启动资源，保留卷与已运行实例，按实际状态重算计划。
 
-单项及全部部署均先生成明确名单，按依赖排序 create，核对容器处于 created 或 stopped，首次启动前策略为 no。显式启动时切换默认 always 并逐层验证可用性；显式持久停机先设 no 再 stop，防止守护进程重启误拉起。失败只处理本次创建的未启动资源，保留卷与已运行实例，按实际状态重算计划。Configuration、Commander、EM、EE 分别挂独立数据卷。Web 的 working、management、business、artifacts 各自挂载，original_db 随只读镜像。Storage 通过 TDengine 独立数据卷持久化，禁止多个实例共享 SQLite 文件。恢复前对照备份清单、版本、文件摘要、卷属主和可用空间，隔离恢复验证后再显式启动。
+Configuration、Commander、EM、EE 分别挂独立数据卷。Web 的 working、management、business、artifacts 各自挂载，`original_db` 随只读镜像。
+
+Storage 通过 TDengine 独立数据卷持久化，禁止多个实例共享 SQLite 文件。恢复前对照备份清单、版本、文件摘要、卷属主和可用空间，隔离恢复验证后再显式启动。
 
 ## 8.6 运行状态与故障恢复
 
 **场站装配。** 单机、三机、十机使用同一装配入口，按设备和通道配置计算 Commander 接纳需求，输出实际需求和上限。对照 PFR 来源生成合法模式，内部调频采用增量模式 1，AGC 混合系数初始为零。部署前分别回读两套配置与反馈绑定，不继承调试授权。独立部署通过两个引擎的服务端身份验证隔离。
 
-**百机控制部署。** 独立设备并发额度 max_concurrency 按参与机组数配置，单批 max_batch_size 按同时启用的写点总数核算。百机双通道至少分别为 100 和 200，离线场站装配保留较大的既有值，不修改运行中的授权。共享物理连接必须保持协议顺序。
+**百机控制部署。** 独立设备并发额度 `max_concurrency` 按参与机组数配置，单批 `max_batch_size` 按同时启用的写点总数核算。百机双通道至少分别为 100 和 200，离线场站装配保留较大的既有值，不修改运行中的授权。共享物理连接必须保持协议顺序。
 
 <p class="table-caption">表 8-1 运行状态、处置与验证</p>
 
@@ -1375,15 +1557,25 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 # 9. 配置设计
 
-**成套交付。** 发布时同时提供可直接初始化的 `deploy/windhub_configuration.sqlite3` 和 `third_party/dc-ems/app/server/data.json`。Deployment 从已验证的配置快照及厂商模板产生项目副本。保留厂商原生字段、风机 49 项地址契约和所需初始化内容。厂商源仓库、程序包、许可和现场存量库均受保护。生成过程不得依赖测试目录、人工 SQL 或临时脚本。
+**成套交付。** 发布时同时提供可直接初始化的 `deploy/windhub_configuration.sqlite3` 和 `third_party/dc-ems/app/server/data.json`。
 
-**一致性与切换。** 预生成双方设备及端点清单、公共点表、每个 Modbus 地址与业务点的双向索引，记录输入摘要、两份产物摘要及适用型号。先静态核对，再在空卷初始化并读取实际生效的配置、监听端点和工业变量。厂商库已初始化时，文件替换及重启不能证明配置生效。存量变更先备份并验证恢复，按厂商支持方式应用或使用新隔离实例验证后切换。禁止自动覆盖旧库。未证明双方一致时禁止新增控制授权，保留可回退的上一套及原故障证据。
+Deployment 从已验证的配置快照及厂商模板产生项目副本。保留厂商原生字段、风机 49 项地址契约和所需初始化内容。厂商源仓库、程序包、许可和现场存量库均受保护。生成过程不得依赖测试目录、人工 SQL 或临时脚本。
+
+**一致性与切换。** 预生成双方设备及端点清单、公共点表、每个 Modbus 地址与业务点的双向索引，记录输入摘要、两份产物摘要及适用型号。
+
+先静态核对，再在空卷初始化并读取实际生效的配置、监听端点和工业变量。厂商库已初始化时，文件替换及重启不能证明配置生效。存量变更先备份并验证恢复，按厂商支持方式应用或使用新隔离实例验证后切换。
+
+禁止自动覆盖旧库。未证明双方一致时禁止新增控制授权，保留可回退的上一套及原故障证据。
 
 **发行边界。** 标准部署与开发模拟使用独立实例和凭据。正式包不得包含模拟目标自动启动、现场密钥或默认写授权。提供标准型号支持清单、现场必填项、端口和网络要求、许可步骤、逐点核验与回退操作。缺少已验证映射的型号明确标记未支持。
 
 ## 9.1 Service 配置
 
-Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentSettings（configuration_endpoint、compose_file、project、input_files）。CLI 可从自己的 `deploy/cli.yaml` 构造该对象，其他入口可通过自身受控配置构造，不依赖 CLI 引导格式。Configuration 独立使用 `deploy/configuration.yaml`。业务运行配置仍属于 Configuration SQLite View 和同事务 Hash。
+Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentSettings（`configuration_endpoint`、`compose_file`、project、`input_files`）。
+
+CLI 可从自己的 `deploy/cli.yaml` 构造该对象，其他入口可通过自身受控配置构造，不依赖 CLI 引导格式。
+
+Configuration 独立使用 `deploy/configuration.yaml`。业务运行配置仍属于 Configuration SQLite View 和同事务 Hash。
 
 ## 9.2 业务配置
 
@@ -1391,7 +1583,9 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 ## 9.3 配置模型与完整性
 
-每次执行前复查 Compose、.env 和 DeploymentSettings.input_files 所列受控输入的物理文件身份、SHA-256、主机与计划摘要。业务启动另须核对正式全局 Hash。独立引导和仅创建停止容器的操作不虚构业务摘要。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
+每次执行前复查 Compose、.env 和 DeploymentSettings.input_files 所列受控输入的物理文件身份、SHA-256、主机与计划摘要。
+
+业务启动另须核对正式全局 Hash。独立引导和仅创建停止容器的操作不虚构业务摘要。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
 
 # 10. 测试与验收
 
@@ -1401,10 +1595,15 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 ## 10.1 测试范围与环境
 
-当前单实例验收必须覆盖受控部署域的同一 Service ID 重复启动拒绝、容器异常退出和重启、配置重新读取、Kafka ACK/UNKNOWN/重放、TDengine 写入一致性，以及人工跨主机迁移前旧实例隔离失败时的拒绝行为。单机锁不得宣称提供跨主机防脑裂。未来主备、双活、多实例的选主/围栏/分片测试属于各自能力实现后的独立验收，不计为本版本单实例生产门禁；未实现能力必须明确标注不支持，不允许通过降低单实例安全判据获得 PASS。
+当前单实例验收必须覆盖受控部署域的同一 Service ID 重复启动拒绝、容器异常退出和重启、配置重新读取、Kafka ACK/UNKNOWN/重放、TDengine 写入一致性，以及人工跨主机迁移前旧实例隔离失败时的拒绝行为。
 
+单机锁不得宣称提供跨主机防脑裂。主备、双活、多实例的选主/围栏/分片测试属于各自能力实现后的独立验收，不计为单实例生产门禁；
 
-独立应用单元测试验证部署规则、参数、异常和 CLI 映射；真实 Compose/SQLite/Configuration gRPC 验证预检与双 TOCTOU；Ubuntu 实物网络及全链 E2E 验证发行、G1/G2、DCEMS、EM 与持久数据。所有真实结论使用明确 nodeid、容器身份、镜像摘要、配置 Hash、退出码和独立观察证据。
+未实现能力必须明确标注不支持，不允许通过降低单实例安全判据获得 PASS。
+
+独立应用单元测试验证部署规则、参数、异常和 CLI 映射；真实 Compose/SQLite/Configuration gRPC 验证预检与双 TOCTOU；
+
+Ubuntu 实物网络及全链 E2E 验证发行、G1/G2、DCEMS、EM 与持久数据。所有真实结论使用明确 nodeid、容器身份、镜像摘要、配置 Hash、退出码和独立观察证据。
 
 ## 10.2 用例测试与验收
 
@@ -1431,7 +1630,7 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 | 用例及关联需求 | **DEP-UC-002 / DEP-TC-002-01**；DEP-UR-03、DEP-UR-08 |
 | 测试范围与环境 | `e2e/functional`；真实 Ubuntu 双工业网卡、macvlan 和隔离设备；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
-| 工况与输入 | DEP-SC-002-N/E/R； 创建 bridge、G1 plant_control 与 G2 device_field macvlan；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 工况与输入 | DEP-SC-002-N/E/R； 创建 bridge、G1 `plant_control` 与 G2 `device_field` macvlan；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
 | 执行与观测 | 启动真实 G1/G2 网络和工业端口并尝试越权互通；异常拒绝必须可观察且记录实际输出与退出码 |
 | 验收判据 | G1_SERVICE_ID/G2_SERVICE_ID 不同且绑定分别是 plant_control/device_field；错误网段、角色交换和 Task 指向错误 Service 必须在预检失败；真实物理网卡工业互通与隔离可验证；异常约束：错误物理网口与跨角色访问必须拒绝；恢复判据：恢复正确物理网口、授权网段和可解析管理网络后重新验证 G1/G2 互通与隔离；严禁以放宽网络隔离实现恢复 |
 | 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
@@ -1457,7 +1656,7 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **DEP-UC-004 / DEP-TC-004-01**；DEP-UR-04、DEP-UR-06 |
-| 测试范围与环境 | `e2e/functional`；固定 config_hash 和真实业务容器；不以模拟服务代替真实验收链 |
+| 测试范围与环境 | `e2e/functional`；固定 `config_hash` 和真实业务容器；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-004-N/E/R； 手动 Compose 与 CLI 选择性启动相同业务集；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
 | 执行与观测 | 依次以 Compose 与 CLI 启动完全一致的服务集并对比；异常拒绝必须可观察且记录实际输出与退出码 |
@@ -1536,6 +1735,8 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 ### 10.2.10 DEP-TC-010-01（DEP-UC-010）
 
+<p class="table-caption">表 10-10 DEP-TC-010-01（DEP-UC-010）</p>
+
 | 场景 | 必须验证 |
 |---|---|
 | DEP-SC-010-N | CLI 与 Deployment Application 调用同一 `up/validate/plan/operate_service/status/down`，Docker 实际 Service ID 和 Hash 等价 |
@@ -1544,6 +1745,8 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 | 证据 | 模块独立测试、真实 Docker/Configuration gRPC、受控故障注入、进程退出码、容器原 ID |
 
 ## 10.3 非功能验收与能力探索
+
+<p class="table-caption">表 10-11 非功能验收与能力探索</p>
 
 | 分类 | 负例/恢复与必须保留的证据 |
 |---|---|
@@ -1556,24 +1759,27 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 ### 10.3.1 EnergyManager 专项工况（属于 DEP-TC-009-01）
 
-<p class="table-caption">表 10-10 EnergyManager 部署与安全闭环验收（测试 ID、场景）</p>
+<p class="table-caption">表 10-12 EnergyManager 部署与安全闭环验收（测试 ID、场景）</p>
 
 | 测试 ID | 场景 | 核心断言 | 证据 |
 |---|---|---|---|
 | DEP-EM-01 | Compose 全量声明及角色启动 | `energy-manager` 在唯一 Compose 中、使用同一镜像且引导参数一致；不被缺省注释遗漏 | 配置渲染、容器启动记录 |
 | DEP-EM-02 | Configuration 未就绪、Redis 或 Commander 故障 | 不会产生未经授权的新控制；实际健康与依赖状态准确 | GetServiceStatus、日志、Command 查询 |
 | DEP-EM-03 | CLI Common、遥控、遥调、试验及订阅 | 九项公共接口（含 Watch）与六个专用 Unary RPC（含 ListTrialRounds） 由真实服务提供，权限和执行边界可验证 | RPC 结果、授权拒绝与订阅记录 |
-| DEP-EM-04 | 真正执行闭环 | Redis 状态 → EnergyManager → Commander → Gateway G2 → DG/设备反馈可关联，不能把受理当功率达标 | 源事件、周期 ID、request_id、测量反馈 |
+| DEP-EM-04 | 真正执行闭环 | Redis 状态 → EnergyManager → Commander → Gateway G2 → DG/设备反馈可关联，不能把受理当功率达标 | 源事件、周期 ID、`request_id`、测量反馈 |
 | DEP-EM-05 | 和 DCEMS 控制通路共存 | 两种控制需求经过统一 Commander 设备权限、Fencing 与状态裁决，无冲突并发绕行 | 并发请求及逐项执行结果 |
-
 
 专项工况是 DEP-UC-009 的复合异常/正常分支，不是另外五个独立的完整 TC；每项须提供真实观测结果。无效许可、不可控工业网络或缺少独立对端时记录 BLOCKED，不能据此宣布完整 E2E 通过。
 
-**DEP-TC-004-01、DEP-TC-005-01 及 DEP-TC-009-01 扩展。** 无 Configuration 时先打开 Web 并登记计划。分两台主机部署同类外部与受管 Redis、EM 和 EE，核对未启动、显式启动、READY、任务状态四层证据。重复角色、错绑消费组、端口冲突和只读结果卷分别失败。批量操作核对外部实例零变更、Web 会话未自停、旧卷未删除。重启 EE 只恢复评价，不产生任何指令。
+**DEP-TC-004-01、DEP-TC-005-01 及 DEP-TC-009-01 扩展。** 无 Configuration 时先打开 Web 并登记计划。
+
+分两台主机部署同类外部与受管 Redis、EM 和 EE，核对未启动、显式启动、READY、任务状态四层证据。重复角色、错绑消费组、端口冲突和只读结果卷分别失败。
+
+批量操作核对外部实例零变更、Web 会话未自停、旧卷未删除。重启 EE 只恢复评价，不产生任何指令。
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 
-<p class="table-caption">表 10-11 部署需求与正式验收对应表</p>
+<p class="table-caption">表 10-13 部署需求与正式验收对应表</p>
 
 | 原始需求 | 覆盖 UC | 覆盖 SC | 独立验收 TC |
 |---|---|---|---|
@@ -1589,62 +1795,22 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 | DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |
 
-设计规定独立的验收判据，实际测试执行结果只允许 PASS、FAIL、BLOCKED、NOT_RUN 或有证据的 NOT_APPLICABLE；禁止因缺少真实环境而以正常路径代替异常验收。
+设计规定独立的验收判据，实际测试执行结果只允许 PASS、FAIL、BLOCKED、`NOT_RUN` 或有证据的 `NOT_APPLICABLE`；禁止因缺少真实环境而以正常路径代替异常验收。
 
-每个 DEP-UR 的异常子节随表 10-11 对应 TC 执行。分别注入输入漂移、权限拒绝、主机不可达和原生命令超时，核对执行前拒绝或执行后未决。恢复时重新读取容器、挂载和部署身份，确认不误删卷且不重放未决命令。
+每个 DEP-UR 的异常子节随表 10-13 对应 TC 执行。分别注入输入漂移、权限拒绝、主机不可达和原生命令超时，核对执行前拒绝或执行后未决。恢复时重新读取容器、挂载和部署身份，确认不误删卷且不重放未决命令。
 
 ## 10.5 验收结果与证据要求
 
-每项测试记录独立 nodeid、工况、入参、实际 OCI/Compose 身份、Configuration `config_hash`、执行命令与退出码、环境故障和恢复结果；`PASS/FAIL/BLOCKED/NOT_RUN` 只在独立验收报告中裁决。设计书不得写入历史检查状态。当前单实例验收不得因尚未实现自动跨主机接管而错误标记 P0；但人工迁移未确认旧实例已停止或隔离时必须拒绝继续。未来高可用能力须另设验收边界，不得以单实例 PASS 推定主备、双活或多实例安全。
+每项测试记录独立 nodeid、工况、入参、实际 OCI/Compose 身份、Configuration `config_hash`、执行命令与退出码、环境故障和恢复结果；
 
-## 附录 AR120 集中复测前的诊断传输约束
+`PASS/FAIL/BLOCKED/NOT_RUN` 只在独立验收报告中裁决。设计书不得写入历史检查状态。当前单实例验收不得因不提供自动跨主机接管而错误标记 P0；
 
-按风场独立部署诊断。WIND_HUB_TRACE_NATS 指向受控 JetStream，WIND_HUB_TRACE_KAFKA 指定 Kafka 地址，WIND_HUB_TRACE_FARM_ID 限定风场，WIND_HUB_TIMING_<ROLE>_KEY 为独立随机凭据，仅对应生产者与 Storage 持有。禁止与原服务令牌复用。仅在受限网络启用，预建 control_trace 主题并限定读写权限与容量。业务实例无追溯配置时可独立运行。诊断流限容、文件存储、满时拒绝新消息，禁止抢占测量配额。
+但人工迁移未确认旧实例已停止或隔离时必须拒绝继续。未来高可用能力须另设验收边界，不得以单实例 PASS 推定主备、双活或多实例安全。
 
-## 附录 AR122 持久化、控制追溯与恢复约束
+## 10.6 单机部署验收边界
 
-受管 Kafka 将数据目录和 KRaft 元数据目录显式绑定到同一专用可写命名卷的 /var/lib/kafka/data。部署计划核对集群标识、目录、卷身份和覆盖挂载。外部 Kafka 不接管。新建隔离实例须核对运行时有效目录、实际挂载、属主与集群标识，写入后删除并重建容器，回读分区、内容和消费位点。
+单机验收仅授予单机单 Docker Engine 的技术资格。手动、CLI 和 Web 部署分别取证。验证实际引擎标识、候选镜像、配置摘要、网络、端口、卷和容器归属。
 
-存量实例禁止直接重建。先冻结生产者和消费者，记录各分区边界与消费位点，停机冷备实际日志、元数据和卷，保留原容器。校验副本摘要，在隔离网络验证原集群身份、数据与重建恢复。经独立批准后迁移。任一核对不符时停止切换，隔离新实例，恢复原容器及原卷，禁止两代同时写入。
+演练只准操作绑定演练身份的独立项目。不得借用默认生产项目或覆盖已存在的资源。双引擎联合管理和跨管理机争用保留为扩展部署前的必验项，不计入单机资格。
 
-## 附录 AR132 双场联验与可靠交付
-
-Kafka 受管部署须在业务启动前供给主题并记录集群与主题标识。禁用自动建主题。验证专用卷、元数据、日志目录及消费组，禁止在有投递责任期间删除或重建目标。旧环境仅作只读盘点，迁移需独立授权、可还原的冷备和逐位置对账。
-
-隔离联验记录宿主、虚拟化层和容器各自的 UTC、单调钟及可用的原始单调钟。保留采样跨度、速率差、校时与暂停事件。缺失的层级必须明示，不得使用容器观测代替物理宿主。
-
-## 附录 AR283 运行与验证约束
-
-**恢复与进程退出。** 单一 Docker Engine 使用独立的项目、网络、端口、卷和凭据。记录 Main、Worker 退出、限时排空、连接释放和后继接管各自的证据。退出码零不能代替交接核验。保留故障卷及实时围栏，历史进程终止后由系统释放独占锁。
-
-## 附录 AR142 双场测试与恢复核验
-
-专用仿真机使用同一 Docker 引擎，按测试项目及专用网络清单在任务前后清理容器、网络和测试数据卷。故障及同卷重建验证中不得提前清卷。先导出需要保留的证据，结束时完成归档核验再清理。保留镜像和构建缓存，不清理无关资源。DCEMS 采用原厂固定项目及 plant_control 网络，许可只用于隔离实例。
-
-## 单机部署验收边界
-
-本阶段仅授予单机单 Docker Engine 的技术资格。手动、CLI 和 Web 部署分别取证。验证实际引擎标识、候选镜像、配置摘要、网络、端口、卷和容器归属。演练只准操作绑定本轮身份的独立项目。不得借用默认生产项目或覆盖已存在的资源。双引擎联合管理和跨管理机争用保留为扩展部署前的必验项，本阶段列为延期，不计入已通过。默认项目仍为 windhub-business。隔离演练使用 windhub-d12- 前缀与本轮唯一标识，名称由受管部署配置确定，不由普通请求传入。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-本轮冻结于 2026 年 12 月 30 日。Commander 执行现场控制，Industrial Gateway 转换协议和转发，Collector 采集、标记质量并按原交付契约发布，Data Generator 仅提供调试和验收用模拟设备。四者均不维护本地业务历史，Commander 和模拟源可提交可选运行记录。业务证据由测试端按请求身份、设备、控制轴和实际时标独立关联。运行日志、故障计数与健康状态只服务于当前运行。其他模块不接收被取消的职责。
-
-生产控制周期仍为 200 ms，实时输入有效期仍为 500 ms。场景 B 由 EM 直接调用 Commander。现场发帧期限、协议应答和模拟器安装期限独立判定。协议未携带绝对时间时，不推造上游时间戳，不延长现有期限。断线只重建连接，不重发未知或过期控制。
-
-控制链路时标由 Commander、Industrial Gateway、Data Generator、Collector 发送至 JetStream。四个模块不建立业务审计账本。各自使用独立角色凭据和有界内存，业务线程不等待消息确认。每个实例的追溯等待窗由 `WIND_HUB_TRACE_QUEUE_SECONDS` 设置，默认 900 s（15 分钟）。另由 `WIND_HUB_TRACE_QUEUE_LIMIT` 设置待发条数上限，默认 100000，先触及任一边界即淘汰最旧待发项并计数。另允许一个在途项，配对和事件触发采样各最多 256 条。有效缓存时长取决于实际速率。条数上限不表示必能容纳15 分钟峰值流量。
-
-优雅关闭时仅将尚未确认的时标写入服务数据卷，按风场、角色和服务标识隔离，使用临时文件及原子替换。恢复时先校验原签名、作用域和载荷，再按原身份续发。停机时间不计入新运行的等待窗。确认丢失可能产生重复，按原证据标识去重。损坏、凭据不匹配或不可写时报告异常，禁止当作发送成功。非正常退出可能丢失内存记录。仅时标允许续发，控制命令、模型状态、模拟遥测和业务审计均不得经此通路恢复。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| 风场、实例、独立凭据、任务映射、目录及资源上限 | 按服务隔离的配置挂载、可写交接卷和专用消息资源 |
-
-启动先准备 Storage 和 Sink 再启动生产者，停止反向。禁止复用控制令牌，交接文件限服务用户访问。不得提高业务配额。
-
-部署叠加 deploy/records.compose.yaml。配置服务独占发布目录写权，各服务 UID 65532 只读挂载配置，各生产者独占可写缓冲目录。使用独立角色密钥，消息主题 wh.records.风场.角色，Kafka 消费组按风场隔离。配置目录未挂载时关闭记录通道。
-
-WIND_HUB_RECORD_STATUS_ROOT 指向按风场预建的宿主机内存文件系统目录，服务子目录以角色命名，UID 65532 独占写入本角色目录，配置服务只读父目录。状态文件不用于恢复。
+默认项目仍为 windhub-business。隔离演练使用 windhub-d12- 前缀与演练唯一标识，名称由受管部署配置确定，不由普通请求传入。

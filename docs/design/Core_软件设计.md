@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -341,6 +339,10 @@ pre code {
     - 8.5.4 接口与实现边界：错误处理与进程资源
     - 8.5.5 接口与实现边界：安全与可观测性
   - 8.6 运行状态与故障恢复
+  - 8.7 独立时标队列
+  - 8.8 诊断发布与拥塞
+  - 8.9 运行记录的编码、交付与恢复
+  - 8.10 异步交付与业务任务隔离
 - 9. 配置设计
   - 9.1 Service 配置
   - 9.2 业务配置
@@ -360,13 +362,11 @@ pre code {
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
-
-
-
+  - 10.6 时标与运行记录的证据作用
 
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
 统一质量编码与二进制数组编解码。按任务和设备绑定不可变的物理点序及业务映射，禁止从当前配置猜测历史定义。普通诊断事件关闭时停止接收，提交待配对事件并限时排空，区分未发、回执未知和确认。控制归档维持严格持久化。
 
@@ -374,12 +374,15 @@ pre code {
 
 Core 是进程内公共基础能力库，宿主负责业务决策、资源所有权、配置加载与独立 CommonService 的实现。文档规定目标行为，不把历史代码基线、测试报告或设计推断当作当前实施证据。
 
-**Configuration 适配约束：**Configuration Service 最新正式设计 以全部正式业务只读 View 的一致快照计算唯一全局 `config_hash`，`meta_db_version.version` 只管理 SQLite Schema；Core 不维护 `config_revision`、独立模块 Hash、业务配置缓存或版本发布。业务服务经正式 RPC 获取同事务的强类型配置与全局 Hash；成功应用后才记录本地生效 Hash，失败或需重启保持旧快照。Core 可提供纯技术辅助，但无权替业务服务决定安全切换及运行许可。
+**Configuration 适配约束：**Configuration Service 正式设计 以全部正式业务只读 View 的一致快照计算唯一全局 `config_hash`，`meta_db_version.version` 只管理 SQLite Schema；
+
+Core 不维护 `config_revision`、独立模块 Hash、业务配置缓存或版本发布。业务服务经正式 RPC 获取同事务的强类型配置与全局 Hash；
+
+成功应用后才记录本地生效 Hash，失败或需重启保持旧快照。Core 可提供纯技术辅助，但无权替业务服务决定安全切换及运行许可。
 
 ## 1.1 原始需求
 
 **原始需求索引与职责边界**
-
 
 <p class="table-caption">表 1-1 Core 原始需求索引</p>
 
@@ -393,8 +396,6 @@ Core 是进程内公共基础能力库，宿主负责业务决策、资源所有
 | UR-06 | 通用通信链路诊断 | 网络、传输、工业协议与受控通信性能诊断 | 业务端到端链路编排、故障处置与恢复策略 |
 
 **统一边界规则：**调用方明确传入正式类型化数据、诊断目标和协议参数；Core 仅执行通用操作。对象是否属于 Core 取决于其业务独立性，而非引用它的模块数量。**非侵入式横切能力与显式基础服务严格分开**：前者在边界装配，不进入业务主路径；后者允许调用方通过公开接口主动使用。
-
-
 
 ### 1.1.1 UR-01 结构化配置验证与共享领域快照
 
@@ -428,15 +429,23 @@ flowchart TD
 
 #### 1.1.1.3 业务规则
 
-**R01-1 权威来源。**Configuration SQLite 的正式只读 View 是业务数据唯一权威，服务配置由 Configuration RPC 以相同 SQLite 读事务取得类型化 DTO 与全局 `config_hash`。Core 只解释强类型技术及共享领域关系，不读取源表、不计算全局 Hash、不定义新的文件配置格式。
+**R01-1 权威来源。**Configuration SQLite 的正式只读 View 是业务数据唯一权威，服务配置由 Configuration RPC 以相同 SQLite 读事务取得类型化 DTO 与全局 `config_hash`。
+
+Core 只解释强类型技术及共享领域关系，不读取源表、不计算全局 Hash、不定义新的文件配置格式。
 
 **R01-2 纯 API。**提供 `build_runtime_domain`、`point_table_identity`、`device_config_identity` 等共享语义 API；其参数/返回值遵循正式类型化对象，重复输入结果一致且不修改入参。不将宿主业务配置生命周期藏入纯转换函数。
 
 **R01-3 关系与类型。**校验 Service 身份、设备型号和点表关联、协议与设备匹配、Point 到 BusinessPoint 的一对一业务映射、单位量纲与数值类型，以及非有限值/无效地址等非法输入。历史来源的设备和点表内容身份与本次全局 Hash 明确分离。
 
-**R01-4 安全生效职责。**Core 不实现 CommonService 的 `GetConfig`、`ReloadConfig` 或进程状态机。宿主按 Common v1_9 决定 `RELOAD_UNCHANGED`、`RELOAD_APPLIED`、`RELOAD_FAILED`、`RELOAD_RESTART_REQUIRED`，成功后才更新实际生效的 DTO/Hash；失败保留旧值。其他 Service 的正式 View 变化可改变全局 Hash，但不应强行重建本宿主未变化资源。
+**R01-4 安全生效职责。**Core 不实现 CommonService 的 `GetConfig`、`ReloadConfig` 或进程状态机。
 
-**R01-5 独立可测。**上述纯函数必须可在不启动 Collector、Commander、Configuration 服务进程及工业设备的情况下，用内存构造的正式 DTO/领域对象完成完整的功能、异常、幂等及性能验证；真实 Configuration 一致性与宿主 Reload 为独立跨模块验收，不能混为一个 Core 单元测试。
+宿主按 Common 公共契约 决定 `RELOAD_UNCHANGED`、`RELOAD_APPLIED`、`RELOAD_FAILED`、`RELOAD_RESTART_REQUIRED`，成功后才更新实际生效的 DTO/Hash；
+
+失败保留旧值。其他 Service 的正式 View 变化可改变全局 Hash，但不应强行重建本宿主未变化资源。
+
+**R01-5 独立可测。**上述纯函数必须可在不启动 Collector、Commander、Configuration 服务进程及工业设备的情况下，用内存构造的正式 DTO/领域对象完成完整的功能、异常、幂等及性能验证；
+
+真实 Configuration 一致性与宿主 Reload 为独立跨模块验收，不能混为一个 Core 单元测试。
 
 #### 1.1.1.4 关键约束
 
@@ -457,7 +466,6 @@ flowchart TD
 |---|---|---|---|---|---|
 | CORE-UR01-E01 | 契约与关系 | DTO 类型、设备/点表引用、量纲或协议不合法 | 拒绝，输入与原生效对象不变 | 提供合法 DTO | CORE-SC-001-E01 |
 | CORE-UR01-E02 | 输入契约 | 传入 DTO 身份不一致，或全局 Hash 缺失/非法 | Core 拒绝本次构造；不计算全局 Hash、不改变宿主资源 | 宿主重新传入合法 DTO 和全局 Hash | CORE-SC-001-E02 |
-
 
 ### 1.1.2 UR-02 通用工业协议通信
 
@@ -486,13 +494,16 @@ flowchart TD
  E -->|是| F[/返回样本、结果或句柄/] --> Z
  E -->|否| G[/返回明确异常或不确定结果/] --> Z
 ```
+
 <p class="figure-caption">图 1-2 通用工业协议通信流程</p>
 
 #### 1.1.2.3 业务规则
 
-**R02-1 协议边界。**首版提供 ADS、Modbus、IEC104；统一抽象对外声明真实能力集合，能力名称为 `READ`、`READ_MANY`、`WRITE`、`WRITE_MANY`、`SUBSCRIBE`、`LISTEN`、`INTERROGATE`。未声明能力必须明确拒绝，禁止以缓存或轮询伪装成协议原生能力。
+**R02-1 协议边界。**提供 ADS、Modbus、IEC104；统一抽象对外声明真实能力集合，能力名称为 `READ`、`READ_MANY`、`WRITE`、`WRITE_MANY`、`SUBSCRIBE`、`LISTEN`、`INTERROGATE`。未声明能力必须明确拒绝，禁止以缓存或轮询伪装成协议原生能力。
 
-**R02-2 操作契约。**公共操作覆盖连接、关闭、健康查询、单点及批量读写、按支持情况创建订阅、监听主动上送、执行召唤和更新点表。点表采用整份提交、差异增量在线验证、整份原子切换并返回明确生效状态；更新本身不触发重连。`subscribe` 表示远端原生订阅，`listen` 表示本地接收协议上送；二者不得混用。重复点及读回顺序须保持请求序列语义。
+**R02-2 操作契约。**公共操作覆盖连接、关闭、健康查询、单点及批量读写、按支持情况创建订阅、监听主动上送、执行召唤和更新点表。
+
+点表采用整份提交、差异增量在线验证、整份原子切换并返回明确生效状态；更新本身不触发重连。`subscribe` 表示远端原生订阅，`listen` 表示本地接收协议上送；二者不得混用。重复点及读回顺序须保持请求序列语义。
 
 **R02-3 采样契约。**采样至少保留点标识、值、质量、来源时间、接收时间及时间来源；时间值必须带时区。质量值集合为 GOOD、BAD、UNCERTAIN。具体采样时间的 UTC 转换不能仅凭类型构造假定自动完成。
 
@@ -524,7 +535,6 @@ flowchart TD
 | CORE-UR02-E01 | 输入与契约 | 不支持所请求原生协议操作 | 返回不支持能力，禁止暗中改用轮询或逐点操作 | 选择受支持的驱动/能力 | `CORE-SC-003-E01` |
 | CORE-UR02-E02 | 资源与恢复 | 写入超时、底层 I/O 结束状态不明 | 返回 UNKNOWN，不误判成功或失败 | 由业务拥有者核实设备后裁决 | `CORE-SC-003-E02` |
 
-
 ### 1.1.3 UR-03 通用非侵入式横切能力
 
 #### 1.1.3.1 基本信息与触发方式
@@ -554,6 +564,7 @@ flowchart TD
  G --> H[/返回原有结果或异常/]
  H --> Z([结束])
 ```
+
 <p class="figure-caption">图 1-3 非侵入式横切能力流程</p>
 
 #### 1.1.3.3 业务规则
@@ -589,7 +600,6 @@ flowchart TD
 | CORE-UR03-E01 | 输入与契约 | 观测后端中断或达到有界队列上限 | 普通观测按宿主策略隔离、丢弃或限流，不阻断主业务 | 后端恢复与队列正常 | `CORE-SC-004-E01` |
 | CORE-UR03-E02 | 资源与恢复 | 上下文缺失、敏感内容或相关标识异常 | 隔离并脱敏，不改变原业务鉴权和异常结果 | 正确上下文恢复 | `CORE-SC-004-E02` |
 
-
 ### 1.1.4 UR-04 通用基础服务能力
 
 #### 1.1.4.1 基本信息与触发方式
@@ -619,24 +629,38 @@ flowchart TD
  F -->|是| G["释放受管理资源"] --> H[/返回结果或状态/] --> Z
  F -->|否| H
 ```
+
 <p class="figure-caption">图 1-4 通用基础服务调用流程</p>
 
 #### 1.1.4.3 业务规则
 
-**模块边界（原约束归并）：** Core 是进程内公共库，不独立运行、部署或管理 Configuration 的 SQLite。提供引导参数读取、配置查询 gRPC Client、类型化 DTO 校验、通用单份有效配置生命周期辅助、Common 信息与状态组装、日志/指标、工业协议共享基础及数据质量处理。不得承担业务 Service 的资源初始化，也不建立长期配置缓存、持久配置版本仓库或任务状态数据库。
+**模块边界（原约束归并）：** Core 是进程内公共库，不独立运行、部署或管理 Configuration 的 SQLite。
 
+提供引导参数读取、配置查询 gRPC Client、类型化 DTO 校验、通用单份有效配置生命周期辅助、Common 信息与状态组装、日志/指标、工业协议共享基础及数据质量处理。
 
-**R04-1 服务范围。**Core 提供不依赖具体业务配置的线程池、异步资源生命周期辅助、周期健康检查与有条件重连框架、基础异常分类及传输中立的数值约束等复用服务；Protobuf `ScalarValue` 的编解码属于 Contracts，不属于 Core。公共服务只负责机制和通用结果，不管理 Collector/Commander 等模块的业务状态。
+不得承担业务 Service 的资源初始化，也不建立长期配置缓存、持久配置版本仓库或任务状态数据库。
+
+**R04-1 服务范围。**Core 提供不依赖具体业务配置的线程池、异步资源生命周期辅助、周期健康检查与有条件重连框架、基础异常分类及传输中立的数值约束等复用服务；
+
+Protobuf `ScalarValue` 的编解码属于 Contracts，不属于 Core。公共服务只负责机制和通用结果，不管理 Collector/Commander 等模块的业务状态。
 
 **R04-2 显式使用。**基础服务不同于 UR-03 横切机制，允许业务模块通过公开 API 显式调用。资源由谁创建、谁关闭、失败如何传播必须明确；不能隐式创建每设备线程池或跨业务模块共享未授权状态。
 
 **R04-3 健康检查与重连。**健康检测、关闭、连接及恢复回调由调用方注入。Core 可根据配置执行健康探测与重连动作，但不推断业务恢复完成，也不负责采集任务重建、控制命令重试、派发补偿或业务故障裁决。
 
-**R04-4 公共服务配置。**显式线程池参数 `max_workers` 必须为正整数；重复装配相同事件循环及相同参数可复用，冲突配置必须报错。健康检测 `interval`、`health_timeout`、`connect_timeout` 必须为正有限秒数；禁用检查时不应启动定时任务。调用方注入的恢复回调只证明回调本身返回，不代表业务已恢复。
+**R04-4 公共服务配置。**显式线程池参数 `max_workers` 必须为正整数；重复装配相同事件循环及相同参数可复用，冲突配置必须报错。
+
+健康检测 `interval`、`health_timeout`、`connect_timeout` 必须为正有限秒数；禁用检查时不应启动定时任务。调用方注入的恢复回调只证明回调本身返回，不代表业务已恢复。
 
 **R04-5 转换及异常。**Core 的公共类型转换和异常类别仅承载传输中立的技术事实；错误不得被转换成虚假的业务成功、失败或已执行结论。`contracts.scalar_codec` 承担 Protobuf 边界标量转换，不得反向导入 Core。Core 不成为独立 gRPC 业务服务。
 
-**R04-6 Configuration 客户端与生效摘要辅助。**宿主启动或显式 `CommonService.ReloadConfig` 时，通过受控 Configuration 客户端一次调用 `GetServiceRuntimeConfig(service_type, service_id)`，取得同一 SQLite 读取快照装配的强类型 DTO 与**全部正式业务 View 的唯一全局** `config_hash`。Core 技术客户端可以封装请求、类型检查、超时、错误分类及不可变共享领域映射，但**不**计算新全局 Hash、不按本模块字段计算第二份 Hash、不保存 `config_revision`、不自行执行 Reload 或自动轮询。宿主校验并安全应用成功才原子更新自身生效 DTO/Hash；未成功、需要重启时保持原生效对象。只变更其他 Service 的正式 View 时全局 Hash 也可能变化，此时更新宿主全局标记仍须遵守 Common 四态，但不得无故销毁自身未变的业务资源。Commander 等其他模块独立的 `expected_revision` 不属于配置生效摘要。
+**R04-6 Configuration 客户端与生效摘要辅助。**宿主启动或显式 `CommonService.ReloadConfig` 时，通过受控 Configuration 客户端一次调用 `GetServiceRuntimeConfig(service_type, service_id)`，取得同一 SQLite 读取快照装配的强类型 DTO 与**全部正式业务 View 的唯一全局** `config_hash`。
+
+Core 技术客户端可以封装请求、类型检查、超时、错误分类及不可变共享领域映射，但**不**计算新全局 Hash、不按本模块字段计算第二份 Hash、不保存 `config_revision`、不自行执行 Reload 或自动轮询。
+
+宿主校验并安全应用成功才原子更新自身生效 DTO/Hash；未成功、需要重启时保持原生效对象。只变更其他 Service 的正式 View 时全局 Hash 也可能变化，此时更新宿主全局标记仍须遵守 Common 四态，但不得无故销毁自身未变的业务资源。
+
+Commander 等其他模块独立的 `expected_revision` 不属于配置生效摘要。
 
 #### 1.1.4.4 关键约束
 
@@ -647,7 +671,7 @@ flowchart TD
 
 #### 1.1.4.5 可配置参数
 
-max_workers 为正整数；interval、health_timeout、connect_timeout 为正有限秒数；禁用健康检查不得创建周期任务。
+`max_workers` 为正整数；interval、`health_timeout`、`connect_timeout` 为正有限秒数；禁用健康检查不得创建周期任务。
 
 #### 1.1.4.6 异常及处理
 
@@ -657,7 +681,6 @@ max_workers 为正整数；interval、health_timeout、connect_timeout 为正有
 |---|---|---|---|---|---|
 | CORE-UR04-E01 | 输入与契约 | 非法容量/超时或同一事件循环重复装配冲突 | 拒绝创建，不留下泄漏资源 | 使用合法且一致的配置 | `CORE-SC-005-E01` |
 | CORE-UR04-E02 | 资源与恢复 | 重连回调失败、取消或底层操作未结束 | 明确通用失败，不宣称业务恢复或执行结束 | 宿主复核后完成业务恢复 | `CORE-SC-005-E02` |
-
 
 ### 1.1.5 UR-05 通用共享领域对象
 
@@ -684,6 +707,7 @@ flowchart TD
  C -->|是| D["构造领域实体或值对象"] --> E[/返回稳定对象/] --> Z([结束])
  C -->|否| X[/返回类型或值错误/] --> Z
 ```
+
 <p class="figure-caption">图 1-5 通用共享领域对象流程</p>
 
 #### 1.1.5.3 业务规则
@@ -717,7 +741,6 @@ flowchart TD
 | CORE-UR05-E01 | 输入与契约 | 字段类型、单位或对象不变量非法 | 构造失败，不产生半有效对象 | 修正数据并复核来源 | `CORE-SC-006-E01` |
 | CORE-UR05-E02 | 资源与恢复 | 模块边界出现相同名称不同语义的对象 | 拒绝未经审查的双重定义，归属按稳定业务中立语义裁决 | 完成调用方与契约对齐 | `CORE-SC-006-E02` |
 
-
 ### 1.1.6 UR-06 通用通信链路诊断
 
 #### 1.1.6.1 基本信息与触发方式
@@ -744,6 +767,7 @@ flowchart TD
  D -->|是| E[/返回通过、失败或警告及证据/] --> Z([结束])
  D -->|否| F[/返回 UNKNOWN 或明确异常/] --> Z
 ```
+
 <p class="figure-caption">图 1-6 通用通信链路诊断流程</p>
 
 #### 1.1.6.3 业务规则
@@ -754,7 +778,9 @@ flowchart TD
 
 **R06-3 检测方式。**协议健康可按具体 Driver 的实现采用主动或被动检测；`is_open()` 只反映本地状态，不能据此宣称远端设备可正常交换数据。通信基准测试必须明确请求次数、样本数、操作耗时与失败口径；没有测量结果时不得输出虚构速率。
 
-**R06-4 可重复诊断。**可复用诊断接口以显式 `(endpoint, protocol, options, point_table)` 或已经装配好的 Driver 为输入；允许宿主先以自身规则读取配置后再调用 Core。不得强制传入配置根目录、设备 ID 或站点 ID。`SKIPPED` 表示调用方明确跳过或运行环境不具备前置条件，不等同检测成功。
+**R06-4 可重复诊断。**可复用诊断接口以显式 `(endpoint, protocol, options, point_table)` 或已经装配好的 Driver 为输入；
+
+允许宿主先以自身规则读取配置后再调用 Core。不得强制传入配置根目录、设备 ID 或站点 ID。`SKIPPED` 表示调用方明确跳过或运行环境不具备前置条件，不等同检测成功。
 
 **R06-5 处置归属。**Core 只返回诊断事实及通用检测结果；跨 Collector、Commander、Sink Service 等模块的端到端链路串联、告警升级、自动恢复与运维操作由业务模块或 CLI 编排。
 
@@ -778,8 +804,6 @@ flowchart TD
 | CORE-UR06-E01 | 输入与契约 | 主机/协议不可达、证据不足 | 区分 FAIL 与 UNKNOWN，不虚报 PASS | 再次以可验证证据诊断 | `CORE-SC-007-E01` |
 | CORE-UR06-E02 | 资源与恢复 | 探测超限、非法目标或需控制写操作 | 拒绝越界请求；释放已分配的诊断句柄 | 使用合法只读目标与限制 | `CORE-SC-007-E02` |
 
-
-
 ## 1.2 功能需求
 
 <p class="table-caption">表 1-14 功能需求与原始需求</p>
@@ -794,10 +818,15 @@ flowchart TD
 | 功能 FR | FR-06 | 提供跨模块语义稳定、与业务流程无关的领域类型 | UR-05 |
 | 功能 FR | FR-07 | 按显式目标执行网络、传输及协议只读诊断并返回结构化证据 | UR-06 |
 
-
 ## 1.3 性能需求
 
-**独立进程的对象生命周期。** Collector、Commander、Sink 及 EM 的独立进程保留 Python 自动循环回收。仅在启动主线程、自动回收开启且没有其他活动线程时，允许在创建事件循环、业务配置和设备连接之前完成一次全代回收并冻结启动对象。条件不满足时跳过冻结。共享解释器中的库调用、切换任务和热更新不得再次冻结或整体解冻。冻结对象仍可变，不得通过全局缓存长期持有失效配置、会话或任务。以弱引用和循环引用反例验证旧对象可释放，同时核对连接、句柄和进程内存。
+**独立进程的对象生命周期。** Collector、Commander、Sink 及 EM 的独立进程保留 Python 自动循环回收。
+
+仅在启动主线程、自动回收开启且没有其他活动线程时，允许在创建事件循环、业务配置和设备连接之前完成一次全代回收并冻结启动对象。
+
+条件不满足时跳过冻结。共享解释器中的库调用、切换任务和热更新不得再次冻结或整体解冻。冻结对象仍可变，不得通过全局缓存长期持有失效配置、会话或任务。
+
+以弱引用和循环引用反例验证旧对象可释放，同时核对连接、句柄和进程内存。
 
 **运行期复用。** Modbus 读计划和 Redis 请求可复用已验证的固定映射和编码。配置、点序或连接参数变化时按所有权重建。并发调用不得共用可变结果，新读必须取得新的响应。回收停顿、线程可运行等待、进程节流及事件循环延迟分别取证。
 
@@ -807,7 +836,6 @@ flowchart TD
 |---|---|---|---|
 | 性能 PR | PR-01 | 对外 I/O 均有可配置的正数超时；线程池容量为显式正整数；多端点扫描并发/次数有限 | UR-02、UR-04、UR-06 |
 | 性能 PR | PR-02 | 普通观测出口有界队列或同步限流策略，失败不无限累积；数值验收须单列负载基准 | UR-03 |
-
 
 ## 1.4 可靠性需求
 
@@ -819,7 +847,6 @@ flowchart TD
 | 可靠性 RR | RR-02 | 超时、取消、写入未知与会话关闭的物理事实不得误判为已完成 | UR-02、UR-04 |
 | 可靠性 RR | RR-03 | 无观测后端情况下普通业务行为保持不变，异常不反向改变业务结果 | UR-03 |
 
-
 ## 1.5 安全需求
 
 <p class="table-caption">表 1-17 安全需求与原始需求</p>
@@ -828,7 +855,6 @@ flowchart TD
 |---|---|---|---|
 | 安全 SR | SR-01 | 拒绝无效 DTO、非法引用、非有限数值及越权业务身份；诊断不泄露秘密字段 | UR-01 |
 | 安全 SR | SR-02 | 诊断不得暗中写设备点或改防火墙；请求关联 ID 不用于鉴权 | UR-03、UR-06 |
-
 
 ## 1.6 横切能力需求
 
@@ -839,7 +865,6 @@ flowchart TD
 | 横切 CR | CR-01 | 横切能力可独立装配、启停、隔离并发上下文，不入侵业务函数 | UR-03 |
 | 横切 CR | CR-02 | Core 基础通用层不持有服务专属配置语义、业务状态机、调度策略及业务 KPI；共享配置语义仅由 `core.configuration` 承担 | UR-01～UR-06 |
 
-
 ## 1.7 总—分一致性检查
 
 <p class="table-caption">表 1-19 总—分一致性检查与原始需求</p>
@@ -848,24 +873,25 @@ flowchart TD
 |---|---|---|---|
 | 一致性 | — | UR-04 所需线程池、Watchdog、资源管理由 FR-05 和 CORE-SC-005 覆盖，不另建 BR 需求类别 | UR-04 |
 
-
 FR/PR/RR/SR/CR 均以上述六项 UR 为唯一来源，并通过 CORE-SC-001～007、CORE-TC-01～04 验证；分类需求与异常的双向追溯详见第 10.4 节。
 
 # 2. 用例视图
 
 **协议发送。** 协议客户端只接受点、值及可选的最终提交检查，不依赖控制应用或模拟服务。Modbus 在实际请求任务内、ADS 在阻塞工作线程交付前、IEC104 在选择后执行前复核截止。已过期且未交付须明确返回未发送。不可确定是否已交付时保留未知状态。回显按线路编码及原控制对象匹配，禁止以宽松浮点误差接受相邻编码。
 
-**本阶段验收约定**
+**验收约定**
 
-模块与联合软件资格使用独立进程的 Modbus TCP、ADS/AMS 和 IEC 104 对端，核查线上报文、独立读回、断线与重连。仅实体设备可执行的用例显式选择，未运行单列 HARDWARE_NOT_RUN。任何软件入口均不得默认启用现场写操作。
+模块与联合软件资格使用独立进程的 Modbus TCP、ADS/AMS 和 IEC 104 对端，核查线上报文、独立读回、断线与重连。仅实体设备可执行的用例显式选择，未运行单列 `HARDWARE_NOT_RUN`。任何软件入口均不得默认启用现场写操作。
 
 ## 2.1 系统上下文图
 
 **控制与恢复约束。** 三协议共用同一写结果契约。Modbus 校验事务及地址响应，ADS 核对请求结果，IEC104 依控制规约核对执行应答，选择成功不能冒充执行成功。禁止以本地回显替代独立遥测。
 
-控制归档发端按实例分配单调序号。停机记录 produced、confirmed、dropped，部分重试只对最终 stored 或 duplicate 计一次确认。隔离联验可显式设置 WIND_HUB_TRACE_LOG_ACK=1 记录每批序号和确认状态，默认关闭。不得记录凭据或控制载荷。末序缺失或对账不全不能判定完整。
+控制归档发端按实例分配单调序号。停机记录 produced、confirmed、dropped，部分重试只对最终 stored 或 duplicate 计一次确认。隔离联验可显式设置 `WIND_HUB_TRACE_LOG_ACK`=1 记录每批序号和确认状态，默认关闭。不得记录凭据或控制载荷。末序缺失或对账不全不能判定完整。
 
-Core 面向的直接参与者是**使用公开 Python API 的宿主进程或独立测试进程**。Configuration Service 的业务配置权威不属于 Core；只有在跨模块验收中，宿主通过 Configuration RPC 获取正式 DTO/全局 Hash。Core 的工业协议 Client 使用设备端点；观测与诊断各自拥有技术出口。
+Core 面向的直接参与者是**使用公开 Python API 的宿主进程或独立测试进程**。Configuration Service 的业务配置权威不属于 Core；
+
+只有在跨模块验收中，宿主通过 Configuration RPC 获取正式 DTO/全局 Hash。Core 的工业协议 Client 使用设备端点；观测与诊断各自拥有技术出口。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -880,7 +906,6 @@ flowchart TD
 <p class="figure-caption">图 2-1 Core 与调用方、协议环境及配置权威边界</p>
 
 Core 测试既可由 pytest Fixture 在一个独立 Python 进程中创建/释放资源，也可由真实业务模块装配；两者共用相同的公开 API 和资源关闭契约。
-
 
 **Level 0 数据流与宿主边界**：以下 DFD 是本节业务上下文图的展开，独立 Core 不拥有 Configuration 访问或业务进程状态。
 
@@ -899,7 +924,6 @@ flowchart TD
 
 ## 2.2 业务场景与完整用例
 
-
 Core 由宿主模块使用，不是独立业务 gRPC 服务。七条已定义操作场景归并为四个完整业务目标；UR—UC 是多对多关系。各场景的活动图与输入、结果、异常在第 2.2 节展开。
 
 <p class="table-caption">表 2-1 业务目标与最小用例集（UC、完整业务目标）</p>
@@ -910,10 +934,6 @@ Core 由宿主模块使用，不是独立业务 gRPC 服务。七条已定义操
 | `CORE-UC-02` | 完成授权的工业通信及其链路诊断 | UR-02、UR-06 | `CORE-SC-003`、`CORE-SC-007` |
 | `CORE-UC-03` | 在宿主进程装配可靠的观测设施 | UR-03、UR-04 | `CORE-SC-004`、`CORE-SC-005` |
 | `CORE-UC-04` | 使用并收敛通用并发与重连资源 | UR-04、UR-02 | `CORE-SC-005`、`CORE-SC-003` |
-
-
-
-
 
 ### 2.2.1 UC-01 构造、校验与交换共享配置及领域数据
 
@@ -944,8 +964,6 @@ flowchart TD
 | CORE-SC-001-E01 | 无效关联/量纲/协议值 | 明确拒绝，无部分领域视图被发布 |
 | CORE-SC-001-E02 | 全局 Hash 缺失、格式非法或响应对象与请求 Service 身份冲突 | Core 仅拒绝可直接识别的契约异常，不复算全部正式 View Hash；宿主已有快照保持 |
 
-
-
 #### 2.2.1.2 CORE-SC-002 计算局部内容身份并校验全局 Hash 传递边界
 
 **前置条件：**已验证的正式 RuntimePointTable、RuntimeDevice 对象和由 Configuration 提供的外部全局 `config_hash`。**触发：**API。
@@ -972,8 +990,6 @@ flowchart TD
 | 异常 | 非法数值/引用不闭合 | 拒绝，不生成看似有效的身份 |
 | 独立可测 | 以内存 DTO 调用两次 | 不依赖 Configuration 进程、宿主业务模块或宿主 Common |
 
-
-
 #### 2.2.1.3 CORE-SC-006 构造及传递共享领域对象
 
 **前置条件：**双方使用同一稳定通用类型契约。**触发：**API。
@@ -985,6 +1001,7 @@ flowchart TD
  C -->|是| D[/返回稳定数据对象/] --> Z([结束])
  C -->|否| E[/构造或值错误/] --> Z
 ```
+
 <p class="figure-caption">图 2-5 CORE-SC-006 共享对象</p>
 
 <p class="table-caption">表 2-4 CORE-SC-006 使用场景及结果</p>
@@ -993,8 +1010,6 @@ flowchart TD
 |---|---|---|
 | 主路径 | 构建设备、点表、标识、采样值等 | 可跨模块传递的稳定类型和值语义 |
 | 异常 | 标识、单位、质量或类型不合规 | 通用验证失败；不触发业务动作 |
-
-
 
 ### 2.2.2 UC-02 完成授权的工业通信及其链路诊断
 
@@ -1017,6 +1032,7 @@ flowchart TD
  G --> H
  H --> Z([结束])
 ```
+
 <p class="figure-caption">图 2-6 CORE-SC-003 工业协议通信</p>
 
 <p class="table-caption">表 2-5 CORE-SC-003 使用场景及结果</p>
@@ -1027,7 +1043,6 @@ flowchart TD
 | 异常 E1 | 调用未声明能力 | 明确拒绝，不静默用另一种操作模拟 |
 | 异常 E2 | 网络超时、取消、写入结果不明 | 保留协议事实或 `UNKNOWN`，不伪造业务结论 |
 | 退出 | 操作正常、异常或取消 | 资源创建者（宿主或 pytest Fixture）释放句柄/连接；Driver 不擅自下达业务重试 |
-
 
 #### 2.2.2.2 CORE-SC-007 诊断明确指定的通信端点
 
@@ -1042,6 +1057,7 @@ flowchart TD
  D --> F["关闭诊断自有资源"] --> Z([结束])
  E --> F
 ```
+
 <p class="figure-caption">图 2-7 CORE-SC-007 通信诊断</p>
 
 <p class="table-caption">表 2-6 CORE-SC-007 使用场景及结果</p>
@@ -1051,12 +1067,6 @@ flowchart TD
 | 主路径 | 网络、TCP、协议健康和可选测点读取 | 结构化诊断状态、证据和指标 |
 | 边界 | 静态防火墙证据不能判定真实流量 | `UNKNOWN` 而非推断 `PASS` |
 | 异常 | 超时、权限不足、协议不可达 | `FAIL`、`UNKNOWN` 或公开错误，按证据区分 |
-
-
-
-
-
-
 
 ### 2.2.3 UC-03 在宿主进程装配可靠的观测设施
 
@@ -1077,6 +1087,7 @@ flowchart TD
  G --> Z([观测结束])
  H --> Z
 ```
+
 <p class="figure-caption">图 2-8 CORE-SC-004 观测机制装配</p>
 
 <p class="table-caption">表 2-7 CORE-SC-004 使用场景及结果</p>
@@ -1086,8 +1097,6 @@ flowchart TD
 | 主路径 | 按需启用日志、指标、追踪、关联 | 业务函数不增加侵入性依赖，返回及异常语义不变 |
 | 边界 | 禁用单个组件或全部组件 | 业务行为不受影响 |
 | 异常 | 普通观测出口不可用 | 有界降级，不能阻塞工业通信主路径 |
-
-
 
 ### 2.2.4 UC-04 使用并收敛通用并发与重连资源
 
@@ -1106,6 +1115,7 @@ flowchart TD
  X --> Z([结束])
  F --> Z
 ```
+
 <p class="figure-caption">图 2-9 CORE-SC-005 基础服务</p>
 
 <p class="table-caption">表 2-8 CORE-SC-005 使用场景及结果</p>
@@ -1115,7 +1125,6 @@ flowchart TD
 | 主路径 | 显式装配容量、调用公共服务 | 返回技术结果或句柄，业务规则不被修改 |
 | 边界 | 同循环同参数重复装配 | 按公开规则复用，不重复创建池 |
 | 异常 | 冲突配置、回调失败、取消 | 明确上报；资源最终由宿主或独立 Fixture 释放 |
-
 
 ## 2.3 关键业务交互
 
@@ -1127,23 +1136,22 @@ sequenceDiagram
  participant C as Core 基础能力
  participant P as 工业协议 Driver
  participant O as 观测出口
- H->>CFG: GetServiceRuntimeConfig(service_type, service_id)
- CFG-->>H: 类型化 DTO + 全局 config_hash
- H->>C: 校验/共享领域快照/装配技术资源
- C-->>H: 纯技术结果，不改变业务配置权威
- H->>H: 按本模块 Common.ReloadConfig 安全应用
+ H->>CFG: GetServiceRuntimeConfig<br/>(service_type,<br/>service_id)
+ CFG-->>H: 类型化 DTO + 全局<br/>config_hash
+ H->>C: 校验/共享领域快照/<br/>装配技术资源
+ C-->>H: 纯技术结果，不改变<br/>业务配置权威
+ H->>H: 按本模块<br/>Common.ReloadConfig<br/>安全应用
  opt 业务需要工业通信
-  H->>P: 创建 Session，使用声明能力
+  H->>P: 创建 Session，<br/>使用声明能力
   P-->>H: 样本/ACK/UNKNOWN
  end
- H->>C: 进程边界观测/主动诊断
- C-->>O: 限额日志、指标、Trace
+ H->>C: 进程边界观测/<br/>主动诊断
+ C-->>O: 限额日志、指标、<br/>Trace
 ```
 
 <p class="figure-caption">图 2-10 Core、宿主与 Configuration 协作边界</p>
 
 ## 2.4 用例覆盖检查
-
 
 <p class="table-caption">表 2-9 异常与场景分支追溯（需求异常、归属 SC）</p>
 
@@ -1162,8 +1170,6 @@ sequenceDiagram
 | `CORE-UR06-E01` | `CORE-SC-007-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
 | `CORE-UR06-E02` | `CORE-SC-007-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
 
-
-
 **场景设计目标：**4 条归并 UC、7 条稳定 SC、12 条 UR 异常，允许 UC、UR、ST 多对多关联；协议能力逐操作的 60 条技术验收保留在第 10 章。
 # 3. 逻辑视图
 
@@ -1174,35 +1180,45 @@ sequenceDiagram
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
- E1["E1 宿主或独立测试进程"]
+ E1["E1 宿主或独<br/>立测试进程"]
  E2["E2 协议对端"]
  E3["E3 诊断端点"]
  E4["E4 观测后端"]
  subgraph C["Core 公共库"]
  direction TD
- P1["P1 TypedConfigValidator"]
- P2["P2 SharedDomainMapper"]
- P3["P3 ProtocolDriver"]
- P4["P4 Crosscutting"]
- P5["P5 ResourceHelpers"]
- P6["P6 Diagnostic"]
- D1[("D1 协议 Session/订阅/本地资源状态")]
+ P1["P1<br/>TypedConfigValidator"]
+ P2["P2<br/>SharedDomainMapper"]
+ P3["P3<br/>ProtocolDriver"]
+ P4["P4<br/>Crosscutting"]
+ P5["P5<br/>ResourceHelpers"]
+ P6["P6<br/>Diagnostic"]
+ D1[("D1 协议<br/>Session/<br/>订阅/本地资<br/>源状态")]
  P3 <--> D1
  P5 --> D1
  P1 --> P2
  end
- E1 <-->|"类型化配置与校验结果"| P1
- E1 <-->|"对象与语义身份"| P2
- E1 <-->|"协议调用/结果"| P3
- P3 <-->|"原生设备数据/确认"| E2
- E1 <-->|"观测装配"| P4
- P4 -->|"限额出口数据"| E4
- E1 <-->|"显式资源/关闭"| P5
- E1 <-->|"诊断与证据"| P6
- P6 <-->|"只读探测"| E3
+ E1 <-->|L1| P1
+ E1 <-->|L2| P2
+ E1 <-->|L3| P3
+ P3 <-->|L4| E2
+ E1 <-->|L5| P4
+ P4 -->|L6| E4
+ E1 <-->|L7| P5
+ E1 <-->|L8| P6
+ P6 <-->|L9| E3
 ```
 
 <p class="figure-caption">图 3-1 Core Level 1 DFD 与运行时资源边界</p>
+
+- `L1`　类型化配置与校验结果
+- `L2`　对象与语义身份
+- `L3`　协议调用/结果
+- `L4`　原生设备数据/确认
+- `L5`　观测装配
+- `L6`　限额出口数据
+- `L7`　显式资源/关闭
+- `L8`　诊断与证据
+- `L9`　只读探测
 
 <p class="table-caption">表 3-1 Level 0/1 边界流平衡、输入输出及所有权</p>
 
@@ -1223,11 +1239,6 @@ flowchart TD
 | P4 Crosscutting | 宿主装配的日志、指标、Trace 边界 | 有界观测数据、出口故障证据 | 统一无侵入观测与故障隔离 | 观测 Handler 及配额 | 不改变业务返回值、不建立隐式 RPC |
 | P5 ResourceHelpers | 线程池、Watchdog、释放请求 | 显式资源操作与错误 | 提供资源管理和安全收敛技术能力 | 宿主持有的线程池与 Watchdog 实例 | 不替宿主启动/停止业务进程 |
 | P6 Diagnostic | 授权目标、时间限制及检查方案 | 只读诊断证据与 UNKNOWN | 有界主动诊断、明确证据局限 | 单次诊断临时连接 | 不触发设备控制或隐式业务恢复 |
-
-
-
-
-
 
 ## 3.2 领域数据模型
 
@@ -1291,14 +1302,21 @@ Core 不存在统一业务运行状态。纯 DTO 校验、领域类型、语义�
 stateDiagram-v2
  [*] --> NEW
  NEW --> CONNECTING: open
- CONNECTING --> READY: 原生连接与初始点表验证完成
- CONNECTING --> FAULTED: 建连或校验失败
- READY --> UPDATING: 点表更新获取互斥权
- UPDATING --> READY: 成功或旧映射仍可用
- UPDATING --> FAULTED: 原生资源不可信
- READY --> RECONNECTING: 资源拥有者批准恢复
- RECONNECTING --> READY: 连接与映射重新确认
- RECONNECTING --> FAULTED: 无法安全恢复
+ CONNECTING --> READY: 原生连<br/>接与初<br/>始点表<br/>验证完成
+ CONNECTING --> FAULTED: 建连或<br/>校验失败
+ READY --> UPDATING: 点表更<br/>新获取<br/>互斥权
+ UPDATING --> READY: 成功或<br/>旧映射<br/>仍可用
+ UPDATING --> FAULTED: 原生资<br/>源不可信
+ READY --> RECONNECTING: 资源拥<br/>有者批<br/>准恢复
+ RECONNECTING --> READY: 连接与<br/>映射重<br/>新确认
+ RECONNECTING --> FAULTED: 无法安<br/>全恢复
+```
+
+<p class="figure-caption">图 3-3 受管工业协议 Session 业务状态机 · 建连、更新与重连</p>
+
+```mermaid
+%%{init: {"state": {"useMaxWidth": true}}}%%
+stateDiagram-v2
  NEW --> CLOSING: close
  CONNECTING --> CLOSING: 当前建连收敛后关闭
  READY --> CLOSING: close
@@ -1311,22 +1329,27 @@ stateDiagram-v2
  CLOSED --> [*]
 ```
 
-<p class="figure-caption">图 3-3 受管工业协议 Session 业务状态机</p>
+<p class="figure-caption">图 3-4 受管工业协议 Session 业务状态机 · 关闭与资源隔离</p>
 
 <p class="table-caption">表 3-4 业务状态守卫与技术完成证据</p>
 
 | 状态/操作 | 判断依据 | 禁止推断 |
 |---|---|---|
 | READY | 原生连接、点表和协议能力合法 | TCP 可达不等于设备 Ready |
-| UPDATING | 新点表校验、句柄提交/释放的真实阶段 | 不能把映射代次与 config_hash 混淆 |
+| UPDATING | 新点表校验、句柄提交/释放的真实阶段 | 不能把映射代次与 `config_hash` 混淆 |
 | RECONNECTING | Watchdog 达到健康门槛并由资源拥有者准许 | 不重发 UNKNOWN 控制写 |
 | CLOSING/CLOSED | 原生 I/O、回调和连接实际结束 | Python Future 取消不等于设备 I/O 已撤销 |
 | ISOLATED | 原生 I/O/句柄仍未收敛或无法证明关闭 | 不得重新打开该 Session，不能冒充 CLOSED |
 
+**状态分层与映射：**5.4 的 Session 状态机描述通信状态；6.1 的资源生命周期描述通用对象所有权，二者不是独立 Core 服务状态机。
 
-**状态分层与映射：**5.4 的 Session 状态机描述通信状态；6.1 的资源生命周期描述通用对象所有权，二者不是独立 Core 服务状态机。对应关系为 `NEW→CONSTRUCTED`、`CONNECTING→OPENING`、`READY/UPDATING/RECONNECTING→ACTIVE`（后二者受生命周期互斥保护）、`FAULTED→FAILED`、`CLOSING→QUIESCING`、`CLOSED→CLOSED`、`ISOLATED→ISOLATED`。无状态函数不参与状态机。
+对应关系为 `NEW→CONSTRUCTED`、`CONNECTING→OPENING`、`READY/UPDATING/RECONNECTING→ACTIVE`（后二者受生命周期互斥保护）、`FAULTED→FAILED`、`CLOSING→QUIESCING`、`CLOSED→CLOSED`、`ISOLATED→ISOLATED`。无状态函数不参与状态机。
 
-**关停与更新并发裁决：**同一 Driver 的 `connect()`、`close()`、`update_point_table()` 与 Watchdog 重连经同一生命周期互斥协调。关闭请求立即禁止新的 I/O、更新与重连；已进入提交阶段的更新先结算实际生效映射和清理证据，再执行关闭。原生 I/O 未终止时不得以 Python Future 取消推断成功关闭。隔离资源不得自动重连；宿主负责追踪清理且不得重发结果为 `UNKNOWN` 的控制写入。
+**关停与更新并发裁决：**同一 Driver 的 `connect()`、`close()`、`update_point_table()` 与 Watchdog 重连经同一生命周期互斥协调。
+
+关闭请求立即禁止新的 I/O、更新与重连；已进入提交阶段的更新先结算实际生效映射和清理证据，再执行关闭。原生 I/O 未终止时不得以 Python Future 取消推断成功关闭。
+
+隔离资源不得自动重连；宿主负责追踪清理且不得重发结果为 `UNKNOWN` 的控制写入。
 
 ## 3.4 错误类设计
 
@@ -1353,8 +1376,7 @@ flowchart TD
  H --> Z["资源拥有者按所属业务/验收规则裁决"]
 ```
 
-<p class="figure-caption">图 3-4 Core 错误分类与副作用边界</p>
-
+<p class="figure-caption">图 3-5 Core 错误分类与副作用边界</p>
 
 ## 3.5 组件协作
 
@@ -1362,31 +1384,31 @@ flowchart TD
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
  participant H as 宿主业务服务
- participant CFG as Configuration Service
- participant C as Core 配置/共享领域库
+ participant CFG as Configuration<br/>Service
+ participant C as Core 配置/共享领<br/>域库
  participant D as Core 协议Driver
  participant E as 外部设备
- H->>CFG: GetServiceRuntimeConfig(service_type, service_id)
- CFG-->>H: 完整类型化DTO + 同事务全局config_hash
- H->>C: 将DTO构造为不可变领域快照
- C-->>H: 不更改config_hash的验证对象
- H->>H: Common.ReloadConfig逻辑自行校验和安全切换
+ H->>CFG: GetServiceRuntimeConfig<br/>(service_type,<br/>service_id)
+ CFG-->>H: 完整类型化DTO +<br/>同事务全局<br/>config_hash
+ H->>C: 将DTO构造为不可<br/>变领域快照
+ C-->>H: 不更改<br/>config_hash的验<br/>证对象
+ H->>H: Common.ReloadConfig<br/>逻辑自行校验和安<br/>全切换
  alt 无改变
-  H->>H: RELOAD_UNCHANGED，保留原Hash
+  H->>H: RELOAD_UNCHANGED，<br/>保留原Hash
  else 安全应用成功
-  H->>H: RELOAD_APPLIED，原子更新ActiveConfig与Hash
+  H->>H: RELOAD_APPLIED，<br/>原子更新<br/>ActiveConfig与<br/>Hash
  else 失败/需重启
-  H->>H: RELOAD_FAILED/RELOAD_RESTART_REQUIRED，保留旧Hash
+  H->>H: RELOAD_FAILED/RELOAD_RESTART_REQUIRED，<br/>保留旧Hash
  end
  opt 宿主有授权的工业业务
   H->>D: connect/read/write
   D->>E: 实际协议I/O
-  E-->>D: 真实响应/失败/未知
+  E-->>D: 真实响应/失败/<br/>未知
   D-->>H: 原始协议证据
  end
 ```
 
-<p class="figure-caption">图 3-5 共享领域快照、Common Reload 与协议通信协作</p>
+<p class="figure-caption">图 3-6 共享领域快照、Common Reload 与协议通信协作</p>
 
 <p class="table-caption">表 3-6 组件协作与用例追溯</p>
 
@@ -1396,7 +1418,6 @@ sequenceDiagram
 | 文件读取与保存 | P1 | CORE-SC-001/002，ST-01～05 |
 | 工业 Driver | P3/P5 | CORE-SC-003/005，ST-06～09/20～27/31～59 |
 | 横切观测与诊断 | P4/P6 | CORE-SC-004/007，ST-10/11/16～19/29/30/60 |
-
 
 Core 以 Python 包形式集成到宿主进程，不要求独立的 Core 进程、容器、监听端口、数据库或控制平面。调用方负责创建及关闭宿主进程，并明确配置文件路径、设备地址、通信参数、观测出口及资源容量。
 
@@ -1408,12 +1429,9 @@ Core 以 Python 包形式集成到宿主进程，不要求独立的 Core 进程�
 
 公共能力的失败不得被伪装为业务成功。观测类辅助功能需与业务主路径隔离；工业协议 I/O 和配置写入的错误应按公共契约报告给调用方，由调用方决定业务层面的重试、恢复或回滚。
 
-
-
-
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   ENV["Bootstrap"] --> CLIENT["Configuration gRPC Client"]
   CLIENT --> VALID["Typed RuntimeConfig Validation"]
   VALID --> ACTIVE["Active RuntimeConfig"]
@@ -1423,11 +1441,9 @@ flowchart LR
   CTRL --> BUSINESS
 ```
 
-<p class="figure-caption">图 3-6 Core 与业务 Runtime 的边界</p>
+<p class="figure-caption">图 3-7 Core 与业务 Runtime 的边界</p>
 
 Core 不对不同业务的 Kafka Consumer、工业设备、Modbus/ADS Listener、模型积分器进行统一动态资源管理。资源归属和失败恢复由对应模块实现。
-
-
 
 # 4. 进程视图
 
@@ -1435,7 +1451,9 @@ Core 是库，不允许作为单独部署的业务服务设计；图中的进程
 
 ## 4.1 模块生命周期状态机
 
-**适配原则：**Core 不是独立业务模块进程。无状态组件只有对象创建与垃圾回收，不设额外状态机；有资源组件（Driver、Session、Watchdog、线程池、观测 Handler）按**实例**而非按全局 Core 建立生命周期。宿主 CommonService 的 STARTING/READY/STOPPING 属于宿主，Core 只反馈原生组件健康和清理结果。
+**适配原则：**Core 不是独立业务模块进程。无状态组件只有对象创建与垃圾回收，不设额外状态机；有资源组件（Driver、Session、Watchdog、线程池、观测 Handler）按**实例**而非按全局 Core 建立生命周期。
+
+宿主 CommonService 的 STARTING/READY/STOPPING 属于宿主，Core 只反馈原生组件健康和清理结果。
 
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
@@ -1468,12 +1486,13 @@ stateDiagram-v2
 
 ### 4.2.1 冷启动流程
 
-对于 Core 无独立进程启动：纯 API 在宿主或测试进程直接调用；需要 native 资源的 Driver、Session、Watchdog、观测 Handler 由创建者按需 open。宿主先取得有效类型化配置并完成业务授权，再调用 Core 的校验和资源装配。资源打开失败仅回收本次创建的句柄、任务与线程，不改变宿主已生效配置及其他资源。
+对于 Core 无独立进程启动：纯 API 在宿主或测试进程直接调用；需要 native 资源的 Driver、Session、Watchdog、观测 Handler 由创建者按需 open。
+
+宿主先取得有效类型化配置并完成业务授权，再调用 Core 的校验和资源装配。资源打开失败仅回收本次创建的句柄、任务与线程，不改变宿主已生效配置及其他资源。
 
 ### 4.2.2 退出流程
 
 宿主或测试 Fixture 发起 close 时先停止新工作，然后有界等待原生 I/O、通知回调、Listener、Watchdog 和线程池收敛；确实释放后进入 CLOSED，未完成则进入 ISOLATED 并提供残留证据。Core 不自行停止宿主进程，也不宣称无期限 I/O 已完成。下图是两条流程共同的资源操作细化。
-
 
 **库对象的创建不等于启动服务。**宿主将资源生命周期嵌入自身 Common 流程，独立测试 Fixture 则复现相同的公开 `open`、`close` 及异常路径；Core 不要求 `SERVICE_ID`、Configuration、Redis、NATS 或其他业务 Service 先启动才能完成单模块测试。
 
@@ -1519,14 +1538,13 @@ sequenceDiagram
 
 <p class="figure-caption">图 4-3 宿主生命周期调用 Core 的责任边界</p>
 
-
 ## 4.3 运行时执行单元与任务映射
 
 Core 没有常驻进程与全局 Event Loop；下图给出**两种互不依赖的装配方式**：生产环境由宿主 Service 驱动，单模块验收由 pytest 启动独立进程。Core 公共 API、第三方库与资源生命周期契约完全相同。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
+flowchart LR
  subgraph PROD["生产宿主进程（Collector/Commander/Gateway/...）"]
   PT["主线程 T01 / asyncio Event Loop（宿主）"]
   PC1["C01 宿主配置 DTO 验证 / Core SharedDomain 纯函数"]
@@ -1540,6 +1558,14 @@ flowchart TD
   PT --> PC4
   PC2 --> PX
  end
+ DEV["工业协议独立对端或 PLC"] <--> PC2
+```
+
+<p class="figure-caption">图 4-4 Core 宿主与执行资源 · 生产宿主</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
  subgraph TEST["独立测试进程（仅 pytest + Core）"]
   TT["主线程 T01 / pytest asyncio Event Loop"]
   TC1["Fixture A：内存正式 DTO -> Core SharedDomain"]
@@ -1551,11 +1577,10 @@ flowchart TD
   TT --> TC3
   TC2 --> TX
  end
- DEV["工业协议独立对端或 PLC"] <--> PC2
- DEV <--> TC2
+ DEV["工业协议独立对端或 PLC"] <--> TC2
 ```
 
-<p class="figure-caption">图 4-4 Core 生产宿主与独立测试进程中的线程/协程任务映射</p>
+<p class="figure-caption">图 4-5 Core 宿主与执行资源 · 独立测试</p>
 
 <p class="table-caption">表 4-2 两种运行载体及责任划分</p>
 
@@ -1600,7 +1625,7 @@ sequenceDiagram
  H->>H: 保存 CLOSED/ISOLATED 真实结果
 ```
 
-<p class="figure-caption">图 4-5 Core 受管资源与业务宿主停止协作</p>
+<p class="figure-caption">图 4-6 Core 受管资源与业务宿主停止协作</p>
 
 关闭与点表更新、Watchdog 重连并发时，宿主先阻止新操作，再在生命周期互斥下完成提交及清理结算；无法确认清理时保留 `ISOLATED` 和原生证据，不能假报资源归零。
 
@@ -1703,7 +1728,6 @@ Core 不设置独立 gRPC Service、监听端口、服务启动入口或独立�
 
 ## 5.2 分层职责及对应测试
 
-
 <p class="table-caption">表 5-1 Core 分层职责与依赖约束</p>
 
 | 逻辑层 | 职责 | 依赖约束 |
@@ -1714,9 +1738,11 @@ Core 不设置独立 gRPC Service、监听端口、服务启动入口或独立�
 
 分层以**减少依赖与维持稳定契约**为目的；简单、无状态的通用函数不必人为增加业务用例或多级包装。跨模块共享不等于属于 Core：具有采集任务、控制命令、数据派发等特定业务语义的模型，应归属对应业务模块或明确约定的独立契约。
 
-**DFD 与代码边界**：Core 仅提供类型化配置验证、共享领域类型、ADS/Modbus TCP/IEC104 工业协议 Client Driver 及技术横切功能，不持有 Collector 的任务、Commander 的命令权威、Gateway 的工业协议 Server、Sink 的 Delivery 或 Data Generator 的模型。通用协议接口由 `core/application/port/` 定义，`core/infrastructure/protocol/` 下各 Driver 实现；业务宿主通过 Bootstrap 装配。禁止业务状态以跨模块复用为由迁回 Core；业务专属类型不得进入 Core，不保留旧兼容路径。
+**DFD 与代码边界**：Core 仅提供类型化配置验证、共享领域类型、ADS/Modbus TCP/IEC104 工业协议 Client Driver 及技术横切功能，不持有 Collector 的任务、Commander 的命令权威、Gateway 的工业协议 Server、Sink 的 Delivery 或 Data Generator 的模型。
 
+通用协议接口由 `core/application/port/` 定义，`core/infrastructure/protocol/` 下各 Driver 实现；
 
+业务宿主通过 Bootstrap 装配。禁止业务状态以跨模块复用为由迁回 Core；业务专属类型不得进入 Core，不保留旧兼容路径。
 
 本节定义 Core 基础设施的模块结构及静态依赖边界。日志、Request-ID、Metric、Trace 和协议被动观测统一归属横切组件，主动通信诊断另设独立目录；Protobuf 标量编解码归属 Contracts，不再列入 Core 目录。业务模块拥有自身 RPC Server/Client、审计和指标语义。
 
@@ -1753,6 +1779,7 @@ flowchart TB
     D --> P
     X --> G["grpc.aio / logging / OTel"]
 ```
+
 <p class="figure-caption">图 5-1 Core 横切、主动诊断、协议适配与外部 Contracts 边界（依赖为宿主到公共能力）</p>
 
 <p class="table-caption">表 5-2 基础设施目录职责与依赖约束</p>
@@ -1763,18 +1790,25 @@ flowchart TB
 | `diagnostic/` | UR-06 | 接口/路由/TCP/防火墙/协议只读诊断及基准测试 | 请求关联与日志配置、全局观测装配、自动业务恢复 |
 | `protocol/` | UR-02 | 工业协议 Driver、Session、Codec 与映射 | HTTP/gRPC 业务服务、业务审计与调度 |
 
-**依赖约束：**`crosscutting` 可引用公共协议端口及第三方观测/传输库；`diagnostic` 可经公共接口访问 Driver，不得反向依赖横切装配。稳定依赖方向为 `业务模块 → Core 与 Contracts`、`Core Domain/Application → 无传输层依赖`、`Core 技术适配器（含 core.configuration DTO Adapter）→ Contracts`；**Contracts 不得反向依赖 Core**。`core.configuration` 内的共享领域实体及纯计算与 Protobuf DTO 映射逻辑应隔离，必要的线协议导入只存在最外层 DTO/Configuration Client Adapter，不得把生成类带入通用 Domain。Core 不独立运行服务端 RPC；全仓 import-linter 保证无依赖环。功能只在唯一责任目录导出，不建立重复实现或无意义的转发层。
+**依赖约束：**`crosscutting` 可引用公共协议端口及第三方观测/传输库；`diagnostic` 可经公共接口访问 Driver，不得反向依赖横切装配。
 
+稳定依赖方向为 `业务模块 → Core 与 Contracts`、`Core Domain/Application → 无传输层依赖`、`Core 技术适配器（含 core.configuration DTO Adapter）→ Contracts`；
 
+**Contracts 不得反向依赖 Core**。`core.configuration` 内的共享领域实体及纯计算与 Protobuf DTO 映射逻辑应隔离，必要的线协议导入只存在最外层 DTO/Configuration Client Adapter，不得把生成类带入通用 Domain。
 
-**唯一目标目录**见第 5.1 节。`src/core/configuration/` 仅处理正式类型化 RuntimeConfig 到共享不可变领域快照、单位与语义身份的纯转换；不得恢复旧 `shared_documents.py` / `template_graph.py` 目录式配置发布机制。已淘汰文件型配置读写工具，不在 Core 设计中继续维护。所有业务模块通过正式公开 API 引用，不增加兼容重导出。
+Core 不独立运行服务端 RPC；全仓 import-linter 保证无依赖环。功能只在唯一责任目录导出，不建立重复实现或无意义的转发层。
+
+**唯一目标目录**见第 5.1 节。`src/core/configuration/` 仅处理正式类型化 RuntimeConfig 到共享不可变领域快照、单位与语义身份的纯转换；
+
+不得恢复旧 `shared_documents.py` / `template_graph.py` 目录式配置发布机制。已淘汰文件型配置读写工具，不在 Core 设计中继续维护。所有业务模块通过正式公开 API 引用，不增加兼容重导出。
 
 **类型检查依赖**：项目使用正式发行的 gRPC 类型声明；不维护根目录 `typings/` 或自定义 `grpc-stubs/`。类型契约变更必须执行 Mypy、导入检查及相关静态门禁，不通过新增忽略规则规避问题。
 
+**接口归属与调用约束：**Core 基础层提供类型化配置技术校验、工业协议 Client、领域原语和诊断；Core 的 `core.configuration` 子包基于当前结构化 RuntimeConfig 装配共享设备、点表及历史语义身份；
 
+Contracts 负责跨进程 RPC 与采样线协议。业务服务拥有专属配置提交和运行生效状态，Gateway 的工业协议 Server 由 Gateway 自己实现。
 
-**接口归属与调用约束：**Core 基础层提供类型化配置技术校验、工业协议 Client、领域原语和诊断；Core 的 `core.configuration` 子包基于当前结构化 RuntimeConfig 装配共享设备、点表及历史语义身份；Contracts 负责跨进程 RPC 与采样线协议。业务服务拥有专属配置提交和运行生效状态，Gateway 的工业协议 Server 由 Gateway 自己实现。Core 不通过旧目录模板或旧配置源装配运行配置；业务 Service/Task 的实际生效仍由所属模块负责。
-
+Core 不通过旧目录模板或旧配置源装配运行配置；业务 Service/Task 的实际生效仍由所属模块负责。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1802,11 +1836,11 @@ flowchart TB
 | 业务 SQLite 配置事务与显式 Reload | Configuration Service 和各业务 Service | Core 只提供无副作用校验，不执行数据库事务与业务生效 |
 | 端到端设备—NATS—Sink 诊断 | CLI、Web Server 与各业务服务的编排层 | Core 只提供网络、工业协议的局部诊断证据；Web Admin 经 Web Server 展示 |
 
-**冻结边界：**修改 Core（含 `core.configuration`）的公开类型、接口、配置契约时，须同步核查全部调用方及测试；基础层设计优先消除真实缺口与逻辑冲突，不因目录美观或分层形式引入额外代理、复制模型及长期兼容层。Web Admin 仅通过 Web Server 的 HTTP/OpenAPI 契约间接访问服务，不直接依赖 Core（含 `core.configuration`）或 Contracts 的 Python 实现；Web Server 通过正式 RPC 及必要的公共能力装配访问业务服务。总体运行时关系以冻结的 `最新版《wind-hub 总体逻辑架构设计》` 为上位依据。
+**冻结边界：**修改 Core（含 `core.configuration`）的公开类型、接口、配置契约时，须同步核查全部调用方及测试；
 
+基础层设计优先消除真实缺口与逻辑冲突，不因目录美观或分层形式引入额外代理、复制模型及长期兼容层。Web Admin 仅通过 Web Server 的 HTTP/OpenAPI 契约间接访问服务，不直接依赖 Core（含 `core.configuration`）或 Contracts 的 Python 实现；
 
-
-
+Web Server 通过正式 RPC 及必要的公共能力装配访问业务服务。总体运行时关系以冻结的 `《wind-hub 总体逻辑架构设计》` 为上位依据。
 
 ## 5.3 静态依赖方向与端口实现
 
@@ -1825,7 +1859,11 @@ flowchart TD
 
 <p class="figure-caption">图 5-3 Core 静态依赖方向与 Contracts 边界</p>
 
-Core Domain/Application 基础类型不依赖 `contracts`、`core.configuration` 或业务 Service；Core 的 Configuration DTO/Client 等边界适配器允许**单向依赖 Contracts**，但不得将生成类泄露到公共 Domain 或形成导入环。Configuration 的 View Hash 由 Configuration Service 计算，不在 Core 复算。配置边界的实现须遵守本节依赖规则，不以当前源码状态代替目标契约。
+Core Domain/Application 基础类型不依赖 `contracts`、`core.configuration` 或业务 Service；
+
+Core 的 Configuration DTO/Client 等边界适配器允许**单向依赖 Contracts**，但不得将生成类泄露到公共 Domain 或形成导入环。
+
+Configuration 的 View Hash 由 Configuration Service 计算，不在 Core 复算。配置边界的实现须遵守本节依赖规则。
 
 ### 5.3.1 宿主进程内 Python API 代码与说明
 
@@ -1913,23 +1951,23 @@ def configure_default_thread_pool(
 
 以上为**文档化类型签名示意**：`ProtocolPort` 生产实现包含泛型点类型参数，DTO 类型由 `configuration_pb2` 引入，`ProtocolSampleCallback` 为不可变样本批次异步回调；实际导入、泛型约束及命名空间以对应代码模块为准，不能直接将此代码片段作为可运行实现。
 
-<p class="table-caption">表 5-5 Core Python API 入参、返回、约束和异常边界</p>
+<p class="table-caption">表 5-4 Core Python API 入参、返回、约束和异常边界</p>
 
 | 入口 | 输入与类型 | 返回 | 必须满足的业务约束 | 失败、异步和资源边界 |
 |---|---|---|---|---|
 | `capabilities` | 无 | `frozenset[ProtocolCapability]` | 返回真实支持的 READ/WRITE/SUBSCRIBE/LISTEN 等能力 | 未声明能力必须拒绝调用，不以轮询冒充原生订阅 |
-| `connect/close/is_open/health` | 显式持有连接对象 | 无、bool 或 ConnectionHealth | health 实际执行一次协议级健康检查；is_open 仅本地连接状态 | 关闭必须收敛原生资源；health 不暗中重连和重发写入 |
+| `connect/close/is_open/health` | 显式持有连接对象 | 无、bool 或 ConnectionHealth | health 实际执行一次协议级健康检查；`is_open` 仅本地连接状态 | 关闭必须收敛原生资源；health 不暗中重连和重发写入 |
 | `read_one/read_many` | 非空配置点标识、点 ID 有序序列 | 一条或逐位对应的 ProtocolSample 元组 | 同数量、同顺序、含重复 ID，不得静默丢样本 | 缺点或超时明确失败，不能返回旧缓存冒充读值 |
 | `write_one/write_many` | 类型化 ProtocolWrite、有序写集合 | ProtocolWriteResult 或元组 | CONFIRMED_SUCCESS/CONFIRMED_FAILURE/UNKNOWN 区分协议完成边界 | 取消不代表原生 I/O 已结束；UNKNOWN 不得自动重发 |
 | `update_point_table` | PointTable、整体 timeout 秒 | PointTableUpdateResult | 原子校验和切换完整点表，明确 applied/active_version | timeout 覆盖排队、验证、准备及提交；失败保留确定状态 |
 | `subscribe` | 点序列、异步批次 callback、可选 interval 秒 | SubscriptionHandle | 空点集表示全部配置点；只有 handle.start 才创建远程订阅 | handle.stop 释放远程句柄，停止后不得重启 |
 | `listen` | 点序列、异步批次 callback、可选 interval 秒 | ListenHandle | 仅本地注册设备主动上送，不主动轮询或总召 | handle.close 幂等，关闭后不能再投递 |
 | `interrogate` | InterrogationRequest（站/计数器及地址/组） | ProtocolSample 元组 | 显式召唤，仅适用声明支持能力的协议 | 不支持返回能力错误，不隐式重试 |
-| `build_runtime_domain` | farm_id、revision 字符串、设备/点表 DTO 与 enabled_ids | SharedDomainSnapshot | 完整引用和单位校验；`revision` 是快照字段名，不应成为另一套配置版本算法 | 纯函数，非法跨 Farm/重复身份直接异常，不写 SQLite |
-| `point_table_identity/device_config_identity` | 正式 DTO | 内容哈希身份字符串 | 内容确定性；点表/设备关联必须吻合 | 无效或不完整 DTO 拒绝，不与全局 config_hash 混用 |
-| `configure_default_thread_pool` | max_workers 正整数 | ThreadPoolExecutor | 当前 event loop 仅安装一次；相同参数幂等 | 不同参数触发 ConfigError 并要求重启；由事件循环管理关闭 |
+| `build_runtime_domain` | `farm_id`、revision 字符串、设备/点表 DTO 与 `enabled_ids` | SharedDomainSnapshot | 完整引用和单位校验；`revision` 是快照字段名，不应成为另一套配置版本算法 | 纯函数，非法跨 Farm/重复身份直接异常，不写 SQLite |
+| `point_table_identity/device_config_identity` | 正式 DTO | 内容哈希身份字符串 | 内容确定性；点表/设备关联必须吻合 | 无效或不完整 DTO 拒绝，不与全局 `config_hash` 混用 |
+| `configure_default_thread_pool` | `max_workers` 正整数 | ThreadPoolExecutor | 当前 event loop 仅安装一次；相同参数幂等 | 不同参数触发 ConfigError 并要求重启；由事件循环管理关闭 |
 
-<p class="table-caption">表 5-6 工业协议 Port、出站适配与完成语义（操作、调用方责任）</p>
+<p class="table-caption">表 5-5 工业协议 Port、出站适配与完成语义（操作、调用方责任）</p>
 
 | 操作 | 调用方责任 | Core/Driver 责任 | 不确定性 |
 |---|---|---|---|
@@ -1940,7 +1978,7 @@ def configure_default_thread_pool(
 
 ## 5.4 运行时组件与源码责任映射
 
-<p class="table-caption">表 5-4 Core 逻辑组件和源代码责任</p>
+<p class="table-caption">表 5-6 Core 逻辑组件和源代码责任</p>
 
 | 逻辑组件 | 责任目录 | 宿主执行单元 | 测试 |
 |---|---|---|---|
@@ -1959,7 +1997,11 @@ def configure_default_thread_pool(
 
 #### 5.5.1.1 公共接口边界
 
-仅通过明确导出的公共 API 提供承诺。`core.domain`、`core.application` 公共类型及 `core.infrastructure` 中经明确公布的工具 API 可被业务模块引用；横切公共入口统一位于 `core.infrastructure.crosscutting`，`diagnostic` 不再导出观测 API；下划线前缀、内部装配细节和具体目录解析器不属于长期兼容契约。新的公共接口应避免暴露特定服务名称、固定配置树或对业务模块的依赖。
+仅通过明确导出的公共 API 提供承诺。`core.domain`、`core.application` 公共类型及 `core.infrastructure` 中经明确公布的工具 API 可被业务模块引用；
+
+横切公共入口统一位于 `core.infrastructure.crosscutting`，`diagnostic` 不再导出观测 API；
+
+下划线前缀、内部装配细节和具体目录解析器不属于长期兼容契约。新的公共接口应避免暴露特定服务名称、固定配置树或对业务模块的依赖。
 
 #### 5.5.1.2 变更分类
 
@@ -1975,7 +2017,11 @@ def configure_default_thread_pool(
 
 #### 5.5.1.3 API 版本及兼容性约束
 
-Core 不独立建立业务网络 API 版本，由仓库发布与依赖管理机制统一管理。基础层冻结必须验证 Domain/Application 对 Contracts 的隔离、技术 DTO Adapter 到 Contracts 的单向依赖以及 Contracts 不反向导入 Core；开发分支的原 Core `scalar_codec` 依赖已按设计迁出，需以实际 import-linter 和调用方检查确认不存在隐藏反向引用。公共 API 的名称、参数、异常与返回语义以本设计约定为准；不依赖已经废弃的接口或未定义的隐式回退行为。若存在跨版本兼容要求，应由明确的版本契约规定，而不是在公共库中无期限维护等价接口。
+Core 不独立建立业务网络 API 版本，由仓库发布与依赖管理机制统一管理。基础层冻结必须验证 Domain/Application 对 Contracts 的隔离、技术 DTO Adapter 到 Contracts 的单向依赖以及 Contracts 不反向导入 Core；
+
+开发分支的原 Core `scalar_codec` 依赖已按设计迁出，需以实际 import-linter 和调用方检查确认不存在隐藏反向引用。
+
+公共 API 的名称、参数、异常与返回语义以本设计约定为准；不依赖已经废弃的接口或未定义的隐式回退行为。若存在跨版本兼容要求，应由明确的版本契约规定，而不是在公共库中无期限维护等价接口。
 
 #### 5.5.1.4 API 契约验证
 
@@ -1990,7 +2036,6 @@ Core 仅作为所依赖宿主进程的 Python 包进入其镜像与进程地址�
 ## 6.2 配置、资源和故障域
 
 Core 不持有独立业务配置；协议 Session 与 Native I/O 的资源故障域限制在其拥有者和宿主进程，线程、协程、回调及日志出口由宿主统一管理。单独模块测试以独立 pytest 进程替代宿主资源所有者，访问协议真实对端并在测试结束时关闭资源。
-
 
 Core 是**随宿主 Python 镜像一起部署的进程内依赖库**，不生成独立 Docker Compose Service、配置数据库或常驻守护进程。
 
@@ -2039,7 +2084,7 @@ Core 是进程内 Python 公共库，不提供入站 gRPC；公开 API 的边界
 | API 类别 | 典型入口 | 必需输入 | 成功/失败与资源边界 |
 |---|---|---|---|
 | 类型化配置/共享领域 | `build_runtime_domain` | 正式 RuntimeConfig DTO 及关联领域对象 | 返回不可变视图/稳定错误，纯函数，不写数据库、不决定 Reload |
-| 语义身份 | `point_table_identity`、`device_config_identity` | RuntimePointTable/RuntimeDevice | 确定性内容身份，与全局 config_hash 不混同 |
+| 语义身份 | `point_table_identity`、`device_config_identity` | RuntimePointTable/RuntimeDevice | 确定性内容身份，与全局 `config_hash` 不混同 |
 | 工业通信 | `ADSDriver`、`ModbusDriver`、`IEC104Driver` | Protocol/Endpoint/PointTable/超时 | 明确声明能力，返回协议证据或 UNKNOWN，可显式 close |
 | 线程池 | `configure_default_thread_pool` | 正整数 max_workers/事件循环 | 同配置幂等、冲突明确拒绝、宿主/测试 Fixture 负责关闭 |
 | Watchdog | `WatchdogUseCase` | health/connect/close 与超时及退避 | 最少两次连续健康失败才尝试恢复，不重放 UNKNOWN |
@@ -2047,7 +2092,6 @@ Core 是进程内 Python 公共库，不提供入站 gRPC；公开 API 的边界
 | 诊断 | `Diagnostic` 只读接口 | 授权端点/次数/时限 | 返回有证据的状态，无法证明时 UNKNOWN，不写设备 |
 
 Core 不提供单文件 YAML 读写、通用文件差异 API 或旧接口兼容导出；任何公开 API 删除或调整必须同步校验生产调用方、导入、测试与配置，不保留过时兼容入口。
-
 
 <p class="table-caption">表 7-2 Core 与 Common 统一 RPC 的责任边界</p>
 
@@ -2057,9 +2101,6 @@ Core 不提供单文件 YAML 读写、通用文件差异 API 或旧接口兼容�
 | Common 九项 RPC | 各具体业务 Service | `GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`、`Watch` |
 | GetServiceRuntimeConfig | Configuration Service | 强类型 DTO 与同事务全局 `config_hash` |
 | Core 技术支撑 | 按需共享校验/映射/状态辅助 | 不替业务 Service 注册 RPC、不修改数据库、不做业务重载裁决 |
-
-
-
 
 ## 7.2 专用接口契约
 
@@ -2087,7 +2128,7 @@ Core 不提供单文件 YAML 读写、通用文件差异 API 或旧接口兼容�
 | Modbus TCP | **pymodbus**，`pymodbus.client.AsyncModbusTcpClient` | `pymodbus = "^3.6"` | FC01～04 读、FC05/06/16 写、TCP Client/原生异常 | 自研 Modbus TCP 帧协议栈、生产中多库切换 |
 | IEC 60870-5-104 | **hat-drivers**，`hat.drivers.iec104` | `hat-drivers = "^0.10.10"` | 基于 asyncio 的主站 Connection、ASDU 收发和事务协调 | 改用 `c104`、其他独立协议栈或自研完整链路 |
 
-上表约束来自当前仓库 `pyproject.toml`；实际安装版本须读取锁文件和部署镜像，并以相应 API/兼容测试确认，**不因网上最新版发布就自动升级**。本表固定的是第三方协议栈，不冻结项目对其上层适配器的内部接口。更换库属于架构变更，须先批准设计、全量调用方/配置/测试一致性变更。
+依赖声明须满足上表约束；实际安装版本须读取锁文件和部署镜像，并以相应 API/兼容测试确认，**不因网上最新版发布就自动升级**。本表固定的是第三方协议栈，不冻结项目对其上层适配器的内部接口。更换库属于架构变更，须先批准设计、全量调用方/配置/测试一致性变更。
 
 <p class="table-caption">表 8-2 底层接口封装、读写路径及独立验收</p>
 
@@ -2095,16 +2136,19 @@ Core 不提供单文件 YAML 读写、通用文件差异 API 或旧接口兼容�
 |---|---|---|---|
 | pyads | Core ADSDriver 包装 Connection 的地址/Symbol 读写；原生 Sum 分块逐点结果；Notification 由原生回调入有界队列 | 单 PLC Session 串行原生阻塞 I/O，经宿主或测试进程有界线程池运行；取消不等于底层 I/O 取消 | 纯规划/编解码独立单测；真实 TwinCAT 或经证明兼容的 ADS 对端验证协议读写和通知 |
 | pymodbus | Core ModbusDriver 包装 `AsyncModbusTcpClient`；按 Unit/区域/跨度编译请求；读/写结果及异常码标准化 | 单连接异步客户端调用必须串行化；本地读计划可缓存，但不得共享跨会话原生对象 | 用**独立启动的 pymodbus Server**验证 FC01～06/16，另用纯函数测试规划、非法功能码和边界 |
-| hat-drivers | Core IEC104Driver 包装 `hat.drivers.iec104` Connection；(CA,IOA,Type,COT) 关联请求/响应；控制确认阶段原样保留 | asyncio 接收循环与地址锁归 Session；STARTDT 完成才 Ready；所有 Future/Listener 可取消和显式关闭 | 用与生产库**独立实现的 IEC104 对端协议栈**验证 C_RD、监听、召唤和控制；同库 mock 仅验算法，不算互操作 |
+| hat-drivers | Core IEC104Driver 包装 `hat.drivers.iec104` Connection；(CA,IOA,Type,COT) 关联请求/响应；控制确认阶段原样保留 | asyncio 接收循环与地址锁归 Session；STARTDT 完成才 Ready；所有 Future/Listener 可取消和显式关闭 | 用与生产库**独立实现的 IEC104 对端协议栈**验证 `C_RD`、监听、召唤和控制；同库 mock 仅验算法，不算互操作 |
 
-**库版本与兼容门禁：**三库实际安装版本必须记录在测试报告；API 改动通过显式适配器修改与独立互操作用例验收，不允许运行期反射或导入失败时静默回退另一库。Core 可在 pytest 直接创建 Driver，不需要 Collector/Gateway 先启动；真实协议能力需要对应独立对端运行，未具备则标 `BLOCKED` 或 `NOT_RUN`。
+**库版本与兼容门禁：**三库实际安装版本必须记录在测试报告；API 改动通过显式适配器修改与独立互操作用例验收，不允许运行期反射或导入失败时静默回退另一库。
 
-
-
+Core 可在 pytest 直接创建 Driver，不需要 Collector/Gateway 先启动；真实协议能力需要对应独立对端运行，未具备则标 `BLOCKED` 或 `NOT_RUN`。
 
 ### 8.1.1 设计范围与公共通信契约
 
-Core 为 ADS、Modbus TCP、IEC 60870-5-104（以下简称 IEC104）提供**工业协议客户端**能力。每个 Driver 独占其协议 Session，对外通过 `ProtocolPort` 暴露操作。Core 管理协议寻址、报文编解码、协议确认、连接及通信资源；采集周期、控制授权、命令幂等、业务重试、设备调度和数据发布由调用模块负责。本章不规定任何服务专属配置文件结构。
+Core 为 ADS、Modbus TCP、IEC 60870-5-104（以下简称 IEC104）提供**工业协议客户端**能力。
+
+每个 Driver 独占其协议 Session，对外通过 `ProtocolPort` 暴露操作。Core 管理协议寻址、报文编解码、协议确认、连接及通信资源；
+
+采集周期、控制授权、命令幂等、业务重试、设备调度和数据发布由调用模块负责。本章不规定任何服务专属配置文件结构。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2121,6 +2165,7 @@ flowchart TD
  S2 --> E2[("Modbus Server")]
  S3 --> E3[("IEC104 从站")]
 ```
+
 <p class="figure-caption">图 8-1 工业协议通信组件关系</p>
 
 <p class="table-caption">表 8-3 统一协议接口与能力声明</p>
@@ -2138,9 +2183,15 @@ flowchart TD
 | `interrogate()` / `INTERROGATE` | 显式站/组/计数器召唤 | 不支持 | 不支持 | 支持 |
 | `update_point_table()` | 在当前就绪 Session 上增量校验完整点表，原子切换寻址缓存并返回结构化结果 | 目标统一契约 | 目标统一契约 | 目标统一契约 |
 
-**契约规则：**`capabilities()` 是真实能力声明；不支持的操作抛 `ProtocolCapabilityError`，不得以轮询、缓存读取或单点循环伪装协议能力。`ProtocolRegistry` 只注册 Driver 工厂，创建不隐式连接。空批量读取、批量写入的特定行为按各 Driver 的声明与实现限定。
+**契约规则：**`capabilities()` 是真实能力声明；不支持的操作抛 `ProtocolCapabilityError`，不得以轮询、缓存读取或单点循环伪装协议能力。
 
-**控制写入选择：**一条命令仅涉及一个逻辑测点时，调用 `write_one()`；同一受理批次包含多个测点、目标 Driver 明确声明 `WRITE_MANY` 且批量操作满足协议限制时，调用 `write_many()`；否则由 Commander 在业务层按单设备顺序执行多次 `write_one()`，不把这种循环伪称为 Driver 原生 `WRITE_MANY`。Modbus FC16 的多寄存器数据仍是**一个逻辑测点**，不等于跨点批量写。不得合并不同控制请求来改变授权、失效时间、审计与 `UNKNOWN` 语义。
+`ProtocolRegistry` 只注册 Driver 工厂，创建不隐式连接。空批量读取、批量写入的特定行为按各 Driver 的声明与实现限定。
+
+**控制写入选择：**一条命令仅涉及一个逻辑测点时，调用 `write_one()`；同一受理批次包含多个测点、目标 Driver 明确声明 `WRITE_MANY` 且批量操作满足协议限制时，调用 `write_many()`；
+
+否则由 Commander 在业务层按单设备顺序执行多次 `write_one()`，不把这种循环伪称为 Driver 原生 `WRITE_MANY`。
+
+Modbus FC16 的多寄存器数据仍是**一个逻辑测点**，不等于跨点批量写。不得合并不同控制请求来改变授权、失效时间、审计与 `UNKNOWN` 语义。
 
 #### 8.1.1.1 输入输出及时间质量
 
@@ -2151,9 +2202,21 @@ flowchart TD
 - `write_one()` / `write_many()` 的单点结果取 `CONFIRMED_SUCCESS`、`CONFIRMED_FAILURE`、`UNKNOWN`。成功仅表示规定的**协议确认条件**满足，不表示机械或电气设备已物理到位。底层写入可能已提交但未收到可靠确认时必须保留 `UNKNOWN`，不能盲目重试。
 - `validate_read_many_results()` 约束批量结果数量及逐位 `point_id` 对齐，包括重复点；返回样本不得因解码质量差而静默删点。
 
-**原生订阅与批量回调契约：**`read_many()` 是主动批读，`subscribe()` 是向设备注册原生通知，`listen()` 是本地被动接收上送，三者不得因回调都返回 `tuple[ProtocolSample, ...]` 就合并为同一种触发机制。每次原生 Notification/Listener 回调返回该次通知可解出的测点集合；多个通知块可能独立到达，Core 不等待完整点表、不跨事件缓存凑批，也不维护 Collector 下游定时发布器。批次大小可以是 1 或多点，协议原生分块行为必须原样向宿主暴露。宿主负责按 Task 周期或原生事件将样本交给 Contracts 批量信封，Core 不管理 NATS 业务消息。
+**原生订阅与批量回调契约：**`read_many()` 是主动批读，`subscribe()` 是向设备注册原生通知，`listen()` 是本地被动接收上送，三者不得因回调都返回 `tuple[ProtocolSample, ...]` 就合并为同一种触发机制。
 
-**ADS Notification 触发模式：**原生通知支持 `cyclic` 与 `on_change`，默认 `cyclic`。这是同一 `SUBSCRIBE` 协议能力下的**原生触发选项**，不是新增 `ProtocolCapability` 或独立 Collector 业务采集模式。`cyclic` 采用 PLC 原生周期通知；`on_change` 必须采用 PLC/ADS 原生变化通知。开发分支已在 `ADSSubscription` 注册及热更新路径分别复用原生 `ADSTRANS_SERVERCYCLE/ADSTRANS_SERVERONCHA`，构造时必须显式传入经 Core 配置验证的触发模式，不提供隐式兼容默认参数；**尚未在实际 PLC 环境证明通知精度、原生回调时序与设备支持程度**。特别注意订阅单位是一个原生通知**数据块**：块内任一字节发生变化可能触发整个块的重新上送，不能宣称为每个测点独立变化事件。无设备原生通知时 Core 不生成填充批次。通知可能丢失、合并或被 PLC 限速，不能把 `cycle_time` 等同于可靠的收件/派发周期。
+每次原生 Notification/Listener 回调返回该次通知可解出的测点集合；多个通知块可能独立到达，Core 不等待完整点表、不跨事件缓存凑批，也不维护 Collector 下游定时发布器。
+
+批次大小可以是 1 或多点，协议原生分块行为必须原样向宿主暴露。宿主负责按 Task 周期或原生事件将样本交给 Contracts 批量信封，Core 不管理 NATS 业务消息。
+
+**ADS Notification 触发模式：**原生通知支持 `cyclic` 与 `on_change`，默认 `cyclic`。
+
+这是同一 `SUBSCRIBE` 协议能力下的**原生触发选项**，不是新增 `ProtocolCapability` 或独立 Collector 业务采集模式。
+
+`cyclic` 采用 PLC 原生周期通知；`on_change` 必须采用 PLC/ADS 原生变化通知。开发分支已在 `ADSSubscription` 注册及热更新路径分别复用原生 `ADSTRANS_SERVERCYCLE/ADSTRANS_SERVERONCHA`，构造时必须显式传入经 Core 配置验证的触发模式，不提供隐式兼容默认参数；
+
+**尚未在实际 PLC 环境证明通知精度、原生回调时序与设备支持程度**。特别注意订阅单位是一个原生通知**数据块**：块内任一字节发生变化可能触发整个块的重新上送，不能宣称为每个测点独立变化事件。
+
+无设备原生通知时 Core 不生成填充批次。通知可能丢失、合并或被 PLC 限速，不能把 `cycle_time` 等同于可靠的收件/派发周期。
 
 #### 8.1.1.2 Session 生命周期与并发边界
 
@@ -2170,9 +2233,16 @@ stateDiagram-v2
  Closing --> Faulted: 资源仍不确定
  Faulted --> Disconnected: 明确清理成功
 ```
+
 <p class="figure-caption">图 8-2 协议连接与资源收敛的概念状态</p>
 
-该图仅描述 Driver 的连接与资源状态，`Disconnected` 不是对象销毁或 UML 终止状态；Driver 可以重新 `connect()`，但已关闭的 Session 不得重新打开。该图为公共资源语义，不要求各 Driver 内部采用完全相同的状态字段。一个 Driver 只持有一个当前 Session；底层 I/O 的完成与调用方协程取消必须分别判定。关闭前收敛在途操作和推送句柄；若不能证明底层资源已释放，不得将其误标为可复用。`health()` 不执行自动重连或业务重试；恢复策略由调用方决定。
+该图仅描述 Driver 的连接与资源状态，`Disconnected` 不是对象销毁或 UML 终止状态；Driver 可以重新 `connect()`，但已关闭的 Session 不得重新打开。
+
+该图为公共资源语义，不要求各 Driver 内部采用完全相同的状态字段。一个 Driver 只持有一个当前 Session；
+
+底层 I/O 的完成与调用方协程取消必须分别判定。关闭前收敛在途操作和推送句柄；若不能证明底层资源已释放，不得将其误标为可复用。
+
+`health()` 不执行自动重连或业务重试；恢复策略由调用方决定。
 
 #### 8.1.1.3 Driver、Session、Connection 资源模型
 
@@ -2195,6 +2265,7 @@ flowchart TD
     Driver --> Handle["Subscription / Listener Handle"]
     Handle -.-> Session
 ```
+
 <p class="figure-caption">图 8-3 Driver、Session、Connection 与缓存资源所有权</p>
 
 ```mermaid
@@ -2202,41 +2273,48 @@ flowchart TD
 sequenceDiagram
     participant Host as "宿主模块"
     participant Driver as "Protocol Driver"
-    participant Session as "Protocol Session"
+    participant Session as "Protocol<br/>Session"
     participant Native as "原生 Connection"
     Host->>Driver: connect()
-    Driver->>Session: 创建单次使用的 Session
+    Driver->>Session: 创建单次使用的<br/>Session
     Session->>Native: open / TCP connect
     Native-->>Session: 连接成功
     Session-->>Driver: 协议会话就绪
-    Note over Driver,Native: ADS 还须 PLC RUN；IEC104 还须 STARTDT
-    Driver->>Driver: 首次内部点表初始化（后续重连不重复）
-    Note over Driver: 编译、在线验证、切换寻址缓存
-    Driver-->>Host: Connection + PointTable Ready
+    Note over Driver,Native: ADS 还须 PLC RUN；<br/>IEC104 还须<br/>STARTDT
+    Driver->>Driver: 首次内部点表初始化<br/>（后续重连不重复）
+    Note over Driver: 编译、在线验证、<br/>切换寻址缓存
+    Driver-->>Host: Connection +<br/>PointTable Ready
     Host->>Driver: close()
-    Driver->>Session: 停止新 I/O，回收句柄及在途操作
-    Session->>Native: close / async_close
+    Driver->>Session: 停止新 I/O，回收句<br/>柄及在途操作
+    Session->>Native: close /<br/>async_close
     Native-->>Session: 原生资源已收敛
     Session-->>Driver: 安全释放
     Driver-->>Host: close 完成
 ```
+
 <p class="figure-caption">图 8-4 协议连接建立与安全关闭时序</p>
 
-通用状态转换见图 8-2。只有原生连接、活动任务和句柄资源的关闭已确认，才能从 `Closing` 转为 `Disconnected`；清理结果不确定必须处于不可复用状态。`close()` 与 `connect()` 不可在同一 Driver 上无序交错；宿主在 Watchdog 外另行触发重连时，须使用同一生命周期锁。Driver 的状态枚举是外部契约；Modbus 目前以 Session 是否打开表达可用性，不强制引入 ADS/IEC104 相同的内部状态字段。
+通用状态转换见图 8-2。只有原生连接、活动任务和句柄资源的关闭已确认，才能从 `Closing` 转为 `Disconnected`；
+
+清理结果不确定必须处于不可复用状态。`close()` 与 `connect()` 不可在同一 Driver 上无序交错；宿主在 Watchdog 外另行触发重连时，须使用同一生命周期锁。
+
+Driver 的状态枚举是外部契约；Modbus 目前以 Session 是否打开表达可用性，不强制引入 ADS/IEC104 相同的内部状态字段。
 
 #### 8.1.1.4 单次操作、并发、整体 Deadline 与推送生命周期
 
-一次性读写接口不设计业务级 `cancel()`，正常终止条件为响应完成或整体 Deadline 到期；但任务关闭或 `asyncio.timeout()` 仍可能触发底层协程取消，Session 必须继续负责原生事务的收敛。ADS、Modbus、IEC104 分别采用各自的锁和协议并发能力；统一抽象不承诺原生 I/O 可立即中止。
+一次性读写接口不设计业务级 `cancel()`，正常终止条件为响应完成或整体 Deadline 到期；但任务关闭或 `asyncio.timeout()` 仍可能触发底层协程取消，Session 必须继续负责原生事务的收敛。
+
+ADS、Modbus、IEC104 分别采用各自的锁和协议并发能力；统一抽象不承诺原生 I/O 可立即中止。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
     participant Caller as "调用方"
     participant Driver as "Driver / Codec"
-    participant Session as "Session / 并发门"
+    participant Session as "Session /<br/>并发门"
     participant Native as "原生 Connection"
-    Caller->>Driver: read_one / write_one（整体 Deadline）
-    Driver->>Driver: 查询当前映射快照并校验
+    Caller->>Driver: read_one /<br/>write_one（整体<br/>Deadline）
+    Driver->>Driver: 查询当前映射快照并<br/>校验
     Driver->>Session: 排队并执行协议事务
     Session->>Native: 发送原生请求
     alt 收到可信确认
@@ -2244,11 +2322,12 @@ sequenceDiagram
         Session-->>Driver: 完整响应
         Driver-->>Caller: 样本或写入确认
     else Deadline 到期或宿主任务终止
-        Note over Session,Native: 等待结束不等于原生 I/O 已停止
-        Session->>Session: 继续收敛事务，必要时隔离当前连接
-        Driver-->>Caller: 读取超时异常；写入按证据报告 UNKNOWN 或未发送失败
+        Note over Session,Native: 等待结束不等于原生<br/>I/O 已停止
+        Session->>Session: 继续收敛事务，<br/>必要时隔离当前连接
+        Driver-->>Caller: 读取超时异常；<br/>写入按证据报告<br/>UNKNOWN 或未发送失败
     end
 ```
+
 <p class="figure-caption">图 8-5 单次协议操作、整体时限与底层资源收敛</p>
 
 <p class="table-caption">表 8-4 通信操作 Deadline 与终止契约</p>
@@ -2298,7 +2377,7 @@ sequenceDiagram
 
 | 操作 | Session、Connection、推送句柄 | Driver 静态寻址缓存 | Modbus 读取计划 |
 |---|---|---|---|
-| `update_point_table()` | 保持现有连接；协调受影响的句柄 | 增量编译并原子替换 | 只失效受影响计划（目标设计） |
+| `update_point_table()` | 保持现有连接；协调受影响的句柄 | 增量编译并原子替换 | 只失效受影响计划 |
 | `close()` | 收敛在途 I/O，关闭 Session，注销/关闭推送句柄 | 保留；ADS 已解析地址标记为需在新 Session 中确认 | 保留 |
 | `connect()` | 新建一次性 Session，建立协议连接 | ADS 重新确认 Symbol 的实际地址；Modbus、IEC104 复用静态索引 | 复用 |
 | Driver 最终释放 | 必须已经安全释放所有 Session/句柄 | 全部释放 | 全部释放 |
@@ -2322,13 +2401,26 @@ flowchart TD
     I -->|是| B
     I -->|否，最终释放| J["释放 Driver 持有的全部缓存"]
 ```
+
 <p class="figure-caption">图 8-6 驱动缓存与 Session 生命周期（点表更新内部流程见图 8-7）</p>
 
-**边界约束：**① `close()` 不清空静态寻址索引，也不隐式调用 `update_point_table()`；② ADS 的旧 Symbol 解析地址不可在新 Session 未确认前直接用于 I/O；③ Modbus/IEC104 静态寻址映射允许跨 Session 复用；④ 旧 Session 的原生订阅句柄、Listener、Future 与在途 Task 都不是可跨连接复用的静态缓存；并发地址锁由 Driver 按地址持有，需随映射变更协调管理；⑤ Watchdog 只调用 `health/close/connect`，不调用 `update_point_table()`，不主动清缓存；⑥ Driver 最终释放须释放其所有缓存与派生资源。
+**边界约束：**① `close()` 不清空静态寻址索引，也不隐式调用 `update_point_table()`；② ADS 的旧 Symbol 解析地址不可在新 Session 未确认前直接用于 I/O；
+
+③ Modbus/IEC104 静态寻址映射允许跨 Session 复用；④ 旧 Session 的原生订阅句柄、Listener、Future 与在途 Task 都不是可跨连接复用的静态缓存；
+
+并发地址锁由 Driver 按地址持有，需随映射变更协调管理；⑤ Watchdog 只调用 `health/close/connect`，不调用 `update_point_table()`，不主动清缓存；⑥ Driver 最终释放须释放其所有缓存与派生资源。
 
 #### 8.1.1.6 `update_point_table()`：增量在线验证与整份生效
 
-**对外契约：**宿主提交**完整 PointTable**，不提供单点更新接口。更新操作要求当前底层 Connection/Session 已 Ready；首次 `connect()` 在建链完成后执行**内部初始点表装配与验证**，使首次返回 Ready 必须满足 ConnectionReady 与 PointTableReady；内部可复用 `update_point_table()` 的校验/编译实现，但不得通过对外更新接口引入重复生命周期。**同一 Driver 后续重连**沿用已生效 PointTable 和静态缓存，绝不再次调用公开的 `update_point_table()`；ADS 仅在 `connect()` 中重新确认 Session 相关 Symbol 地址。后续显式点表更新不因点表变化而 `close()` / 新建 Session。`update_point_table()` 必须为异步接口，以支持在线验证和整体 Deadline。
+**对外契约：**宿主提交**完整 PointTable**，不提供单点更新接口。更新操作要求当前底层 Connection/Session 已 Ready；
+
+首次 `connect()` 在建链完成后执行**内部初始点表装配与验证**，使首次返回 Ready 必须满足 ConnectionReady 与 PointTableReady；
+
+内部可复用 `update_point_table()` 的校验/编译实现，但不得通过对外更新接口引入重复生命周期。**同一 Driver 后续重连**沿用已生效 PointTable 和静态缓存，绝不再次调用公开的 `update_point_table()`；
+
+ADS 仅在 `connect()` 中重新确认 Session 相关 Symbol 地址。后续显式点表更新不因点表变化而 `close()` / 新建 Session。
+
+`update_point_table()` 必须为异步接口，以支持在线验证和整体 Deadline。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2345,7 +2437,14 @@ flowchart TD
     G -->|是| H["对变化的可验证点执行协议在线校验"]
     H --> I{"在线结果满足明确策略？"}
     I -->|否| W["返回 VERIFICATION_FAILED / TIMEOUT"]
-    I -->|是| J["协调受影响的在途请求与推送句柄"]
+```
+
+<p class="figure-caption">图 8-7 完整点表提交、差异验证与原子更新流程 · 差量判断与在线校验</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    I{"在线结果满足明确策略？"} -->|是| J["协调受影响的在途请求与推送句柄"]
     J --> J1["预备新增订阅资源并校验，可回滚"]
     J1 --> J2{"准备阶段成功？"}
     J2 -->|否| R["清理预备资源，保持旧映射；报告失败"]
@@ -2355,9 +2454,10 @@ flowchart TD
     M -->|是| S["SUCCESS，applied=true，运行正常"]
     M -->|否| P["APPLY_FAILED，applied=true，运行降级并报告残留"]
 ```
-<p class="figure-caption">图 8-7 完整点表提交、差异验证与原子更新流程</p>
 
-**目标公开接口与类型契约**（Python 3.12；用于实现和跨模块类型检查，不表示当前代码已具备）：
+<p class="figure-caption">图 8-8 完整点表提交、差异验证与原子更新流程 · 准备、切换与资源收束</p>
+
+**目标公开接口与类型契约**（Python 3.12；用于实现和跨模块类型检查，按接口输入输出核验）：
 
 ```python
 from dataclasses import dataclass
@@ -2418,9 +2518,17 @@ async def update_point_table(
 | `TIMEOUT` | 视提交点而定 | 实际代次 | 提交前超时不生效；提交后超时不得谎称未生效，填 `applied=true` 和残留资源，运行状态按实际标记 |
 | `APPLY_FAILED` | `false` 或 `true` | 实际代次 | 预备阶段失败且清理成功为 `false`；提交后失败为 `true`，不得静默回滚或覆盖当前版本 |
 
-**异常与超时约定：**合法调用中已识别的配置、在线验证、未就绪、执行超时及资源协调失败，以 `PointTableUpdateResult` 返回；程序错误、调用方传入非 `PointTable`、非法超时等按明确异常抛出。`timeout` 必须是有限正数，涵盖排队、验证、提交及资源协调，使用单一单调 Deadline。若到期发生在提交后，返回 `TIMEOUT` 且真实报告 `applied=true`；若清理仍未收敛则 `resource_state=FAULTED`，不接受新事务。外层协程被取消时必须保全已经发生的提交及资源所有权，由 Session 继续收敛并记录结果，不能默认当作未应用。
+**异常与超时约定：**合法调用中已识别的配置、在线验证、未就绪、执行超时及资源协调失败，以 `PointTableUpdateResult` 返回；
 
-**映射代次与全局 Hash 分离：**`PointTable` 的业务身份由 Configuration 正式对象与语义映射确定；`active_version` 仅为 Driver 当前会话内的映射代次。宿主从 Configuration 取得全局 `config_hash`，不得自建 `file_version` 历史模板机制，也不得将映射代次冒充全局 Hash。
+程序错误、调用方传入非 `PointTable`、非法超时等按明确异常抛出。`timeout` 必须是有限正数，涵盖排队、验证、提交及资源协调，使用单一单调 Deadline。
+
+若到期发生在提交后，返回 `TIMEOUT` 且真实报告 `applied=true`；若清理仍未收敛则 `resource_state=FAULTED`，不接受新事务。
+
+外层协程被取消时必须保全已经发生的提交及资源所有权，由 Session 继续收敛并记录结果，不能默认当作未应用。
+
+**映射代次与全局 Hash 分离：**`PointTable` 的业务身份由 Configuration 正式对象与语义映射确定；
+
+`active_version` 仅为 Driver 当前会话内的映射代次。宿主从 Configuration 取得全局 `config_hash`，不得自建 `file_version` 历史模板机制，也不得将映射代次冒充全局 Hash。
 
 <p class="table-caption">表 8-10 各协议点表增量在线验证策略</p>
 
@@ -2432,7 +2540,11 @@ async def update_point_table(
 
 **更新反馈：**以表 8-8、表 8-9 为唯一契约。在线不可验证的写入专用点须写入 `unverified_points`，不得为了校验发送控制写入；在线无响应不能直接归类为地址无效。
 
-**原子性边界：**一次请求获取一份映射代次快照；旧请求按旧代次完成或失败，新请求只看到新代次。提交点是内存映射与读取计划索引的**一次原子引用替换**，不能出现混合版本。点表更新同一 Driver 串行执行，并与 `close()`、Watchdog 重连共用生命周期互斥；旧代次在途 I/O 有明确完成/隔离策略。整体 Deadline 涵盖差异计算、在线检验和资源协调；到期不得放弃原生未收敛任务。
+**原子性边界：**一次请求获取一份映射代次快照；旧请求按旧代次完成或失败，新请求只看到新代次。提交点是内存映射与读取计划索引的**一次原子引用替换**，不能出现混合版本。
+
+点表更新同一 Driver 串行执行，并与 `close()`、Watchdog 重连共用生命周期互斥；旧代次在途 I/O 有明确完成/隔离策略。
+
+整体 Deadline 涵盖差异计算、在线检验和资源协调；到期不得放弃原生未收敛任务。
 
 **ADS Notification 与 IEC104 Listener 更新事务：**
 
@@ -2446,7 +2558,11 @@ async def update_point_table(
 
 #### 8.1.1.7 工业协议配置与 PointTable 数据契约
 
-工业协议的运行参数由 Configuration 当前设备实例 `inst_device`、协议扩展 `inst_dev_ext_ads/modbus/iec104` 与协议测点扩展 `pt_point_ext_*`、点表成员共同提供。下表保留协议 Driver 的完整能力与校验要求，未在当前 SQLite Schema/RuntimeConfig 暴露的可调参数属于设计—配置 GAP，必须先补齐正式配置契约，不能另造隐式参数来源。网络端点来自实例 IP/port，现场授权秘密来自受控环境或独立授权通道。
+工业协议的运行参数由 Configuration 当前设备实例 `inst_device`、协议扩展 `inst_dev_ext_ads/modbus/iec104` 与协议测点扩展 `pt_point_ext_*`、点表成员共同提供。
+
+下表保留协议 Driver 的完整能力与校验要求，未在当前 SQLite Schema/RuntimeConfig 暴露的可调参数属于设计—配置 GAP，必须先补齐正式配置契约，不能另造隐式参数来源。
+
+网络端点来自实例 IP/port，现场授权秘密来自受控环境或独立授权通道。
 
 <p class="table-caption">表 8-11 工业协议模板字段及校验归属</p>
 
@@ -2456,27 +2572,35 @@ async def update_point_table(
 | Modbus TCP | `mode`、`slave_id`、`timeout`、`word_order`、`health_point_id` | `register_type`、`address`、`count`、`slave_id` | TCP 模式、地址区间、字序、可读健康点、寄存器跨度 |
 | IEC104 | `k`、`w`、`t0`～`t3`、`read_timeout`、`command_timeout`、`interrogation_timeout`、`timezone`、`health_point` | `ca`、`ioa`、`type/type_id`、可选 `command_mode`、`confirmation` | 窗口/超时、类型与读写权限、CA/IOA 唯一性 |
 
-**协议参数实施边界：**ADS Notification、Modbus 读计划和 IEC104 Listener 容量参数须先逐项核查当前 SQLite 扩展表、RuntimeConfig DTO 与 Driver 实际参数；字段若不存在应列为契约缺口，不能凭历史设计推断已经实现。协议特定地址、窗口、订阅句柄和可写权限仍由 Adapter 校验。详细默认值及参数合法域作为技术设计目标保留，不能声称当前数据库已具备所有字段。
+**协议参数实施边界：**ADS Notification、Modbus 读计划和 IEC104 Listener 容量参数须先逐项核查当前 SQLite 扩展表、RuntimeConfig DTO 与 Driver 实际参数；
+
+字段若不存在应列为契约缺口，不能凭历史设计推断已经实现。协议特定地址、窗口、订阅句柄和可写权限仍由 Adapter 校验。详细默认值及参数合法域作为技术设计目标保留，不能声称当前数据库已具备所有字段。
 
 <p class="table-caption">表 8-12 现行配置与协议参数映射</p>
 
 | 受控资源 | 字段范围 | Driver 使用条件 |
 |---|---|---|
-| `inst_device` | 设备 IP、port、protocol、model_id | 设备连接和单设备实例身份 |
+| `inst_device` | 设备 IP、port、protocol、`model_id` | 设备连接和单设备实例身份 |
 | `inst_dev_ext_ads` | AMS Net ID、Twincat 版本、通知周期等 | ADS 路由和通知资源 |
-| `inst_dev_ext_modbus` | slave_id、字序、读取合并/计划缓存参数 | 寄存器解码、批量分组及缓存 |
+| `inst_dev_ext_modbus` | `slave_id`、字序、读取合并/计划缓存参数 | 寄存器解码、批量分组及缓存 |
 | `inst_dev_ext_iec104` | k/w、t0～t3 及其他会话参数 | IEC104 会话窗口与计时器 |
 | `pt_point_ext_*` | 协议测点地址及专有能力 | 点位读写、类型与数据质量验证 |
 
+**配置契约落地与兼容策略：**协议参数表 8-15、10-17、10-20 是技术参数合法域、允许默认值和协议边界的依据；
 
+加载时严格按 Configuration Service 明确装配的设备实例/型号/协议参数关系与公开 DTO 合成；只对合同允许省略的技术选项应用表中默认值，并在实例化 Driver **之前**验证类型、范围和协议能力。
 
+新字段必须同步纳入 Configuration 正式源表/只读 View、类型化 DTO、Driver 装配校验、文档及验收用例；
 
+任一层缺失或配置被静默忽略均不算完成。不得引入第二套业务配置来源。缺失可选字段时按参数总表采用默认值，不得用固定代码常量覆盖用户显式配置。
 
-**配置契约落地与兼容策略：**协议参数表 8-15、10-17、10-20 是技术参数合法域、允许默认值和协议边界的依据；加载时严格按 Configuration Service 明确装配的设备实例/型号/协议参数关系与公开 DTO 合成；只对合同允许省略的技术选项应用表中默认值，并在实例化 Driver **之前**验证类型、范围和协议能力。新字段必须同步纳入 Configuration 正式源表/只读 View、类型化 DTO、Driver 装配校验、文档及验收用例；任一层缺失或配置被静默忽略均不算完成。不得引入第二套业务配置来源。缺失可选字段时按参数总表采用默认值，不得用固定代码常量覆盖用户显式配置。连接参数变更仅在新的 Session 上应用；计划容量与合并策略修改须安全失效相关读取计划；通知队列与周期配置变更需通过新句柄或安全重建才能生效。`read_merge_max_gap` 等目标新增字段在解析器未实现前不得宣称支持。单次操作 `timeout` 与设备 `protocol_options.timeout` 是两类独立时限。
+连接参数变更仅在新的 Session 上应用；计划容量与合并策略修改须安全失效相关读取计划；通知队列与周期配置变更需通过新句柄或安全重建才能生效。
+
+`read_merge_max_gap` 等目标新增字段在解析器未实现前不得宣称支持。单次操作 `timeout` 与设备 `protocol_options.timeout` 是两类独立时限。
 
 #### 8.1.1.8 参数开放性与边界分类
 
-本章出现的数值分为三类，**不得把某个现场或当前实现中的数值固定成通用算法规则**：
+本章出现的数值分为三类，**不得把特定工况的数值固定成通用算法规则**：
 
 <p class="table-caption">表 8-13 通信参数分类与适用原则</p>
 
@@ -2486,7 +2610,9 @@ async def update_point_table(
 | 运行可调参数 | Modbus `read_merge_max_gap`、`read_plan_cache_size`；ADS `max_subs_per_sum`、`max_block_bytes`、`notification_queue_capacity`；IEC104 `listener_queue_capacity`；超时和通知周期 | 由宿主配置或操作参数传入，校验类型和范围，提供明确出厂默认值；修改须同步失效依赖的计划/句柄 |
 | 验收条件 | 正常批读输入规模、故障注入时点、性能基准负载 | 为测试输入或设计目标，不当作所有部署的运行硬限制 |
 
-协议栈不支持的上限、配置值不满足各项的合法条件或超过报文可表达范围时，应在装配或更新阶段拒绝；不得静默修剪为硬编码数值。可配置项必须在正式协议参数模型、Configuration 当前结构化资源及 Driver 装配契约中一致定义，写清默认值、合法范围、变更生效时机和可观测错误。**本文给出的默认值均属推荐初始值，除明示协议限制外均允许按现场调整。**
+协议栈不支持的上限、配置值不满足各项的合法条件或超过报文可表达范围时，应在装配或更新阶段拒绝；不得静默修剪为硬编码数值。可配置项必须在正式协议参数模型、Configuration 当前结构化资源及 Driver 装配契约中一致定义，写清默认值、合法范围、变更生效时机和可观测错误。
+
+**本文给出的默认值均属推荐初始值，除明示协议限制外均允许按现场调整。**
 
 <p class="table-caption">表 8-14 协议参数定义唯一来源</p>
 
@@ -2496,15 +2622,29 @@ async def update_point_table(
 | Modbus TCP | 表 8-17 | 连接、寻址、读请求合并、LRU 读取计划 |
 | IEC104 | 表 8-20 | 会话窗口、定时器、读取、控制、召唤及监听队列 |
 
-**引用规则：**上述三张协议表是运行参数及出厂默认值的唯一规范来源。下文只引用对应参数名和表号，算法示例中的数值属于一次示例输入，不得视为第二份默认配置。配置运行参数与 Configuration 协议扩展、PointTable 和 Driver 参数传递关系一一对应；`endpoint.host/port`、进程级 AMS 身份及逐次调用 `timeout` 分别由设备/宿主、AMS 本地配置及接口调用提供，不得混入设备协议选项。变更协议连接参数通常在新 Session 生效；分组与缓存参数在下一次新计划或受控重建时生效，绝不隐式重启正在工作的 Session。
+**引用规则：**上述三张协议表是运行参数及出厂默认值的唯一规范来源。下文只引用对应参数名和表号，算法示例中的数值属于一次示例输入，不得视为第二份默认配置。
+
+配置运行参数与 Configuration 协议扩展、PointTable 和 Driver 参数传递关系一一对应；`endpoint.host/port`、进程级 AMS 身份及逐次调用 `timeout` 分别由设备/宿主、AMS 本地配置及接口调用提供，不得混入设备协议选项。
+
+变更协议连接参数通常在新 Session 生效；分组与缓存参数在下一次新计划或受控重建时生效，绝不隐式重启正在工作的 Session。
 
 ### 8.1.2 ADS 协议通信
 
-**固定二次开发实现：**使用 `pyads`（`pyads.Connection`、AMS/ADS 原生 API），读取以 `read_by_name` 或索引组/偏移的原生请求为基础，批量读写使用 ADS Sum Command 分块；写入使用原生 ADS Write/Sum Write 并保留逐项失败和不确定结果；订阅使用 ADS Notification 原生句柄注册与注销。Core 封装协议地址、分块、类型转换和结果映射，不另写 ADS 网络栈；pyads 为阻塞接口，单 Session 使用受控执行线程和生命周期锁。参考第三方文档：[pyads](https://pyads.readthedocs.io/en/latest/)。
+**固定二次开发实现：**使用 `pyads`（`pyads.Connection`、AMS/ADS 原生 API），读取以 `read_by_name` 或索引组/偏移的原生请求为基础，批量读写使用 ADS Sum Command 分块；
+
+写入使用原生 ADS Write/Sum Write 并保留逐项失败和不确定结果；订阅使用 ADS Notification 原生句柄注册与注销。
+
+Core 封装协议地址、分块、类型转换和结果映射，不另写 ADS 网络栈；pyads 为阻塞接口，单 Session 使用受控执行线程和生命周期锁。
+
+参考第三方文档：[pyads](https://pyads.readthedocs.io/en/latest/)。
 
 #### 8.1.2.1 连接、AMS 身份与路由
 
-ADS Driver **固定使用 `pyads`** 及 AMS/ADS 路由，不另开发完整 ADS 协议栈。远端以 `host`、`target_net_id`、`target_port` 定位；`target_port` 为 PLC Runtime AMS 端口，默认 TwinCAT 2 使用 **801**、TwinCAT 3 使用 **851**，不是 ADS 路由器的 TCP 端口。`target_net_id` 为六段 AMS Net ID。Core 只解析连接参数，不自行选定设备所属的采集任务。
+ADS Driver **固定使用 `pyads`** 及 AMS/ADS 路由，不另开发完整 ADS 协议栈。远端以 `host`、`target_net_id`、`target_port` 定位；
+
+`target_port` 为 PLC Runtime AMS 端口，默认 TwinCAT 2 使用 **801**、TwinCAT 3 使用 **851**，不是 ADS 路由器的 TCP 端口。
+
+`target_net_id` 为六段 AMS Net ID。Core 只解析连接参数，不自行选定设备所属的采集任务。
 
 <p class="table-caption">表 8-15 ADS 可配置参数总表</p>
 
@@ -2529,9 +2669,21 @@ ADS Driver **固定使用 `pyads`** 及 AMS/ADS 路由，不另开发完整 ADS 
 | `ADSLocalConfig.request_timeout_ms`（进程级） | 宿主显式配置 | 正整数，毫秒 | 本机 AMS 请求超时；配置后优先级按本地 AMS 契约处理 |
 | `ADSLocalConfig.connect_timeout_ms` / `close_timeout_ms`（进程级） | 宿主显式配置 | 正整数，毫秒 | 进程级 AMS 生命周期操作超时 |
 
-**ADS 配置生效边界：**`notification_trigger` 与 `notification_interval_ms` 在冻结 Configuration 最新正式设计 的 `inst_dev_ext_ads` 中已具有受控源字段，装配时将毫秒周期显式换算为 Driver 所需的秒；取值与 `notification_trigger` 枚举必须通过正式 DTO 的 `protocol_parameters` 进入 Driver。`notification_queue_capacity` 属 Core ADSConfig 的有界技术资源参数，默认 1000 批，可由宿主显式注入合法值；不得假称它已在 `inst_dev_ext_ads` 定义独立列，若业务要求从 Configuration 管理该参数，应先同步调整源表、View、DTO 投影和调用方。不得从历史配置模板读取运行参数。新增 `on_change` 选项只有正式配置包含相应字段、Driver 确实应用且现场 PLC 支持时才算有效；原生性能、热变更、断链恢复和静态检查均需独立验收。端点和 `ADSLocalConfig` 是不同作用域的资源参数，不能混入设备协议选项。表中数值属于允许校验的技术参考初值，不是另一份业务默认配置源。
+**ADS 配置生效边界：**`notification_trigger` 与 `notification_interval_ms` 在冻结 Configuration 正式设计 的 `inst_dev_ext_ads` 中已具有受控源字段，装配时将毫秒周期显式换算为 Driver 所需的秒；
 
-进程级本地 AMS 初始化使用 `ADSLocalConfig(local_ams_net_id, local_ip, request_timeout_ms, ...)`，由宿主显式调用 `ADSDriver.initialize_local()`。同一进程重复初始化必须使用相同身份；关闭本地 AMS 端口前必须确认全部 ADS Session 及后台路由操作释放。Linux 下开启/关闭本地 AMS Port，并设置本地 AMS Net ID。不能在仍有 Session 或原生路由操作时强制关闭。
+取值与 `notification_trigger` 枚举必须通过正式 DTO 的 `protocol_parameters` 进入 Driver。
+
+`notification_queue_capacity` 属 Core ADSConfig 的有界技术资源参数，默认 1000 批，可由宿主显式注入合法值；
+
+不得假称它已在 `inst_dev_ext_ads` 定义独立列，若业务要求从 Configuration 管理该参数，应先同步调整源表、View、DTO 投影和调用方。
+
+不得从历史配置模板读取运行参数。新增 `on_change` 选项只有正式配置包含相应字段、Driver 确实应用且现场 PLC 支持时才算有效；
+
+原生性能、热变更、断链恢复和静态检查均需独立验收。端点和 `ADSLocalConfig` 是不同作用域的资源参数，不能混入设备协议选项。表中数值属于允许校验的技术参考初值，不是另一份业务默认配置源。
+
+进程级本地 AMS 初始化使用 `ADSLocalConfig(local_ams_net_id, local_ip, request_timeout_ms, ...)`，由宿主显式调用 `ADSDriver.initialize_local()`。
+
+同一进程重复初始化必须使用相同身份；关闭本地 AMS 端口前必须确认全部 ADS Session 及后台路由操作释放。Linux 下开启/关闭本地 AMS Port，并设置本地 AMS Net ID。不能在仍有 Session 或原生路由操作时强制关闭。
 
 **连接流程：**
 
@@ -2557,13 +2709,22 @@ flowchart TD
  X --> R["等待在途原生 I-O 收敛并清理"] --> Z([结束])
  Y --> Z
 ```
-<p class="figure-caption">图 8-8 ADS 连接与符号校验流程</p>
 
-地址通过 PLC Symbol 查询解析为 `IndexGroup`、`IndexOffset`；配置已指定地址时须与 Symbol 解析结果一致。初次建链底层协议 Ready 后完成**内部初始点表装配与验证**（复用相同校验机制，无需从 Watchdog 调用公开的 `update_point_table()`）；任一点必须验证而未验证通过，不能向调用方宣称整体 Ready。运行中点表热更新复用当前 Session，只增量在线解析受影响的 Symbol，不因点表变化而重连；旧 Session 因故重建时重新确认连接相关 Symbol 地址。图 8-8 中的“解析并核对”表示初次点表更新子过程，不表示热更新必须重新建链。
+<p class="figure-caption">图 8-9 ADS 连接与符号校验流程</p>
+
+地址通过 PLC Symbol 查询解析为 `IndexGroup`、`IndexOffset`；配置已指定地址时须与 Symbol 解析结果一致。
+
+初次建链底层协议 Ready 后完成**内部初始点表装配与验证**（复用相同校验机制，无需从 Watchdog 调用公开的 `update_point_table()`）；
+
+任一点必须验证而未验证通过，不能向调用方宣称整体 Ready。运行中点表热更新复用当前 Session，只增量在线解析受影响的 Symbol，不因点表变化而重连；
+
+旧 Session 因故重建时重新确认连接相关 Symbol 地址。图 8-9 中的“解析并核对”表示初次点表更新子过程，不表示热更新必须重新建链。
 
 #### 8.1.2.2 ADS 数据类型、单点和 Sum 读写
 
-地址映射使用 `ADSPoint`，包含点标识、Symbol、Index Group/Offset、字节长度与数据类型。Codec 支持 `BOOL`、`SINT/USINT`、`INT/UINT`、`DINT/UDINT`、`LINT/ULINT`、`REAL/LREAL` 和定长 `STRING`；数值按当前实现的小端结构解码，字符串使用 UTF-8 并按 NUL 截断。点表在连接时解析地址并预编译解码器，避免热路径反复解析类型。
+地址映射使用 `ADSPoint`，包含点标识、Symbol、Index Group/Offset、字节长度与数据类型。Codec 支持 `BOOL`、`SINT/USINT`、`INT/UINT`、`DINT/UDINT`、`LINT/ULINT`、`REAL/LREAL` 和定长 `STRING`；
+
+数值按小端结构解码，字符串使用 UTF-8 并按 NUL 截断。点表在连接时解析地址并预编译解码器，避免热路径反复解析类型。
 
 - **单点读：**使用 ADS Index Group/Offset 读目标字节。通信失败报告协议异常；读取成功但值解码失败时返回同一 `point_id` 的 `quality=BAD`、`value=None` 样本。
 - **Sum Read：**按 `max_subs_per_sum` 划分输入逻辑点，以 `ADSIGRP_SUMUP_READ` 一次提交子请求地址与长度，返回逐点错误码和数据区。单点协议错误或解码错误保留原位置并产生 `BAD` 样本；总响应长度不符为协议错误。返回次序严格与请求序列一致，允许重复点。
@@ -2581,28 +2742,39 @@ sequenceDiagram
  participant D as ADSDriver
  participant S as ADS Session
  participant P as PLC
- B->>D: subscribe(points, callback)
+ B->>D: subscribe(points,<br/>callback)
  D-->>B: SubscriptionHandle
  B->>D: handle.start()
- D->>S: 注册各 Notification 区块
- S->>P: ADS AddDeviceNotification
- P-->>S: Notification Handle
+ D->>S: 注册各<br/>Notification 区块
+ S->>P: ADS<br/>AddDeviceNotification
+ P-->>S: Notification<br/>Handle
  loop PLC 周期通知
   P-->>S: Notification Block
-  S-->>D: 原生线程回调转交事件循环
-  D-->>B: callback(tuple[ProtocolSample,...])
+  S-->>D: 原生线程回调转交事<br/>件循环
+  D-->>B: callback(tuple[<br/>ProtocolSample,...])
  end
  B->>D: handle.stop()
- D->>S: 删除全部通知 Handle
- S->>P: ADS DeleteDeviceNotification
+ D->>S: 删除全部通知<br/>Handle
+ S->>P: ADS<br/>DeleteDeviceNotification
 ```
-<p class="figure-caption">图 8-9 ADS 原生通知注册与释放</p>
 
-接收侧采用容量由 `notification_queue_capacity` 配置的有界队列（默认值见表 8-15）；队列满时丢弃**最旧批次**后接收新批次，递增可读取的 `dropped_notifications` 计数并按指数阈值输出限频告警；业务回调异常递增 `callback_failures`，记录日志但不终止消费循环。此策略是 Driver 的通知缓冲实现语义，不应被误写为业务系统的数据可靠投递保证。原生回调仅在设备时间为**带有效时区的可转换 `datetime`** 时将其转换为 UTC 并标记 `timestamp_source=device`；无时间、无时区或设备时间转换非法时使用本地接收 UTC，标记 `local`，不能把无时区的设备时间强制解释成 UTC。注册取消后仍可能迟到成功，应由独立清理任务收敛；注销失败或结果不明时不能默认为已释放。
+<p class="figure-caption">图 8-10 ADS 原生通知注册与释放</p>
+
+接收侧采用容量由 `notification_queue_capacity` 配置的有界队列（默认值见表 8-15）；队列满时丢弃**最旧批次**后接收新批次，递增可读取的 `dropped_notifications` 计数并按指数阈值输出限频告警；
+
+业务回调异常递增 `callback_failures`，记录日志但不终止消费循环。此策略是 Driver 的通知缓冲实现语义，不应被误写为业务系统的数据可靠投递保证。
+
+原生回调仅在设备时间为**带有效时区的可转换 `datetime`** 时将其转换为 UTC 并标记 `timestamp_source=device`；
+
+无时间、无时区或设备时间转换非法时使用本地接收 UTC，标记 `local`，不能把无时区的设备时间强制解释成 UTC。注册取消后仍可能迟到成功，应由独立清理任务收敛；注销失败或结果不明时不能默认为已释放。
 
 #### 8.1.2.4 ADS 并发、故障与资源所有权
 
-每个 `_AdsSession` 统一串行执行阻塞 `pyads.Connection` 操作，阻塞调用进入宿主或测试 Fixture 创建并显式限定容量的专用 Executor。协程取消不意味着 ADS 原生调用立即停止，Session 必须持续持有资源并等待其收敛；关闭依次停止订阅、回收通知句柄和关闭物理 Session，无法安全关闭时进入故障状态。远程路由注册在后台线程执行时需保留任务所有权，不允许关闭本地 AMS 基础资源。`health()` 通过 PLC `read_state` 判断是否处于 `ADSSTATE_RUN`，不是仅判断本地 Socket。
+每个 `_AdsSession` 统一串行执行阻塞 `pyads.Connection` 操作，阻塞调用进入宿主或测试 Fixture 创建并显式限定容量的专用 Executor。
+
+协程取消不意味着 ADS 原生调用立即停止，Session 必须持续持有资源并等待其收敛；关闭依次停止订阅、回收通知句柄和关闭物理 Session，无法安全关闭时进入故障状态。
+
+远程路由注册在后台线程执行时需保留任务所有权，不允许关闭本地 AMS 基础资源。`health()` 通过 PLC `read_state` 判断是否处于 `ADSSTATE_RUN`，不是仅判断本地 Socket。
 
 #### 8.1.2.5 ADS Session 与 Sum/Notification 并发时序
 
@@ -2616,18 +2788,19 @@ sequenceDiagram
     participant Session as "_AdsSession"
     participant PLC as "ADS PLC"
     Caller->>Driver: write_many(writes)
-    Driver->>Driver: 各点编码，分块 <= max_subs_per_sum
+    Driver->>Driver: 各点编码，分块 <=<br/>max_subs_per_sum
     loop 每个已准备的 Sum Write 子块
-        Driver->>Session: execute(read_write, SUMUP_WRITE)
+        Driver->>Session: execute(read_write<br/>, SUMUP_WRITE)
         Session->>Session: 获取 _gate
         Session->>PLC: 原生 Sum Write
         PLC-->>Session: 每个子请求的错误码
         Session-->>Driver: 原始应答
-        Driver->>Driver: 逐点生成独立 WriteOutcome
+        Driver->>Driver: 逐点生成独立<br/>WriteOutcome
     end
-    Driver-->>Caller: 与原请求逐点对应的结果
+    Driver-->>Caller: 与原请求逐点对应的<br/>结果
 ```
-<p class="figure-caption">图 8-10 ADS Sum Write 分块执行与逐点结果</p>
+
+<p class="figure-caption">图 8-11 ADS Sum Write 分块执行与逐点结果</p>
 
 `SubscriptionHandle.start()` 在 Session 内串行注册各 Notification 块，后台原生回调通过 `call_soon_threadsafe` 投递事件循环；队列满时丢弃最旧批次；`stop()` 在注册完成或取消后执行通知注销。注册结果不确定时不得宣称 Handle 已完全释放。关闭顺序为：禁止新的 Session 操作 → 收敛 Notification 注册/注销 → 关闭 Connection → 释放进程级 AMS 资源（必须等所有 Session 和路由任务结束）。
 
@@ -2649,7 +2822,9 @@ sequenceDiagram
 | `interrogate()` | **不支持** | 抛 `ProtocolCapabilityError`；不以读取或订阅模拟总召 |
 | `update_point_table()` | 目标支持 | 当前 Session 内差异解析与在线 Symbol 校验，原子切换映射，返回结构化结果 |
 
-**Sum 请求分块规则：**按原始请求顺序遍历测点，先完成本地寻址/编码校验，再按配置的 `max_subs_per_sum`、原生请求/响应的实际容量上限划分连续输入片段；单个逻辑点不得拆成两个 Sum 子项。`read_many()` 将子块结果按输入位置合并；`write_many()` 在已发块、未知块、未发块之间保留逐点状态。分块大小改变不影响读写逻辑点身份，不保证跨块事务原子性。
+**Sum 请求分块规则：**按原始请求顺序遍历测点，先完成本地寻址/编码校验，再按配置的 `max_subs_per_sum`、原生请求/响应的实际容量上限划分连续输入片段；
+
+单个逻辑点不得拆成两个 Sum 子项。`read_many()` 将子块结果按输入位置合并；`write_many()` 在已发块、未知块、未发块之间保留逐点状态。分块大小改变不影响读写逻辑点身份，不保证跨块事务原子性。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2666,9 +2841,14 @@ flowchart TD
     G -->|否| H["逐块执行 Sum Read / Sum Write"]
     H --> I["按输入位置汇总样本或逐点写入结果"]
 ```
-<p class="figure-caption">图 8-11 ADS Sum 请求动态分块流程</p>
 
-**Notification 区块编译：**仅对已选中且寻址已验证的点处理；按 `IndexGroup` 分桶，再按 `IndexOffset` 升序排列；候选区块的跨度定义为最后一项结束偏移减首项开始偏移，空洞同样占据通知区块字节；若超过 `max_block_bytes`，先封存再开启新区块。不同 Group 不得合并，地址重叠或点定义冲突必须拒绝。每个区块保存各测点相对起始偏移，通知解码只读取相应子切片。
+<p class="figure-caption">图 8-12 ADS Sum 请求动态分块流程</p>
+
+**Notification 区块编译：**仅对已选中且寻址已验证的点处理；按 `IndexGroup` 分桶，再按 `IndexOffset` 升序排列；
+
+候选区块的跨度定义为最后一项结束偏移减首项开始偏移，空洞同样占据通知区块字节；若超过 `max_block_bytes`，先封存再开启新区块。
+
+不同 Group 不得合并，地址重叠或点定义冲突必须拒绝。每个区块保存各测点相对起始偏移，通知解码只读取相应子切片。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2685,23 +2865,32 @@ flowchart TD
     H -->|否| I["按区块注册远端 Notification"]
     I --> J["通知解码为各点样本批次"]
 ```
-<p class="figure-caption">图 8-12 ADS Notification 区块分组与解码</p>
 
-**示例（仅为算法输入，非运行硬限制）：**同一 Group 的点 `A(Offset=0,Size=2)`、`B(Offset=4,Size=2)`、`C(Offset=12,Size=4)`；`max_block_bytes=8` 时，`A+B` 的跨度为 6，可合组；加入 C 后跨度为 16，必须另建区块。若配置为 16，则三点允许同组（前提是设备支持该区块长度）。不同 Group 即使 Offset 相邻也不得合并。
+<p class="figure-caption">图 8-13 ADS Notification 区块分组与解码</p>
+
+**示例（仅为算法输入，非运行硬限制）：**同一 Group 的点 `A(Offset=0,Size=2)`、`B(Offset=4,Size=2)`、`C(Offset=12,Size=4)`；
+
+`max_block_bytes=8` 时，`A+B` 的跨度为 6，可合组；加入 C 后跨度为 16，必须另建区块。若配置为 16，则三点允许同组（前提是设备支持该区块长度）。不同 Group 即使 Offset 相邻也不得合并。
 
 ### 8.1.3 Modbus TCP 协议通信
 
-**固定二次开发实现：**使用 `pymodbus` 的 `AsyncModbusTcpClient`。读取将测点按 Unit ID、Coils/Discrete Inputs/Holding/Input Registers 分类，分别执行 FC01～04；寄存器解码由 Core 点表映射与类型约束承担。写入仅通过实际支持的 FC05/06/16，拒绝未实现的 `write_many/subscribe/listen/interrogate`，不通过逐点调用伪装为原生支持。Client 的异步请求由 Core Session 锁限制同一连接并发次序，失败严格保留异常码及 UNKNOWN。参考第三方文档：[PyModbus Async Client](https://www.pymodbus.org/docs/async-client)。
+**固定二次开发实现：**使用 `pymodbus` 的 `AsyncModbusTcpClient`。读取将测点按 Unit ID、Coils/Discrete Inputs/Holding/Input Registers 分类，分别执行 FC01～04；
+
+寄存器解码由 Core 点表映射与类型约束承担。写入仅通过实际支持的 FC05/06/16，拒绝未实现的 `write_many/subscribe/listen/interrogate`，不通过逐点调用伪装为原生支持。
+
+Client 的异步请求由 Core Session 锁限制同一连接并发次序，失败严格保留异常码及 UNKNOWN。参考第三方文档：[PyModbus Async Client](https://www.pymodbus.org/docs/async-client)。
 
 #### 8.1.3.1 TCP 连接与测点地址
 
-Core 首版只支持 **Modbus TCP 客户端**，`mode=tcp`，默认端口 **502**。协议连接由 `AsyncModbusTcpClient` 实现；同一 Driver 管理一个 Session，不自动持续重连。每个测点使用 `register_type`、`address`、`count`、`data_type`、`slave_id`、`word_order` 定义寻址和编解码，点表更新时增量校验，仅失效依赖被修改或删除寻址信息的批量读取计划。
+Core 只支持 **Modbus TCP 客户端**，`mode=tcp`，默认端口 **502**。协议连接由 `AsyncModbusTcpClient` 实现；
+
+同一 Driver 管理一个 Session，不自动持续重连。每个测点使用 `register_type`、`address`、`count`、`data_type`、`slave_id`、`word_order` 定义寻址和编解码，点表更新时增量校验，仅失效依赖被修改或删除寻址信息的批量读取计划。
 
 <p class="table-caption">表 8-17 Modbus TCP 可配置参数总表及不可配置协议边界</p>
 
 | 参数 / 配置位置 | 出厂默认值 | 类型与合法条件 | 用途与生效时机 |
 |---|---|---|---|
-| `mode` | `tcp` | 仅允许 `tcp` | 传输模式；首版不支持 RTU/ASCII |
+| `mode` | `tcp` | 仅允许 `tcp` | 传输模式；不支持 RTU/ASCII |
 | `endpoint.host`（设备实例） | 无，必填 | 非空主机名或 IP | 目标设备地址，建连时生效 |
 | `endpoint.port`（实例/型号） | 502 | 1～65535 | TCP 服务端端口，可覆盖 |
 | `slave_id` | 1 | 0～255；测点地址可覆盖 | Modbus Unit ID，编译测点寻址时生效 |
@@ -2716,13 +2905,17 @@ Core 首版只支持 **Modbus TCP 客户端**，`mode=tcp`，默认端口 **502*
 
 `read_merge_max_gap` 与 `read_plan_cache_size` 在当前 `inst_dev_ext_modbus` 中定义；Driver 接收、读计划生效、缓存失效及并发仍须通过实测验证，不能仅凭字段存在裁定功能通过。其他连接参数以当前设备实例和协议扩展资源为权威。参数默认值统一在本表定义；后续分组章节仅引用参数名。
 
-读区域包括 Coil、Discrete Input、Holding Register、Input Register，分别使用 FC01、FC02、FC03、FC04。仅 Coil 与 Holding Register 可写；按单个逻辑点的数据长度选用 FC05（单 Coil）、FC06（单寄存器）或 FC16（多个连续寄存器）。不支持跨多个逻辑点的 `write_many`，也不支持多 Coil 一次写入、远程订阅或主动监听。
+读区域包括 Coil、Discrete Input、Holding Register、Input Register，分别使用 FC01、FC02、FC03、FC04。
+
+仅 Coil 与 Holding Register 可写；按单个逻辑点的数据长度选用 FC05（单 Coil）、FC06（单寄存器）或 FC16（多个连续寄存器）。
+
+不支持跨多个逻辑点的 `write_many`，也不支持多 Coil 一次写入、远程订阅或主动监听。
 
 #### 8.1.3.2 单点与连续分组批量读取
 
 `read_one()` 对应指定区域的一次合法协议读请求；响应必须匹配功能码、包含足够数量的位或准确数量的寄存器。通讯响应异常、功能码/长度不匹配应有明确错误，不把错误数据交给业务模块。
 
-`read_many()` 先按 `slave_id`、区域/功能码归类，再依地址排序和连续跨度合并：两个测点之间的最大空洞长度由 **`read_merge_max_gap`** 配置（默认值见表 8-17；设为 0 时禁止跨空洞合并）；跨越多个请求上限时必须拆组。每个组按连续地址请求一次，解码后按原输入 `point_ids` 顺序重新组成结果，**包括重复点**。读取计划缓存按完整请求序列建立，容量上限由 **`read_plan_cache_size`** 配置（默认值见表 8-17），点表更新只使依赖受影响测点的计划失效（目标设计，当前实现仍整体清空）。
+`read_many()` 先按 `slave_id`、区域/功能码归类，再依地址排序和连续跨度合并：两个测点之间的最大空洞长度由 **`read_merge_max_gap`** 配置（默认值见表 8-17；设为 0 时禁止跨空洞合并）；跨越多个请求上限时必须拆组。每个组按连续地址请求一次，解码后按原输入 `point_ids` 顺序重新组成结果，**包括重复点**。读取计划缓存按完整请求序列建立，容量上限由 **`read_plan_cache_size`** 配置（默认值见表 8-17），点表更新只使依赖受影响测点的计划失效。
 
 **分组规划、执行和顺序恢复统一见本节后续“Modbus 读计划编译、分组、执行与重排”流程图。**
 
@@ -2730,7 +2923,9 @@ Core 首版只支持 **Modbus TCP 客户端**，`mode=tcp`，默认端口 **502*
 
 #### 8.1.3.3 写入协议确认与未知结果
 
-写前检查测点可写性和数据类型，将工程标量严格编码成 Coil 位或寄存器数组；本地不可写、编码失败、未发出请求可确认失败。响应为 Modbus 异常码 1、2、3 时确认拒绝；其他异常码的执行状态不强作判断。成功响应要求功能码、地址及写入回显与请求一致；不一致则 Session 失效并返回 `UNKNOWN`。超时或传输异常也返回 `UNKNOWN`，不可自动重发。
+写前检查测点可写性和数据类型，将工程标量严格编码成 Coil 位或寄存器数组；本地不可写、编码失败、未发出请求可确认失败。响应为 Modbus 异常码 1、2、3 时确认拒绝；
+
+其他异常码的执行状态不强作判断。成功响应要求功能码、地址及写入回显与请求一致；不一致则 Session 失效并返回 `UNKNOWN`。超时或传输异常也返回 `UNKNOWN`，不可自动重发。
 
 - **FC05：**回显单 Coil 值必须一致。
 - **FC06：**回显单寄存器值必须一致。
@@ -2784,7 +2979,8 @@ flowchart TD
     M --> N["按组内偏移解码，按输入原位置恢复重复点"]
     N --> O["返回 ProtocolSample 有序元组"]
 ```
-<p class="figure-caption">图 8-13 Modbus 读计划编译、分组、执行与重排</p>
+
+<p class="figure-caption">图 8-14 Modbus 读计划编译、分组、执行与重排</p>
 
 <p class="table-caption">表 8-18 Modbus 分组示例（Holding Register，Slave=1）</p>
 
@@ -2795,7 +2991,9 @@ flowchart TD
 | C | `[109,110)` | 4 | G2 | G3 |
 | D（Input Register） | `[105,106)` | 不适用 | 另一区域 G3 | 另一区域 G4 |
 
-输入序列例如 `[C,A,B,A,D]`，输出必须仍为 `[C,A,B,A,D]`；`A` 的两次出现对应同一采样值但占两个输出位置。若合并跨度超过 FC03 的寄存器上限，即使空洞符合配置，也必须拆组。**协议上限（如常用 FC03/04 单请求最多 125 寄存器、FC01/02 最多 2000 bit）不是可用配置覆盖的上限**；在原生库或设备实施了更严格限制时取更小值。
+输入序列例如 `[C,A,B,A,D]`，输出必须仍为 `[C,A,B,A,D]`；`A` 的两次出现对应同一采样值但占两个输出位置。
+
+若合并跨度超过 FC03 的寄存器上限，即使空洞符合配置，也必须拆组。**协议上限（如常用 FC03/04 单请求最多 125 寄存器、FC01/02 最多 2000 bit）不是可用配置覆盖的上限**；在原生库或设备实施了更严格限制时取更小值。
 
 #### 8.1.3.7 Modbus 操作完整性矩阵
 
@@ -2818,11 +3016,21 @@ flowchart TD
 
 ### 8.1.4 IEC104 协议通信
 
-**固定二次开发实现：**使用 `hat-drivers` 的 `hat.drivers.iec104` asyncio 连接与 ASDU 收发能力。Core 以 (CA,IOA,Type,COT) 关联读请求 `C_RD_NA_1` 与响应，站/组/计数器召唤分别管理确认和结束证据；写入保留直接执行或选择—执行的 ACT_CON/ACT_TERM 等真实确认阶段。Core 处理 Future、地址锁、监听分发和超时，不开发另一套完整 IEC104 TCP 状态机，不以普通发送成功冒充设备控制完成。参考第三方文档：[hat-drivers IEC104](https://hat-drivers.hat-open.com/iec104.html)。
+**固定二次开发实现：**使用 `hat-drivers` 的 `hat.drivers.iec104` asyncio 连接与 ASDU 收发能力。
+
+Core 以 (CA,IOA,Type,COT) 关联读请求 `C_RD_NA_1` 与响应，站/组/计数器召唤分别管理确认和结束证据；
+
+写入保留直接执行或选择—执行的 ACT_CON/ACT_TERM 等真实确认阶段。Core 处理 Future、地址锁、监听分发和超时，不开发另一套完整 IEC104 TCP 状态机，不以普通发送成功冒充设备控制完成。
+
+参考第三方文档：[hat-drivers IEC104](https://hat-drivers.hat-open.com/iec104.html)。
 
 #### 8.1.4.1 会话、站地址和传输参数
 
-IEC104 Driver **固定使用 `hat-drivers` 的 `hat.drivers.iec104`** 实现主站 TCP 客户端；一个 Session 可承载多个 Common Address（CA）。测点由 `(CA, IOA)` 完整定位，CA 范围 **0～65535**，IOA 范围 **0～16777215**；点表定义 Type ID，并校验监视 `M_*` 与控制 `C_*` 方向匹配，同一 `(CA, IOA)` 不允许出现歧义映射。
+IEC104 Driver **固定使用 `hat-drivers` 的 `hat.drivers.iec104`** 实现主站 TCP 客户端；
+
+一个 Session 可承载多个 Common Address（CA）。测点由 `(CA, IOA)` 完整定位，CA 范围 **0～65535**，IOA 范围 **0～16777215**；
+
+点表定义 Type ID，并校验监视 `M_*` 与控制 `C_*` 方向匹配，同一 `(CA, IOA)` 不允许出现歧义映射。
 
 <p class="table-caption">表 8-20 IEC104 可配置参数总表及协议边界</p>
 
@@ -2831,10 +3039,10 @@ IEC104 Driver **固定使用 `hat-drivers` 的 `hat.drivers.iec104`** 实现主�
 | `endpoint.host`（设备实例） | 无，必填 | 非空主机名或 IP | 从站 TCP 地址，建连时生效 |
 | `endpoint.port`（实例/型号） | 2404 | 1～65535 | 从站 TCP 端口，可覆盖 |
 | `k` | 12 | 正整数，受协议栈窗口能力约束 | I 帧发送窗口，新 Session 生效 |
-| `w` | 8 | 正整数且 `w ≤ k` | 接收确认阈值，新 Session 生效 |
+| `w` | 8 | 正整数且 $w\le k$ | 接收确认阈值，新 Session 生效 |
 | `t0` | 5 s | 正有限数 | 建连及启动数据传输等待，新 Session 生效 |
 | `t1` | 5 s | 正有限数 | I 帧/控制确认传输定时器，新 Session 生效 |
-| `t2` | 1 s | 正有限数且 `t2 ≤ t1` | 延迟确认定时器，新 Session 生效 |
+| `t2` | 1 s | 正有限数且 $t_2\le t_1$ | 延迟确认定时器，新 Session 生效 |
 | `t3` | 10 s | 正有限数 | TESTFR 保活定时器，新 Session 生效 |
 | `read_timeout` | 2 s | 正有限数 | `read_one()` 的业务响应等待上限，不延长整体 Deadline |
 | `command_timeout` | 3 s | 正有限数 | 写入每一确认阶段的内部等待上限，不延长整体 Deadline |
@@ -2852,13 +3060,19 @@ IEC104 Driver **固定使用 `hat-drivers` 的 `hat.drivers.iec104`** 实现主�
 
 `read_one()` 仅接受已配置的监视型 `M_*` 点，按对应 `(CA, IOA)` 发送 `C_RD_NA_1` 读取请求，以 COT、地址及 Type ID 关联匹配响应，严格检查类型和超时。超时、连接异常或取消时隔离旧 Session，避免迟到报文污染新请求；**`read_many()` 不受支持**。
 
-本地监听 `listen(points, callback)` **只在已有连接上注册监听器**，不向远端注册、不开新 TCP 连接、不自动总召；空点列表表示监听点表内全部已配置点。`_dispatch()` 依据 COT 将自发上送、请求数据、召唤数据分流；监视类型与配置不匹配、未知 `(CA, IOA)` 或测试帧不得作为有效点值投递。多条有效报文可组成一个回调批次。
+本地监听 `listen(points, callback)` **只在已有连接上注册监听器**，不向远端注册、不开新 TCP 连接、不自动总召；
+
+空点列表表示监听点表内全部已配置点。`_dispatch()` 依据 COT 将自发上送、请求数据、召唤数据分流；监视类型与配置不匹配、未知 `(CA, IOA)` 或测试帧不得作为有效点值投递。多条有效报文可组成一个回调批次。
 
 #### 8.1.4.3 监视类型、质量及 CP56Time2a 时间
 
-监视报文的数值和质量由 IEC104 Codec 解码。`invalid` 标志映射 `BAD`；`non_topical`、`substituted`、`blocked`、`overflow`、`adjusted` 等标志映射 `UNCERTAIN`；未出现异常质量标志映射 `GOOD`。只读接收侧不因 `BAD` 质量直接丢弃合法的监视点。
+监视报文的数值和质量由 IEC104 Codec 解码。`invalid` 标志映射 `BAD`；`non_topical`、`substituted`、`blocked`、`overflow`、`adjusted` 等标志映射 `UNCERTAIN`；
 
-有效 `CP56Time2a` 仅在配置了设备时区且日期、夏令时标记及歧义时间校验通过时转换为 UTC，并标记 `timestamp_source=device`；设备时间缺失、无效或无法消除时区歧义时回退到接收端 UTC，标记 `local`。不依赖服务器本地时区。样本携带 `ca`、`ioa`、`cot` 便于追溯协议来源。
+未出现异常质量标志映射 `GOOD`。只读接收侧不因 `BAD` 质量直接丢弃合法的监视点。
+
+有效 `CP56Time2a` 仅在配置了设备时区且日期、夏令时标记及歧义时间校验通过时转换为 UTC，并标记 `timestamp_source=device`；
+
+设备时间缺失、无效或无法消除时区歧义时回退到接收端 UTC，标记 `local`。不依赖服务器本地时区。样本携带 `ca`、`ioa`、`cot` 便于追溯协议来源。
 
 #### 8.1.4.4 控制命令和确认状态
 
@@ -2883,11 +3097,22 @@ flowchart TD
  I -->|明确拒绝且能确认未执行| F
  I -->|结果不确定| U
 ```
-<p class="figure-caption">图 8-14 IEC104 控制确认与不确定结果</p>
 
-**控制会话。** Modbus TCP 核对事务关联、功能码、地址和回显。ADS 必须保留已进入原生线程的调用所有权。两者均不得对不确定写入隐式重试。IEC104 的 direct 和 select_execute 与执行确认阶段独立。选择成功只授权随后同对象执行，选择过程跨过截止则禁止再发执行。act_con 表示执行肯定确认即完成该协议事务，不登记等待终止的永久占位。act_term 必须先收到匹配的肯定执行确认，再收到匹配的肯定终止。不得以迟到终止结算新选择或新确认。超时后不自动降级。按站端互操作资料配置同址串行行为。
+<p class="figure-caption">图 8-15 IEC104 控制确认与不确定结果</p>
 
-相同地址的控制操作必须串行。`ACT_CON` / `ACT_TERM` 是两种不同确认阶段，按点配置的 `confirmation` 判定是否完成；不能把已经收到执行确认误认为物理到位。若已收到执行 `ACT_CON`、尚在等待 `ACT_TERM`，后续同地址控制请求不得绕过未结清状态。超时、连接中断、取消或否定终止不能被简单裁定为未执行；结果不明时隔离连接并返回 `UNKNOWN`（调用方主动取消可传播取消异常，但必须记录和保留后台写入结果不明证据），调用方负责后续人工或状态核对。`write_many()` 明确拒绝。
+**控制会话。** Modbus TCP 核对事务关联、功能码、地址和回显。ADS 必须保留已进入原生线程的调用所有权。两者均不得对不确定写入隐式重试。
+
+IEC104 的 direct 和 `select_execute` 与执行确认阶段独立。选择成功只授权随后同对象执行，选择过程跨过截止则禁止再发执行。
+
+`act_con` 表示执行肯定确认即完成该协议事务，不登记等待终止的永久占位。`act_term` 必须先收到匹配的肯定执行确认，再收到匹配的肯定终止。
+
+不得以迟到终止结算新选择或新确认。超时后不自动降级。按站端互操作资料配置同址串行行为。
+
+相同地址的控制操作必须串行。`ACT_CON` / `ACT_TERM` 是两种不同确认阶段，按点配置的 `confirmation` 判定是否完成；
+
+不能把已经收到执行确认误认为物理到位。若已收到执行 `ACT_CON`、尚在等待 `ACT_TERM`，后续同地址控制请求不得绕过未结清状态。
+
+超时、连接中断、取消或否定终止不能被简单裁定为未执行；结果不明时隔离连接并返回 `UNKNOWN`（调用方主动取消可传播取消异常，但必须记录和保留后台写入结果不明证据），调用方负责后续人工或状态核对。`write_many()` 明确拒绝。
 
 #### 8.1.4.5 站、组和计数器召唤
 
@@ -2895,7 +3120,11 @@ flowchart TD
 
 #### 8.1.4.6 上送缓存、健康与异常隔离
 
-每个监听句柄拥有由 `listener_queue_capacity` 配置的有界队列（默认值见表 8-20）；满时置为故障并取消监听任务，**不静默丢最旧批次继续运行**。监听回调异常同样令 Listener 失效；`health()` 检查 Session 可用性及 Listener 故障，不自动发送 `C_RD_NA_1` 或重启监听。`listener.close()` 取消消费任务并在限定时间内等待回收；Driver 关闭时须使全部待读、待写、待召唤请求失败、关闭 Session 并注销 Listener。IEC104 传输层保活与业务主动读、总召必须严格区分。
+每个监听句柄拥有由 `listener_queue_capacity` 配置的有界队列（默认值见表 8-20）；满时置为故障并取消监听任务，**不静默丢最旧批次继续运行**。
+
+监听回调异常同样令 Listener 失效；`health()` 检查 Session 可用性及 Listener 故障，不自动发送 `C_RD_NA_1` 或重启监听。
+
+`listener.close()` 取消消费任务并在限定时间内等待回收；Driver 关闭时须使全部待读、待写、待召唤请求失败、关闭 Session 并注销 Listener。IEC104 传输层保活与业务主动读、总召必须严格区分。
 
 #### 8.1.4.7 IEC104 地址并发、接收循环与 Session 隔离
 
@@ -2918,34 +3147,42 @@ sequenceDiagram
     Driver-->>Host: ProtocolSample
     Note over Host,Driver: 超时/断连/取消时隔离旧 Session，不复用悬挂 Future
 ```
-<p class="figure-caption">图 8-15 IEC104 单点读取、Future 关联与地址锁</p>
 
-上送与召唤由唯一接收循环按 CA、IOA、COT 分派，`listen()` 只注册本地监听句柄，不创建远端订阅。接收队列容量由 `listener_queue_capacity` 配置，溢出导致 Listener 故障并在 `health()` 中报告；与 ADS 的“满时丢旧批次”策略不同。断线/STOPDT 后先完成或失败化全部待读、控制和召唤 Future，再收敛发送与接收任务并关闭旧 Connection；清理未完成时不能接入替代 Session。点表热更新保留相同 `(CA,IOA)` 的锁，避免在途请求与更新后请求并发占用同一地址。
+<p class="figure-caption">图 8-16 IEC104 单点读取、Future 关联与地址锁</p>
+
+上送与召唤由唯一接收循环按 CA、IOA、COT 分派，`listen()` 只注册本地监听句柄，不创建远端订阅。接收队列容量由 `listener_queue_capacity` 配置，溢出导致 Listener 故障并在 `health()` 中报告；
+
+与 ADS 的“满时丢旧批次”策略不同。断线/STOPDT 后先完成或失败化全部待读、控制和召唤 Future，再收敛发送与接收任务并关闭旧 Connection；
+
+清理未完成时不能接入替代 Session。点表热更新保留相同 `(CA,IOA)` 的锁，避免在途请求与更新后请求并发占用同一地址。
 
 #### 8.1.4.8 IEC104 监听、总召分发关系与完整操作矩阵
 
-IEC104 的 `listen()` 和 `interrogate()` 是两个**独立入口**：监听只在当前 Session 上登记本地过滤器及消费句柄；总召主动向从站发送对应 CA/组请求并等待匹配的结束证据。相同接收循环可以接收自发、单点读取和总召报文，但必须依据 `(CA, IOA, Type ID, COT, 会话代际)` 区分归属，防止把自发报文误算成一次总召的完整结果。
+IEC104 的 `listen()` 和 `interrogate()` 是两个**独立入口**：监听只在当前 Session 上登记本地过滤器及消费句柄；
+
+总召主动向从站发送对应 CA/组请求并等待匹配的结束证据。相同接收循环可以接收自发、单点读取和总召报文，但必须依据 `(CA, IOA, Type ID, COT, 会话代际)` 区分归属，防止把自发报文误算成一次总召的完整结果。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    A["IEC104 Session 唯一接收循环"] --> B["解码 APDU 并校验 CA/IOA/Type/COT"]
-    B --> C{"与哪类在途操作匹配？"}
-    C -->|单点 C_RD| D["完成同地址 read_one Future"]
-    C -->|召唤匹配| E["按 CA/组归集样本并等待 ACT_TERM"]
-    C -->|有效监视上送| F["匹配本地 Listener 的点过滤器"]
-    C -->|控制确认| G["完成对应写入确认阶段"]
-    C -->|无匹配或报文异常| H["诊断计数及丢弃无效投递"]
-    D --> I{"同时符合主动监听发布条件？"}
+    A["IEC104 Session<br/>唯一接收循环"] --> B["解码 APDU 并校验<br/>CA/IOA/Type/COT"]
+    B --> C{"与哪类在途操作匹<br/>配？"}
+    C -->|单点 C_RD| D["完成同地址<br/>read_one Future"]
+    C -->|召唤匹配| E["按 CA/组归集样本<br/>并等待 ACT_TERM"]
+    C -->|有效监视上送| F["匹配本地<br/>Listener 的点过<br/>滤器"]
+    C -->|控制确认| G["完成对应写入确认<br/>阶段"]
+    C -->|无匹配或报文异常| H["诊断计数及丢弃无<br/>效投递"]
+    D --> I{"同时符合主动监听<br/>发布条件？"}
     E --> I
     F --> I
-    I -->|是| J["投递有界 Listener 队列，执行 callback"]
+    I -->|是| J["投递有界<br/>Listener 队列，<br/>执行 callback"]
     I -->|否| K["仅交付对应请求"]
-    J --> L{"队列溢出或回调异常？"}
-    L -->|是| M["Listener 故障隔离并显式报告"]
+    J --> L{"队列溢出或回调异<br/>常？"}
+    L -->|是| M["Listener 故障隔<br/>离并显式报告"]
     L -->|否| N["继续接收"]
 ```
-<p class="figure-caption">图 8-16 IEC104 统一接收循环与读取、监听、总召、控制分流</p>
+
+<p class="figure-caption">图 8-17 IEC104 统一接收循环与读取、监听、总召、控制分流</p>
 
 <p class="table-caption">表 8-21 IEC104 全部公共操作的实现与结果</p>
 
@@ -2962,7 +3199,9 @@ flowchart TD
 | `interrogate()` | 是 | 站、组、计数器召唤，按 CA/组/COT/终止证据归集，部分完成须报告异常 |
 | `update_point_table()` | 目标支持 | 差异更新 CA/IOA/Type 映射和反向索引，协调在途锁与 Listener，不重连 |
 
-**站/组/计数器召唤处理：**调用方指定目标 CA（或当前配置 CA 集合）、`kind`、`group`，Driver 对每个 CA 建立受整体 Deadline 约束的召唤上下文，发出 `C_IC_NA_1` 或 `C_CI_NA_1` 并匹配确认、监视数据和终止证据；只有上下文完成才返回完整样本集合。召唤范围内某些点未上送并不自动说明不存在，且未完成时应返回包含部分样本及原因的明确异常。`interrogation_timeout` 为每次业务操作的内部上限，不能重新开始外层整体 Deadline。监听队列容量可配置，不可把监听的上送缓存当作总召结果缓存。
+**站/组/计数器召唤处理：**调用方指定目标 CA（或当前配置 CA 集合）、`kind`、`group`，Driver 对每个 CA 建立受整体 Deadline 约束的召唤上下文，发出 `C_IC_NA_1` 或 `C_CI_NA_1` 并匹配确认、监视数据和终止证据；
+
+只有上下文完成才返回完整样本集合。召唤范围内某些点未上送并不自动说明不存在，且未完成时应返回包含部分样本及原因的明确异常。`interrogation_timeout` 为每次业务操作的内部上限，不能重新开始外层整体 Deadline。监听队列容量可配置，不可把监听的上送缓存当作总召结果缓存。
 
 ### 8.1.5 三协议差异及扩展约束
 
@@ -2971,7 +3210,7 @@ flowchart TD
 | 项目 | ADS | Modbus TCP | IEC104 |
 |---|---|---|---|
 | 地址标识 | AMS Net ID、Runtime Port、Symbol → Group/Offset | Unit ID、区域、寄存器地址 | CA、IOA、Type ID |
-| 主动读取 | 单点、Sum Read | 单点、连续区域合并读 | C_RD_NA_1 单点 |
+| 主动读取 | 单点、Sum Read | 单点、连续区域合并读 | `C_RD_NA_1` 单点 |
 | 批量写入 | Sum Write，逐点确认 | 不支持多逻辑点 | 不支持多逻辑点 |
 | 数据推送 | 远端 Notification 订阅 | 无原生推送 | 本地接收从站自发上送 |
 | 通道健康 | PLC `read_state` 与 RUN 状态 | 读健康点/首个可读点 | 被动检查 Session 与 Listener |
@@ -2994,20 +3233,31 @@ flowchart TD
 | IEC104 | STARTDT、监视读、监听自发上送、直控/选择执行、站组/计数器召唤 | COT/Type ID/CA/IOA 错配、控制确认超时、部分召唤、CP56 时区异常、Listener 溢出 |
 | 共性 | 统一样本质量与时标、能力声明、幂等关闭、点表更新 | 未支持能力拒绝、取消不伪造完成、未知写入结果不盲目重发 |
 
-
 ### 8.1.7 接口与实现边界：数据与工业协议公共能力
 
-Core 继续提供 ADS、IEC104、Modbus TCP 的类型化点表和协议编码基础，保留 BusinessPoint 原生/通用 dtype、单位与质量、时间戳、序列等通用数据结构。实际工业 Server/Client 的任务生命周期由 Gateway/Collector 等业务模块控制。协议写入成功不等于 Commander 控制执行已 APPLIED；不能从 Core 直接绕过 Commander/Fencing 发出物理控制。
+Core 继续提供 ADS、IEC104、Modbus TCP 的类型化点表和协议编码基础，保留 BusinessPoint 原生/通用 dtype、单位与质量、时间戳、序列等通用数据结构。
 
+实际工业 Server/Client 的任务生命周期由 Gateway/Collector 等业务模块控制。协议写入成功不等于 Commander 控制执行已 APPLIED；
 
-**写请求发送证据。** ProtocolWriteResult 增加可缺失的 dispatched_at，类型为带 UTC 时区的时间。真实适配器只能在明确观测到目标写请求交给传输层时填入。对 IEC 104 选择与执行分开的操作，使用执行请求，不使用选择或激活确认。批量写按实际传输分组关联原始点；同一请求可共享时标。驱动仅暴露完成回调时保持缺失，禁止推算。发送观测与协议结果、资源结算彼此独立，Core 不产生试验或控制身份。
+不能从 Core 直接绕过 Commander/Fencing 发出物理控制。
+
+**写请求发送证据。** ProtocolWriteResult 增加可缺失的 `dispatched_at`，类型为带 UTC 时区的时间。
+
+真实适配器只能在明确观测到目标写请求交给传输层时填入。对 IEC 104 选择与执行分开的操作，使用执行请求，不使用选择或激活确认。
+
+批量写按实际传输分组关联原始点；同一请求可共享时标。驱动仅暴露完成回调时保持缺失，禁止推算。发送观测与协议结果、资源结算彼此独立，Core 不产生试验或控制身份。
 
 ## 8.2 非侵入式观测与横切设施
 
-
 ### 8.2.1 目标、装配位置及非侵入式判据
 
-**非侵入式**指日志上下文、请求耗时、调用次数与分布式 Trace 由进程装配层和技术边界自动收集，业务函数保留原有签名、返回值、异常和执行顺序；不要求业务方法调用 `log_metric()`、`start_span()`、`set_request_id()` 等 Core 观测函数。允许**进程入口一次性注册** Handler、Filter、Interceptor 或自动埋点中间件；这种装配不属于业务逻辑侵入。对无法通过边界自动感知的业务语义事件（例如控制命令已物理执行）不伪装成通用观测结果，而由业务模块自行定义。
+**非侵入式**指日志上下文、请求耗时、调用次数与分布式 Trace 由进程装配层和技术边界自动收集，业务函数保留原有签名、返回值、异常和执行顺序；
+
+不要求业务方法调用 `log_metric()`、`start_span()`、`set_request_id()` 等 Core 观测函数。
+
+允许**进程入口一次性注册** Handler、Filter、Interceptor 或自动埋点中间件；这种装配不属于业务逻辑侵入。
+
+对无法通过边界自动感知的业务语义事件（例如控制命令已物理执行）不伪装成通用观测结果，而由业务模块自行定义。
 
 <p class="table-caption">表 8-24 非侵入式接入技术与职责</p>
 
@@ -3015,15 +3265,15 @@ Core 继续提供 ADS、IEC104、Modbus TCP 的类型化点表和协议编码基
 |---|---|---|---|
 | 结构化日志 | 进程入口注册 `logging.Handler`、`Filter`、`Formatter` | Python 标准库 `logging`；Core 提供 `JsonFormatter` 与有界异步 Handler | 否；已有 `logging.getLogger()` 调用不变 |
 | Request-ID | HTTP/ASGI Middleware、gRPC 服务端及客户端 Interceptor、`contextvars` | `contextvars` + `grpc.aio.ServerInterceptor`，HTTP 使用 ASGI 中间件 | 否；入口装配一次 |
-| 请求级耗时与调用计数 | HTTP/gRPC Interceptor、协议边界 Wrapper | `prometheus-client` Histogram/Counter（首版唯一指标后端） | 否；在边界包装 |
+| 请求级耗时与调用计数 | HTTP/gRPC Interceptor、协议边界 Wrapper | `prometheus-client` Histogram/Counter（唯一指标后端） | 否；在边界包装 |
 | 分布式 Trace | HTTP/gRPC 自动埋点及上下文传播 | `opentelemetry-api`、`opentelemetry-sdk`，可选 `opentelemetry-instrumentation-grpc`、`opentelemetry-instrumentation-fastapi`、OTLP Exporter | 否；入口装配、出站传播 |
 | 异常观测 | 同一 Interceptor/Wrapper 捕获并记录，随后原样抛出 | Python `logging.exception()`、Histogram/Counter 及 Span 状态 | 否；不得吞异常或更改写入三态 |
 
-仓库现有依赖包含 `grpcio`、`prometheus-client`；OpenTelemetry 相关包**是目标方案的新增可选依赖，当前 `pyproject.toml` 尚未声明**。不引入自建 Trace 协议。不同观测后端由宿主决定，Core 不自行启动业务网络服务，也不统一接管全局根 Logger 的所有权。
+观测接口采用 `grpcio`、`prometheus-client`，OpenTelemetry 为可选依赖。宿主选择观测后端并管理根 Logger。Core 不自建 Trace 协议，不自行启动业务网络服务。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
     IN["HTTP / gRPC / 协议调用"] --> MW["入口 Middleware / Interceptor"]
     MW --> CTX["绑定 Request-ID 与 Trace 上下文"]
     CTX --> BIZ["原业务 Handler 或 Driver"]
@@ -3033,7 +3283,8 @@ flowchart LR
     OBS -.-> MET["Prometheus 指标"]
     OBS -.-> TRC["OpenTelemetry Trace"]
 ```
-<p class="figure-caption">图 8-17 横切能力仅在技术边界装配，不改变业务函数</p>
+
+<p class="figure-caption">图 8-18 横切能力仅在技术边界装配，不改变业务函数</p>
 
 **约束：**禁用全部观测时，原业务依然可执行；业务模块不 import Core 具体指标 SDK 或 OTLP Exporter；不依赖 Collector/Commander 等业务包；审计日志不属于可丢弃的普通观测数据。
 
@@ -3050,11 +3301,13 @@ flowchart LR
 | 协议被动观测 | `crosscutting/observed_protocol.py` | 包装公开协议端口，采集通用操作指标 |
 | 日志 | `crosscutting/log_setup.py`、`crosscutting/async_log.py` | 日志格式、文件轮转和有界异步输出 |
 
-横切能力对外统一由 `crosscutting/__init__.py` 明确导出；主动网络与工业协议诊断不属于横切组件。Protobuf 标量编解码属于 Contracts，Core 不再维护 `rpc/scalar_codec.py`。
+横切能力对外统一由 `crosscutting/__init__.py` 明确导出；主动网络与工业协议诊断不属于横切组件。Protobuf 标量编解码属于 Contracts，Core 不重复实现标量编解码。
 
 ### 8.2.2 非侵入式装配流程和公共接口
 
-推荐将 `ObservabilitySettings`（不可变配置）、`configure_observability(settings, service_name)`（进程入口装配并返回 `ObservabilityHandle`）、`ObservabilityHandle.close()`（出口资源回收）及各技术边界拦截器作为**目标公共 API**。由宿主解析任意配置路径并将数据传入 Core；Core 不自动读取固定路径或在 import 时改变进程全局配置。
+推荐将 `ObservabilitySettings`（不可变配置）、`configure_observability(settings, service_name)`（进程入口装配并返回 `ObservabilityHandle`）、`ObservabilityHandle.close()`（出口资源回收）及各技术边界拦截器作为**目标公共 API**。
+
+由宿主解析任意配置路径并将数据传入 Core；Core 不自动读取固定路径或在 import 时改变进程全局配置。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -3064,18 +3317,21 @@ sequenceDiagram
     participant RPC as HTTP/gRPC 容器
     participant Biz as 原业务 Handler
     participant Exp as 指标/Trace 出口
-    Main->>Obs: configure_observability(settings)
-    Obs-->>Main: Handler / Provider / Interceptor
-    Main->>RPC: 注册 Interceptor / Middleware
+    Main->>Obs: configure_observability<br/>(settings)
+    Obs-->>Main: Handler / Provider<br/>/ Interceptor
+    Main->>RPC: 注册 Interceptor /<br/>Middleware
     RPC->>Biz: 调用原 Handler
     Biz-->>RPC: 原结果或异常
     RPC-->>Exp: 非阻塞上报观测记录
     RPC-->>Main: 原结果或异常
     Main->>Obs: shutdown_observability()
 ```
-<p class="figure-caption">图 8-18 进程级一次装配及业务边界自动观测</p>
 
-统一装配 API 的服务端/客户端拦截器需分别适配 `grpc.aio`，并保证装配幂等（同一宿主重复注册不重复计数/重复输出）、不在库导入时启动后台线程、不同进程的资源独立、停止时有整体 Deadline，并在观测出口失败时隔离错误。观测装配、指标记录器、Trace 适配器、协议观测 Wrapper 及 gRPC 传播均以本章规定的公开行为和资源契约为准；组件存在不代表跨模块装配、真实出口或运行场景已经通过验收。
+<p class="figure-caption">图 8-19 进程级一次装配及业务边界自动观测</p>
+
+统一装配 API 的服务端/客户端拦截器需分别适配 `grpc.aio`，并保证装配幂等（同一宿主重复注册不重复计数/重复输出）、不在库导入时启动后台线程、不同进程的资源独立、停止时有整体 Deadline，并在观测出口失败时隔离错误。
+
+观测装配、指标记录器、Trace 适配器、协议观测 Wrapper 及 gRPC 传播均以本章规定的公开行为和资源契约为准；组件存在不代表跨模块装配、真实出口或运行场景已经通过验收。
 
 **统一装配器目标 API（进程入口一次调用，不改业务 Handler）：**
 
@@ -3127,11 +3383,21 @@ def configure_observability(
 | `handle.instrument_asgi(app)` | 宿主创建的 ASGI App | 装配一次 HTTP 请求关联、指标和 Trace，重复调用幂等，禁用项不注册 |
 | `await handle.close(timeout=...)` | 正有限秒数 | 在整体期限内 Flush/Shutdown，记录出口不完整情况；不负责关闭业务服务和通信 Driver |
 
-**幂等与全局状态：**同一进程、同一 `service_name`、等价规范化配置允许复用句柄，采用引用计数或可验证的唯一所有权，禁止重复注册；配置不同时立即拒绝并报告差异，不在运行中悄悄替换已有 Logger/Provider。宿主退出时只有最后一个所有者释放共享 exporter。Python `logging` 根 Handler 与 OTel Provider 是进程级资源；不得由不同服务反复 `force=True` 清空他人的 Handler。可观测性关闭或 exporter 故障不改变业务响应和错误码。指标 Registry 使用实例级归属；不把设备 ID、point ID、request ID 放入 Prometheus 高基数标签。标准 `x-request-id` 用于调用关联，Trace Context 使用 W3C `traceparent`/`tracestate`；二者互不假定等价。内部协议 Driver 若需要观测，必须由外层 Wrapper/工厂装配，直接裸用 Driver 不声称自动全链路埋点。
+**幂等与全局状态：**同一进程、同一 `service_name`、等价规范化配置允许复用句柄，采用引用计数或可验证的唯一所有权，禁止重复注册；
+
+配置不同时立即拒绝并报告差异，不在运行中悄悄替换已有 Logger/Provider。宿主退出时只有最后一个所有者释放共享 exporter。
+
+Python `logging` 根 Handler 与 OTel Provider 是进程级资源；不得由不同服务反复 `force=True` 清空他人的 Handler。
+
+可观测性关闭或 exporter 故障不改变业务响应和错误码。指标 Registry 使用实例级归属；不把设备 ID、point ID、request ID 放入 Prometheus 高基数标签。
+
+标准 `x-request-id` 用于调用关联，Trace Context 使用 W3C `traceparent`/`tracestate`；
+
+二者互不假定等价。内部协议 Driver 若需要观测，必须由外层 Wrapper/工厂装配，直接裸用 Driver 不声称自动全链路埋点。
 
 #### 8.2.2.1 当前可直接使用的 gRPC 关联示例
 
-下面是**入口装配片段**（不是完整可运行服务器），仅使用当前仓库已有的接口。业务 `Servicer` 的实现无需添加 `request_id` 参数或调用 ContextVar。
+**入口装配示例。** 业务 `Servicer` 无需添加 `request_id` 参数或直接调用 ContextVar。
 
 ```python
 import grpc
@@ -3157,8 +3423,8 @@ server = grpc.aio.server(interceptors=[RequestIdServerInterceptor()])
 
 下例为**装配用法示意**；装配位置在宿主进程入口，不触碰 `GetStatus` 等业务 Handler。
 
-```python
-# 非规范性 API 示意：该段不是现行可调用 API，不得作为运行能力验收依据。
+```text
+# 伪代码。演示拦截器注册及异步资源回收顺序。
 settings = load_observability_settings(config_dict["observability"])
 observability = configure_observability(settings, service_name="collector")
 server = grpc.aio.server(interceptors=[*observability.grpc_server_interceptors])
@@ -3172,7 +3438,9 @@ finally:
 
 #### 8.2.2.3 HTTP/FastAPI 应用接入示例
 
-对于采用 FastAPI 的宿主，仅在应用启动/装配文件中注册自动埋点；路由函数与业务服务的签名均保持不变。以下为 **OpenTelemetry 可选依赖安装后** 可使用的框架自动埋点方式。`RequestIdASGIMiddleware` 通过 `core.infrastructure.crosscutting` 的公开入口提供；示例仅说明宿主装配边界。
+对于采用 FastAPI 的宿主，仅在应用启动/装配文件中注册自动埋点；路由函数与业务服务的签名均保持不变。以下为 **OpenTelemetry 可选依赖安装后** 可使用的框架自动埋点方式。
+
+`RequestIdASGIMiddleware` 通过 `core.infrastructure.crosscutting` 的公开入口提供；示例仅说明宿主装配边界。
 
 ```python
 from fastapi import FastAPI
@@ -3217,13 +3485,15 @@ HTTP 自动埋点不会替代 gRPC 出站 Metadata 注入；应用同时使用�
 
 #### 8.2.3.2 输出与容量
 
-宿主可启用 `console`、`file` 两种输出；控制台建议 `stderr`。文件按 UTC 日期和容量轮转，每进程独立目录；轮转与保留期通过配置控制。默认按 Logger 级别过滤，普通日志使用有界缓冲与非阻塞投递；溢出时记录聚合丢弃计数，不允许让工业协议 I/O 等待磁盘或远程日志服务。写入强制审计记录是独立业务责任，不得使用可丢弃普通日志通道。
+宿主可启用 `console`、`file` 两种输出；控制台建议 `stderr`。文件按 UTC 日期和容量轮转，每进程独立目录；
+
+轮转与保留期通过配置控制。默认按 Logger 级别过滤，普通日志使用有界缓冲与非阻塞投递；溢出时记录聚合丢弃计数，不允许让工业协议 I/O 等待磁盘或远程日志服务。写入强制审计记录是独立业务责任，不得使用可丢弃普通日志通道。
 
 日志组件提供文本与 JSON Lines 输出，统一使用 UTC，支持按日或大小轮转、保留期清理、有界缓冲和 Trace 字段注入。
 
 ### 8.2.4 指标采集方案（Prometheus）
 
-首版统一采用项目已依赖的 `prometheus-client`，由边界 Interceptor/Wrapper 自动记录 `Counter`、`Histogram`；实例名称与标签由 Core 定义低基数公共维度，具体业务 KPI 不进入 Core。
+统一采用 `prometheus-client`，由边界 Interceptor/Wrapper 自动记录 `Counter`、`Histogram`；实例名称与标签由 Core 定义低基数公共维度，具体业务 KPI 不进入 Core。
 
 <p class="table-caption">表 8-28 公共指标契约</p>
 
@@ -3237,11 +3507,17 @@ HTTP 自动埋点不会替代 gRPC 出站 Metadata 注入；应用同时使用�
 
 `device_id`、`point_id`、`request_id`、`trace_id`、IP、设备 Symbol、异常消息**不得作为公共指标标签**；这些高基数字段保留在带采样的 Trace 或日志中。Histogram Bucket 由宿主配置，指标名称采用 `seconds` 等标准单位；Exporter 暴露接口由宿主启动，Core 不自行监听固定端口。
 
-实现方式：gRPC/HTTP 通过 Interceptor 记录请求开始、完成或异常；协议层在 Driver 公开端口外包装计时，不修改具体 ADS/Modbus/IEC104 方法；所有 Wrapper 在 `finally` 中只做观测，不干预原业务返回和异常。批量调用记为一次请求，点数可以作为观测数值而非高基数标签。 **适用范围限定为经宿主装配的入口或包装端口**：绕过包装、直接调用未装配的 Driver 时，不能宣称已自动产生协议级观测；装配器不得反射修改私有方法或猴子补丁全局协议库。
+实现方式：gRPC/HTTP 通过 Interceptor 记录请求开始、完成或异常；协议层在 Driver 公开端口外包装计时，不修改具体 ADS/Modbus/IEC104 方法；
+
+所有 Wrapper 在 `finally` 中只做观测，不干预原业务返回和异常。批量调用记为一次请求，点数可以作为观测数值而非高基数标签。
+
+**适用范围限定为经宿主装配的入口或包装端口**：绕过包装、直接调用未装配的 Driver 时，不能宣称已自动产生协议级观测；装配器不得反射修改私有方法或猴子补丁全局协议库。
 
 ### 8.2.5 分布式 Trace 与上下文传播
 
-目标采用 OpenTelemetry API/SDK，宿主按配置选择 `always_off`、`parent_based_traceidratio` 等采样器；通过 OTLP Exporter 异步、批量导出到可配置地址。生产 Core 不依赖可用 Collector 才能启动，默认关闭远程导出（或按宿主配置开启）；SDK/Exporter 为可选安装依赖。
+目标采用 OpenTelemetry API/SDK，宿主按配置选择 `always_off`、`parent_based_traceidratio` 等采样器；
+
+通过 OTLP Exporter 异步、批量导出到可配置地址。生产 Core 不依赖可用 Collector 才能启动，默认关闭远程导出（或按宿主配置开启）；SDK/Exporter 为可选安装依赖。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -3250,17 +3526,22 @@ sequenceDiagram
     participant CInt as 客户端拦截器
     participant SInt as 服务端拦截器
     participant B as 原业务 Handler
-    participant EXP as OTel Batch Exporter
+    participant EXP as OTel Batch<br/>Exporter
     Client->>CInt: 发起请求
-    CInt->>SInt: Metadata: traceparent / x-request-id
-    SInt->>B: 绑定 ContextVar + 当前 Span
+    CInt->>SInt: Metadata:<br/>traceparent /<br/>x-request-id
+    SInt->>B: 绑定 ContextVar +<br/>当前 Span
     B-->>SInt: 结果或原异常
     SInt-->>CInt: 原响应
     SInt-->>EXP: 异步批量导出 Span
 ```
-<p class="figure-caption">图 8-19 gRPC 边界自动传播 Trace 和请求关联</p>
 
-HTTP 使用 ASGI Middleware/可选 `opentelemetry-instrumentation-fastapi`，gRPC 使用异步服务端/客户端拦截器或可选 `opentelemetry-instrumentation-grpc`，仅启用**一种**自动埋点路径，防止重复 Span 和重复指标。`traceparent` 采用 W3C Trace Context；`x-request-id` 只承担日志关联，两者不能互相代替。异常 Span 状态必须反映真实结果，但不得把 `UNKNOWN` 写入改写成 `CONFIRMED_FAILURE`。
+<p class="figure-caption">图 8-20 gRPC 边界自动传播 Trace 和请求关联</p>
+
+HTTP 使用 ASGI Middleware/可选 `opentelemetry-instrumentation-fastapi`，gRPC 使用异步服务端/客户端拦截器或可选 `opentelemetry-instrumentation-grpc`，仅启用**一种**自动埋点路径，防止重复 Span 和重复指标。
+
+`traceparent` 采用 W3C Trace Context；`x-request-id` 只承担日志关联，两者不能互相代替。
+
+异常 Span 状态必须反映真实结果，但不得把 `UNKNOWN` 写入改写成 `CONFIRMED_FAILURE`。
 
 ### 8.2.6 异常隔离、性能和资源回收
 
@@ -3278,7 +3559,9 @@ HTTP 使用 ASGI Middleware/可选 `opentelemetry-instrumentation-fastapi`，gRP
 
 ### 8.2.7 运行期可观测性参数与装配职责
 
-可观测性字段是 Core 公共库的技术能力；业务服务通过已批准的 RuntimeConfig 或显式组合根参数设置 Logging、Metrics 和 Tracing，Core 不自行加载业务配置文件。日志的具体输出路径可由受控运行环境提供，Trace Endpoint 和访问令牌属于独立运行时资源，不放入业务点表。必要技术字段若当前 Configuration 数据模型尚未暴露，须在相关 Service 配置契约中补齐后使用，不得建立第二份业务配置权威。
+可观测性字段是 Core 公共库的技术能力；业务服务通过已批准的 RuntimeConfig 或显式组合根参数设置 Logging、Metrics 和 Tracing，Core 不自行加载业务配置文件。
+
+日志的具体输出路径可由受控运行环境提供，Trace Endpoint 和访问令牌属于独立运行时资源，不放入业务点表。必要技术字段若当前 Configuration 数据模型尚未暴露，须在相关 Service 配置契约中补齐后使用，不得建立第二份业务配置权威。
 
 <p class="table-caption">表 8-30 观测配置关键字段</p>
 
@@ -3299,7 +3582,9 @@ HTTP 使用 ASGI Middleware/可选 `opentelemetry-instrumentation-fastapi`，gRP
 | `tracing.sample_ratio` | `float` / `0.1` | 在 0～1 范围内 |
 | `tracing.otlp_endpoint` | `str\|null` | 开启 OTLP 导出时必填，需有受控传输和认证配置 |
 
-**运行配置示例约束：**上述表 10 章观测字段是技术参数契约。宿主将 Configuration 的正式强类型配置或显式受控进程资源参数传入 Core 观测装配器；Core **不读取、保存或合并配置文件**。例如宿主只选择 `logging.level=INFO`、`metrics.enabled=true`、`tracing.enabled=false`，Core 校验后装配对应技术适配器，不派生第二配置权威。
+**运行配置示例约束：**上述表 10 章观测字段是技术参数契约。宿主将 Configuration 的正式强类型配置或显式受控进程资源参数传入 Core 观测装配器；
+
+Core **不读取、保存或合并配置文件**。例如宿主只选择 `logging.level=INFO`、`metrics.enabled=true`、`tracing.enabled=false`，Core 校验后装配对应技术适配器，不派生第二配置权威。
 
 ### 8.2.8 验收要点与实际接入边界
 
@@ -3309,24 +3594,31 @@ HTTP 使用 ASGI Middleware/可选 `opentelemetry-instrumentation-fastapi`，gRP
 4. 重复注册不造成双份日志、指标、Span；采样率及指标标签预算可配置；观测资源关闭有界。
 5. 类型化观测配置的默认值、非法参数、禁用后缺失 OTel 依赖等场景可以独立校验；所有验证结果统一进入第 10 章测试追溯。
 
-
 ### 8.2.9 接口与实现边界：Reload 及线程安全
 
-同一 Service 的目标 `CommonService.ReloadConfig` 由一把操作锁串行化：读取当前完整配置→验证→比较 hash→准备业务资源→原子切换→更新生效摘要→释放旧资源。摘要相同返回 UNCHANGED；切换成功 APPLIED；失败释放新建临时资源并保留旧摘要返回 FAILED；静态监听端口、Consumer 身份等不可安全热换则返回 RESTART_REQUIRED，旧进程不自动退出。Status 必须在同一已生效配置视图中读取 `config_hash`、`config_loaded_at` 与真实 `last_reload_result`，不能看到半应用配置或已废止的全局配置修订号。
+同一 Service 的目标 `CommonService.ReloadConfig` 由一把操作锁串行化：读取当前完整配置→验证→比较 hash→准备业务资源→原子切换→更新生效摘要→释放旧资源。
+
+摘要相同返回 UNCHANGED；切换成功 APPLIED；失败释放新建临时资源并保留旧摘要返回 FAILED；静态监听端口、Consumer 身份等不可安全热换则返回 `RESTART_REQUIRED`，旧进程不自动退出。
+
+Status 必须在同一已生效配置视图中读取 `config_hash`、`config_loaded_at` 与真实 `last_reload_result`，不能看到半应用配置或已废止的全局配置修订号。
 
 `config_hash` 由 Configuration 根据全部正式业务 View 的同一数据库快照计算，各 Service 保存同一个全局哈希；任何 View 数据变化均可能导致尚未 Reload 模块显示 OUTDATED。模块的热重载仍必须遵守实际资源安全切换规则。Configuration 不注册业务 Reload。
 
-
 ## 8.3 公共共享领域对象及基础服务
-
 
 本章仅展开共享领域模型、资源生命周期和重连机制等技术问题；外部 API 语义已在第 7 章唯一确定。
 
-
 **专题背景：Storage 宽表协同边界。**
 
-Core 继续提供统一标准标量类型及协议类型约束，复用 ADS REAL/LREAL、Modbus、IEC104 等解码能力；不在 Core 引入 TDengine 或 Storage 依赖。Storage 自己负责类型至 TDengine 的持久映射。Device Instance→DeviceModel→PointTable→BusinessPoint/Units 闭包须可精确解析，供采样/历史 Schema 使用；未知 RAW/字符串最大长度不得猜测。同步设备采样事件时间属于 Collector/Contracts，Core 协议读取保留真实来源值、字节、质量和时间，不执行业务转换；不宣称多次协议读取在物理上同时发生。新增公共能力仅在现有 API 不足且经调用方审查后实施。
+Core 继续提供统一标准标量类型及协议类型约束，复用 ADS REAL/LREAL、Modbus、IEC104 等解码能力；
 
+不在 Core 引入 TDengine 或 Storage 依赖。Storage 自己负责类型至 TDengine 的持久映射。
+
+Device Instance→DeviceModel→PointTable→BusinessPoint/Units 闭包须可精确解析，供采样/历史 Schema 使用；
+
+未知 RAW/字符串最大长度不得猜测。同步设备采样事件时间属于 Collector/Contracts，Core 协议读取保留真实来源值、字节、质量和时间，不执行业务转换；
+
+不宣称多次协议读取在物理上同时发生。新增公共能力仅在现有 API 不足且经调用方审查后实施。
 
 ### 8.3.1 收录范围与建模原则
 
@@ -3343,8 +3635,6 @@ Core 仅收录可被多个业务模块复用、字段含义及不变量稳定的
 | 标识 | `DeviceId`、`DeviceModelId`、`DeviceTypeId`、`DeviceGroupId`、`PointTableId`、`BusinessPointId` | 限定标识的语义类型 | `NewType` 属于静态类型标识，不是运行时实体 |
 
 ### 8.3.2 设备、型号与测点模型
-
-<p class="figure-caption">图 8-20 设备、型号与测点领域类图</p>
 
 ```mermaid
 %%{init: {"class": {"useMaxWidth": true}}}%%
@@ -3418,6 +3708,8 @@ classDiagram
     Device "1" *-- "1" ConnectionEndpoint : endpoint
 ```
 
+<p class="figure-caption">图 8-21 设备、型号与测点领域类图</p>
+
 **图例：**实线聚合或组合表示对象直接持有的属性或集合；虚线依赖表示**通过标识符关联**，不是直接对象引用。多重性表示目标领域约束，标识符引用必须在加载或装配时验证。`PointTable.parent_id` 表示可选的点表继承引用，继承合并属于显式的配置装配过程，而非 `PointTable` 自动访问文件。
 
 <p class="table-caption">表 8-32 设备与测点对象的身份及关系</p>
@@ -3438,12 +3730,10 @@ classDiagram
 
 ### 8.3.3 工程单位与测点类型模型
 
-<p class="figure-caption">图 8-21 工程单位、业务点与数据类型类图</p>
-
 ```mermaid
 %%{init: {"class": {"useMaxWidth": true}}}%%
 classDiagram
-    direction LR
+    direction TB
 
     class Quantity {
         +str quantity_id
@@ -3490,6 +3780,8 @@ classDiagram
     BusinessPoint --> DataType : data_type
 ```
 
+<p class="figure-caption">图 8-22 工程单位、业务点与数据类型类图</p>
+
 **图例：**`Point`、`BusinessPoint` 和 `DataType` 为 Core 定义；图中仅列举代表性数据类型。采样值、质量及时间由当前 Contracts 采集帧 承载，Core 不再定义 `PointValue`。
 
 <p class="table-caption">表 8-33 单位与类型对象的关键契约</p>
@@ -3515,7 +3807,7 @@ classDiagram
 
 ### 8.3.5 业务专属对象的排除与字段归属
 
-以下现有代码不作为目标共享领域类图的稳定组成部分：`domain/task.py` 的采集任务、`application/command.py` 的控制命令业务模型、`application/sink_contract.py` 及 `domain/sink.py` 的派发和 Sink 业务模型。跨模块引用不构成其留在 Core 的理由；这些对象的归属应按第 1 章规定分别落在业务模块或独立契约层。
+采集任务、控制命令、派发和 Sink 业务模型分别由所属业务模块或独立契约层管理。跨模块复用不改变业务归属，Core 不承载这些业务对象。
 
 当前 Core `Device` 不包含 `subscribe_enabled`，共享 Sample 值对象不包含 Collector 的 `task_id`、`max_staleness_ms` 策略字段。采集订阅、任务身份、时效策略由 Collector 或数据传输契约承担；后续修改应维持此隔离，并检查构造方及序列化映射。
 
@@ -3525,9 +3817,15 @@ classDiagram
 
 ### 8.3.7 当前工程领域数据模型与引用约束
 
-Quantity、Unit、BusinessPoint、DeviceModel、PointTable 的当前持久化权威为 Configuration SQLite：`meta_quantity` / `meta_unit` 定义量纲与单位，`pt_business_point` / `pt_point` / `pt_member` / `pt_table` / 协议扩展表定义业务语义和协议地址，`dev_model` / `inst_device` 关联设备型号、Farm 及点表。Core 复用规范化领域类型和协议数据解码能力，不读取业务配置版本目录，不创建独立候选配置仓库。
+Quantity、Unit、BusinessPoint、DeviceModel、PointTable 的当前持久化权威为 Configuration SQLite：`meta_quantity` / `meta_unit` 定义量纲与单位，`pt_business_point` / `pt_point` / `pt_member` / `pt_table` / 协议扩展表定义业务语义和协议地址，`dev_model` / `inst_device` 关联设备型号、Farm 及点表。
 
-**校验规则**：引用的 Quantity、Unit、BusinessPoint、DeviceModel、PointTable、协议和 Farm 身份必须存在；量纲与标准单位相容，scale 有限且非零，点表协议必须和设备协议一致。运行配置来自单次 Configuration 当前读取事务，历史语义身份由确定性内容寻址计算；任何后续修订不得以最新当前点表重解释旧记录。协议专有地址由第 8.1 节协议 Adapter 检查，不能因历史模板缺失而允许错误映射。
+Core 复用规范化领域类型和协议数据解码能力，不读取业务配置版本目录，不创建独立候选配置仓库。
+
+**校验规则**：引用的 Quantity、Unit、BusinessPoint、DeviceModel、PointTable、协议和 Farm 身份必须存在；
+
+量纲与标准单位相容，scale 有限且非零，点表协议必须和设备协议一致。运行配置来自单次 Configuration 当前读取事务，历史语义身份由确定性内容寻址计算；
+
+任何后续修订不得以最新当前点表重解释旧记录。协议专有地址由第 8.1 节协议 Adapter 检查，不能因历史模板缺失而允许错误映射。
 
 ### 8.3.8 通用基础服务与安全重连
 
@@ -3545,7 +3843,11 @@ Quantity、Unit、BusinessPoint、DeviceModel、PointTable 的当前持久化权
 
 `WatchdogUseCase` 是**显式调用的通用基础服务**，依赖宿主注入的异步 `health`、`close`、`connect`，以及可选的 `on_success`、`on_connected`、`on_unhealthy`、`on_healthy`。不持有协议 Connection，不保存测量值，不决策采集或控制任务，也不自动重发写入。`on_success` 用于宿主重建订阅、监听或其它连接关联资源；仅连接成功不代表这些资源已恢复。
 
-构造参数 `interval`、`health_timeout`、`connect_timeout` 均须为正值；`configure()` 可更新后续周期的这三个参数；`start()` 幂等启动周期 Task，`stop()` 取消周期 Task，`check_once()` 用于一次检测，`reconnect()` 用于显式单次受控重连。宿主可传 `lifecycle_lock` 与其他管理者共享连接生命周期互斥，避免 Watchdog 与手动断连/重连交错。
+构造参数 `interval`、`health_timeout`、`connect_timeout` 均须为正值；`configure()` 可更新后续周期的这三个参数；
+
+`start()` 幂等启动周期 Task，`stop()` 取消周期 Task，`check_once()` 用于一次检测，`reconnect()` 用于显式单次受控重连。
+
+宿主可传 `lifecycle_lock` 与其他管理者共享连接生命周期互斥，避免 Watchdog 与手动断连/重连交错。
 
 ##### 8.3.8.3.2 周期轮询、两次失败及重连
 
@@ -3575,7 +3877,8 @@ flowchart TD
     L --> B
     O --> B
 ```
-<p class="figure-caption">图 8-22 Watchdog 周期健康检查与两次失败后重连流程</p>
+
+<p class="figure-caption">图 8-23 Watchdog 周期健康检查与两次失败后重连流程</p>
 
 <p class="table-caption">表 8-34 Watchdog 轮询与重连规则</p>
 
@@ -3584,7 +3887,7 @@ flowchart TD
 | 轮询 | `start()` 后周期执行 `health()`，一次检查使用整体 `health_timeout` |
 | 触发 | 两次**连续**不健康才自动重连；健康检查成功清零失败数 |
 | 重连 | 严格先 `close()` 再 `connect()`；同一端点不允许并发重连 |
-| 退避 | 失败后按 `2、4、8、16 × interval` 指数退避，最高 16 倍；期间继续健康检查 |
+| 退避 | 失败后按 `interval` 的 2、4、8、16 倍 指数退避，最高 16 倍；期间继续健康检查 |
 | 重连后 | 不调用 `update_point_table()`、不主动清除 Driver 的静态缓存；Driver `connect()` 自行确认连接相关资源 |
 | 恢复 | `on_success()` 可恢复宿主订阅/监听；回调失败只重试恢复，不因此重建已健康的连接 |
 | 停止 | `stop()` 停止后续健康轮询和自动重连，不等于关闭 Driver |
@@ -3593,7 +3896,7 @@ flowchart TD
 
 ##### 8.3.8.3.3 重连资源收敛与回调规则
 
-主路径已经由图 8-22 给出，此处仅补充影响实现正确性的机制，不重复绘制第二张复杂时序图。
+主路径已经由图 8-23 给出，此处仅补充影响实现正确性的机制，不重复绘制第二张复杂时序图。
 
 1. `health()` 仅检查连接状态，不执行隐式重连；自动重连只在连续两次失败、退避到期并且 Watchdog 仍启用时触发。
 2. `_reconnect_lock` 保证同一 Watchdog 重连串行；宿主提供的 `lifecycle_lock` 用于与外部连接管理者互斥；`generation` 阻止过期健康检查发起旧代际重连。
@@ -3602,7 +3905,7 @@ flowchart TD
 5. `on_connected` 只通知连接就绪；`on_success` 用于宿主恢复 ADS Notification 或 IEC104 Listener 等推送资源。恢复失败保留待恢复回调，下个健康周期尝试恢复，不强迫重建健康连接；`_restore_lock` 防止重复执行。
 6. `stop()` 停止后续轮询与自动重连，但不等于关闭 Driver。Watchdog 不自动重发任何控制命令，尤其是 `UNKNOWN` 结果。
 
-自动重连失败时采用 `2、4、8、16 × interval` 的有界指数退避；健康检查继续执行，任一次健康结果可清零连续失败数与退避等级。宿主负责最终关闭 Driver 和释放长期资源。
+自动重连失败时采用 `interval` 的 2、4、8、16 倍 的有界指数退避；健康检查继续执行，任一次健康结果可清零连续失败数与退避等级。宿主负责最终关闭 Driver 和释放长期资源。
 
 ##### 8.3.8.3.4 协议差异与恢复边界
 
@@ -3622,19 +3925,17 @@ flowchart TD
 
 `encode_scalar()/decode_scalar()` 由 `src/contracts/scalar_codec.py` 唯一提供，Core 不包含 RPC 编解码或生成绑定，旧 Core RPC 包不得重新引入。标量编码拒绝非有限浮点，必须区分 `ScalarValue.kind` 的存在性并校验 64 位整数范围。任何改动须以 Contracts 独立语义测试和调用方测试为准。
 
-Core 自身负责 Python 通用领域数值与校验，Contracts 负责将这些值编码为正式线协议。各业务模块的 `infrastructure/grpc/` 负责业务适配、鉴权与 gRPC Status；Contracts 不提供业务 Servicer。相关验证必须覆盖 `false/0/""/bytes`、未设置的 `oneof`、NaN/Infinity、符号与 64 位整数上下界，并更新全部受影响测试，不保留旧路径的转发代理。
+Core 自身负责 Python 通用领域数值与校验，Contracts 负责将这些值编码为正式线协议。各业务模块的 `infrastructure/grpc/` 负责业务适配、鉴权与 gRPC Status；
 
+Contracts 不提供业务 Servicer。相关验证必须覆盖 `false/0/""/bytes`、未设置的 `oneof`、NaN/Infinity、符号与 64 位整数上下界，并更新全部受影响测试，不保留旧路径的转发代理。
 
 #### 8.3.8.6 接口与实现边界：Common Info / Status
 
-`GetServiceInfo`：service_id、process_role、software_version、contract_version、started_at、runtime_instance_id；启动/Reload 前后保持进程身份一致。运行实例 UUID 是进程身份，不能误当成 `inst_device.id`。
+`GetServiceInfo`：`service_id`、`process_role`、`software_version`、`contract_version`、`started_at`、`runtime_instance_id`；启动/Reload 前后保持进程身份一致。运行实例 UUID 是进程身份，不能误当成 `inst_device.id`。
 
-`GetServiceStatus`：health、runtime_state STARTING/READY/DEGRADED/DISABLED/FAILED/STOPPING、实际启用 Task 所依赖的 dependencies、observed_at、当前生效的全局 config_hash/config_loaded_at、last_reload_result/message。服务 enabled=false 但 Common 可达时用 DISABLED，Config 不可达时如果已存在有效资源则继续真实业务状态；Docker Running 不等于 READY。Metric/Event/Diagnose 的通用查询字段与 Contracts 对齐。
-
-
+`GetServiceStatus`：health、`runtime_state` STARTING/READY/DEGRADED/DISABLED/FAILED/STOPPING、实际启用 Task 所依赖的 dependencies、`observed_at`、当前生效的全局 config_hash/config_loaded_at、last_reload_result/message。服务 enabled=false 但 Common 可达时用 DISABLED，Config 不可达时如果已存在有效资源则继续真实业务状态；Docker Running不等于READY。Metric/Event/Diagnose 的通用查询字段与 Contracts 对齐。
 
 ## 8.4 通信链路主动诊断
-
 
 ### 8.4.1 功能与公共接口
 
@@ -3657,7 +3958,11 @@ Core 提供单层、只读、受限的可复用诊断原语，不承担 Collecto
 
 `check_protocol(driver, *, point_id=None, timeout=5.0)` 与 `benchmark_protocol(driver, point_ids, *, samples=10, interval=0.2, timeout=5.0)` 为现行公共 API。宿主在 Core 外完成配置解析与 Driver 构建，并提供**专供诊断、所有权转交给诊断器的 Driver**；诊断器负责 `connect()`、只读 `health()/read_one()/read_many()` 与 `close()`。不得传入生产 Session，不允许写入、订阅、总召或私自建立控制链接；关闭失败必须显式降级结果。
 
-**诊断 API 的调用方约束。** CLI、各服务及诊断脚本均应复用 `core.infrastructure.diagnostic.network` 的 `ping_probe`、`tcp_probe` 等已公开原语；CLI 可转换输出结构、进行网段枚举和并发限额控制，但不应再维护第二套 Ping 子进程或 TCP 连接逻辑。Core 的探测结果只证明探测范围内的连通证据；超时、ICMP 禁止及 TCP 连接失败不得直接等价于设备业务不可用。此项属于既有 UR-06 的消费约束，不扩展 Core 的业务责任。
+**诊断 API 的调用方约束。** CLI、各服务及诊断脚本均应复用 `core.infrastructure.diagnostic.network` 的 `ping_probe`、`tcp_probe` 等已公开原语；
+
+CLI 可转换输出结构、进行网段枚举和并发限额控制，但不应再维护第二套 Ping 子进程或 TCP 连接逻辑。Core 的探测结果只证明探测范围内的连通证据；
+
+超时、ICMP 禁止及 TCP 连接失败不得直接等价于设备业务不可用。此项属于既有 UR-06 的消费约束，不扩展 Core 的业务责任。
 
 ### 8.4.2 诊断执行与资源所有权
 
@@ -3674,7 +3979,8 @@ flowchart TD
     D --> I["返回 DiagnosticResult"]
     H --> I
 ```
-<p class="figure-caption">图 8-23 通信诊断的公共执行与结果汇总流程</p>
+
+<p class="figure-caption">图 8-24 通信诊断的公共执行与结果汇总流程</p>
 
 同一诊断可生成多条 `findings`；失败不得吞掉已完成的测量。诊断只读，不执行真实写入、隐式总召、远端订阅、路由添加或防火墙修改。CLI、gRPC 负责将结构化结果展示或传输，不重新定义状态码。
 
@@ -3683,7 +3989,7 @@ flowchart TD
 ```mermaid
 %%{init: {"class": {"useMaxWidth": true}}}%%
 classDiagram
-    direction LR
+    direction TB
     class DiagnosticResult {
         +str category
         +str target
@@ -3711,7 +4017,8 @@ classDiagram
     DiagnosticResult --> DiagnosticStatus : status
     DiagnosticFinding --> DiagnosticStatus : status
 ```
-<p class="figure-caption">图 8-24 诊断结果类图</p>
+
+<p class="figure-caption">图 8-25 诊断结果类图</p>
 
 <p class="table-caption">表 8-37 统一诊断结果字段与约束</p>
 
@@ -3752,7 +4059,11 @@ classDiagram
 
 ### 8.4.4 超时、安全与错误处理
 
-每次诊断有整体 Deadline；端口扫描、ICMP、吞吐测量须设次数、并发与数据量上限。诊断内部异常优先转为 `FAIL` 或 `UNKNOWN` 并保留可诊断 `finding.code`；调用方参数本身非法可抛 `ValueError`。关闭诊断自有连接失败时须追加 `CLOSE_FAILED` 的 `DiagnosticFinding`，最终状态不得为 `PASS`（明确无法释放则为 `FAIL`，收敛状态不明则为 `UNKNOWN`）；不得因最初诊断已为 `PASS` 而隐瞒。所有证据必须有稳定字段与单位，外部依赖（`ping`、`ip`、防火墙命令）不存在时应返回 `UNKNOWN`，不得静默跳过。
+每次诊断有整体 Deadline；端口扫描、ICMP、吞吐测量须设次数、并发与数据量上限。诊断内部异常优先转为 `FAIL` 或 `UNKNOWN` 并保留可诊断 `finding.code`；
+
+调用方参数本身非法可抛 `ValueError`。关闭诊断自有连接失败时须追加 `CLOSE_FAILED` 的 `DiagnosticFinding`，最终状态不得为 `PASS`（明确无法释放则为 `FAIL`，收敛状态不明则为 `UNKNOWN`）；
+
+不得因最初诊断已为 `PASS` 而隐瞒。所有证据必须有稳定字段与单位，外部依赖（`ping`、`ip`、防火墙命令）不存在时应返回 `UNKNOWN`，不得静默跳过。
 
 ### 8.4.5 主动诊断与横切观测的目录隔离
 
@@ -3760,19 +4071,27 @@ classDiagram
 
 ### 8.4.6 原始值、工程值与业务值的技术边界
 
-Core 工业协议驱动负责协议帧、字节序、寄存器组合、原生编码、连接与质量信息的解析，提供**未按点表比例、偏移及业务单位转换**的类型化标量。Core 的 `engineering_value(point, raw)` 作为无状态纯函数保留，供 Sink 业务转换中的工程数值处理和必要诊断独立调用；**Collector 不得在发布之前调用该函数转换采样值**。必须区分协议原生类型解码与按点表进行的工程换算；物理帧字节捕获不在 采集帧 语义内。
+Core 工业协议驱动负责协议帧、字节序、寄存器组合、原生编码、连接与质量信息的解析，提供**未按点表比例、偏移及业务单位转换**的类型化标量。
 
-Core 的 BusinessPoint 标准目录按物理含义、位置/相别及统计口径定义，不按设备型号或真实/仿真模式复制业务语义。PointTable 中每个 Point 都显式引用存在的 BusinessPoint；同一 PointTable 内 `business_point_id` 唯一，跨型号点表可以共享相同 BusinessPoint。原先 `business_point_id` 缺省使用 `point_id` 的回退和 `points_for_business()` 返回多个 Point 的宽松行为须在代码迁移中移除或改为有界单值查询，并同步全仓调用方与测试。
+Core 的 `engineering_value(point, raw)` 作为无状态纯函数保留，供 Sink 业务转换中的工程数值处理和必要诊断独立调用；
+
+**Collector 不得在发布之前调用该函数转换采样值**。必须区分协议原生类型解码与按点表进行的工程换算；物理帧字节捕获不在 采集帧 语义内。
+
+Core 的 BusinessPoint 标准目录按物理含义、位置/相别及统计口径定义，不按设备型号或真实/仿真模式复制业务语义。
+
+PointTable 中每个 Point 都显式引用存在的 BusinessPoint；同一 PointTable 内 `business_point_id` 唯一，跨型号点表可以共享相同 BusinessPoint。
+
+禁止以 `point_id` 补缺失的 `business_point_id`。按业务点查询必须有界且唯一，调用方和测试使用相同语义。
 
 业务值标准化还包括工程源单位到 BusinessPoint 标准单位的量纲兼容和数值换算；`engineering_value` 本身并不等于完整业务标准化。Core 提供可复用的单位校验和确定性单位转换原语，由 Sink 按数据包携带的不可变 `point_table_id` 装配对应的完整语义映射。
 
 ### 8.4.7 gRPC 通用安全技术能力
 
-Core 复用无 TLS 的内部 gRPC 客户端/服务端连接技术、受控令牌身份提取、关闭/重连及公共错误映射；不定义或放宽 Commander/Configuration/其他模块的业务权限策略。每个管理及控制 RPC 的操作权限由业务服务作最终裁决；不得新增平行的私有安全框架或在单个采样点上反复进行认证握手。该能力的引入需要先核实现有安全适配器，复用可用组件而非无理由重写。
+Core 复用无 TLS 的内部 gRPC 客户端/服务端连接技术、受控令牌身份提取、关闭/重连及公共错误映射；不定义或放宽 Commander/Configuration/其他模块的业务权限策略。
 
+每个管理及控制 RPC 的操作权限由业务服务作最终裁决；不得新增平行的私有安全框架或在单个采样点上反复进行认证握手。该能力的引入需要先核实现有安全适配器，复用可用组件而非无理由重写。
 
 ## 8.5 安全、性能及运行边界
-
 
 ### 8.5.1 安全原则
 
@@ -3790,21 +4109,25 @@ Core 无文件保存职责；协议写入结果不明不等同失败；异步取
 |---|---|---|
 | 类型化 DTO 领域快照构建 | 100 台设备、每台 100 个测点，预热 10 次、测试 100 次并统计 P50/P95/峰值内存 | 必须在无外部 Service 进程时完成，报告实测 P95 和上限；不以未实测数据设假定合格阈值 |
 | Device/PointTable 语义身份复算 | 同上规模及不同配置变化比例 0%/10%/100%，分别执行 100 次 | 同内容身份稳定、语义改动身份可追踪；记录耗时分布和输入 Hash |
-| 非侵入式观测开销 | 同一宿主、同一测试函数执行 10,000 次；对比关闭与开启日志/指标/追踪基础拦截器但禁用外部出口时的总耗时，独立重复 5 组 | 开启后的中位总耗时增幅 ≤ 5%；业务返回值与异常保持一致 |
+| 非侵入式观测开销 | 同一宿主、同一测试函数执行 10,000 次；对比关闭与开启日志/指标/追踪基础拦截器但禁用外部出口时的总耗时，独立重复 5 组 | 开启后的中位总耗时增幅不超过 5%；业务返回值与异常保持一致 |
 | Core 资源生命周期安全 | 创建/打开/关闭各 100 轮，注入 open/close/取消/回调失败 | 无未关闭句柄、悬挂 Task 和线程；失败保留真实 UNKNOWN/ISOLATED，不宣称关闭成功 |
 | 协议契约与诊断安全 | ADS、Modbus、IEC104 声明的能力与对应集成场景逐项核查 | 能力拒绝、写入 UNKNOWN、诊断只读和资源关闭的适用场景全部通过 |
 
-**性能基准环境：**Linux x86-64、Python 3.12，Core 独立测试进程、空闲状态下至少 2 个可用 CPU 核心和 4 GiB 可用内存；性能计时使用 `time.perf_counter()`，排除构造输入及磁盘读取时间。须记录 CPU 型号、Python 版本、输入数据摘要和原始测量数据。以上阈值是**设计目标，不是已有代码的实测成绩**；无法达到规定环境时记录 `NOT_RUN`，不得直接判 PASS。真实协议链路时延依赖设备与网络，另按各协议集成环境记录，不虚设统一毫秒指标。
+**性能基准环境：**Linux x86-64、Python 3.12，Core 独立测试进程、空闲状态下至少 2 个可用 CPU 核心和 4 GiB 可用内存；
 
+性能计时使用 `time.perf_counter()`，排除构造输入及磁盘读取时间。须记录 CPU 型号、Python 版本、输入数据摘要和原始测量数据。
+
+以上阈值是**设计目标，实测结果单独归档**；无法达到规定环境时记录 `NOT_RUN`，不得直接判 PASS。真实协议链路时延依赖设备与网络，另按各协议集成环境记录，不虚设统一毫秒指标。
 
 ### 8.5.4 接口与实现边界：错误处理与进程资源
 
-无效配置 INVALID_ARGUMENT/FAILED_PRECONDITION，丢失资源 NOT_FOUND，Config 短时不可用 UNAVAILABLE，超时 DEADLINE_EXCEEDED，修订冲突 ABORTED。对 gRPC 大点表查询设置合理 Deadline 和消息上限，禁止截断后仍返回成功。通过 Docker 前台进程正确处理 SIGTERM，停止采集和控制、释放网络连接、按消息模块自己的 ACK 规则完成退出。对于 Common 尚未初始化的冷启动失败由容器日志记录。
+无效配置 INVALID_ARGUMENT/FAILED_PRECONDITION，丢失资源 `NOT_FOUND`，Config 短时不可用 UNAVAILABLE，超时 `DEADLINE_EXCEEDED`，修订冲突 ABORTED。
+
+对 gRPC 大点表查询设置合理 Deadline 和消息上限，禁止截断后仍返回成功。通过 Docker 前台进程正确处理 SIGTERM，停止采集和控制、释放网络连接、按消息模块自己的 ACK 规则完成退出。对于 Common 尚未初始化的冷启动失败由容器日志记录。
 
 ### 8.5.5 接口与实现边界：安全与可观测性
 
-不在日志/错误中打印令牌或敏感连接材料；管理 gRPC 只暴露在可信 bridge。Core 不恢复旧证书仓库或泛化认证中间层，业务模块仍需执行其既有协议安全/控制授权语义。通用日志包含 service_id、runtime_instance_id、请求结果、必要 Task 关联；业务消息的真实结果由模块领域日志扩充。
-
+不在日志/错误中打印令牌或敏感连接材料；管理 gRPC 只暴露在可信 bridge。Core 不恢复旧证书仓库或泛化认证中间层，业务模块仍需执行其既有协议安全/控制授权语义。通用日志包含 `service_id`、`runtime_instance_id`、请求结果、必要 Task 关联；业务消息的真实结果由模块领域日志扩充。
 
 **共享类型边界。** Core 只复用单位、标识、样本质量和配置摘要值对象。适配器负责将服务响应的 policies 和对应 oneof 投影为同代不可变对象，Core 不连接业务库、不解析告警与评价条款、不保存全局运行态。缺测、无效与合法零值须在 DTO 往返测试中保持不同。
 
@@ -3826,6 +4149,58 @@ Core 无文件保存职责；协议写入结果不明不等同失败；异步取
 
 **实现取舍。** 收敛重复超时与清理工具，不引入通用持久队列，不改控制归档确认。
 
+## 8.7 独立时标队列
+
+各运行实例使用独立有界非阻塞追溯队列，后台批量归档。基础模式记录关键控制和关联，完整模式按批扩展，异常模式保留有限前窗。禁用状态不启动任务。拥塞统计缺口，诊断不得挤占必要业务审计或阻塞安全动作。
+
+## 8.8 诊断发布与拥塞
+
+诊断发布端独立连接、有界队列、非阻塞入队。后台序列化、签名及限时发布。未连接、队列满、发送失败或超时均计数丢弃，不补发、不落盘、不等待队列空间。断连废弃整个连接及待发数据，包括异常前窗。重建连接后只接收新记录。停止时取消发布，限时关闭，无排空等待。失去发布确认并不证明服务端未接纳。关闭诊断不影响业务归档。
+
+## 8.9 运行记录的编码、交付与恢复
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 8-41 运行记录的编码、交付与恢复</p>
+
+| Input | Output |
+|---|---|
+| 有序字段和只读快照 | 二进制记录、批次和发送状态 |
+
+编码、后台发送和停机交接由公共实现负责。仅允许数值和定界数组，拒绝非法维度、越界值、截断和尾随数据。
+
+极小队列的两批在途记录不得占满全部容量。每批最多使用总条数与有效字节预算的三分之一，并遵守全局批次上限。发布时至少可容纳三条最大记录。发送中的批次不撤回，等待队列满时保留最新值。
+
+### 8.9.1 独立时标的交接与积压处理
+
+按总体设计第 8 章，Commander、Collector、Industrial Gateway 和 Data Generator 各实例独占本角色时标。
+
+默认最多十万条待发、保留 900 秒，另计一条在途。恢复文件单帧至多 8192 字节。按角色核算载荷、对象、临时副本和交接峰值，不能用线上字节数代替堆占用。
+
+恢复时最多同时持有一份旧队列和一份新队列，转移不得复制报文。合并后仍受单队列上限约束。
+
+文件读取及验签在后台完成。按旧帧先于新帧的顺序保留最新待发项，优先淘汰必超容的旧项并计数。交接分段让出事件循环，交接期新到帧保持顺序。转移后立即释放旧容器和局部引用，禁止发送循环长期持有恢复批次。保留原身份、失败保护、关闭时限与停机时间处理。只有时标允许从该文件续发。
+
+网关积压达到 128 条后，将含寄存器版本的明细交由同一循环的后续回调压紧，每次最多处理 16 条。暂存、压紧和待发共用条数上限，后到帧不得越序。明细按原规则编码，最多 4000 字节。签名和编号仍在原发送阶段完成。停机须接管未处理暂存项。按宿主记录占用、回收暂停和最长调度间隔。
+
+## 8.10 异步交付与业务任务隔离
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+A["业务任务提交不可变快照"] --> B{"有等待容量？"}
+ B -->|有| C["后台编码与组批"]
+ B -->|无| D["按记录策略淘汰并计数"]
+ C --> E["异步发送"]
+ E --> F{"收到确认？"}
+ F -->|是| G["释放在途资源"]
+ F -->|否| H["有界退避或停机交接"]
+```
+
+<p class="figure-caption">图 8-26 异步交付与业务任务隔离</p>
+
+运行记录的等待、编码与在途空间合并计量。记录失败只影响记录本身，控制授权、交付确认和设备执行状态均不由记录推断。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -3836,14 +4211,16 @@ Core 是库，不存在独立的 Service 配置。宿主的 `SERVICE_ID`、配�
 
 | 约定 | 权威与含义 | Core 边界 |
 |---|---|---|
-| `config_hash` | Configuration Service 最新正式设计 根据**全部正式业务只读 View** 的同一 SQLite 快照生成 SHA-256 | Core 不自己计算服务专属 Hash，宿主成功生效后记录 |
+| `config_hash` | Configuration Service 正式设计 根据**全部正式业务只读 View** 的同一 SQLite 快照生成 SHA-256 | Core 不自己计算服务专属 Hash，宿主成功生效后记录 |
 | `meta_db_version.version` | SQLite 结构兼容性版本 | 不作为业务配置同步、Reload 或周期标记 |
 | `GetServiceRuntimeConfig` | Configuration 类型化闭包与全局 Hash | 宿主由配置 RPC 获取；Core 仅可辅助校验/映射 |
 | `GetConfig` / `GetServiceStatus` | 宿主自身最后成功应用配置的 Hash | Core 不单独实现 CommonService |
-| `ReloadConfig` | Common v1_9 四态；宿主完成安全热切换 | `RELOAD_UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED`，失败保留旧 Hash |
+| `ReloadConfig` | Common 公共契约 四态；宿主完成安全热切换 | `RELOAD_UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED`，失败保留旧 Hash |
 | CLI/Configuration Restore | Configuration 数据库受控管理 | Restore 不自动触发下游 Reload，Core 不持管理员 Token |
 
-**关键约束：**只有完整强类型 DTO 与全局 Hash 同源校验并由宿主安全应用成功，才能更新生效快照；仅其他 Service 的 View 改变可导致 Hash 更新，但不得无故重建本宿主未变化的技术资源。控制安全和在途命令结果不能仅凭相同 Hash 被放行；Commander 等领域自己的 `expected_revision` 不是配置修订号。
+**关键约束：**只有完整强类型 DTO 与全局 Hash 同源校验并由宿主安全应用成功，才能更新生效快照；仅其他 Service 的 View 改变可导致 Hash 更新，但不得无故重建本宿主未变化的技术资源。
+
+控制安全和在途命令结果不能仅凭相同 Hash 被放行；Commander 等领域自己的 `expected_revision` 不是配置修订号。
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -3868,7 +4245,7 @@ sequenceDiagram
 
 ## 9.2 业务配置
 
-Core 不设计文件格式读写、目录扫描、通用 YAML 序列化及结构 Diff。配置数据仅由 Configuration Service 最新正式设计 正式 DTO 进入宿主，Core 支持**纯映射及共享验证**，避免建立第二份业务数据权威。
+Core 不设计文件格式读写、目录扫描、通用 YAML 序列化及结构 Diff。配置数据仅由 Configuration Service 正式设计 正式 DTO 进入宿主，Core 支持**纯映射及共享验证**，避免建立第二份业务数据权威。
 
 ### 9.2.1 配置获取与领域数据转换
 
@@ -3915,14 +4292,13 @@ flowchart TD
 
 无 Configuration 在线服务和任何宿主模块时，测试直接构造正式 DTO，覆盖合法引用、非法/缺失字段、不同型号共用业务点、无副作用、确定性身份、重复构建及空集合边界。真实 `GetServiceRuntimeConfig` 同事务一致性和宿主安全生效则在 `tests/cross_module/` 验收。
 
-
 ## 9.3 配置模型与完整性
 
 <p class="table-caption">表 9-4 Core 显式参数与持有者</p>
 
 | 参数/对象 | 来源 | 允许用途 | 禁止用途 |
 |---|---|---|---|
-| 正式类型化 DTO 与全局 config_hash | Configuration RPC 交付 | 校验、不可变语义映射 | 自己生成 Hash、执行业务 Reload、读写 SQLite 源表 |
+| 正式类型化 DTO 与全局 `config_hash` | Configuration RPC 交付 | 校验、不可变语义映射 | 自己生成 Hash、执行业务 Reload、读写 SQLite 源表 |
 | `SERVICE_ID`、`CONFIGURATION_ENDPOINT` | 宿主 Bootstrap | 指向唯一 Configuration 服务 | Core 擅自定业务 Service 类型 |
 | `config_hash` | Configuration 同事务 RPC 返回 | 宿主已生效快照标记 | 按模块单独计算、自动轮询、版本号替代 |
 | Protocol Driver 参数 | Configuration 当前设备/任务/点表模型，宿主透传 | 协议合法范围校验和生命周期装配 | 从未发布的配置或隐式模板取运行参数 |
@@ -3937,9 +4313,8 @@ flowchart TD
 | 未取得配置及 Hash | 宿主不 READY，Core 不生成伪默认值 | CORE-SC-006，ST-14/15/28 |
 | 全局 Hash 相同 | 宿主确认生效状态有效后 UNCHANGED | 配置辅助专项检查 |
 | 仅其他业务 View 变化 | 全局 Hash 可变；无关技术资源不重建 | 配置辅助专项检查 |
-| 不可安全热切换 | 宿主 RESTART_REQUIRED，保留原有效对象及 Hash | CORE-SC-001/002/005，ST-05/13/28 |
+| 不可安全热切换 | 宿主 `RESTART_REQUIRED`，保留原有效对象及 Hash | CORE-SC-001/002/005，ST-05/13/28 |
 | 协议点映射更新失败 | Driver 返回真实已应用状态与本地代次 | CORE-SC-003，ST-20～27/53～58 |
-
 
 # 10. 测试与验收
 
@@ -3949,11 +4324,17 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：Core 为宿主进程内库；纯函数与领域对象使用真实 Core 公共 API，宿主业务模块由最小可测调用器代替；协议 Driver 与资源管理使用真实 Core 实现及独立工业协议 Server/模拟设备。Core 单模块验收无需真实 Collector/Commander/Gateway/Configuration 进程，也不生成 Core 服务。
+**模块独立验收（本章 TC 的默认且强制归属）**：Core 为宿主进程内库；纯函数与领域对象使用真实 Core 公共 API，宿主业务模块由最小可测调用器代替；
+
+协议 Driver 与资源管理使用真实 Core 实现及独立工业协议 Server/模拟设备。Core 单模块验收无需真实 Collector/Commander/Gateway/Configuration 进程，也不生成 Core 服务。
 
 **系统测试责任边界**：真实宿主模块的生产装配、与 Configuration 全局 Hash 协作和跨模块链路归联合测试；Core Driver 的实际工业协议交互与关闭仍属于 Core 模块验收。
 
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/core/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/core/` 的 unit/module 范围执行；
+
+形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
+
+本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -3961,20 +4342,20 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ### 10.2.1 TC-01 共享配置、领域对象与语义身份
 
-<p class="table-caption">表 10-2 CORE-TC-01 测试用例与验收</p>
+<p class="table-caption">表 10-1 CORE-TC-01 测试用例与验收</p>
 
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-01；CORE-UC-01、CORE-UC-04；UR-01、UR-05 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：Python 3.12，独立测试进程直接导入 Core，使用正式强类型 DTO、可复算语义身份与两组独立调用者数据；不启动 Configuration/Collector/Commander。
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：Python 3.12，独立测试进程直接导入 Core，使用正式强类型 DTO、可复算语义身份与两组独立调用者数据；不启动 Configuration/Collector/Commander。 |
 | 前置条件 | 相同和变更的正式强类型 DTO、有效/非法 Hash、单位、协议、设备引用；纯 Core API 可在独立测试进程直接导入 |
-| 工况与输入 | 正常、边界、异常、恢复：合法及无效设备、点表、协议/单位引用，重复输入和并行读取，畸形或缺失全局 Hash；同内容及语义字段变更；技术子工况见表 10-3 |
+| 工况与输入 | 正常、边界、异常、恢复：合法及无效设备、点表、协议/单位引用，重复输入和并行读取，畸形或缺失全局 Hash；同内容及语义字段变更；技术子工况见表 10-2 |
 | 执行步骤 | 1）构造合法 DTO 并生成不可变领域视图；2）重复构造和跨调用方传递；3）依次注入缺失引用、量纲/协议不匹配、非法 Hash；4）并发读取并比较稳定语义身份；5）解除输入错误复测。 |
 | 执行与观测 | 独立调用 Core 接口，记录输入/输出、线协议实际交互（适用时）、错误、句柄、资源状态与关闭时标；对照相同操作的业务可见行为 |
 | 验收判据 | 引用和设备/点表/单位闭合，确定性语义身份稳定，输入和旧生效对象不变；畸形、缺失和非法 Hash 明确拒绝，无半初始化或伪造 Hash；独立 Python 进程无需启动 Configuration 与业务服务；全部关联异常及恢复逐工况判定。 |
 | 证据要求 | 源码与测试 SHA、依赖版本、实际对端与 Fixture、原生帧及请求响应、测试 nodeid、故障时标、句柄和资源收敛记录 |
 
-<p class="table-caption">表 10-3 CORE-UC-01 技术工况明细（技术工况参数化集合）</p>
+<p class="table-caption">表 10-2 CORE-UC-01 技术工况明细（技术工况参数化集合）</p>
 
 | 技术工况 ID | 关联 SC | 受控输入/故障工况 | 可观察断言 |
 |---|---|---|---|
@@ -3982,27 +4363,27 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | ST-02 | CORE-SC-001 | 注入缺失设备引用、单位量纲冲突、非法协议与非有限值 | CORE-UR01-E01 精确拒绝，不输出半初始化快照 |
 | ST-03 | CORE-SC-002 | 相同点表/设备输入重复构造、调整地址/类型/单位字段 | 相同语义确定性内容身份一致，关键字段变化身份随内容变化 |
 | ST-04 | CORE-SC-002 | 无宿主进程重复调用与并发读取共享视图 | 输入不被更改、不同调用无共享可变缓存，纯 API 可独立执行 |
-| ST-05 | CORE-SC-001 | 缺失/畸形全局 config_hash、错误响应类型和模拟依赖异常 | CORE-UR01-E02 分类返回；Core 不自行补 Hash、不改变宿主已生效对象 |
+| ST-05 | CORE-SC-001 | 缺失/畸形全局 `config_hash`、错误响应类型和模拟依赖异常 | CORE-UR01-E02 分类返回；Core 不自行补 Hash、不改变宿主已生效对象 |
 | ST-14 | CORE-SC-006 | 两套独立调用方 Fixture 交换设备、点值对象 | 类型和语义一致，无反向依赖，不需启动业务模块 |
 | ST-15 | CORE-SC-006 | 设备、点表、单位非法引用和边界值 | 稳定拒绝，无半初始化对象 |
 | ST-28 | CORE-SC-006 | 协议/单位/型号/业务点/点表正式配置 | 字段、全局 Hash、语义身份和关联校验一致 |
 
 ### 10.2.2 TC-02 三工业协议真实通信、诊断与资源关闭
 
-<p class="table-caption">表 10-4 CORE-TC-02 测试用例与验收</p>
+<p class="table-caption">表 10-3 CORE-TC-02 测试用例与验收</p>
 
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-02；CORE-UC-02、CORE-UC-04；UR-02、UR-04、UR-06 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 测试进程直接调用 Core Client Driver；ADS 使用独立运行的 ADS/AMS 服务进程，不要求 TwinCAT PLC 实机，Modbus 使用独立 TCP Server，IEC104 使用独立对端；明确各协议实际能力，缺少对端记 BLOCKED。 |
 | 前置条件 | 独立 ADS/AMS 服务进程与实际客户端通过网络通信，按能力验证读写、通知注册与取消、断线重连，保留双方记录和报文、pymodbus 独立 Modbus Server、IEC104 独立协议栈对端，均有真实协议报文与资源观测 |
-| 工况与输入 | 正常、边界、异常、恢复：ADS Sum/Notification、Modbus FC 与缓存分组、IEC104 监听/读取/召唤及控制；能力未实现、非法地址、截止时间、部分成功、取消、并发点表更新和诊断只读；技术子工况见表 10-5 |
+| 工况与输入 | 正常、边界、异常、恢复：ADS Sum/Notification、Modbus FC 与缓存分组、IEC104 监听/读取/召唤及控制；能力未实现、非法地址、截止时间、部分成功、取消、并发点表更新和诊断只读；技术子工况见表 10-4 |
 | 执行步骤 | 1）分别建立三个 Client Session；2）逐协议测试读取、写入、通知、召唤和在线点表更新；3）按 ST 子表注入错误/超时/断链/并发；4）真实对端记录请求响应及未知操作；5）关闭重建 Session，核验资源回收与恢复。 |
 | 执行与观测 | 独立调用 Core 接口，记录输入/输出、线协议实际交互（适用时）、错误、句柄、资源状态与关闭时标；对照相同操作的业务可见行为 |
 | 验收判据 | pyads、pymodbus、hat-drivers 分别通过真实独立协议对端验证其已声明能力；未实现 API 立即拒绝而不产生流量；实际帧、批读/写逐项结果、通知、召唤、控制确认和点表更新代次真实；UNKNOWN 不自动重试，诊断不写控制点，原生资源安全收敛；全部异常及恢复逐工况判定。 |
 | 证据要求 | 源码与测试 SHA、依赖版本、实际对端与 Fixture、原生帧及请求响应、测试 nodeid、故障时标、句柄和资源收敛记录 |
 
-<p class="table-caption">表 10-5 CORE-UC-02 技术工况明细（技术工况参数化集合）</p>
+<p class="table-caption">表 10-4 CORE-UC-02 技术工况明细（技术工况参数化集合）</p>
 
 | 技术工况 ID | 关联 SC | 受控输入/故障工况 | 可观察断言 |
 |---|---|---|---|
@@ -4033,7 +4414,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | ST-40 | CORE-SC-003 | Modbus 动态调整分组/缓存参数后再次批读 | 旧受影响计划失效，新规划按参数构建，静态点表不变 |
 | ST-41 | CORE-SC-003 | Modbus FC05/06/16 回显、异常码与超时 | `CONFIRMED_SUCCESS/FAILURE/UNKNOWN` 证据正确 |
 | ST-42 | CORE-SC-003 | Modbus 未实现 `write_many/subscribe/listen/interrogate` | 全部拒绝且不产生访问流量 |
-| ST-43 | CORE-SC-003 | IEC104 `read_one` C_RD、错误 COT/CA/IOA/Type | 正确关联 Future；错误应答不污染其他请求 |
+| ST-43 | CORE-SC-003 | IEC104 `read_one` `C_RD`、错误 COT/CA/IOA/Type | 正确关联 Future；错误应答不污染其他请求 |
 | ST-44 | CORE-SC-003 | IEC104 `listen` 自发上送、过滤与批次质量 | 本地句柄不发送远程注册/总召；时间与质量正确 |
 | ST-45 | CORE-SC-003 | IEC104 Listener 容量动态配置、满队列与关闭 | 满队列故障隔离，句柄可确认收敛 |
 | ST-46 | CORE-SC-003 | IEC104 站召、组召、计数器召唤及多 CA | CA/组/COT/结束证据准确，分 CA 锁生效 |
@@ -4053,20 +4434,20 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ### 10.2.3 TC-03 横切观测非侵入和宿主运行隔离
 
-<p class="table-caption">表 10-6 CORE-TC-03 测试用例与验收</p>
+<p class="table-caption">表 10-5 CORE-TC-03 测试用例与验收</p>
 
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-03；CORE-UC-03、CORE-UC-04；UR-03、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：最小宿主装配器在同一 Python 进程调用 Core 观测与资源 API；对照启用/关闭前后相同业务结果；观测后端可独立故障注入。
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：最小宿主装配器在同一 Python 进程调用 Core 观测与资源 API；对照启用/关闭前后相同业务结果；观测后端可独立故障注入。 |
 | 前置条件 | 独立最小宿主与受控观测后端，可注入出口失联、重复装配和并发 Context |
-| 工况与输入 | 正常、边界、异常、恢复：Tracing/Metric/Logging 的开关、重复安装、冲突安装、四种 gRPC 流形态及慢消费、出口失败、Trace/Request-ID 跨调用关联；技术子工况见表 10-7 |
+| 工况与输入 | 正常、边界、异常、恢复：Tracing/Metric/Logging 的开关、重复安装、冲突安装、四种 gRPC 流形态及慢消费、出口失败、Trace/Request-ID 跨调用关联；技术子工况见表 10-6 |
 | 执行步骤 | 1）不启用观测运行基准业务；2）安装横切设施并重复运行相同业务；3）重复/冲突装配并测试 gRPC/HTTP 关联；4）注入慢输出和后端失联；5）移除观测，检查线程及 Handler 资源。 |
 | 执行与观测 | 独立调用 Core 接口，记录输入/输出、线协议实际交互（适用时）、错误、句柄、资源状态与关闭时标；对照相同操作的业务可见行为 |
 | 验收判据 | 横切设施不创建 Core 独立服务，不改变宿主业务输入、输出和异常语义；重复装配无双重上报，请求关联和 Trace 无跨调用污染，观测后端故障或慢消费不阻塞业务；资源有界关闭且全部关联异常与恢复可观测。 |
 | 证据要求 | 源码与测试 SHA、依赖版本、实际对端与 Fixture、原生帧及请求响应、测试 nodeid、故障时标、句柄和资源收敛记录 |
 
-<p class="table-caption">表 10-7 CORE-UC-03 技术工况明细（技术工况参数化集合）</p>
+<p class="table-caption">表 10-6 CORE-UC-03 技术工况明细（技术工况参数化集合）</p>
 
 | 技术工况 ID | 关联 SC | 受控输入/故障工况 | 可观察断言 |
 |---|---|---|---|
@@ -4077,20 +4458,20 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ### 10.2.4 TC-04 宿主拥有的并发、重连、更新与退出收敛
 
-<p class="table-caption">表 10-8 CORE-TC-04 测试用例与验收</p>
+<p class="table-caption">表 10-7 CORE-TC-04 测试用例与验收</p>
 
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-04；CORE-UC-02、CORE-UC-03、CORE-UC-04；UR-02、UR-03、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 进程内构造 Session、Watchdog、线程池和异步任务；按需连接独立真实工业对端，确保每个资源都有创建者。
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 进程内构造 Session、Watchdog、线程池和异步任务；按需连接独立真实工业对端，确保每个资源都有创建者。 |
 | 前置条件 | 独立进程/Fixture 管理真实会话、线程池、Watchdog、Executor、Listener，注入可控故障和并发取消 |
-| 工况与输入 | 正常、边界、异常、恢复：重复 open/close、Watchdog 失败与退避、点表在线更新/回调并发、close 与原生 I/O 超时、更新提交前后清理失败和隔离；技术子工况见表 10-9 |
+| 工况与输入 | 正常、边界、异常、恢复：重复 open/close、Watchdog 失败与退避、点表在线更新/回调并发、close 与原生 I/O 超时、更新提交前后清理失败和隔离；技术子工况见表 10-8 |
 | 执行步骤 | 1）创建并 open 资源、重复 open 检查幂等；2）并发执行读写、点表更新及通知；3）取消/超时/提交前失败/提交后清理失败；4）发起 close 并检查真实原生调用、句柄与线程；5）恢复和重建，核验映射代次及残留隔离。 |
 | 执行与观测 | 独立调用 Core 接口，记录输入/输出、线协议实际交互（适用时）、错误、句柄、资源状态与关闭时标；对照相同操作的业务可见行为 |
 | 验收判据 | Core 不持有全局进程生命周期；资源创建者负责 open/close、在途操作和回调收敛；点表更新提交/回滚与本地代次一致，未完成 Native I/O 报 UNKNOWN，清理不确定进入 ISOLATED 而不伪报 CLOSED；无自动未知写入重试，全部异常及恢复逐工况验证。 |
 | 证据要求 | 源码与测试 SHA、依赖版本、实际对端与 Fixture、原生帧及请求响应、测试 nodeid、故障时标、句柄和资源收敛记录 |
 
-<p class="table-caption">表 10-9 CORE-UC-04 技术工况明细（技术工况参数化集合）</p>
+<p class="table-caption">表 10-8 CORE-UC-04 技术工况明细（技术工况参数化集合）</p>
 
 | 技术工况 ID | 关联 SC | 受控输入/故障工况 | 可观察断言 |
 |---|---|---|---|
@@ -4103,12 +4484,12 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ## 10.3 非功能验收与能力探索
 
-<p class="table-caption">表 10-10 Core 性能与资源验收</p>
+<p class="table-caption">表 10-9 Core 性能与资源验收</p>
 
 | 关联 UC | 负载、环境及统计 | 目标与裁决 |
 |---|---|---|
-| CORE-UC-01 | Python 3.12、100 台×100 点、预热 10 次、重复 100 次，分别测 DTO 创建与语义身份计算 P50/P95、峰值内存；记录 CPU 型号 | 不依赖宿主服务；同内容哈希稳定；无可信硬阈值时限时探索稳定能力上限，不编造性能 PASS |
-| CORE-UC-03 | 同一最小宿主业务函数执行 10,000 次，观测关闭/启用各 5 组，禁用外部出口并记录原始耗时 | 已有设计目标为启用观测后的中位总耗时增幅 ≤5%；无实测不可宣布达标，返回及异常严格不变 |
+| CORE-UC-01 | Python 3.12、100 台 $\times$ 100 点、预热 10 次、重复 100 次，分别测 DTO 创建与语义身份计算 P50/P95、峰值内存；记录 CPU 型号 | 不依赖宿主服务；同内容哈希稳定；无可信硬阈值时限时探索稳定能力上限，不编造性能 PASS |
+| CORE-UC-03 | 同一最小宿主业务函数执行 10,000 次，观测关闭/启用各 5 组，禁用外部出口并记录原始耗时 | 已有设计目标为启用观测后的中位总耗时增幅不超过 5%；无实测不可宣布达标，返回及异常严格不变 |
 | CORE-UC-02/04 | ADS/Modbus/IEC104 各真实可用对端；资源创建/打开/关闭至少 100 轮，注入超时、取消、更新提交/清理失败 | 所有原生句柄、回调、Task 的终局可证明；未结清标记 UNKNOWN/ISOLATED，不得伪报 CLOSED |
 | CORE-UC-02 | 授权诊断端点、Deadline 极值、可观测超时及错误比例 | 只读、不扫描未授权网络、资源有界；测量耗时与能力边界，未知证据返回 UNKNOWN |
 
@@ -4116,7 +4497,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 
-<p class="table-caption">表 10-11 Core 原始需求—业务用例—测试用例追溯</p>
+<p class="table-caption">表 10-10 Core 原始需求—业务用例—测试用例追溯</p>
 
 | 需求及异常 | UC / SC | TC | 验收重点 |
 |---|---|---|---|
@@ -4129,7 +4510,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 全部60项技术工况（ST-01～ST-60）作为 TC-01～04 的参数化子工况保留在第 10.2 节；不独立生成60个测试用例。每条 UR/异常、UC 与 SC 可正向关联 TC，每个 TC 可反向关联来源及要求；缺少真实协议端点时该工况 BLOCKED，不得计入 PASS。
 
-<p class="table-caption">表 10-12 宿主配置 Hash 协同（跨模块专项，非 Core UC）</p>
+<p class="table-caption">表 10-11 宿主配置 Hash 协同（跨模块专项，非 Core UC）</p>
 
 | 场景 | 实际输入与验收谓词 |
 |---|---|
@@ -4138,8 +4519,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | 非法候选/不可热更/在途 I/O | FAILED/RESTART_REQUIRED 保留旧活动 Hash；旧 Session 在明确安全边界后关闭，不重发 UNKNOWN 写入 |
 | 业务并发身份 | `expected_revision` 若是合法设备命令 CAS，与全局业务配置 Hash 独立，不得抹除 |
 
-
-<p class="table-caption">表 10-13 分类需求到场景和验收工况双向索引</p>
+<p class="table-caption">表 10-12 分类需求到场景和验收工况双向索引</p>
 
 | 分类需求 | 对应 UR | 对应 SC | 对应 TC／工况 | 判据 |
 |---|---|---|---|---|
@@ -4160,7 +4540,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | CR-01 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、60 | 观测可插拔与隔离 |
 | CR-02 | UR-01～06 | CORE-SC-001～007 | CORE-TC-01～04／ST-01、06、10、12 | Core 不持有业务生命周期 |
 
-<p class="table-caption">表 10-14 异常到场景、工况及恢复验收索引</p>
+<p class="table-caption">表 10-13 异常到场景、工况及恢复验收索引</p>
 
 | 异常 | SC | TC／工况 | 失败与恢复 |
 |---|---|---|---|
@@ -4171,44 +4551,16 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | CORE-UR05-E01/E02 | CORE-SC-006 | CORE-TC-01／ST-14、15 | 无效值拒绝；合法领域对象可构造 |
 | CORE-UR06-E01/E02 | CORE-SC-007 | CORE-TC-02／ST-16～19、29 | 诊断失败有证据；授权端点复测 |
 
-
-
-
 ## 10.5 验收结果与证据要求
 
-Core 的独立测试应完整记录真实接口、独立工业对端或缺失原因、协议/native 依赖版本、原生资源收敛、全部异常的拒绝与恢复、测试源码/生产源码 SHA 和 pytest nodeid。区分设计覆盖、测试代码已收集、实际执行和结果通过；报告 PASS/FAIL/BLOCKED/NOT_RUN，禁止把 Fixture/Mock 协议试验当成真实互操作 PASS。所有业务控制及跨模块最终结果由宿主和对应服务独立验收，不因 Core 的技术工况通过而自动通过。
+Core 的独立测试应完整记录真实接口、独立工业对端或缺失原因、协议/native 依赖版本、原生资源收敛、全部异常的拒绝与恢复、测试源码/生产源码 SHA 和 pytest nodeid。
 
+区分设计覆盖、测试代码已收集、实际执行和结果通过；报告 PASS/FAIL/BLOCKED/NOT_RUN，禁止把 Fixture/Mock 协议试验当成真实互操作 PASS。
 
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+所有业务控制及跨模块最终结果由宿主和对应服务独立验收，不因 Core 的技术工况通过而自动通过。
 
-## 附录 AR112 控制链路追溯与安全边界
+独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。
 
-各运行实例使用独立有界非阻塞追溯队列，后台批量归档。基础模式记录关键控制和关联，完整模式按批扩展，异常模式保留有限前窗。禁用状态不启动任务。拥塞统计缺口，诊断不得挤占必要业务审计或阻塞安全动作。
-
-## 附录 AR120 集中复测前的诊断传输约束
-
-诊断发布端独立连接、有界队列、非阻塞入队。后台序列化、签名及限时发布。未连接、队列满、发送失败或超时均计数丢弃，不补发、不落盘、不等待队列空间。断连废弃整个连接及待发数据，包括异常前窗。重建连接后只接收新记录。停止时取消发布，限时关闭，无排空等待。失去发布确认并不证明服务端未接纳。关闭诊断不影响业务归档。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| 有序字段和只读快照 | 二进制记录、批次和发送状态 |
-
-编码、后台发送和停机交接由公共实现负责。仅允许数值和定界数组，拒绝非法维度、越界值、截断和尾随数据。
-
-极小队列的两批在途记录不得占满全部容量。每批最多使用总条数与有效字节预算的三分之一，并遵守全局批次上限。发布时至少可容纳三条最大记录。发送中的批次不撤回，等待队列满时保留最新值。
-
-### 独立时标的交接与积压处理
-
-按总体设计第 8 章，Commander、Collector、Industrial Gateway 和 Data Generator 各实例独占本角色时标。默认最多十万条待发、保留 900 秒，另计一条在途。恢复文件单帧至多 8192 字节。按角色核算载荷、对象、临时副本和交接峰值，不能用线上字节数代替堆占用。恢复时最多同时持有一份旧队列和一份新队列，转移不得复制报文。合并后仍受单队列上限约束。
-
-文件读取及验签在后台完成。按旧帧先于新帧的顺序保留最新待发项，优先淘汰必超容的旧项并计数。交接分段让出事件循环，交接期新到帧保持顺序。转移后立即释放旧容器和局部引用，禁止发送循环长期持有恢复批次。保留原身份、失败保护、关闭时限与停机时间处理。只有时标允许从该文件续发。
-
-网关积压达到 128 条后，将含寄存器版本的明细交由同一循环的后续回调压紧，每次最多处理 16 条。暂存、压紧和待发共用条数上限，后到帧不得越序。明细按原规则编码，最多 4000 字节。签名和编号仍在原发送阶段完成。停机须接管未处理暂存项。按宿主记录占用、回收暂停和最长调度间隔。
-
-## 时标与运行记录的证据作用
+## 10.6 时标与运行记录的证据作用
 
 同一链路按风场、服务实例、设备、输入或命令身份和时标关联。批次序号可跨 Kafka 分区乱序，不作为全局连续执行证明。将运行记录发送失败、时标交付缺口和实际控制失败分别计量。诊断链路恢复不得同步遍历无界积压，旧代未决状态不得转作新代成功。

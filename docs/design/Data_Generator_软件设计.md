@@ -93,9 +93,7 @@ table th li {
 }
 table td,
 table td p,
-table td li,
-table td strong,
-table td b {
+table td li {
   font-family: "Microsoft YaHei";
   font-size: 13px;
   line-height: 1.45;
@@ -235,6 +233,9 @@ pre code {
   - 4.3 运行时执行单元与任务映射
   - 4.4 并发、同步与调度
   - 4.5 资源管理与故障恢复
+  - 4.6 模型执行与调度
+  - 4.7 模拟设备发送任务的生命周期
+  - 4.8 模型推进和遥测交付
 - 5. 开发视图
   - 5.1 工程目录结构
   - 5.2 分层职责及对应测试
@@ -255,6 +256,7 @@ pre code {
     - 7.4.2 接口期限、身份与安全
     - 7.4.3 Commander→G2→DG 控制输入与完成证据
     - 7.4.4 部署端点和数据责任
+  - 7.5 模型运行记录
 - 8. 专题技术设计
   - 8.1 随机数据模型
   - 8.2 简单物理模型（`physical`）
@@ -310,6 +312,8 @@ pre code {
     - 8.8.3 安全与故障隔离
     - 8.8.4 故障与运行状态约束
   - 8.9 运行状态与故障恢复
+  - 8.10 场站计划与外生输入
+  - 8.11 正常输出与模型证据
 - 9. 配置设计
   - 9.1 Service 配置
   - 9.2 业务配置
@@ -324,12 +328,11 @@ pre code {
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
-
-
+  - 10.6 多协议场站与功率验证
 
 # 1. 软件需求
 
-系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+系统契约、配置身份及卷初始化边界见[总体设计](wind-hub_总体逻辑架构设计.md)第 1 章。
 
 三协议机组的发电机转速取传动链模型输出，统一以 rad/s 进入业务层。IEC104 使用独立遥测地址，ADS 使用独立符号。仿真注入频率阶跃、斜坡和恢复段，分别记录原始频率、滤波值和变化率。
 
@@ -387,11 +390,9 @@ flowchart TD
 
 #### 1.1.1.3 业务规则
 
-**业务边界：** 通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生实时模型数据并接收经 G2 写入的仿真 INPUT。
-
+**业务边界：** 通过 `task_data_generator` 表驱动风机、光伏、储能、电网与站控场景，产生实时模型数据并接收经 G2 写入的仿真 INPUT。
 
 **业务约束：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、外部数据回放。
-
 
 <p class="table-caption">表 1-3 UR-01 业务规则</p>
 
@@ -412,8 +413,6 @@ flowchart TD
 | 调度可靠性 | 单实例生成不可重入；每周期有限时长计算；超期按照第 4 章有界调度与跳期，记录对应错误。 |
 | 合法数据 | 所有输出必须通过点表类型、有限数及范围校验；零个有效点不得作为正常成功批。 |
 | 复现验收 | 同一种子/配置/输入与调用顺序重放生成序列，逐个值一致；更换种子应允许不同结果。 |
-
-
 
 #### 1.1.1.5 可配置参数
 
@@ -448,15 +447,15 @@ flowchart TD
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
- A["启动重放并绑定场景版本"] --> B{"历史源、范围、格式及映射有效?"}
- B -->|否| X["拒绝或返回空记录原因"]
- B -->|是| C["按历史时间与稳定同时间排序读取"]
+ A["启动重放并绑定场<br/>景版本"] --> B{"历史源、范围、<br/>格式及映射有效?"}
+ B -->|否| X["拒绝或返回空记录<br/>原因"]
+ B -->|是| C["按历史时间与稳定<br/>同时间排序读取"]
  C --> D{"存在下一条记录?"}
  D -->|否| END["到达末端并完成"]
  D -->|是| E["按倍率调度当前记录"]
- E --> F{"值、目标映射与运行状态有效?"}
+ E --> F{"值、目标映射与运<br/>行状态有效?"}
  F -->|否| FAIL["报告故障或明确停止"]
- F -->|是| G["交由 UR-03 输出并核对处理结果"]
+ F -->|是| G["交由 UR-03<br/>输出并核对处理结果"]
  G --> H{"可继续且未停止?"}
  H -->|是| C
  H -->|否| FAIL
@@ -465,7 +464,6 @@ flowchart TD
 <p class="figure-caption">图 1-2 UR-02 历史数据重放业务活动图</p>
 
 #### 1.1.2.3 业务规则
-
 
 首条有效历史记录的原始时间为 $t_0$（秒），第 $i$ 条记录时间为 $t_i$（秒），启动重放时的单调时刻为 $T_0$（秒），倍率 $r$ 为无量纲正数，第 $i$ 条计划发送时刻 $T_i$（秒）：
 
@@ -481,7 +479,7 @@ $$
 
 | 主题 | 规范性规则 |
 |---|---|
-| 数据源 | 本期仅 CSV；每条记录至少能解析时间戳、设备 ID、测点 ID 和受约束的值；列名、时间格式及类型转换以第 8 章为唯一规范。 |
+| 数据源 | 仅支持 CSV；每条记录至少能解析时间戳、设备 ID、测点 ID 和受约束的值；列名、时间格式及类型转换以第 8 章为唯一规范。 |
 | 排序与重复 | 记录按历史时间戳升序，同时间戳按源文件原始行序稳定排序；重复行不自动去重。非法时间、缺失字段和不支持的类型是错误记录而非生成随机替代值。 |
 | 重放调度 | 设首条有效历史时间为 $t_0$，其计划输出时刻为单调时钟 $T_0$，第 $i$ 条时间为 $t_i$，倍率 $r>0$，则按下式计划输出。历史值和时间戳不随倍率改变。 |
 | 进度判定 | 已读记录数、已交付输出流程记录数、目标已确认变量更新次数分别统计；一条记录映射到多个目标时，不能把任一目标成功计作全部成功。 |
@@ -496,8 +494,6 @@ $$
 | 资源边界 | CSV 分批读取、调度缓冲和在途请求须有显式容量；发生背压按第 6/10 章统一规则，不能无界缓存。 |
 | 失败隔离 | 非法行须保留错误位置和分类，且不得静默替换、跳过或冒充成功。 |
 | 时间精度 | 历史调度以单调时钟计算等待；等待误差、倍率合法范围与可接受偏差依第 8 章配置和测试基准。 |
-
-
 
 #### 1.1.2.5 可配置参数
 
@@ -578,8 +574,6 @@ flowchart TD
 | 安全 | Gateway 写入权限由服务端校验；无权目标不可更新；受控诊断不得写入真实业务变量。 |
 | 统计和故障 | 按 Gateway 及目标变量保留明确成功/失败/未知，并在跨 Gateway 部分成功时返回 PARTIAL，不报告整体成功。 |
 
-
-
 #### 1.1.3.5 可配置参数
 
 虚拟设备端点、点表映射、协议选项和变量更新周期由已生效设备配置决定。
@@ -613,13 +607,13 @@ flowchart TD
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
- A["接收公共或专属 gRPC 请求"] --> B{"服务就绪、身份和参数合法?"}
+ A["接收公共或专属<br/>gRPC 请求"] --> B{"服务就绪、身份和<br/>参数合法?"}
  B -->|否| X["返回明确错误或拒绝"]
  B -->|是| C{"方法类别"}
- C -->|查询| D["读取设备、场景、生成实例或服务快照"]
- C -->|生成控制| E["按版本校验执行 StartGeneration/StopGeneration"]
- C -->|配置管理| F["查询当前服务/任务配置与实际活动全局 config_hash"]
- C -->|诊断与观测| G["执行 Diagnose 或读取 Metrics/Events"]
+ C -->|查询| D["读取设备、场景、<br/>生成实例或服务快照"]
+ C -->|生成控制| E["按版本校验执行<br/>StartGeneration/StopGeneration"]
+ C -->|配置管理| F["查询当前服务/<br/>任务配置与实际活<br/>动全局<br/>config_hash"]
+ C -->|诊断与观测| G["执行 Diagnose<br/>或读取<br/>Metrics/Events"]
  D --> H["编码实际结果并响应"]
  E --> H
  F --> H
@@ -629,7 +623,6 @@ flowchart TD
 <p class="figure-caption">图 1-4 UR-04 gRPC 接口实现业务活动图</p>
 
 #### 1.1.4.3 业务规则
-
 
 <p class="table-caption">表 1-15 UR-04 业务规则</p>
 
@@ -641,7 +634,7 @@ flowchart TD
 | 客户端边界 | Data Generator 另以 Client 身份调用 Gateway `UpdateVariables`，该 RPC 不属于 Data Generator 的 Server 接口。 |
 | 服务身份与状态 | Info 返回稳定身份；Status 返回实际运行态、依赖健康、已生效全局 Hash、配置加载时刻及最近 Reload 结果；Capabilities 只声明真实能力。进程存在、配置 enabled、业务 READY、模型计算与 Gateway 注入结果分别判定。 |
 | Diagnose 阶段与响应 | 请求 `DiagnoseRequest(target_id,stages,timeout_ms,correlation_id)` 覆盖模型/CSV 来源、设备/点表、目标映射、网络、gRPC 和 Gateway 变量目录/只读状态；返回 `DiagnoseResponse(overall_status,stages,limitations)`，每阶段记录来源、观测时刻、耗时、错误及证据。 |
-| Diagnose 非侵入 | 不申请 Lease、不调用 Gateway UpdateVariables、不推进模型状态、不修改业务配置；TCP 可达、gRPC 可调用、更新成功和真实工业客户端读取为不同证据。NOT_RUN、NOT_SUPPORTED、UNKNOWN 不得作为 PASS，写入能力在独立 TC 验证。 |
+| Diagnose 非侵入 | 不申请 Lease、不调用 Gateway UpdateVariables、不推进模型状态、不修改业务配置；TCP 可达、gRPC 可调用、更新成功和真实工业客户端读取为不同证据。`NOT_RUN`、`NOT_SUPPORTED`、UNKNOWN 不得作为 PASS，写入能力在独立 TC 验证。 |
 | Metrics/Events 来源 | 事件与周期产生有界统计快照，GetMetrics/GetEvents 只读已有内容，不即时触发计算。分别统计生成样本、历史读取记录、逻辑批次、Gateway RPC 调用、变量尝试/成功/明确失败/UNKNOWN，禁止混加不同计量单位。 |
 | 指标窗口与 P99 | 以 Gateway 每目标明确成功确认计算速率（式 1-2）；P99 对窗口内实际完成、有效耗时的 RPC 使用 nearest-rank（式 1-3），未终结的超时请求不纳入完成样本。空窗口或无有效证据不得填零。 |
 | 指标响应与维度 | 仅返回 Common `Metric(name,value,unit,window_ms,sampled_at)`，非法窗口拒绝、缺失值省略并由 Events/Status 解释；服务/任务/Gateway 维度均受对象授权。进程重启重新初始化本地窗口，不承诺历史统计连续。 |
@@ -666,7 +659,6 @@ $$
 
 $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的请求不纳入已完成样本。
 
-
 #### 1.1.4.4 关键约束
 
 <p class="table-caption">表 1-16 UR-04 关键约束</p>
@@ -677,8 +669,6 @@ $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的
 | 兼容性 | 接口方法集合、Request/Response 和 optional presence 以编译后的 Proto Descriptor 验证，无自造 RPC。 |
 | 诊断 | 有界只读、分阶段期限及证据来源可验证；无安全只读能力报告不支持，取消不得释放未收敛的原生 I/O。 |
 | 指标 | 时钟、采样周期、窗口、单位、标签和缓冲有界；不同 Gateway 独立统计，监控故障不阻断业务。 |
-
-
 
 #### 1.1.4.5 可配置参数
 
@@ -697,9 +687,6 @@ $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的
 | DG-UR04-MET-E01 | 来源与窗口 | 指标数据缺失或统计窗口非法 | 不可用或明确拒绝，不伪造零值 | 来源与窗口恢复 | `DG-SC-006-E01` |
 | DG-UR04-MET-E02 | 队列与订阅 | 慢订阅或指标积压 | 有界隔离并记录 Gap，不阻断生成 | 缓冲恢复核对丢失 | `DG-SC-006-E02` |
 
-
-
-
 ### 1.1.5 UR-05 配置获取与显式 Reload
 
 #### 1.1.5.1 基本信息与触发方式
@@ -710,8 +697,8 @@ $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的
 |---|---|
 | 请求方 | CLI、Data Generator 进程启动 |
 | 触发 | 冷启动、CLI 显式 Reload |
-| 输入 | service_id、Configuration Endpoint、Service/Task/设备及点表当前配置 |
-| 反馈 | APPLIED、UNCHANGED、FAILED、RESTART_REQUIRED 及实际生效全局 Hash |
+| 输入 | `service_id`、Configuration Endpoint、Service/Task/设备及点表当前配置 |
+| 反馈 | APPLIED、UNCHANGED、FAILED、`RESTART_REQUIRED` 及实际生效全局 Hash |
 | 输出 | 校验后生效的单份内存配置及场景执行计划 |
 
 #### 1.1.5.2 业务流程
@@ -729,7 +716,6 @@ flowchart TD
 ```
 
 <p class="figure-caption">图 1-5 业务流程流程与关系</p>
-
 
 #### 1.1.5.3 业务规则
 
@@ -752,11 +738,11 @@ flowchart TD
 |---|---|
 | 原子性 | 全部设备模型、Gateway Lease、在途 I/O 可安全转换后整体提交活动 DTO/Hash；任一资源无法收敛保留旧活动快照，逐场景状态经既有只读 RPC/事件观察，不扩展 Common Reload 响应字段 |
 | 安全 | 目标键唯一、租约合法、输入映射完整；旧在途控制沿原身份收敛 |
-| 接口 | 经 CommonService.ReloadConfig 显式安全生效；CommonService.GetConfig 返回最后成功生效的类型化配置及全局 config_hash |
+| 接口 | 经 CommonService.ReloadConfig 显式安全生效；CommonService.GetConfig 返回最后成功生效的类型化配置及全局 `config_hash` |
 
 #### 1.1.5.5 可配置参数
 
-Configuration 的 service_id、全局 config_hash、端点与设备组关系为唯一运行配置；Reload 只应用经校验完整候选。
+Configuration 的 `service_id`、全局 `config_hash`、端点与设备组关系为唯一运行配置；Reload 只应用经校验完整候选。
 
 #### 1.1.5.6 异常及处理
 
@@ -801,14 +787,27 @@ flowchart TD
 
 #### 1.1.6.3 业务规则
 
-生命周期由唯一运行管理者协调，冷启动与重启从 Configuration 获取权威配置并校验，随后初始化协议、消息通道及业务任务。停止时先禁止新任务受理，再按有界超时处理、取消或安全保存在途任务，最后关闭连接。异常恢复必须基于持久业务意图与实际外部状态，不能重放结果未知的非幂等操作。对外状态必须来自真实运行事实，不以 Docker Running 或配置 enabled 冒充业务 READY。
+生命周期由唯一运行管理者协调，冷启动与重启从 Configuration 获取权威配置并校验，随后初始化协议、消息通道及业务任务。
+
+停止时先禁止新任务受理，再按有界超时处理、取消或安全保存在途任务，最后关闭连接。异常恢复必须基于持久业务意图与实际外部状态，不能重放结果未知的非幂等操作。
+
+对外状态必须来自真实运行事实，不以 Docker Running 或配置 enabled 冒充业务 READY。
 
 #### 1.1.6.4 关键约束
 
-**进程与配置生命周期：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+**进程与配置生命周期：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。
 
-配置数据库由 CLI 整库 Restore 后，显式调用本模块的目标 `CommonService.ReloadConfig`。同全局 Hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 自身的 CommonService.ReloadConfig 仅处理其引导配置，不触发本模块的业务 Reload；数据库 Restore 本身也不通知下游。单个进程同时至多运行一个 Reload。
+先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。
 
+无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置数据库由 CLI 整库 Restore 后，显式调用本模块的目标 `CommonService.ReloadConfig`。
+
+同全局 Hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 `RESTART_REQUIRED`。
+
+Configuration 自身的 CommonService.ReloadConfig 仅处理其引导配置，不触发本模块的业务 Reload；
+
+数据库 Restore 本身也不通知下游。单个进程同时至多运行一个 Reload。
 
 启动、停止、重启互斥；并发重复请求幂等；只允许拥有资源所有权的进程关闭对应会话。重启不得丢失已接受且承诺持久化的工作；未明确完成的外部 I/O 不得无证明地重新执行。服务状态、依赖故障和生效全局 Hash 与 Common 的 `GetServiceStatus`、`GetConfig` 保持一致。
 
@@ -827,6 +826,8 @@ flowchart TD
 
 ## 1.2 功能需求
 
+<p class="table-caption">表 1-24 功能需求</p>
+
 | 需求编号 | 可核验要求 | 来源 UR |
 |---|---|---|
 | FR-01 | 随机/简单物理模型生成、输入依赖及错误处理；Gateway 输出 | UR-01、UR-03 |
@@ -837,12 +838,16 @@ flowchart TD
 
 ## 1.3 性能需求
 
+<p class="table-caption">表 1-25 性能需求</p>
+
 | 需求编号 | 可核验要求 | 来源 UR |
 |---|---|---|
 | PR-01 | 生成非重入、历史倍率时序和统计偏差，§4.3 | UR-01、UR-02 |
 | PR-02 | 队列、在途 RPC、诊断和指标有界；超限背压，§4.3 | UR-03、UR-04 |
 
 ## 1.4 可靠性需求
+
+<p class="table-caption">表 1-26 可靠性需求</p>
 
 | 需求编号 | 可核验要求 | 来源 UR |
 |---|---|---|
@@ -851,6 +856,8 @@ flowchart TD
 
 ## 1.5 安全需求
 
+<p class="table-caption">表 1-27 安全需求</p>
+
 | 需求编号 | 可核验要求 | 来源 UR |
 |---|---|---|
 | SR-01 | 受控 Gateway 注入、目标与权限校验；只读诊断默认无写入 | UR-03、UR-04 |
@@ -858,12 +865,16 @@ flowchart TD
 
 ## 1.6 横切能力需求
 
+<p class="table-caption">表 1-28 横切能力需求</p>
+
 | 需求编号 | 可核验要求 | 来源 UR |
 |---|---|---|
 | CR-01 | 运行状态/事件、采样纪元、窗口 P99、无样本不作零值 | UR-04 |
 | CR-02 | 诊断证据、指标隔离、配置提交日志与可测试性 | UR-04～UR-06 |
 
 ## 1.7 总—分一致性检查
+
+<p class="table-caption">表 1-29 总—分一致性检查</p>
 
 | UR | 分类需求 | UC |
 |---|---|---|
@@ -882,9 +893,9 @@ flowchart TD
 
 工业控制截止约束实际安装。入队及离散步安装前分别检查 UTC 绝对截止，等于截止即拒绝整批，保存调用方、请求和代次对应的过期终态。同一身份重放不得续期。只有成功安装且该步已完成才可报告已执行。普通设定寄存器与惯量覆盖后的合成目标分开观测。
 
-**本阶段验收约定**
+**验收约定**
 
-本阶段定位为开发调试数据源。真实网络写入、单位、方向、状态投影、执行次数和反馈链必须正确。故障优先于维护，离网或停机不得用滑行余功率伪装发电。受控工况用于复现协议行为，风况拟合、实际功率跟踪误差与模型标定不计入软件门禁。
+DG 只承担开发调试和测试供数。模型拟合精度、数值步长误差及模型步与采样的相位差只作诊断，不作为生产准出条件。真实网络写入、单位、方向、状态投影、执行次数和反馈链必须正确。故障优先于维护，离网或停机不得用滑行余功率伪装发电。受控工况用于复现协议行为，风况拟合、实际功率跟踪误差与模型标定不计入软件门禁。
 
 ## 2.1 系统上下文图
 
@@ -892,13 +903,15 @@ flowchart TD
 
 模拟风机经授权接口切换远控与控制模式，分别核验目标遥测及实际物理响应。离线时长不能替代实时时长。
 
-模拟风机在同一模型步分别输出远方状态、通用有功使能和就地有功使能。通用使能（`active_control_enabled`）要求机组运行、采用定有功模式且不处于维护或测试状态。就地有功使能（`local_active_enabled`）还要求远方控制关闭。就地限功率状态单独报告。远方定有功运行时，通用使能为真，就地有功使能为假。切换控制权后按新状态重新计算。
+模拟风机在同一模型步分别输出远方状态、通用有功使能和就地有功使能。通用使能（`active_control_enabled`）要求机组运行、采用定有功模式且不处于维护或测试状态。
+
+就地有功使能（`local_active_enabled`）还要求远方控制关闭。就地限功率状态单独报告。远方定有功运行时，通用使能为真，就地有功使能为假。切换控制权后按新状态重新计算。
 
 Level 0 DFD 只包含本服务 P0、外部实体 E1～E5 和跨边界数据流 F01～F10，箭头不表示时序。Data Generator 不负责工业协议 Server、Configuration SQLite 持久化和 Commander 决策。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
+flowchart LR
     E1["E1 CLI / 业务客户端"] -->|"F01 管理 Generation、场景和变量查询"| P0(["P0 Data Generator"])
     P0 -->|"F02 请求响应与实际 Generation 状态"| E1
     E2["E2 Configuration Service"] -->|"F03 类型化 DTO 与全局 config_hash"| P0
@@ -926,6 +939,8 @@ flowchart TD
 ## 2.2 业务场景与完整用例
 
 ### 2.2.1 DG-UC-01 持续生成并发布仿真设备数据
+
+<p class="table-caption">表 2-2 DG-UC-01 持续生成并发布仿真设备数据</p>
 
 | 项目 | 正式用例契约 |
 |---|---|
@@ -957,7 +972,7 @@ G -->|否| H["停止输出并返回最终状态"]
 
 <p class="figure-caption">图 2-2 DG-SC-001 业务活动图</p>
 
-<p class="table-caption">表 2-2 DG-SC-001 用例说明与规定场景</p>
+<p class="table-caption">表 2-3 DG-SC-001 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -988,7 +1003,7 @@ E -->|超时或未确认| H["报告结果 UNKNOWN，不盲重发"]
 
 <p class="figure-caption">图 2-3 DG-SC-003 业务活动图</p>
 
-<p class="table-caption">表 2-3 DG-SC-003 用例说明与规定场景</p>
+<p class="table-caption">表 2-4 DG-SC-003 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1003,6 +1018,8 @@ E -->|超时或未确认| H["报告结果 UNKNOWN，不盲重发"]
 | DG-SC-003-S03 异常与恢复 | 单 Gateway 故障隔离、部分成功、未知结果、独立恢复与有界拥塞 |
 
 ### 2.2.2 DG-UC-02 根据历史数据回放并输出设备记录
+
+<p class="table-caption">表 2-5 DG-UC-02 根据历史数据回放并输出设备记录</p>
 
 | 项目 | 正式用例契约 |
 |---|---|
@@ -1035,7 +1052,7 @@ G -->|源故障| Y
 
 <p class="figure-caption">图 2-4 DG-SC-002 业务活动图</p>
 
-<p class="table-caption">表 2-4 DG-SC-002 用例说明与规定场景</p>
+<p class="table-caption">表 2-6 DG-SC-002 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1050,6 +1067,8 @@ G -->|源故障| Y
 | DG-SC-002-S03 异常与恢复 | 读取失败、运行中停止和重启 |
 
 ### 2.2.3 DG-UC-03 应用配置、维护生成任务及恢复生命周期
+
+<p class="table-caption">表 2-7 DG-UC-03 应用配置、维护生成任务及恢复生命周期</p>
 
 | 项目 | 正式用例契约 |
 |---|---|
@@ -1079,7 +1098,7 @@ flowchart TD
 
 <p class="figure-caption">图 2-5 DG-SC-004 当前配置安全生效流程</p>
 
-<p class="table-caption">表 2-5 DG-SC-004 用例与场景</p>
+<p class="table-caption">表 2-8 DG-SC-004 用例与场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1087,8 +1106,8 @@ flowchart TD
 | 目标 | 使用唯一当前配置，在模型与在途 I/O 安全边界生效 |
 | 前置 | Configuration 在线且当前 Service/Task/场景映射合法 |
 | 主要异常 | 模型非法、重复目标、租约冲突、静态参数需要重启、Configuration 不可达 |
-| DG-SC-004-S01 | 整库恢复后显式 Reload，返回实际生效全局 config_hash |
-| DG-SC-004-S02 | 无关修订变化不重建模型，不能热切换时报 RESTART_REQUIRED |
+| DG-SC-004-S01 | 整库恢复后显式 Reload，返回实际生效全局 `config_hash` |
+| DG-SC-004-S02 | 无关修订变化不重建模型，不能热切换时报 `RESTART_REQUIRED` |
 | DG-SC-004-S03 | 配置校验失败保持旧内存配置；在途执行结果沿旧身份收敛 |
 | 关联需求 | UR-05 |
 
@@ -1111,7 +1130,7 @@ H --> I
 
 <p class="figure-caption">图 2-6 DG-SC-008 业务活动图</p>
 
-<p class="table-caption">表 2-6 DG-SC-008 用例说明与规定场景</p>
+<p class="table-caption">表 2-9 DG-SC-008 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1126,6 +1145,8 @@ H --> I
 | DG-SC-008-S03 异常与恢复 | 在途 I/O、异常退出及恢复边界 |
 
 ### 2.2.4 DG-UC-04 诊断并监视仿真运行状态
+
+<p class="table-caption">表 2-10 DG-UC-04 诊断并监视仿真运行状态</p>
 
 | 项目 | 正式用例契约 |
 |---|---|
@@ -1160,7 +1181,7 @@ J --> K
 
 <p class="figure-caption">图 2-7 DG-SC-005 业务活动图</p>
 
-<p class="table-caption">表 2-7 DG-SC-005 用例说明与规定场景</p>
+<p class="table-caption">表 2-11 DG-SC-005 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1191,7 +1212,7 @@ F --> H["查看错误、速率与资源状态"]
 
 <p class="figure-caption">图 2-8 DG-SC-006 业务活动图</p>
 
-<p class="table-caption">表 2-8 DG-SC-006 用例说明与规定场景</p>
+<p class="table-caption">表 2-12 DG-SC-006 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1222,7 +1243,7 @@ E -->|不确定| H["返回未知或未完成状态"]
 
 <p class="figure-caption">图 2-9 DG-SC-007 业务活动图</p>
 
-<p class="table-caption">表 2-9 DG-SC-007 用例说明与规定场景</p>
+<p class="table-caption">表 2-13 DG-SC-007 用例说明与规定场景</p>
 
 | 要素 | 内容 |
 |---|---|
@@ -1246,11 +1267,11 @@ sequenceDiagram
     participant CMD as Commander
     participant G2 as G2
     participant DG as Data Generator
-    DC->>G1: 控制地址的工业协议写请求
+    DC->>G1: 控制地址的工<br/>业协议写请求
     G1->>CMD: 受控写事件
-    CMD->>G2: 一次授权后进行工业协议写入
-    G2->>DG: UpdateVariables(request_id, values)
-    DG-->>G2: ACCEPTED (模型未必生效)
+    CMD->>G2: 一次授权后进<br/>行工业协议写入
+    G2->>DG: UpdateVariables<br/>(request_id,<br/>values)
+    DG-->>G2: ACCEPTED<br/>(模型未必生效)
     DG->>DG: 后续模型步提交
     G2-->>CMD: 工业协议写应答
 ```
@@ -1259,9 +1280,7 @@ sequenceDiagram
 
 ## 2.4 用例覆盖检查
 
-
-
-<p class="table-caption">表 2-10 原始需求异常与具体场景分支（异常 ID、归属细化场景）</p>
+<p class="table-caption">表 2-14 原始需求异常与具体场景分支（异常 ID、归属细化场景）</p>
 
 | 异常 ID | 归属细化场景 | 独立验收 |
 |---|---|---|
@@ -1280,9 +1299,7 @@ sequenceDiagram
 | `DG-UR04-MET-E01` | `DG-SC-006-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
 | `DG-UR04-MET-E02` | `DG-SC-006-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
 
-
-
-<p class="table-caption">表 2-11 正式用例与原始需求覆盖</p>
+<p class="table-caption">表 2-15 正式用例与原始需求覆盖</p>
 
 | 正式 UC | 来源 UR | 明细 SC | 主验收 TC |
 |---|---|---|---|
@@ -1291,7 +1308,7 @@ sequenceDiagram
 | DG-UC-03 | UR-04、05、06 | DG-SC-004、008 | TC-03 |
 | DG-UC-04 | UR-04 | DG-SC-005、006、007 | TC-04 |
 
-每项原始异常在表 2-10 对应可观察 SC 分支；每项 TC 依 §10.2 的正常、边界、异常及恢复条件验收。
+每项原始异常在表 2-14 对应可观察 SC 分支；每项 TC 依 §10.2 的正常、边界、异常及恢复条件验收。
 
 # 3. 逻辑视图
 
@@ -1312,12 +1329,33 @@ flowchart TD
     E3["E3 外部历史数据源"] -->|"F04"| P3
     P1 -->|"已受理场景和运行输入"| P2
     P1 -->|"已受理重放场景"| P3
+```
+
+<p class="figure-caption">图 3-1 Data Generator Level 1 DFD · 配置、调度与输入</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+P2(["P2 ModelStepEngine"])
+P3(["P3 HistoryReplayEngine"])
     P2 <-->|"模型状态"| D2[("D2 模型状态与请求级完成记录")]
     P2 -->|"同一时步测量"| P4(["P4 BatchBuilder"])
     P3 -->|"保持源时标的重放事件"| P4
     P4 -->|"带设备身份的测量批"| P5(["P5 GatewayOutputCoordinator"])
     P5 -->|"F05"| E4["E4 Gateway G2"]
     E4 -->|"F06"| P5
+```
+
+<p class="figure-caption">图 3-2 Data Generator Level 1 DFD · 模型与数据发布</p>
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
+P1(["P1 GenerationManager"])
+P6(["P6 ConfigSnapshotManager"])
+P2(["P2 ModelStepEngine"])
+P5(["P5 GatewayOutputCoordinator"])
+E4["E4 Gateway G2"]
     E4 -->|"F07"| P1
     P1 -->|"受权 INPUT 更新"| P2
     P2 -->|"模型步执行证据"| P1
@@ -1328,7 +1366,7 @@ flowchart TD
     P6 -->|"F09"| E5
 ```
 
-<p class="figure-caption">图 3-1 Data Generator Level 1 DFD</p>
+<p class="figure-caption">图 3-3 Data Generator Level 1 DFD · 指令、反馈与诊断</p>
 
 <p class="table-caption">表 3-1 Data Generator Level 1 组件输入输出、职责、持有状态及边界</p>
 
@@ -1340,7 +1378,6 @@ flowchart TD
 | P4 BatchBuilder | 计算/重放样本 | 带设备/点表/时间/质量身份的批次 | 标准化测量输出与映射 | 当前构建批次 | 不隐式改变业务点含义和单位 |
 | P5 GatewayOutputCoordinator | 有效测量批、Gateway 回执 | 每目标注入结果及 UNKNOWN 证据 | 租约取得、批次分发和逐项结果归并 | Gateway Lease 与未收敛操作 | 不绕过 G2 或将部分成功解释为全部成功 |
 | P6 ConfigSnapshotManager | 正式全局 Hash/DTO、实际运行证据 | 活动配置、诊断与状态 | 配置读取校验、安全 Reload 及观测 | 最近成功应用的 DTO 与 Hash | 不访问 Configuration 源表、不自动应用候选配置 |
-
 
 <p class="table-caption">表 3-2 Level 0 与 Level 1 数据流平衡</p>
 
@@ -1387,7 +1424,8 @@ flowchart TB
  Metrics --> Runtime
  Metrics --> Gateway
 ```
-<p class="figure-caption">图 3-2 目标逻辑组件与调用依赖图</p>
+
+<p class="figure-caption">图 3-4 目标逻辑组件与调用依赖图</p>
 
 <p class="table-caption">表 3-4 组件、职责和权威状态</p>
 
@@ -1396,11 +1434,11 @@ flowchart TB
 | `RuntimeCoordinator` | 调度当前唯一已配置数据来源，组织输出和运行停止 | 生命周期、运行纪元、执行状态 |
 | `SimulationSource` | 以周期生成模拟数据 | 步序、仿真时间、模型实例 |
 | `ReplaySource` | 按历史时间调度记录 | 来源游标、倍率、当前历史时间 |
-| `GeneratorModel` | 生成一个设备或一组相关测点的数据 | 有限模型状态；两种首版实现 |
+| `GeneratorModel` | 生成一个设备或一组相关测点的数据 | 有限模型状态；两种实现 |
 | `HistoryReader` | 按稳定顺序读取、验证历史记录 | 外部数据归历史源所有，Reader 不持有持久存储 |
 | `OutputCoordinator` | 一对多映射展开、按 Gateway 分组、独立发送和交付裁决 | 按 Gateway/变量维护在途与确认状态；不承担下游消费 |
 | `GatewayClient` | 调用 Gateway 的 Proto 客户端 | gRPC Channel、超时与明确响应 |
-| `ConfigManager` | 读取 Configuration 当前 RuntimeConfig、业务校验与安全切换 | 活动全局 config_hash、重启要求、受影响模型与失败原因分离 |
+| `ConfigManager` | 读取 Configuration 当前 RuntimeConfig、业务校验与安全切换 | 活动全局 `config_hash`、重启要求、受影响模型与失败原因分离 |
 | `DiagnoseService` | 主动分阶段诊断 | 检查项结果，不能修改生产业务状态 |
 | `MetricsService` | 采集、聚合、只读查询 | 有界时间窗口及重启纪元 |
 | `DataGeneratorGrpcServer` | 完整实现外置 Proto Server | 请求适配，不持有业务权威数据 |
@@ -1427,9 +1465,13 @@ flowchart TD
  P -->|"映射 1..N 不同目标"| O["OutputTarget（Gateway 变量）"]
 ```
 
-<p class="figure-caption">图 3-3 Scenario、Generation、Device 与输出目标关系</p>
+<p class="figure-caption">图 3-5 Scenario、Generation、Device 与输出目标关系</p>
 
-说明：图中的 1..N 表示单次业务对象之间的关系；一个 Scenario 可跨时间产生多次 Generation，不授予同一设备并行生成的权限。同一 `Device` 在多个版本中的定义是同一逻辑设备的版本演进，而非多个同时可运行的设备。`ListDevices/GetDevice` 返回按 `device_id` 唯一的逻辑设备视图；其 `generation_id` 仅标识**当前活动归属**，未运行时为空，不能随意选择某个历史 Generation 填入。
+说明：图中的 1..N 表示单次业务对象之间的关系；一个 Scenario 可跨时间产生多次 Generation，不授予同一设备并行生成的权限。
+
+同一 `Device` 在多个版本中的定义是同一逻辑设备的版本演进，而非多个同时可运行的设备。`ListDevices/GetDevice` 返回按 `device_id` 唯一的逻辑设备视图；
+
+其 `generation_id` 仅标识**当前活动归属**，未运行时为空，不能随意选择某个历史 Generation 填入。
 
 **输出占用不变量：**
 
@@ -1439,8 +1481,11 @@ $$
 
 <p class="formula-caption">式（3-1）输出目标复合标识</p>
 
-任意已生效 Scenario 版本内，映射集合中每个 `K_out` 只能出现一次；任意时刻，不同活动或仍持有未收敛写入资源的 Generation 的目标集合不得相交。这里 `gateway_id` 和 `variable_id` 都是非空字符串，前者标识服务配置中的 Gateway 目标，后者标识该 Gateway 内变量；组合唯一性不按 endpoint 字符串替代。跨 Scenario 配置允许声明相同目标，但不得同时运行占用；服务当前 `活动数据源=1` 的限制与此独立，不得取代目标占用验证。
+任意已生效 Scenario 版本内，映射集合中每个 `K_out` 只能出现一次；任意时刻，不同活动或仍持有未收敛写入资源的 Generation 的目标集合不得相交。
 
+这里 `gateway_id` 和 `variable_id` 都是非空字符串，前者标识服务配置中的 Gateway 目标，后者标识该 Gateway 内变量；
+
+组合唯一性不按 endpoint 字符串替代。跨 Scenario 配置允许声明相同目标，但不得同时运行占用；服务当前 `活动数据源=1` 的限制与此独立，不得取代目标占用验证。
 
 ```mermaid
 %%{init: {"class": {"useMaxWidth": true}}}%%
@@ -1471,9 +1516,10 @@ classDiagram
  DataBatch *-- "1..*" DataPoint
  ReplayRecord *-- DataPoint
 ```
-<p class="figure-caption">图 3-4 数据输出与历史重放核心契约类图</p>
 
-`source_time` 表示物理采样/历史来源时间；`produced_at` 表示本进程组批时间。若 Gateway Proto 没有对应时间字段，不得伪造接口支持，必须在元数据或本地进度中保存并注明对外时间限制。`DataBatch` 一经交给输出边界，内容不可变；输出失败不能修改既有样本。首版允许一个 `(device_id, point_id)` 扇出到多个**互不重复**的目标；同一 Scenario 版本内任一目标键恰有一条映射；每个 `(gateway_id, variable_id)` 在任一时刻只允许一个活动或尚未完成安全收敛的实例拥有写入权。数据源必须归属某个已配置 `scenario_id`，生成实例绑定 `scenario_version`。
+<p class="figure-caption">图 3-6 数据输出与历史重放核心契约类图</p>
+
+`source_time` 表示物理采样/历史来源时间；`produced_at` 表示本进程组批时间。若 Gateway Proto 没有对应时间字段，不得伪造接口支持，必须在元数据或本地进度中保存并注明对外时间限制。`DataBatch` 一经交给输出边界，内容不可变；输出失败不能修改既有样本。允许一个 `(device_id, point_id)` 扇出到多个**互不重复**的目标；同一 Scenario 版本内任一目标键恰有一条映射；每个 `(gateway_id, variable_id)` 在任一时刻只允许一个活动或尚未完成安全收敛的实例拥有写入权。数据源必须归属某个已配置 `scenario_id`，生成实例绑定 `scenario_version`。
 
 ## 3.3 状态机
 
@@ -1491,7 +1537,7 @@ stateDiagram-v2
     Stopping --> Idle: 在途资源安全收敛
 ```
 
-<p class="figure-caption">图 3-5 Data Generator 来源互斥和目标隔离状态机</p>
+<p class="figure-caption">图 3-7 Data Generator 来源互斥和目标隔离状态机</p>
 
 业务来源一次仅允许一个活动 Generation；进程 READY 不表示 Generation 正在运行。UNKNOWN 下不得凭取消 Future 推断 Gateway I/O 已经终结。
 
@@ -1513,14 +1559,14 @@ stateDiagram-v2
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
  participant R as RuntimeCoordinator
- participant S as SimulationSource / ReplaySource
+ participant S as SimulationSource<br/>/ ReplaySource
  participant O as OutputCoordinator
- participant G as Gateway A / B / ... gRPC
- R->>S: next_batch(deadline)
+ participant G as Gateway A / B /<br/>... gRPC
+ R->>S: next_batch(<br/>deadline)
  S-->>R: DataBatch
  R->>O: submit(DataBatch)
- O->>O: check mapping / validate scalar / bounded batch
- O->>G: 对每个 gateway_id 独立 UpdateVariables(values[])
+ O->>O: check mapping /<br/>validate scalar /<br/>bounded batch
+ O->>G: 对每个 gateway_id<br/>独立<br/>UpdateVariables(<br/>values[])
  alt 明确确认
  G-->>O: acknowledged
  O-->>R: 仅该目标 CONFIRMED
@@ -1532,7 +1578,8 @@ sequenceDiagram
  O-->>R: 仅该目标 UNKNOWN
  end
 ```
-<p class="figure-caption">图 3-6 统一输出调用时序图</p>
+
+<p class="figure-caption">图 3-8 统一输出调用时序图</p>
 
 # 4. 进程视图
 
@@ -1562,14 +1609,16 @@ stateDiagram-v2
 
 <p class="figure-caption">图 4-1 服务进程生命周期与配置等待</p>
 
+<p class="table-caption">表 4-1 模块生命周期状态机</p>
+
 | 进程内部状态 | Common RuntimeState 可观测映射 | 不得混淆的业务边界 |
 |---|---|---|
-| STARTING、WAITING_CONFIG | RUNTIME_STARTING | 等待配置不代表已具备生成能力 |
-| READY | RUNTIME_READY | 管理/查询就绪；没有自动启动 Generation |
-| DEGRADED | RUNTIME_DEGRADED | 依赖局部故障，逐任务真实状态可查询 |
-| FAILED | RUNTIME_FAILED | 不可恢复的启动/运行错误 |
-| STOPPING | RUNTIME_STOPPING | 不承诺在途原生 I/O 已结算 |
-| STOPPED | 进程已退出（无新 gRPC Status） | 不虚构公共 RUNTIME_STOPPED |
+| STARTING、`WAITING_CONFIG` | `RUNTIME_STARTING` | 等待配置不代表已具备生成能力 |
+| READY | `RUNTIME_READY` | 管理/查询就绪；没有自动启动 Generation |
+| DEGRADED | `RUNTIME_DEGRADED` | 依赖局部故障，逐任务真实状态可查询 |
+| FAILED | `RUNTIME_FAILED` | 不可恢复的启动/运行错误 |
+| STOPPING | `RUNTIME_STOPPING` | 不承诺在途原生 I/O 已结算 |
+| STOPPED | 进程已退出（无新 gRPC Status） | 不虚构公共 `RUNTIME_STOPPED` |
 | Generation RUNNING/STOPPED/FAILED | 专用 Generation.actual_state | 不将 Generation 状态写入 Common RuntimeState |
 
 ## 4.2 模块启动与关闭流程
@@ -1591,18 +1640,19 @@ flowchart TD
 
 <p class="figure-caption">图 4-2 Data Generator 冷启动与配置等待流程</p>
 
-Configuration 暂时不可达时保持 WAITING_CONFIG，并有界退避重试；无有效 DTO 不进入 READY。配置内容不合法明确 FAILED，不能伪装为临时连接失败。退出时取消重试及释放已占用资源。等待期间不得创建 Generation 或更新 Gateway。
+Configuration 暂时不可达时保持 `WAITING_CONFIG`，并有界退避重试；无有效 DTO 不进入 READY。配置内容不合法明确 FAILED，不能伪装为临时连接失败。退出时取消重试及释放已占用资源。等待期间不得创建 Generation 或更新 Gateway。
 
-
-服务启动通过 Configuration.GetServiceRuntimeConfig 取得当前 Service、Task、实例、点表及场景配置；校验闭包合法后才能运行。运行期不自动对账、广播或重启场景；显式 Reload 时保护模型状态和在途目标租约，静态参数变更返回 RESTART_REQUIRED。
-
+服务启动通过 Configuration.GetServiceRuntimeConfig 取得当前 Service、Task、实例、点表及场景配置；校验闭包合法后才能运行。运行期不自动对账、广播或重启场景；显式 Reload 时保护模型状态和在途目标租约，静态参数变更返回 `RESTART_REQUIRED`。
 
 `DataGeneratorService.StartGeneration` 与 `StopGeneration` 是本设计定义的业务运行控制入口；`GetGeneration` 返回权威生成实例状态。它们不同于外部进程管理器启动/停止服务进程。按 `scenario_id` 选择已配置场景、绑定 `scenario_version` 后产生服务端 `generation_id`；合法停止必须保护未安全收敛的底层 I/O。场景编辑/删除不属于当前接口范围。
 
+服务进程启动与数据源启动必须区分：**进程 READY 表示管理和查询能力就绪，不必代表 Gateway 已交付数据。** 服务启动后处于 READY、**不自动生成或重放**；
 
+只有受理 `StartGeneration` 才启动已配置场景。`StopGeneration` 只影响指定实例、不停止服务进程。
 
+进程重启后不自动重启先前运行的生成实例。进程重新启动时重新读取正式配置；无检查点的模拟状态与历史重放游标不自动恢复为崩溃前位置。
 
-服务进程启动与数据源启动必须区分：**进程 READY 表示管理和查询能力就绪，不必代表 Gateway 已交付数据。** 首版服务启动后处于 READY、**不自动生成或重放**；只有受理 `StartGeneration` 才启动已配置场景。`StopGeneration` 只影响指定实例、不停止服务进程。进程重启后不自动重启先前运行的生成实例。进程重新启动时重新读取正式配置；无检查点的模拟状态与历史重放游标不自动恢复为崩溃前位置。停止执行时，不得将取消 Future/Task 当作底层 I/O 已安全结束的证据。
+停止执行时，不得将取消 Future/Task 当作底层 I/O 已安全结束的证据。
 
 ### 4.2.2 退出流程
 
@@ -1622,32 +1672,33 @@ flowchart TD
 
 <p class="figure-caption">图 4-3 Data Generator 安全退出与 Gateway I/O 所有权</p>
 
-取消 Python Task/Future 不等于 RPC 已结束。停止返回只反映可证实状态；未结算目标不得重分配或将旧 UNKNOWN 重报成功。Generation 停止与整个进程退出是两个不同层级。
+取消 Python Task/Future不等于RPC 已结束。停止返回只反映可证实状态；未结算目标不得重分配或将旧 UNKNOWN 重报成功。Generation 停止与整个进程退出是两个不同层级。
 
 ## 4.3 运行时执行单元与任务映射
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TB
- subgraph P["Data Generator 单个 OS 进程"]
-  L["主 asyncio Event Loop / gRPC Server / 调度协调"]
-  C["ConfigManager"]
-  D["Diagnose Task / 有界并发"]
-  M["Metrics Sampler / 窗口"]
-  R["单来源执行 Task"]
-  B["有界 DataBatch 缓冲"]
-  O["Gateway Fan-out / 各目标独立有界在途"]
+flowchart LR
+ subgraph P["Data<br/>Generator<br/>单个 OS<br/>进程"]
+  L["主 asyncio<br/>Event<br/>Loop /<br/>gRPC<br/>Server /<br/>调度协调"]
+  C["Config<br/>Manager"]
+  D["Diagnose<br/>Task /<br/>有界并发"]
+  M["Metrics<br/>Sampler /<br/>窗口"]
+  R["单来源执行<br/>Task"]
+  B["有界<br/>DataBatch<br/>缓冲"]
+  O["Gateway<br/>Fan-out /<br/>各目标独立<br/>有界在途"]
   L --> R --> B --> O
   L --> C
   L --> D
   L --> M
  end
- R --> H["历史数据源或纯计算模型"]
- O --> G["多个 Industrial Gateway"]
+ R --> H["历史数据源<br/>或纯计算模型"]
+ O --> G["多个<br/>Industrial<br/>Gateway"]
 ```
+
 <p class="figure-caption">图 4-4 目标运行时结构（异步执行单元，不等同 OS 线程）</p>
 
-<p class="table-caption">表 4-1 Task、资源与所有权</p>
+<p class="table-caption">表 4-2 Task、资源与所有权</p>
 
 | 运行实体 | 创建者 | 所有资源 | 结束条件 |
 |---|---|---|---|
@@ -1658,14 +1709,17 @@ flowchart TB
 | Metrics Sampler | MetricsService | 定时 Task、固定窗口缓存 | 服务停止 |
 | Config Activation | ConfigManager | 目标闭包、已激活代际与受影响源 | 校验失败保留旧代际，安全热更新或重启后收敛 |
 
-首版采用**一个活动生成实例，对应一个活动数据源**（模拟或重放），使输出点所有权唯一。若未来要支持多来源并行，必须先定义设备/点位的冲突裁决与统一时间顺序，不承诺其并发写入能力。
+采用**一个活动生成实例，对应一个活动数据源**（模拟或重放），使输出点所有权唯一。若未来要支持多来源并行，必须先定义设备/点位的冲突裁决与统一时间顺序，不承诺其并发写入能力。
 
 ## 4.4 并发、同步与调度
 
-**启动、停止与配置变更的目标占用裁决：** `StartGeneration` 在同一串行化控制边界中解析不可变 Scenario 版本，计算全部 `(gateway_id,variable_id)`，先检查设备活动归属及目标占用，后原子预留全部 Device 和目标键，再开始来源与 Gateway I/O；任意冲突导致整次启动拒绝且不创建可运行的部分实例。并发请求不能分别通过检查后重复占用。`StopGeneration` 先禁止新数据输出，等待已提交 I/O 安全收敛或可信隔离，再原子释放设备/目标占用；超时返回未收敛状态并保留冲突保护。Service 调和目标修订时校验新旧配置和运行实例占用，不得把目标重新分配给另一活动 Generation；被替换版本的实例绑定与保留遵照 §9.3。
+**启动、停止与配置变更的目标占用裁决：** `StartGeneration` 在同一串行化控制边界中解析不可变 Scenario 版本，计算全部 `(gateway_id,variable_id)`，先检查设备活动归属及目标占用，后原子预留全部 Device 和目标键，再开始来源与 Gateway I/O；
 
+任意冲突导致整次启动拒绝且不创建可运行的部分实例。并发请求不能分别通过检查后重复占用。`StopGeneration` 先禁止新数据输出，等待已提交 I/O 安全收敛或可信隔离，再原子释放设备/目标占用；
 
-模拟源步序满足 $t_n=n\Delta t$、$n\geq1$，调度间隔配置为 `interval_seconds`。当单步运行超过周期时，同一模型不得重入；执行下一步前报告滞后并采取显式策略（首版为不补偿、逐步继续），不能为追赶时间发起重叠计算。
+超时返回未收敛状态并保留冲突保护。Service 调和目标修订时校验新旧配置和运行实例占用，不得把目标重新分配给另一活动 Generation；被替换版本的实例绑定与保留遵照 §9.3。
+
+模拟源步序满足 $t_n=n\Delta t$、$n\geq1$，调度间隔配置为 `interval_seconds`。当单步运行超过周期时，同一模型不得重入；执行下一步前报告滞后并采取显式策略（为不补偿、逐步继续），不能为追赶时间发起重叠计算。
 
 历史记录以 `source_timestamp` 和稳定排序键确定顺序。沿用 §1.1.2.3 的唯一记号：$t_i$ 为原始历史时间、$T_0$ 为重放启动时的单调时钟读数、$T_i$ 为计划发送的单调时刻、$r>0$ 为倍率；不得再把 $T_i$ 改写成历史源时标或改用未说明的墙钟 $W_i$：
 
@@ -1677,23 +1731,25 @@ $$
 
 同时间戳按稳定键顺序发送；禁止在没有重放确认策略的情况下重新发送结果不确定的批次。默认一次性重放、不循环。速率超过处理能力时记录 `lag` 并阻塞上游读取；不无界缓存或跳过记录。
 
-<p class="table-caption">表 4-2 容量与背压设计</p>
+<p class="table-caption">表 4-3 容量与背压设计</p>
 
 | 资源 | 界限 | 达上限行为 |
 |---|---|---|
 | 活动数据源 | 同设备同时仅 1 个活动来源 | 拒绝第二来源启动，报告配置冲突 |
 | 模拟输出 | 每设备一个在途、一个最新待发 | 按设备覆盖并计数，保留单次 RPC 点数上限 |
-| Gateway 在途 RPC | `output.max_inflight`，首版每 Gateway 默认 1，总量有界 | 仅阻塞相应 Gateway；全局上限用尽时暂停来源，禁止同目标无序覆盖 |
+| Gateway 在途 RPC | `output.max_inflight`，每 Gateway 默认 1，总量有界 | 仅阻塞相应 Gateway；全局上限用尽时暂停来源，禁止同目标无序覆盖 |
 | 历史读取批量 | `replay.read_batch_size` 上限 | 分批流式读取 |
 | 诊断并发 | `diagnose.max_concurrent` | 明确拒绝超量请求 |
 | 指标窗口与标签 | `metrics.window_seconds`、`max_series` | 限制新标签，记录溢出统计 |
-| 全局配置 Hash 状态 | Configuration 当前全局 config_hash 与本服务内存活动全局 config_hash 分别记录 | 校验失败保留旧内存配置，不自动调和或发布 |
+| 全局配置 Hash 状态 | Configuration 当前全局 `config_hash` 与本服务内存活动全局 `config_hash` 分别记录 | 校验失败保留旧内存配置，不自动调和或发布 |
 
 ## 4.5 资源管理与故障恢复
 
-**重启与租约。** 通信暂时中断只允许原持有人按原令牌续租探测。权威租约失效后原 Generation 停止输出，不得复用旧令牌、重发未知批次或绕过互斥。先确认在途调用终结及旧权属释放，再经授权显式启动新 Generation，重新核对变量、申请全部租约、回读模式及远控状态。核验三协议读数重新有效和下游持续推进。分别记录自动重连与显式重启。
+**重启与租约。** 通信暂时中断只允许原持有人按原令牌续租探测。权威租约失效后原 Generation 停止输出，不得复用旧令牌、重发未知批次或绕过互斥。
 
-<p class="table-caption">表 4-3 异常裁决矩阵</p>
+先确认在途调用终结及旧权属释放，再经授权显式启动新 Generation，重新核对变量、申请全部租约、回读模式及远控状态。核验三协议读数重新有效和下游持续推进。分别记录自动重连与显式重启。
+
+<p class="table-caption">表 4-4 异常裁决矩阵</p>
 
 | 异常 | 业务结果 | 恢复要求 |
 |---|---|---|
@@ -1706,12 +1762,51 @@ $$
 | Configuration 不可达或 Reload 校验失败 | 冷启动不得 READY；运行期保留活动修订 | 不篡改已生效模型，报告实际错误 |
 | 运行进程崩溃 | 不确定批次不保证交付 | 重启从配置开始，明确非断点恢复 |
 
+## 4.6 模型执行与调度
+
+每次启动使用新代标识，初始化模型并独占目标。输入按运行代、调用方和请求身份匹配，校验指纹、值域与截止时刻。入口和安装均不得接受过期输入。
+
+内存上限每代 10000 个身份，终态至少保留 60 秒并覆盖有效期，未决身份不淘汰。没有可回收项时明确拒绝。跨代请求不能修改新模型，停机不续算。
+
+模拟场景的外部 CSV 源按独立输入规则读取，不保存运行产生的控制历史或模型轨迹。
+
+模型单线程不可重入，推进与网络交付解耦。每个设备最多一个在途完整快照和一个可覆盖的待发快照。模型每次生成新快照即替换未发旧值并计数。
+
+设备独立串行发送，保持原生在途上限和目标租约。发送恢复时只选最新可用步，跳过关闭周期，不补发。停止和租约丢失后禁止启动后批，旧任务收束前不复用目标。发送失败、快照被覆盖、安装结果与独立反馈分别统计。
+
+时标生产者的凭据、队列与停机交接按[公共接口设计](Common_接口设计.md)第 6 章执行。
+
+## 4.7 模拟设备发送任务的生命周期
+
+每代按有映射的设备建立独立发送任务和唤醒事件，复用至本代结束。任务只读取本设备最新的完整快照。唤醒可以合并，覆盖与到期分别计数。发送前复核代次状态、失败信号和周期期限。停机、失败和租约丢失时收束全部发送任务，不跨代复用。固定数值范围的随机点保留类型及边界校验，布尔点和非固定范围沿用原随机序列。
+
+300 设备测试保留原有逐轮、逐设备、同序和租约断言。分开记录调度跳步、过期未发、覆盖及停机前已交付的批次，不用补发恢复计数。
+
+## 4.8 模型推进和遥测交付
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+A["模型步开始"] --> B["校验本代输入和设备期限"]
+ B --> C["安装有效目标，推进模型"]
+ C --> D["形成设备快照"]
+ D --> E["下一模型步"]
+ D -.-> F["设备独立发送任务"]
+ F --> G{"已有未发送快照？"}
+ G -->|是| H["保留最新完整快照，记录覆盖"]
+ G -->|否| I["向网关交付"]
+ H --> I
+```
+
+<p class="figure-caption">图 4-5 模型推进和遥测交付</p>
+
+安装、模型输出、实际发送、网关可见与采集读回分别计时。未发送的中间快照不能构成独立反馈。
 
 # 5. 开发视图
 
 ## 5.1 工程目录结构
 
-历史读取端口传入授权根目录与相对路径，csv_history 在读取前解析实际路径并检查目录边界。场景领域对象不解析文件。物理模型输出由 output_mapping 完成 IEC104 单点、标度与浮点值投影，保持原舍入和越界拒绝规则。
+历史读取端口传入授权根目录与相对路径，`csv_history` 在读取前解析实际路径并检查目录边界。场景领域对象不解析文件。物理模型输出由 `output_mapping` 完成 IEC104 单点、标度与浮点值投影，保持原舍入和越界拒绝规则。
 
 场景调度器持有步序和输入快照，模型只按给定时间步推进状态。适配器负责外部时间源与协议读写。重置后按相同种子、初态、输入及步长逐步比较输出，不以墙钟耗时替代模拟时间。
 
@@ -1788,10 +1883,17 @@ flowchart TB
 
 <p class="figure-caption">图 5-1 Data Generator 目标代码依赖方向</p>
 
-模型算法属于 Application 的 model 子包，领域类型归 Domain，外部 Adapter 归 Infrastructure。Application 负责 Generation、时间步和批次，不直接依赖 Protobuf 或 Gateway Stub；输出 Port 唯一位于 `application/ports/output.py`。历史 Reader、随机源和物理模型各自实现明确职责，不建立第二输出协调路径。
+模型算法属于 Application 的 model 子包，领域类型归 Domain，外部 Adapter 归 Infrastructure。
 
-**仿真执行的输入边界**：DataGeneratorService.UpdateVariables 接受 `generation_id,device_id,request_id,values[]` 的可写模型 INPUT 变更并执行整批原子、请求幂等语义。G2 按设备协议帧创建本地输入请求。测试直接注入只用于场景条件，不作为控制通过证据。对于模型已受理但尚未越过 `effective_step` 的响应只能报告已接受，不得伪报最终执行。Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commander 短期查询隔离。
+Application 负责 Generation、时间步和批次，不直接依赖 Protobuf 或 Gateway Stub；
 
+输出 Port 唯一位于 `application/ports/output.py`。历史 Reader、随机源和物理模型各自实现明确职责，不建立第二输出协调路径。
+
+**仿真执行的输入边界**：DataGeneratorService.UpdateVariables 接受 `generation_id,device_id,request_id,values[]` 的可写模型 INPUT 变更并执行整批原子、请求幂等语义。
+
+G2 按设备协议帧创建本地输入请求。测试直接注入只用于场景条件，不作为控制通过证据。对于模型已受理但尚未越过 `effective_step` 的响应只能报告已接受，不得伪报最终执行。
+
+Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commander 短期查询隔离。
 
 ## 5.2 分层职责及对应测试
 
@@ -1839,6 +1941,7 @@ classDiagram
  GeneratorModel <|.. RandomModel
  GeneratorModel <|.. PhysicalModel
 ```
+
 <p class="figure-caption">图 5-2 数据来源与模型的端口关系类图</p>
 
 生成入口为 `RandomModel` 和 `PhysicalModel`。代数计算、随机风场与必要的状态演化均在 `PhysicalModel` 的明确设备子模型内完成，不新增静态/有状态两个生成类别。物理计算关系的具体公式/查表从已配置的受控模型类型和参数中选择，**不得以直接 `eval` 任意表达式实现**。
@@ -1874,6 +1977,7 @@ flowchart TD
  HS["历史文件/数据库"] -->|"只读读取"| DG
  GW -->|"工业协议 Server 数据"| T["测试上位机"]
 ```
+
 <p class="figure-caption">图 6-1 Data Generator 部署与通信依赖</p>
 
 运行中的配置闭包由 Configuration.GetServiceRuntimeConfig 当前结构化 Service/Task/设备/点表资源组成，不加载旧 YAML 文件目录或自动推导设备模板文件名。
@@ -1885,13 +1989,13 @@ flowchart TD
 | 元素 | 部署与安全要求 | 失效影响 |
 |---|---|---|
 | Data Generator | 独立进程，外部进程管理器监护；一个实例独占运行时配置 | 当前来源停止；不影响真实 PLC |
-| Industrial Gateway | 独立服务，提供正式目标测量注入与状态查询接口 | 输出遵守 Gateway 专用 RPC 的租约、身份和执行约束；不得以现有 Proto 实现范围推导应支持的能力 |
+| Industrial Gateway | 独立服务，提供正式目标测量注入与状态查询接口 | 输出遵守 Gateway 专用 RPC 的租约、身份和执行约束；按专用协议核验能力 |
 | 历史数据源 | 可为本地受控文件或外部数据存储，由 Reader 适配；只读权限 | 仅历史重放不可用 |
 | 管理客户端 | 访问 Data Generator Server，认证与授权由统一安全策略控制 | 管理不可用不代表生成已停止 |
 | 网络 | 端点与网络边界配置决定；同机不同容器的 loopback 不共用 | 配置错误导致连接失败 |
 | Configuration Service | 全局 SQLite 配置唯一持久权威；Data Generator 只读 DTO | 首次冷启动等待或拒绝 READY；运行保持已生效内存配置 |
 
-首版不直接连接任何真实 PLC。历史来源具体产品、现场集群部署、认证材料分发由部署项目确定，设计不假定某一种数据库已经存在。
+不直接连接任何真实 PLC。历史来源具体产品、现场集群部署、认证材料分发由部署项目确定，设计不假定某一种数据库已经存在。
 
 # 7. 对外接口与通信契约
 
@@ -1908,7 +2012,9 @@ flowchart TD
 
 ## 7.2 专用接口契约
 
-以下完整 Protobuf 定义是 Data Generator 专用服务的**正式目标线协议契约**，由本模块业务需求、Gateway 出站调用及 Common 公共契约共同约束，而非对当前 `src/contracts` 的整理。字段号、类型、`repeated`、`optional` 和 RPC 流模式均具规范性；公共消息仅引用 Common，不复制定义。
+以下完整 Protobuf 定义是 Data Generator 专用服务的**正式目标线协议契约**，由本模块业务需求、Gateway 出站调用及 Common 公共契约共同约束，而非对当前 `src/contracts` 的整理。
+
+字段号、类型、`repeated`、`optional` 和 RPC 流模式均具规范性；公共消息仅引用 Common，不复制定义。
 
 ```protobuf
 syntax = "proto3";
@@ -2032,7 +2138,7 @@ service DataGeneratorService {
 | `Device` | `actual_state` (5) | `string` | — | 真实 Generation/设备运行状态，不将 accepted 当 RUNNING | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListDevicesResponse` | `devices` (1) | `repeated Device` | — | 实际场景绑定设备，分页结果不得造假；返回序列受有界限制，不能静默改变映射 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListDevicesResponse` | `next_page_token` (2) | `string` | — | 无后续时空串，否则必须和本查询匹配 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
-| `GetDeviceResponse` | `device` (1) | `Device` | — | 完整匹配真实设备，不存在时 NOT_FOUND | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
+| `GetDeviceResponse` | `device` (1) | `Device` | — | 完整匹配真实设备，不存在时 `NOT_FOUND` | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListScenariosRequest` | `page_size` (1) | `uint32` | 条 | 0 使用已配置默认页大小，非零有上限 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListScenariosRequest` | `page_token` (2) | `string` | — | 与过滤、身份和稳定快照绑定的不透明游标 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Scenario` | `scenario_id` (1) | `string` | — | 非空且必须引用已配置的场景 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
@@ -2044,14 +2150,14 @@ service DataGeneratorService {
 | `ListScenariosResponse` | `next_page_token` (2) | `string` | — | 无后续时空串，否则必须和本查询匹配 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Generation` | `generation_id` (1) | `string` | — | 服务端创建、唯一且归属当前授权客户端/运行场景 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Generation` | `scenario_id` (2) | `string` | — | 非空且必须引用已配置的场景 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
-| `Generation` | `scenario_version` (3) | `string` | — | optional presence；未指定选择场景当前 active_version，显式版本必须存在 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
+| `Generation` | `scenario_version` (3) | `string` | — | optional presence；未指定选择场景当前 `active_version`，显式版本必须存在 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Generation` | `desired_state` (4) | `string` | — | 业务启停期望与当前实际状态独立 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Generation` | `actual_state` (5) | `string` | — | 真实 Generation/设备运行状态，不将 accepted 当 RUNNING | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Generation` | `started_at` (6) | `google.protobuf.Timestamp` | UTC | 真正进入本次 Generation 的 UTC 启动时刻；未启动不能伪造 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `Generation` | `last_error` (7) | `string` | — | 最近真实错误文本，空表示无错误 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `GetGenerationResponse` | `generation` (1) | `Generation` | — | 必须满足有效场景、身份、点表和类型化输入完整性，不能以默认标量造假 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `StartGenerationRequest` | `scenario_id` (1) | `string` | — | 非空且必须引用已配置的场景 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
-| `StartGenerationRequest` | `scenario_version` (2) | `optional string` | — | optional presence；未指定选择场景当前 active_version，显式版本必须存在；必须使用 presence 区分缺省与显式值 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
+| `StartGenerationRequest` | `scenario_version` (2) | `optional string` | — | optional presence；未指定选择场景当前 `active_version`，显式版本必须存在；必须使用 presence 区分缺省与显式值 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `StartGenerationRequest` | `expected_revision` (3) | `string` | — | Generation 业务级修订前置条件；与 Configuration 全局 Hash 不是同一版本 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `StartGenerationResponse` | `generation_id` (1) | `string` | — | 服务端创建、唯一且归属当前授权客户端/运行场景 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `StartGenerationResponse` | `accepted` (2) | `bool` | — | 表示本层请求受理，不表示模型步完成/Gateway 已接收/下游工业读回；proto3 非 optional bool 不支持 presence | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
@@ -2065,7 +2171,7 @@ service DataGeneratorService {
 | `StopGenerationResponse` | `error_code` (3) | `string` | — | 明确拒绝/错误，不能用空码伪报成功 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `StopGenerationResponse` | `message` (4) | `string` | — | 受控脱敏错误说明 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `ListVariablesRequest` | `generation_id` (1) | `string` | — | 服务端创建、唯一且归属当前授权客户端/运行场景 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
-| `ListVariablesRequest` | `device_id` (2) | `string` | — | 必须属于给定 generation_id 的设备，缺失或错配明确拒绝 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
+| `ListVariablesRequest` | `device_id` (2) | `string` | — | 必须属于给定 `generation_id` 的设备，缺失或错配明确拒绝 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListVariablesRequest` | `page_size` (3) | `uint32` | 条 | 0 使用已配置默认页大小，非零有上限 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListVariablesRequest` | `page_token` (4) | `string` | — | 与过滤、身份和稳定快照绑定的不透明游标 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ModelVariable` | `point_id` (1) | `string` | — | 有效 PointTable 中唯一业务或协议映射点，必须按该消息的点 ID 作用域核对 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
@@ -2101,9 +2207,6 @@ service DataGeneratorService {
 
 专用 Proto 无独立 enum，string 状态只能使用需求和本章定义的有限合法集合；未定义或不支持值不得视为成功。
 
-
-
-
 DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责任；所有方法必须满足正式请求、响应及副作用契约。
 
 <p class="table-caption">表 7-3 DataGeneratorService 方法与实现映射</p>
@@ -2111,7 +2214,7 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | RPC | 请求与关键字段 | 响应与关键字段 | 设计实现位置 | 需求/用例及边界 |
 |---|---|---|---|---|
 | `ListDevices` | `ListDevicesRequest(filter, page_size, page_token)` | `ListDevicesResponse(devices[], next_page_token)` | §3.2 设备视图、§4.1 查询快照、§5.1 gRPC Adapter | UR-04、DG-SC-007；设备必须属于当前配置/运行视图，分页稳定 |
-| `GetDevice` | `common.ObjectId(id)` | `GetDeviceResponse(device)` | §3.2、§5.1 | UR-04、DG-SC-007；不存在返回 NOT_FOUND |
+| `GetDevice` | `common.ObjectId(id)` | `GetDeviceResponse(device)` | §3.2、§5.1 | UR-04、DG-SC-007；不存在返回 `NOT_FOUND` |
 | `ListScenarios` | `ListScenariosRequest(page_size, page_token)` | `ListScenariosResponse(scenarios[], next_page_token)` | §3.2 配置来源视图、§9.1 | UR-04、DG-SC-007；读取已配置场景清单，不附加编辑/创建场景能力 |
 | `GetGeneration` | `common.ObjectId(id)` | `GetGenerationResponse(generation)` | §3.2、§4.2 | UR-04、DG-SC-007；真实 generation 状态，未知 ID 不伪造 |
 | `StartGeneration` | `StartGenerationRequest(scenario_id, optional scenario_version, expected_revision)` | `StartGenerationResponse(generation_id, accepted, actual_state, error_code, message)` | §3.2、§4.2、§8.4 | UR-04、DG-SC-007；指定已配置场景启动生成/重放，必须校验版本/互斥，接受不等于已经运行 |
@@ -2120,7 +2223,17 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | `GetInputExecution` | `GetInputExecutionRequest(generation_id, request_id)` | `GetInputExecutionResponse(request_id, state, effective_step)` | §7.4 | 内网访问授权 请求主体隔离的只读步完成证据，返回 PENDING/APPLIED/UNKNOWN |
 | `StopGeneration` | `StopGenerationRequest(generation_id, expected_revision)` | `StopGenerationResponse(accepted, actual_state, error_code, message)` | §3.2、§4.2、§8.4 | UR-04、DG-SC-007；按 ID 停止，逻辑终结与底层 I/O 收敛分别报告与处理 |
 
-**业务对象映射**：`Device` 是虚拟设备，不是 Gateway；包含 `device_id, protocol, endpoint, generation_id, actual_state`；其 `generation_id` 只标识当前活动实例，没有活动归属时使用空字符串，`endpoint` 为虚拟设备显示/映射属性，不等于一对多 Gateway 的唯一地址；`Scenario` 是版本化方案，包含 `scenario_id, active_version, available_versions[], device_ids[], description`；`Generation` 是绑定单个场景版本并管理多个 Device 的一次运行，包含 `generation_id, scenario_id, scenario_version, desired_state, actual_state, started_at, last_error`。其中 `scenario_version` 是可选输入，未提供时选用该场景当前 `active_version`，一旦生成开始即绑定具体版本。版本冲突不得隐式忽略 `expected_revision`。`generation_id` 由服务端产生并用于查询与停止；不引入未经 Proto 定义的暂停、Seek、循环重放控制。
+**业务对象映射**：`Device` 是虚拟设备，不是 Gateway；包含 `device_id, protocol, endpoint, generation_id, actual_state`；
+
+其 `generation_id` 只标识当前活动实例，没有活动归属时使用空字符串，`endpoint` 为虚拟设备显示/映射属性，不等于一对多 Gateway 的唯一地址；
+
+`Scenario` 是版本化方案，包含 `scenario_id, active_version, available_versions[], device_ids[], description`；
+
+`Generation` 是绑定单个场景版本并管理多个 Device 的一次运行，包含 `generation_id, scenario_id, scenario_version, desired_state, actual_state, started_at, last_error`。
+
+其中 `scenario_version` 是可选输入，未提供时选用该场景当前 `active_version`，一旦生成开始即绑定具体版本。
+
+版本冲突不得隐式忽略 `expected_revision`。`generation_id` 由服务端产生并用于查询与停止；不引入未经 Proto 定义的暂停、Seek、循环重放控制。
 
 ### 7.2.1 请求/响应与副作用
 
@@ -2132,7 +2245,7 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | `ListDevices/GetDevice/ListVariables` | 设备与变量标识、可选过滤与分页 | 模型元数据及只读/可写能力 | 未配置实体明确拒绝，不构造虚拟测量 RPC |
 | `UpdateVariables` 模型入口 | 授权变量标识、类型化数值、期望步/事件来源 | `accepted/effective_step/request_id`；不提供逐变量结果（整批业务原子裁决） | 只可改变授权输入，不能直接改内部 state/output |
 | `ClaimTargets/UpdateVariables` Gateway 出站 | Gateway Task 与目标租约、点表版本、有效类型值 | 目标变量逐项结果 | 租约冲突、UNKNOWN 与协议写确认分开；禁止伪造物理反馈 |
-| `GetConfig/ReloadConfig` | Common v1_9 公共契约 | 实际生效配置与安全应用结果 | 只读返回活动配置、Reload 失败保持原 Hash 与模型状态 |
+| `GetConfig/ReloadConfig` | Common 公共契约 | 实际生效配置与安全应用结果 | 只读返回活动配置、Reload 失败保持原 Hash 与模型状态 |
 
 源点值、质量和时标仅在本模块的内部业务对象中保存；Gateway 出站 UpdateVariables 无这些字段，不得宣称 wire 完整保留；第三章只定义业务期望，不复制字段号。目标线协议的编号与实际源码须同步校验。
 
@@ -2150,9 +2263,9 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | `GetMetrics` | 有效窗口指标和采样时间 |
 | `GetEvents` | 实际运行事件及有界分页 |
 | `Diagnose` | 实际执行诊断阶段、证据和局限 |
-| `CommonService.GetConfig` | 查询最后成功生效的类型化配置、全局 config_hash 与加载时间 |
+| `CommonService.GetConfig` | 查询最后成功生效的类型化配置、全局 `config_hash` 与加载时间 |
 | `CommonService.ReloadConfig` | CLI 显式请求，读取 Configuration 当前有效配置并安全切换，失败保留旧内存配置 |
-| `CommonService.Watch` | 至少提供 `service.status` 强类型订阅，建立先发送当前真实状态快照，变更后推送；非法 Filter/Topic、慢消费 Gap、取消和权限撤销遵循 Common v1_9，不触发模型运行与控制输入 |
+| `CommonService.Watch` | 至少提供 `service.status` 强类型订阅，建立先发送当前真实状态快照，变更后推送；非法 Filter/Topic、慢消费 Gap、取消和权限撤销遵循 Common 公共契约，不触发模型运行与控制输入 |
 
 Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` 遵守 oneof/optional presence，不以零值替代缺失。
 
@@ -2163,16 +2276,18 @@ Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` �
 | `GetConfig.applied_config` | 允许列表限定为 `DataGeneratorRuntimeConfig` 的 Protobuf Any（秘密字段在公开副本中脱敏） | 只返回本进程最后成功生效的 DTO、同一全局 `config_hash` 与 `config_loaded_at`，不得读取当前尚未 Reload 的新 DTO 冒充活动配置 |
 | `GetServiceStatus.runtime_state` | Common `RuntimeState` 由 §4.1 映射 | Generation RUNNING 不构成新的 Common 枚举状态；`GetConfig` 与 Status 报告相同活动 Hash |
 | `ReloadConfig` | `ReloadConfigRequest.request_id`；四态结果 `RELOAD_APPLIED/RELOAD_UNCHANGED/RELOAD_FAILED/RELOAD_RESTART_REQUIRED` | 显式授权、串行安全切换；失败或需重启保持旧活动 DTO/Hash 与模型状态 |
-| `Watch.topic` | 首版只定义 `service.status` | 每次单 Topic，`filter` 不适用（须省略）；非法 Topic/非空 Filter 拒绝；返回 `WatchFrame.data` 内强类型 `GetServiceStatusResponse` |
+| `Watch.topic` | 只定义 `service.status` | 每次单 Topic，`filter` 不适用（须省略）；非法 Topic/非空 Filter 拒绝；返回 `WatchFrame.data` 内强类型 `GetServiceStatusResponse` |
 | `Watch` 首帧与变化 | 建立订阅时立即发送真实状态首帧；仅在实际状态或依赖/Hash 变化时形成更新 | `sequence` 从 1 严格递增、`config_hash` 为活动 Hash；`min_emit_interval_ms` 只是节流请求，不启动模型或改变生成周期 |
 | `Watch` 背压和退出 | 单连接有界缓冲；丢失变化以 `gap` 明示；取消和权限撤销释放句柄 | 不自动重放历史，不修改测量/模型 INPUT；消息速率与容量按 §10.3 测量；不虚构固定性能数字 |
-| `Diagnose` | 只读阶段 D1～D5，`DiagnosticStage/Evidence` 逐项给观察时间、来源和错误 | 按 Common v1_9 禁止 Gateway 写入探测、租约申请和模型步进 |
+| `Diagnose` | 只读阶段 D1～D5，`DiagnosticStage/Evidence` 逐项给观察时间、来源和错误 | 按 Common 公共契约 禁止 Gateway 写入探测、租约申请和模型步进 |
 | `GetMetrics/GetEvents` | 有限窗口指标、有界分页的事件流 | 不用零代替缺失，不将请求当作新采样事件；权限跨 Farm 隔离 |
 | `GetCapabilities` | 真实已注册 RPC、`watch:service.status` 能力 | 未实现的功能不得在能力清单宣称已可调用 |
 
 **内部 gRPC 传输与安全边界：**
 
-遵从《wind-hub 总体逻辑架构设计》第 5.5 节 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。业务设计不提供 TLS/mTLS 参数，生产实现与测试必须按正式契约独立核验。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
+遵从《wind-hub 总体逻辑架构设计》第 5.5 节 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。
+
+业务设计不提供 TLS/mTLS 参数，生产实现与测试必须按正式契约独立核验。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
 
 ## 7.4 关键接口时序
 
@@ -2192,11 +2307,25 @@ G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境�
 
 #### 7.4.1.1 `UpdateVariables` 请求、响应与一对多语义
 
-正式请求 `UpdateVariablesRequest { gateway_id, repeated VariableUpdate values, lease_token }`；每个 `VariableUpdate { variable_id, ScalarValue value }`。正式响应 `UpdateVariablesResponse { repeated VariableUpdateResult results }`，其中结果包含 `variable_id`、`success`、`error_code`、`message`。当前接口没有 `source_timestamp`、`quality`、`generation_id`、`batch_sequence`，不得擅自添加字段或宣称具备端到端幂等键。
+正式请求 `UpdateVariablesRequest { gateway_id, repeated VariableUpdate values, lease_token }`；
 
-源数据 `(device_id,point_id)` 先依配置展开为零个或多个目标 `(gateway_id,variable_id)`；**配置要求每个被启用的输出点至少一个目标**。一批源数据按 `gateway_id` 分组；每个 Gateway 接收其自身的 `UpdateVariables` 调用，多个 Gateway 的成功/失败相互独立，不存在跨 Gateway 原子提交。单 Gateway 的部分失败以逐项结果裁决，响应缺失或未包含预期结果时不得补造成功。全批成功必须所有映射目标逐项确认；只要存在某个明确成功且另有失败则记 `PARTIAL`；存在未知目标要保留 UNKNOWN 明细而不能折算成功。数据推送只更新虚拟协议 Server 内部变量，不构成工业客户端写入、Commander 控制或下游已消费证明。
+每个 `VariableUpdate { variable_id, ScalarValue value }`。正式响应 `UpdateVariablesResponse { repeated VariableUpdateResult results }`，其中结果包含 `variable_id`、`success`、`error_code`、`message`。
 
-对于超时/取消导致的未知执行结果，该 Gateway 的 I/O 所有者继续跟踪底层调用，禁止盲重试旧批次；其他 Gateway 可以继续接收后续数据。目标变量所有权键为 `(gateway_id,variable_id)`，配置激活与 Generation 启动均须检查跨活动实例冲突。按 Gateway 限制并发、批量、超时和资源，并在 Metrics 中按 Gateway 分别统计。
+当前接口没有 `source_timestamp`、`quality`、`generation_id`、`batch_sequence`，不得擅自添加字段或宣称具备端到端幂等键。
+
+源数据 `(device_id,point_id)` 先依配置展开为零个或多个目标 `(gateway_id,variable_id)`；
+
+**配置要求每个被启用的输出点至少一个目标**。一批源数据按 `gateway_id` 分组；每个 Gateway 接收其自身的 `UpdateVariables` 调用，多个 Gateway 的成功/失败相互独立，不存在跨 Gateway 原子提交。
+
+单 Gateway 的部分失败以逐项结果裁决，响应缺失或未包含预期结果时不得补造成功。全批成功必须所有映射目标逐项确认；只要存在某个明确成功且另有失败则记 `PARTIAL`；
+
+存在未知目标要保留 UNKNOWN 明细而不能折算成功。数据推送只更新虚拟协议 Server 内部变量，不构成工业客户端写入、Commander 控制或下游已消费证明。
+
+对于超时/取消导致的未知执行结果，该 Gateway 的 I/O 所有者继续跟踪底层调用，禁止盲重试旧批次；其他 Gateway 可以继续接收后续数据。
+
+目标变量所有权键为 `(gateway_id,variable_id)`，配置激活与 Generation 启动均须检查跨活动实例冲突。
+
+按 Gateway 限制并发、批量、超时和资源，并在 Metrics 中按 Gateway 分别统计。
 
 #### 7.4.1.2 跨实例目标所有权与租约契约
 
@@ -2210,31 +2339,59 @@ G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境�
 
 ### 7.4.2 接口期限、身份与安全
 
-目标 DataGeneratorService 九项 Unary、CommonService 九项（八项 Unary、一项 Watch Server Streaming），总计十八项 RPC（当前 Stub 尚未收敛）。逐方法核验生成的 Descriptor 与服务端行为。生成任务、目标租约和在途 Gateway I/O 安全由 Application 负责；传输超时/取消不得被视为底层执行结束。Configuration 当前全局 config_hash 与业务 Generation 的执行状态独立，Reload 不自动改变在途请求映射和物理模型状态。与工业协议的真实联测依第 7.3 节逐跳验证。
+目标 DataGeneratorService 九项 Unary、CommonService 九项（八项 Unary、一项 Watch Server Streaming），总计十八项 RPC（当前 Stub 尚未收敛）。
+
+逐方法核验生成的 Descriptor 与服务端行为。生成任务、目标租约和在途 Gateway I/O 安全由 Application 负责；
+
+传输超时/取消不得被视为底层执行结束。Configuration 当前全局 `config_hash` 与业务 Generation 的执行状态独立，Reload 不自动改变在途请求映射和物理模型状态。与工业协议的真实联测依第 7.3 节逐跳验证。
 
 ### 7.4.3 Commander→G2→DG 控制输入与完成证据
 
 G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境提供模型与执行记录。请求身份、截止、代次、安装步及过期证据用于独立审计，Commander 不查询这些证据。
+
+<p class="table-caption">表 7-8 Commander→G2→DG 控制输入与完成证据</p>
 
 | 观察层级 | 可信证据 | 判定与禁止行为 |
 |---|---|---|
 | G1 工业协议写 ACK | G1 协议 Server 的接收确认 | 不表示 Commander 已接受或仿真设备达标 |
 | Commander 已接受 | Commander 授权与调度记录 | ACCEPTED，不表示模型输入已经生效 |
 | G2 转发与 DG 受理 | G2 收到协议写帧及 DG 请求级 accepted | ACCEPTED，不表示模型状态已改变 |
-| DG 模型步完成 | GetInputExecution 按 generation_id/request_id 返回 APPLIED 和 effective_step | APPLIED 仅证明输入在对应仿真步生效 |
+| DG 模型步完成 | GetInputExecution 按 generation_id/request_id 返回 APPLIED 和 `effective_step` | APPLIED 仅证明输入在对应仿真步生效 |
 | 模型及设备响应 | 模型真值和 G2 工业协议读回满足动态容差 | 设备实际达标须独立校验，不能直接由 APPLIED 推导 |
 | 已证实拒绝 | 校验失败、权限拒绝或业务失败记录 | FAILED，拒绝必须无越权副作用 |
 | 超时、断连或无可靠执行证据 | 无法确定请求是否已接收或执行 | UNKNOWN；只读查询收敛前不盲重发非幂等控制 |
 
 Gateway UpdateVariables 测量注入不得触发 Commander 控制事件；控制链只用 G2 的真实协议写事件驱动 DG 模型输入。DG 对同一 generation_id/request_id 执行请求级去重并保留步骤完成证据；重启后若没有持久证据不得将历史 UNKNOWN 猜测为 APPLIED。
 
-Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator 使用 ClaimTargets 获取有效租约，再以正式 UpdateVariables 注入；一源可映射多个不同目标，但同一目标不可被多个活动 Generation 抢占。跨 Gateway 不存在分布式原子性；逐目标确认、失败及 UNKNOWN 必须独立记录。租约失效停止后续写入，StopGeneration 等待在途 I/O 安全收敛后释放目标，不盲重试可能已成功的写入。
+Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator 使用 ClaimTargets 获取有效租约，再以正式 UpdateVariables 注入；
+
+一源可映射多个不同目标，但同一目标不可被多个活动 Generation 抢占。跨 Gateway 不存在分布式原子性；逐目标确认、失败及 UNKNOWN 必须独立记录。
+
+租约失效停止后续写入，StopGeneration 等待在途 I/O 安全收敛后释放目标，不盲重试可能已成功的写入。
 
 ### 7.4.4 部署端点和数据责任
 
 提供场景启动/停止/状态、测量输出、受控 INPUT 更新及 GetInputExecution 等请求级执行证据接口；工业协议输出需通过 Gateway，不由测试或任意客户端直接访问 Data Generator 内部模型状态伪造闭环。
 
-Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service 绑定决定。仿真部署允许经过专用内网 Docker DNS `gateway-g2:port` 进行带 Bearer 鉴权的 RPC；仅同网络命名空间内的合法部署可以使用 `127.0.0.1`、`localhost` 或 `::1` 回环。禁止任意远程地址、通配主机与无鉴权明文接口。常规容器部署不允许通过 Commander/DG 共享 Gateway G2 网络命名空间来绕开地址约束；实际可达性由真实独立容器 E2E 校验。
+Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service 绑定决定。
+
+仿真部署允许经过专用内网 Docker DNS `gateway-g2:port` 进行带 Bearer 鉴权的 RPC；仅同网络命名空间内的合法部署可以使用 `127.0.0.1`、`localhost` 或 `::1` 回环。
+
+禁止任意远程地址、通配主机与无鉴权明文接口。常规容器部署不允许通过 Commander/DG 共享 Gateway G2 网络命名空间来绕开地址约束；实际可达性由真实独立容器 E2E 校验。
+
+## 7.5 模型运行记录
+
+遵循[总体设计](wind-hub_总体逻辑架构设计.md#34-统一运行记录)的时间、身份、编码及丢弃规则。
+
+<p class="table-caption">表 7-9 模型运行记录</p>
+
+| Input | Output |
+|---|---|
+| step:q、`model_us`:q、installed:I[]、`input_points`:I[]、inputs:d[] | `output_points`:I[]、outputs:d[]、state:B、`elapsed_us`:I |
+
+每步产生快照，生成、覆盖、网关接收分开标识。只保留最新待发输出，切换代次隔离旧输入，历史记录不得反向喂入模型。
+
+输出按设备分组，记录设备下标、点位下标及对应数值。输入安装成功另记状态 5，保留实际安装步、设备和原始输入。状态 1 至 4 分别表示生成、待发覆盖、Gateway 接收、发送失败。记录故障不得阻止模型推进。
 
 # 8. 专题技术设计
 
@@ -2243,6 +2400,8 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 **上游调度模拟。** Data Generator 提供可由生产配置与界面复用的开发调试能力。复用场景时钟、模型和 G2 输出机制。调度信号源只产生上游目标及状态。在 EM 或第三方 EMS 主控的场景中，禁止模拟 PPC 并行向同一机组分配功率。设备实测反馈由独立运行模型生成。
 
 调试时按装置实例建立 G2 端点，分别发布指令、投入状态、事件和测量。并网点仅负责物理测量。生产库不启动模拟端点，不允许由 API 或直接写 Redis 替代现场输入。
+
+<p class="table-caption">表 8-1 专题技术设计</p>
 
 | 功能 | 场景输入及输出 |
 |---|---|
@@ -2263,7 +2422,7 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 
 ## 8.3 历史数据重放
 
-<p class="table-caption">表 8-1 历史重放核心规则</p>
+<p class="table-caption">表 8-2 历史重放核心规则</p>
 
 | 项目 | 约束 |
 |---|---|
@@ -2308,7 +2467,7 @@ flowchart TB
 
 ### 8.5.1 模型边界、设备与数据契约
 
-<p class="table-caption">表 8-2 数据生成模型：随机生成与固定简单物理模型：模型边界、设备与数据契约</p>
+<p class="table-caption">表 8-3 数据生成模型：随机生成与固定简单物理模型：模型边界、设备与数据契约</p>
 
 | 维度 | `random` | `physical` |
 |---|---|---|
@@ -2319,9 +2478,11 @@ flowchart TB
 | 状态管理 | PRNG 状态、规则配置及必要的采样状态 | 气象随机状态、设备连续状态及离散状态机 |
 | 运行时修改 | 已声明可修改的分布参数/控制规则 | 已声明的外部输入、指令；不能直接改写计算状态 |
 
-仿真与真实设备均以 Configuration 当前 `inst_device`、`dev_model`、`pt_table`、`pt_point` 及协议扩展关联装配，不以带版本号的业务 YAML 文件名确定资源。物理额定值、结构参数及固定控制参数归属型号/场景的正式结构化业务配置，不能重复散落于协议点表或环境引导。业务值定位键保持 `device_id + point_id`。
+仿真与真实设备均以 Configuration 当前 `inst_device`、`dev_model`、`pt_table`、`pt_point` 及协议扩展关联装配，不以带版本号的业务 YAML 文件名确定资源。
 
-<p class="table-caption">表 8-3 数据生成模型：随机生成与固定简单物理模型：模型边界、设备与数据契约</p>
+物理额定值、结构参数及固定控制参数归属型号/场景的正式结构化业务配置，不能重复散落于协议点表或环境引导。业务值定位键保持 `device_id + point_id`。
+
+<p class="table-caption">表 8-4 数据生成模型：随机生成与固定简单物理模型：模型边界、设备与数据契约</p>
 
 | 模型 | 设备示例 | 型号模板 | 点表模板 |
 |---|---|---|---|
@@ -2331,31 +2492,41 @@ flowchart TB
 | 电网 | `GRID_SIM01` | `grid_sim` | `modbus_grid_sim` |
 | 电厂控制 | `PPC_SIM01` | `plant_controller_sim` | `modbus_plant_controller_sim` |
 
-**变量角色**：`input` 为模型输入（包括外部操作、气象层及内部控制指令），只有 §8.6.3～§8.6.7 点表明确标注“外部控制=是”的设备控制点和气象绑定输入允许经授权 `UpdateVariables` 修改；`parameter` 为通过当前 Configuration 配置提交及显式 Reload 更新的模型参数；`state` 为内部连续/离散状态；`output` 为计算派生量。随机模型按逐点生成规则确定可修改对象；物理模型中 `wind_speed_mean` 是外部可控 `input`，`turbulence_intensity` 是配置 `parameter`，`wind_speed` 是 `output`。模型角色不同于 Modbus 寄存器读写属性，不允许把对外测量输出的可写性作为模型输入权限。
+**变量角色**：`input` 为模型输入（包括外部操作、气象层及内部控制指令），只有 §8.6.3～§8.6.7 点表明确标注“外部控制=是”的设备控制点和气象绑定输入允许经授权 `UpdateVariables` 修改；
+
+`parameter` 为通过当前 Configuration 配置提交及显式 Reload 更新的模型参数；`state` 为内部连续/离散状态；
+
+`output` 为计算派生量。随机模型按逐点生成规则确定可修改对象；物理模型中 `wind_speed_mean` 是外部可控 `input`，`turbulence_intensity` 是配置 `parameter`，`wind_speed` 是 `output`。
+
+模型角色不同于 Modbus 寄存器读写属性，不允许把对外测量输出的可写性作为模型输入权限。
 
 ### 8.5.2 符号、单位与数值约定
 
 **先定义本节所用符号，再给出方程。**下表按物理域分组；每个模型只引用本表符号，不在公式之后追加“符号释义”。带下标 `k`、`k+1` 的量依次表示离散步初和步末；带 `*` 表示目标值；下标 `0` 表示基值或初值，具体见符号定义。标量列阵仍采用本项目统一的下划线表示法。
 
-<p class="table-caption">表 8-4 数据生成模型：随机生成与固定简单物理模型：符号、单位与数值约定</p>
+<p class="table-caption">表 8-5 数据生成模型：随机生成与固定简单物理模型：符号、单位与数值约定</p>
 
 | 域 | 符号、含义与单位 |
 |---|---|
 | 时间、数值 | $t$：时间(s)；$\Delta t>0$：固定仿真步长(s)；$k$：非负整数步号；$\underline u,\underline x,\underline y$：输入、状态和输出标量列阵；$\underline f,\underline g$：状态变化率和输出函数；$\mathcal P_{\mathcal X}$：合法状态域投影；$\operatorname{clip}(x,a,b)$：闭区间限幅；$\tau$：一阶响应时间常数(s)；$r$：变化速率上限，单位随变量而定 |
 | 三相电气 | $P,Q,S$：设备交流有功(W)、无功(var)、视在功率(VA)；$U_{LL}$：三相线电压有效值(V)；$I$：线电流有效值(A)；$PF$：功率因数；$P>0$ 表示设备向母线注入，储能充电为负；$\eta$：效率(0～1] |
-| 风场 | $\bar v$：平均风速(m/s)；$v$：瞬时风速(m/s)；$\sigma_v$：风速标准差(m/s)；$I_v$：湍流度(无量纲)；$\tau_v$：风速相关时间(s)；$z_k,\xi_k$：标准化随机状态和独立标准正态扰动；$a_v,s_v$：相关系数和对数正态形状参数(无量纲)；$\theta_{\rm wind}$：风向(rad) |
-| 日照、气温与空气 | $G$：面辐照度(W/m²)；$G_{\rm clear}$：场景给定的晴空参考辐照度(W/m²)；$c_k$：遮云因子(0～1)；$h(t)$：归一化昼夜函数(0～1)；$\vartheta_a$：环境温度(°C)；$\bar\vartheta_a$：日平均或基准温度(°C)；$A_T$：日温差振幅(K)；$\varphi_T$：温度日变化相位(rad)；$\tau_T^{\rm met}$：气温扰动相关时间(s)；$\sigma_T$：气温扰动标准差(K)；$\rho$：空气密度(kg/m³) |
-| 风机气动 | $R$：叶轮半径(m)；$A=\pi R^2$：扫风面积(m²)；$v_e$：有效迎风风速(m/s)；$\theta_{\rm yaw},\theta_e$：偏航角、偏航误差(rad)；$\beta_i,\beta_i^*,\bar\beta$：第 $i=1,2,3$ 支叶片桨距、目标桨距、平均桨距(rad)；$\lambda$：叶尖速比；$C_p$：风能利用系数；$P_a,T_a$：气动功率(W)、气动转矩(N·m) |
-| 风机传动与变流 | $\omega_r,\omega_g$：叶轮、发电机轴角速度(rad/s)；$N$：传动比；$J_r,J_g,J_{\rm eq}$：叶轮、发电机及叶轮侧等效惯量(kg·m²)；$D_r$：黏性阻尼(N·m·s/rad)；$T_g,T_{g,*}$：发电机实际/目标电磁反转矩(N·m)；$E_r$：转动动能(J)；$\eta_g,\eta_c$：发电机、变流器效率；$P_e$：交流输出有功(W)；$P_{\rm rated},S_{\rm rated}$：额定有功(W)、视在容量(VA)；$Q_*$：无功目标(var) |
-| 风机模式控制 | $\lambda_{\rm opt},C_{p,\rm opt}$：最优叶尖速比和对应风能利用系数；$K_{\rm opt}$：最优转矩系数(kg·m²)；$\omega_{r,\rm opt},\omega_{r,\rm rated},\omega_{r,\max}$：最优、额定及上限叶轮角速度(rad/s)；$T_{g,\max}$：最大电磁反转矩(N·m)；$P_*,P_{\rm demand},P_{\rm limit},P_{\rm available}$：目标、需求、限制及可用有功(W)；$\beta_*,\beta_{\min},\beta_{\rm feather}$：目标、最小及顺桨角(rad)；$K_\beta$：桨距转速比例增益(s)；$K_{\beta P}$：功率超额桨距增益(rad/W)；$P_{\rm req}$：有效目标有功(W) |
-| 伺服与热 | $\tau_y,\tau_{\beta,i},\tau_g,\tau_Q$：偏航、桨距、转矩、无功时间常数(s)；$r_y,r_{\beta,i},r_P$：对应偏航速率(rad/s)、桨距速率(rad/s)、有功爬坡上限(W/s)；$\vartheta_g$：发电机温度(°C)；$C_{\rm th}$：热容(J/K)；$h_g$：散热系数(W/K)；$\varepsilon_v,\varepsilon_\omega$：速度/角速度的正数值阈值(m/s、rad/s) |
-| 光伏 | $\vartheta_c,\vartheta_{\rm STC}$：电池片温度、标准测试温度(°C)；$NOCT$：额定工作电池温度(°C)；$G_{\rm STC}$：标准辐照度(W/m²)；$P_{\rm STC}$：阵列标准峰值功率(W)；$\gamma_T$：功率温度系数(1/K)；$P_{\rm mp}$：可用最大直流功率(W)；$U_{\rm dc},U_{\rm mp},U_{\rm oc}$：工作、最大功率点、开路直流电压(V)；$I_{\rm dc}$：直流电流(A)；$\phi$：简化功率利用函数；$\eta_{\rm inv}$：逆变器效率；$\tau_{\rm th},\tau_{\rm mppt}$：热、MPPT 时间常数(s) |
-| 储能 | $E,E_{\rm rated},E_{\min},E_{\max}$：电池可用能量、额定及边界能量(J)；$SOC,SOH$：荷电/健康状态(0～1)；$P_{\rm ac},P_{\rm dc}$：PCS 交流侧、直流侧功率(W，放电正)；$\eta_{\rm dis},\eta_{\rm ch}$：放电、充电效率；$U_b,U_{\rm oc}$：电池端电压、开路电压(V)；$I_b$：电池电流(A，放电正)；$R_b$：内阻(Ω)；$\vartheta_b$：电池温度(°C)；$C_b,h_b$：热容(J/K)、散热系数(W/K)；$P_{\rm cooling}$：冷却功率(W)；$c_{\rm age}$：老化系数(1/(A·s)) |
-| 储能目标控制 | $SOC_*$：目标荷电状态(0～1)；$K_{\rm SOC}$：SOC 比例控制系数(W)；$P_*$：目标充放电功率(W)；$P_{\rm demand}$：外部有功需求(W)；$Q_*$：PCS 无功需求(var) |
+| 风场 | $\bar v$：平均风速(m/s)；$v$：瞬时风速(m/s)；$\sigma_v$：风速标准差(m/s)；$I_v$：湍流度(无量纲)；$\tau_v$：风速相关时间(s)；$z_k,\xi_k$：标准化随机状态和独立标准正态扰动；$a_v,s_v$：相关系数和对数正态形状参数(无量纲)；$\theta_{\mathrm{wind}}$：风向(rad) |
+| 日照、气温与空气 | $G$：面辐照度(W/m²)；$G_{\mathrm{clear}}$：场景给定的晴空参考辐照度(W/m²)；$c_k$：遮云因子(0～1)；$h(t)$：归一化昼夜函数(0～1)；$\vartheta_a$：环境温度(°C)；$\bar\vartheta_a$：日平均或基准温度(°C)；$A_T$：日温差振幅(K)；$\varphi_T$：温度日变化相位(rad)；$\tau_T^{\mathrm{met}}$：气温扰动相关时间(s)；$\sigma_T$：气温扰动标准差(K)；$\rho$：空气密度(kg/m³) |
+| 风机气动 | $R$：叶轮半径(m)；$A=\pi R^2$：扫风面积(m²)；$v_e$：有效迎风风速(m/s)；$\theta_{\mathrm{yaw}},\theta_e$：偏航角、偏航误差(rad)；$\beta_i,\beta_i^*,\bar\beta$：第 $i=1,2,3$ 支叶片桨距、目标桨距、平均桨距(rad)；$\lambda$：叶尖速比；$C_p$：风能利用系数；$P_a,T_a$：气动功率(W)、气动转矩(N·m) |
+| 风机传动与变流 | $\omega_r,\omega_g$：叶轮、发电机轴角速度(rad/s)；$N$：传动比；$J_r,J_g,J_{\mathrm{eq}}$：叶轮、发电机及叶轮侧等效惯量(kg·m²)；$D_r$：黏性阻尼(N·m·s/rad)；$T_g,T_{g,*}$：发电机实际/目标电磁反转矩(N·m)；$E_r$：转动动能(J)；$\eta_g,\eta_c$：发电机、变流器效率；$P_e$：交流输出有功(W)；$P_{\mathrm{rated}},S_{\mathrm{rated}}$：额定有功(W)、视在容量(VA)；$Q_*$：无功目标(var) |
+| 风机模式控制 | $\lambda_{\mathrm{opt}},C_{p,\mathrm{opt}}$：最优叶尖速比和对应风能利用系数；$K_{\mathrm{opt}}$：最优转矩系数(kg·m²)；$\omega_{r,\mathrm{opt}},\omega_{r,\mathrm{rated}},\omega_{r,\max}$：最优、额定及上限叶轮角速度(rad/s)；$T_{g,\max}$：最大电磁反转矩(N·m)；$P_*,P_{\mathrm{demand}},P_{\mathrm{limit}},P_{\mathrm{available}}$：目标、需求、限制及可用有功(W)；$\beta_*,\beta_{\min},\beta_{\mathrm{feather}}$：目标、最小及顺桨角(rad)；$K_\beta$：桨距转速比例增益(s)；$K_{\beta P}$：功率超额桨距增益(rad/W)；$P_{\mathrm{req}}$：有效目标有功(W) |
+| 伺服与热 | $\tau_y,\tau_{\beta,i},\tau_g,\tau_Q$：偏航、桨距、转矩、无功时间常数(s)；$r_y,r_{\beta,i},r_P$：对应偏航速率(rad/s)、桨距速率(rad/s)、有功爬坡上限(W/s)；$\vartheta_g$：发电机温度(°C)；$C_{\mathrm{th}}$：热容(J/K)；$h_g$：散热系数(W/K)；$\varepsilon_v,\varepsilon_\omega$：速度/角速度的正数值阈值(m/s、rad/s) |
+| 光伏 | $\vartheta_c,\vartheta_{\mathrm{STC}}$：电池片温度、标准测试温度(°C)；$NOCT$：额定工作电池温度(°C)；$G_{\mathrm{STC}}$：标准辐照度(W/m²)；$P_{\mathrm{STC}}$：阵列标准峰值功率(W)；$\gamma_T$：功率温度系数(1/K)；$P_{\mathrm{mp}}$：可用最大直流功率(W)；$U_{\mathrm{dc}},U_{\mathrm{mp}},U_{\mathrm{oc}}$：工作、最大功率点、开路直流电压(V)；$I_{\mathrm{dc}}$：直流电流(A)；$\phi$：简化功率利用函数；$\eta_{\mathrm{inv}}$：逆变器效率；$\tau_{\mathrm{th}},\tau_{\mathrm{mppt}}$：热、MPPT 时间常数(s) |
+| 储能 | $E,E_{\mathrm{rated}},E_{\min},E_{\max}$：电池可用能量、额定及边界能量(J)；$SOC,SOH$：荷电/健康状态(0～1)；$P_{\mathrm{ac}},P_{\mathrm{dc}}$：PCS 交流侧、直流侧功率(W，放电正)；$\eta_{\mathrm{dis}},\eta_{\mathrm{ch}}$：放电、充电效率；$U_b,U_{\mathrm{oc}}$：电池端电压、开路电压(V)；$I_b$：电池电流(A，放电正)；$R_b$：内阻(Ω)；$\vartheta_b$：电池温度(°C)；$C_b,h_b$：热容(J/K)、散热系数(W/K)；$P_{\mathrm{cooling}}$：冷却功率(W)；$c_{\mathrm{age}}$：老化系数(1/(A·s)) |
+| 储能目标控制 | $SOC_*$：目标荷电状态(0～1)；$K_{\mathrm{SOC}}$：SOC 比例控制系数(W)；$P_*$：目标充放电功率(W)；$P_{\mathrm{demand}}$：外部有功需求(W)；$Q_*$：PCS 无功需求(var) |
 | 电网 | $n$：参与聚合设备数；$P_i,Q_i$：设备 $i$ 有功、无功；$P_\Sigma,Q_\Sigma,S_\Sigma$：三相汇总量；$U_s,U_0$：等值电源线电压、标称线电压(V)；$R_g,X_g$：每相等值阻抗实、虚部(Ω)；$f,f_0,\Delta f$：电网频率、标称频率、频差(Hz)；$ROCOF$：频率变化率(Hz/s)；$H$：等效惯量常数(s)；$S_b$：频率模型基准功率(W)；$\Delta P$：发电负荷不平衡(W)；$D_f$：频率阻尼(W/Hz) |
-| 电厂控制 | $P_{i,\min},P_{i,\max}$：设备有功可行上下界(W)；$L_i,H_i$：含爬坡限制的上下界(W)；$w_i$：非负分配权重；$\alpha$：水位求解系数(W)；$P_{\rm AGC,set},P_{i,\rm AGC}$：电厂 AGC 目标、设备分配值(W)；$Q_{\rm AVC,set},Q_{\rm req}$：AVC 目标与请求无功(var)；$U_{\rm set}$：电压目标(V)；$K_U$：电压调节增益(var/V)；$d_f$：调频死区(Hz)；$K_f$：下垂增益(W/Hz)；$\Delta P_{\rm FFR},\Delta P_{i,\rm FFR}$：电厂、设备调频增量(W) |
+| 电厂控制 | $P_{i,\min},P_{i,\max}$：设备有功可行上下界(W)；$L_i,H_i$：含爬坡限制的上下界(W)；$w_i$：非负分配权重；$\alpha$：水位求解系数(W)；$P_{\mathrm{AGC,set}},P_{i,\mathrm{AGC}}$：电厂 AGC 目标、设备分配值(W)；$Q_{\mathrm{AVC,set}},Q_{\mathrm{req}}$：AVC 目标与请求无功(var)；$U_{\mathrm{set}}$：电压目标(V)；$K_U$：电压调节增益(var/V)；$d_f$：调频死区(Hz)；$K_f$：下垂增益(W/Hz)；$\Delta P_{\mathrm{FFR}},\Delta P_{i,\mathrm{FFR}}$：电厂、设备调频增量(W) |
 
-本节中其他直接出现的配置名（如 `rated_power_w`、`wind_seed`）均是实现字段，不替代数学符号。索引 $i$ 的含义在各设备小节确定；`rad` 为无量纲角度单位，角速度仍用 rad/s。所有内部数值统一采用 SI 单位；数据点按点表声明的单位和比例系数转换。温度相减以 K 为单位等效于 °C 温差；功率积分中的时间单位为 s。
+本节中其他直接出现的配置名（如 `rated_power_w`、`wind_seed`）均是实现字段，不替代数学符号。索引 $i$ 的含义在各设备小节确定；
+
+`rad` 为无量纲角度单位，角速度仍用 rad/s。所有内部数值统一采用 SI 单位；数据点按点表声明的单位和比例系数转换。
+
+温度相减以 K 为单位等效于 °C 温差；功率积分中的时间单位为 s。
 
 #### 8.5.2.1 通用数值算子
 
@@ -2363,7 +2534,6 @@ $$
 \operatorname{clip}(x,a,b)=\min\{\max(x,a),b\},\qquad
 \underline x_{k+1}=\mathcal P_{\mathcal X}\!\left(\underline x_k+\Delta t\,\underline f(\underline x_k,\underline u_k)\right),\quad
 \underline y_{k+1}=\underline g(\underline x_{k+1},\underline u_k).
-
 $$
 
 <p class="formula-caption">式（8-1）限幅与离散状态更新</p>
@@ -2372,7 +2542,6 @@ $$
 
 $$
 x_{k+1}=x_*+(x_k-x_*)\exp(-\Delta t/\tau),\qquad \tau>0.
-
 $$
 
 <p class="formula-caption">式（8-2）一阶惯性离散响应</p>
@@ -2383,7 +2552,6 @@ $$
 S=\sqrt{P^2+Q^2},\qquad
 I=\frac{S}{\sqrt 3\,U_{LL}},\qquad
 PF=P/S\quad(S>0)
-
 $$
 
 <p class="formula-caption">式（8-3）三相电气功率及电流</p>
@@ -2419,7 +2587,7 @@ flowchart TD
 
 随机生成**以点表为驱动**：逐设备枚举目标点 → 读取点的数据类型、单位和范围 → 查找与该点绑定的生成规则 → 在受控 PRNG 上采样 → 验证值 → 输出。没有规则的点按配置选择 `reject` 或显式 `omit`，禁止隐式填零或猜测分布。
 
-<p class="table-caption">表 8-5 数据生成模型：随机生成与固定简单物理模型：运行框架与通用随机模型</p>
+<p class="table-caption">表 8-6 数据生成模型：随机生成与固定简单物理模型：运行框架与通用随机模型</p>
 
 | 点表数据类型 | 允许规则及约束 |
 |---|---|
@@ -2455,7 +2623,11 @@ model:
 
 ### 8.5.4 外部气象条件
 
-气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变 §8.6.1 定义的直接气象操作输入（平均风速、风向）；湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
+气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；
+
+不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变 §8.6.1 定义的直接气象操作输入（平均风速、风向）；
+
+湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2466,11 +2638,11 @@ flowchart LR
   A --> D["风向、空气密度"]
   W --> WT["风机气动模型"]
   W -.->|"显式绑定"| PV["光伏组件热模型"]
-  G --> PV
-  T --> WT
   T --> PV
-  T --> B["储能热模型"]
   D --> WT
+  G --> PV
+  T --> B["储能热模型"]
+  T --> WT
 ```
 
 <p class="figure-caption">图 8-3 气象条件独立生成并按设备绑定</p>
@@ -2489,7 +2661,6 @@ v_{k+1}&=\begin{cases}
 0,&\bar v=0.
 \end{cases}
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-4）风速相关随机过程</p>
@@ -2499,12 +2670,17 @@ $$
 $$
 \mathbb E[v]=\bar v,\qquad \sigma_v=I_v\bar v,\qquad
 I_v=\frac{\sigma_v}{\bar v}\quad(\bar v>0).
-
 $$
 
 <p class="formula-caption">式（8-5）风速均值和湍流度</p>
 
-约束：$\bar v\ge0$、$I_v\ge0$、$\tau_v>0$。`wind_speed_mean` 是外部可更新输入；`turbulence_intensity` 是场景配置参数；`wind_speed` 是只读派生输出。平均风速输入变更时保留 $z_k$，配置参数变更通过 Configuration 当前资源提交及显式 Reload 生效；$\bar v=0$ 时强制输出零。零平均风速时湍流度统计比值无定义，不进行式（8-5） 的除法。切入/切出风速是**风机保护门限**，不得通过裁剪风速分布实现。种子、状态初始化和相关时间由场景配置，不默认为 IEC/Kaimal 谱。
+约束：$\bar v\ge0$、$I_v\ge0$、$\tau_v>0$。`wind_speed_mean` 是外部可更新输入；
+
+`turbulence_intensity` 是场景配置参数；`wind_speed` 是只读派生输出。平均风速输入变更时保留 $z_k$，配置参数变更通过 Configuration 当前资源提交及显式 Reload 生效；
+
+$\bar v=0$ 时强制输出零。零平均风速时湍流度统计比值无定义，不进行式（8-5）的除法。切入/切出风速是**风机保护门限**，不得通过裁剪风速分布实现。
+
+种子、状态初始化和相关时间由场景配置，不默认为 IEC/Kaimal 谱。
 
 **计算例**：配置平均风速初值 10 m/s、湍流度 0.20、相关时间 10 s、固定步长 0.05 s，则目标标准差为 2 m/s；外部将平均风速改到 12 m/s 后使用相同 $z_k$ 连续推进，而不是重新播种。湍流度不提供运行时直接控制。
 
@@ -2518,24 +2694,28 @@ h(t)=\begin{cases}
 0,&\text{otherwise}.
 \end{cases}
 \qquad
-G_k=G_{\rm clear}\,h(t_k)\,c_k.
-
+G_k=G_{\mathrm{clear}}\,h(t_k)\,c_k.
 $$
 
 <p class="formula-caption">式（8-6）日照曲线及辐照度</p>
 
-遮云因子 $c_k$ 按模式选择：`constant` 使用配置常数；`correlated` 使用独立种子的有界相关过程。例如定义 $q_k\in[0,1]$、$\zeta_k\sim\mathcal N(0,1)$、$\tau_G>0$、$\sigma_G\ge0$、$a_G=\exp(-\Delta t/\tau_G)$：
+遮云因子 $c_k$ 按模式选择：`constant` 使用配置常数；`correlated` 使用独立种子的有界相关过程。
+
+例如定义 $q_k\in[0,1]$、$\zeta_k\sim\mathcal N(0,1)$、$\tau_G>0$、$\sigma_G\ge0$、$a_G=\exp(-\Delta t/\tau_G)$：
 
 $$
 q_{k+1}=\operatorname{clip}\left(
 a_Gq_k+(1-a_G)\bar q+\sigma_G\sqrt{1-a_G^2}\,\zeta_k,\ 0,\ 1
 \right),\qquad c_k=q_k.
-
 $$
 
 <p class="formula-caption">式（8-7）遮云因子动态</p>
 
-其中 $\bar q$ 为场景遮云因子目标(0～1)，$q_0$ 为初始遮云状态；$a_G$ 是无量纲相关系数，$\sigma_G$ 为扰动幅度。截断后的 $q_k$ **不保证**均值严格为 $\bar q$，因此 $\bar q$ 仅为未截断过程的目标位置参数，不称作经证明的稳态均值。没有纬度、日期、太阳高度角或组件倾斜角输入时，不承诺真实天文辐照，默认也不模拟云影空间传播。
+其中 $\bar q$ 为场景遮云因子目标(0～1)，$q_0$ 为初始遮云状态；$a_G$ 是无量纲相关系数，$\sigma_G$ 为扰动幅度。
+
+截断后的 $q_k$ **不保证**均值严格为 $\bar q$，因此 $\bar q$ 仅为未截断过程的目标位置参数，不称作经证明的稳态均值。
+
+没有纬度、日期、太阳高度角或组件倾斜角输入时，不承诺真实天文辐照，默认也不模拟云影空间传播。
 
 `irradiance_reference`、`cloud_factor_target` 是场景配置参数；`irradiance` 是导出的非负辐照度。夜间 $G=0$，遮云更新不能产生夜间辐照度。如需回放实测辐照度，应显式配置外部气象数据源（与日周期模式互斥），通过独立的气象输入绑定采样，不将 `irradiance` 开放为普通设备控制命令。
 
@@ -2545,24 +2725,27 @@ $$
 
 $$
 \begin{aligned}
-a_T&=\exp(-\Delta t/\tau_T^{\rm met}),\\
+a_T&=\exp(-\Delta t/\tau_T^{\mathrm{met}}),\\
 z^T_{k+1}&=a_Tz^T_k+\sqrt{1-a_T^2}\,\xi^T_k,\qquad
 \xi^T_k\sim\mathcal N(0,1),\\
 \vartheta_{a,k+1}&=\bar\vartheta_a+
 A_T\sin(2\pi t_{k+1}/86400+\varphi_T)+\sigma_Tz^T_{k+1}.
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-8）环境气温扰动</p>
 
-这里 $z^T_k,\xi^T_k$ 为无量纲温度随机状态和独立扰动，$a_T$ 为相关系数；86400 s 是固定模型中一天的长度。$\tau_T^{\rm met}>0$、$A_T\ge0$、$\sigma_T\ge0$。同样种子与步序生成同一温度过程；$A_T=\sigma_T=0$ 时温度恒定。必要时通过场景配置声明 `temperature_min_c` / `temperature_max_c`，越界采用明确的失败/饱和语义；饱和后不再声称保持原正态统计特性。
+这里 $z^T_k,\xi^T_k$ 为无量纲温度随机状态和独立扰动，$a_T$ 为相关系数；86400 s 是固定模型中一天的长度。
+
+$\tau_T^{\mathrm{met}}>0$、$A_T\ge0$、$\sigma_T\ge0$。同样种子与步序生成同一温度过程；
+
+$A_T=\sigma_T=0$ 时温度恒定。必要时通过场景配置声明 `temperature_min_c` / `temperature_max_c`，越界采用明确的失败/饱和语义；饱和后不再声称保持原正态统计特性。
 
 空气密度 $\rho$ 由场景配置常值或明确的大气近似计算，不暴露为日常直接控制；当前固定模型不隐含海拔、湿度或复杂天气预报。光伏、储能和风机可绑定同一 `ambient_temperature`，也可分别绑定不同场景，不得靠变量名称隐式跨设备关联。
 
 #### 8.5.4.4 气象参数、初值与边界
 
-<p class="table-caption">表 8-6 数据生成模型：随机生成与固定简单物理模型：外部气象条件</p>
+<p class="table-caption">表 8-7 数据生成模型：随机生成与固定简单物理模型：外部气象条件</p>
 
 | 气象子模型 | 必需参数 / 初始状态 | 可修改的控制输入 | 派生输出 |
 |---|---|---|---|
@@ -2579,7 +2762,7 @@ $$
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   W["气象风速 / 风向 / 密度"] --> A["气动 C_p 与 P_a"]
   Y["偏航 / 三叶片桨距"] --> A
   A --> R["刚性传动链 / 转速"]
@@ -2595,14 +2778,13 @@ flowchart LR
 
 $$
 \begin{aligned}
-\theta_e&=\operatorname{wrap}_{[-\pi,\pi)}(\theta_{\rm wind}-\theta_{\rm yaw}),\\
+\theta_e&=\operatorname{wrap}_{[-\pi,\pi)}(\theta_{\mathrm{wind}}-\theta_{\mathrm{yaw}}),\\
 v_e&=v\max(0,\cos\theta_e),\qquad A=\pi R^2,\\
 \bar\beta&=(\beta_1+\beta_2+\beta_3)/3,\qquad
 \lambda=\frac{\omega_rR}{\max(v_e,\varepsilon_v)},\\
 P_a&=\frac12\rho A C_p(\lambda,\bar\beta)v_e^3,\\
 T_a&=\begin{cases}P_a/\omega_r,&\omega_r>\varepsilon_\omega,\\0,&\text{low-speed safe mode}.\end{cases}
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-9）风机气动功率与迎风状态</p>
@@ -2611,30 +2793,28 @@ $C_p(\lambda,\bar\beta)$ 必须由配置明确给出解析函数系数或双线�
 
 $$
 \begin{aligned}
-\dot\theta_{\rm yaw}&=\operatorname{clip}\!\left(
-\frac{\operatorname{wrap}(\theta_{\rm yaw}^*-\theta_{\rm yaw})}{\tau_y},-r_y,r_y\right),\\
-\theta_{{\rm yaw},k+1}&=\operatorname{wrap}(\theta_{{\rm yaw},k}+\Delta t\,\dot\theta_{{\rm yaw},k}),\\
+\dot\theta_{\mathrm{yaw}}&=\operatorname{clip}\!\left(
+\frac{\operatorname{wrap}(\theta_{\mathrm{yaw}}^*-\theta_{\mathrm{yaw}})}{\tau_y},-r_y,r_y\right),\\
+\theta_{{\mathrm{yaw}},k+1}&=\operatorname{wrap}(\theta_{{\mathrm{yaw}},k}+\Delta t\,\dot\theta_{{\mathrm{yaw}},k}),\\
 \dot\beta_i&=\operatorname{clip}\left((\beta_i^*-\beta_i)/\tau_{\beta,i},
 -r_{\beta,i},r_{\beta,i}\right),\\
 \beta_{i,k+1}&=\operatorname{clip}(\beta_{i,k}+\Delta t\,\dot\beta_i,\beta_{\min},\beta_{\max}).
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-10）偏航和变桨执行动态</p>
 
-这里 $\theta_{\rm yaw}^*$ 为目标偏航角；$\beta_{\min},\beta_{\max}$ 为桨距边界(rad)，均由型号参数配置。三支叶片保存独立状态；故障/停机顺桨优先于普通桨距目标。
+这里 $\theta_{\mathrm{yaw}}^*$ 为目标偏航角；$\beta_{\min},\beta_{\max}$ 为桨距边界(rad)，均由型号参数配置。三支叶片保存独立状态；故障/停机顺桨优先于普通桨距目标。
 
 #### 8.5.5.2 传动链、转矩与能量守恒
 
 $$
 \begin{aligned}
-J_{\rm eq}&=J_r+N^2J_g,\qquad \omega_g=N\omega_r,\\
-J_{\rm eq}\dot\omega_r&=T_a-NT_g-D_r\omega_r,\\
-E_r&=\tfrac12J_{\rm eq}\omega_r^2,\qquad
+J_{\mathrm{eq}}&=J_r+N^2J_g,\qquad \omega_g=N\omega_r,\\
+J_{\mathrm{eq}}\dot\omega_r&=T_a-NT_g-D_r\omega_r,\\
+E_r&=\tfrac12J_{\mathrm{eq}}\omega_r^2,\qquad
 \dot E_r=P_a-T_g\omega_g-D_r\omega_r^2.
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-11）传动链及转动能量</p>
@@ -2645,7 +2825,6 @@ $$
 T_{g,k+1}=\operatorname{clip}\!\left(
 T_{g,*}+(T_{g,k}-T_{g,*})e^{-\Delta t/\tau_g},0,T_{g,\max}\right),\quad
 P_e=\eta_g\eta_c T_g\omega_g.
-
 $$
 
 <p class="formula-caption">式（8-12）电磁转矩及实际有功</p>
@@ -2656,11 +2835,10 @@ $T_{g,\max}$ 是配置上限(N·m)。三种运行模式统一计算转矩目标�
 
 $$
 \begin{aligned}
-|Q_*|&\le\sqrt{\max(0,S_{\rm rated}^2-P_e^2)},\\
+|Q_*|&\le\sqrt{\max(0,S_{\mathrm{rated}}^2-P_e^2)},\\
 Q_{k+1}&=Q_*+(Q_k-Q_*)e^{-\Delta t/\tau_Q},\\
-C_{\rm th}\dot\vartheta_g&=(1-\eta_g\eta_c)T_g\omega_g-h_g(\vartheta_g-\vartheta_a).
+C_{\mathrm{th}}\dot\vartheta_g&=(1-\eta_g\eta_c)T_g\omega_g-h_g(\vartheta_g-\vartheta_a).
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-13）无功约束与发电机热状态</p>
@@ -2669,51 +2847,56 @@ $$
 
 #### 8.5.5.4 最优转速、恒功率及限功率控制
 
-风机配置额定转速、最优叶尖速比、最佳功率系数、最大转矩、功率/桨距/转矩速率上限以及切入/切出条件；**运行时只允许**控制模式、有功需求和功率上限等业务量，不直接写入转速、转矩和三叶片桨距状态。模式为 `optimal_speed`（0，最优转速）、`constant_power`（1，恒功率）和 `curtailed`（2，限功率）。三个模式互斥，模式变更保留转子角速度和执行器状态，不重置动力学。
+风机配置额定转速、最优叶尖速比、最佳功率系数、最大转矩、功率/桨距/转矩速率上限以及切入/切出条件；**运行时只允许**控制模式、有功需求和功率上限等业务量，不直接写入转速、转矩和三叶片桨距状态。
 
-定义最优叶尖速比 $\lambda_{\rm opt}>0$、对应气动系数 $C_{p,\rm opt}$、叶轮侧转矩系数 $K_{\rm opt}$、最优叶轮角速度 $\omega_{r,\rm opt}$：
+模式为 `optimal_speed`（0，最优转速）、`constant_power`（1，恒功率）和 `curtailed`（2，限功率）。三个模式互斥，模式变更保留转子角速度和执行器状态，不重置动力学。
+
+定义最优叶尖速比 $\lambda_{\mathrm{opt}}>0$、对应气动系数 $C_{p,\mathrm{opt}}$、叶轮侧转矩系数 $K_{\mathrm{opt}}$、最优叶轮角速度 $\omega_{r,\mathrm{opt}}$：
 
 $$
-\omega_{r,\rm opt}=\frac{\lambda_{\rm opt}v_e}{R},\qquad
-K_{\rm opt}=\frac{\rho A R^3 C_{p,\rm opt}}{2\lambda_{\rm opt}^3},\qquad
-T_{g,\rm opt}=\frac{K_{\rm opt}\omega_r^2}{N}.
-
+\omega_{r,\mathrm{opt}}=\frac{\lambda_{\mathrm{opt}}v_e}{R},\qquad
+K_{\mathrm{opt}}=\frac{\rho A R^3 C_{p,\mathrm{opt}}}{2\lambda_{\mathrm{opt}}^3},\qquad
+T_{g,\mathrm{opt}}=\frac{K_{\mathrm{opt}}\omega_r^2}{N}.
 $$
 
 <p class="formula-caption">式（8-14）最佳叶尖速比与最优转矩</p>
 
-在最优转速模式，转矩目标取 $T_{g,\rm opt}$ 并受到最大转矩和当步额定有功上限约束；实际执行转矩与当步速度计算的功率必须再通过容量检查，必要时限制实际转矩而不是功率显示值。该平方律是最优转速的简化转矩跟踪策略；实际角速度仍严格由式（8-11） 的机械动力学积分，**不允许将风速直接赋给转速**。恒功率模式将可用范围内的有功需求转换为发电机目标反转矩，限功率模式将额定能力和限功率设定共同作为上界：
+在最优转速模式，转矩目标取 $T_{g,\mathrm{opt}}$ 并受到最大转矩和当步额定有功上限约束；实际执行转矩与当步速度计算的功率必须再通过容量检查，必要时限制实际转矩而不是功率显示值。
+
+该平方律是最优转速的简化转矩跟踪策略；实际角速度仍严格由式（8-11）的机械动力学积分，**不允许将风速直接赋给转速**。
+
+恒功率模式将可用范围内的有功需求转换为发电机目标反转矩，限功率模式将额定能力和限功率设定共同作为上界：
 
 $$
 P_*=
 \begin{cases}
-P_{\rm available},&\text{optimal-speed mode},\\
-\min(P_{\rm demand},P_{\rm available}),&\text{constant-power mode},\\
-\min(P_{\rm limit},P_{\rm available}),&\text{curtailed mode},
+P_{\mathrm{available}},&\text{optimal-speed mode},\\
+\min(P_{\mathrm{demand}},P_{\mathrm{available}}),&\text{constant-power mode},\\
+\min(P_{\mathrm{limit}},P_{\mathrm{available}}),&\text{curtailed mode},
 \end{cases}
 \qquad
 T_{g,*}=\operatorname{clip}\!\left(
 \frac{P_*}{\eta_g\eta_c\max(\omega_g,\varepsilon_\omega)},0,T_{g,\max}
 \right).
-
 $$
 
 <p class="formula-caption">式（8-15）风机有功控制模式</p>
 
-$P_{\rm demand}$ 为外部有功需求(W)，$P_{\rm limit}$ 为外部有功限制(W)，$P_{\rm available}$ 为按本步气象、机组状态、机械与电气约束估算的可发有功上限(W)；切入/切出或保护态为零。式（8-15） 仅用于恒功率和限功率模式的转矩目标，最优转速模式始终使用式（8-14） 的平方律目标。三个模式均由式（8-12） 更新**同一个**实际转矩并由传动链得到有功。离散推进明确采用旧状态求气动及目标→更新执行状态→积分转速→得到本步实际电功率；能量余额按统一的步进算法和误差公差检验，不得混合不同时间层的量声称精确守恒。恒功率是**尽力跟踪目标**，低风速或额定约束下必须如实报告未满足功率，不可凭空补足。限功率模式通过功率需求及转速双反馈调整桨距与转矩；单纯减小发电机电磁反转矩会导致转子加速，不是完整的限功率控制。
+$P_{\mathrm{demand}}$ 为外部有功需求(W)，$P_{\mathrm{limit}}$ 为外部有功限制(W)，$P_{\mathrm{available}}$ 为按本步气象、机组状态、机械与电气约束估算的可发有功上限(W)；切入/切出或保护态为零。式（8-15）仅用于恒功率和限功率模式的转矩目标，最优转速模式始终使用式（8-14）的平方律目标。三个模式均由式（8-12）更新**同一个**实际转矩并由传动链得到有功。离散推进明确采用旧状态求气动及目标→更新执行状态→积分转速→得到本步实际电功率；能量余额按统一的步进算法和误差公差检验，不得混合不同时间层的量声称精确守恒。恒功率是**尽力跟踪目标**，低风速或额定约束下必须如实报告未满足功率，不可凭空补足。限功率模式通过功率需求及转速双反馈调整桨距与转矩；单纯减小发电机电磁反转矩会导致转子加速，不是完整的限功率控制。
 
-定义配置参数 $\omega_{r,\rm rated}$（额定转速，rad/s）、$K_\beta>0$（超速桨距增益，s）、$K_{\beta P}\ge0$（功率超额桨距增益，rad/W）、$\beta_{\rm feather}$（顺桨目标，rad）和 $\omega_{r,\max}$（转速上限，rad/s）。定义 $P_{\rm req}$ 为当前模式下的有效目标有功（W），简化桨距控制为：
+定义配置参数 $\omega_{r,\mathrm{rated}}$（额定转速，rad/s）、$K_\beta>0$（超速桨距增益，s）、$K_{\beta P}\ge0$（功率超额桨距增益，rad/W）、$\beta_{\mathrm{feather}}$（顺桨目标，rad）和 $\omega_{r,\max}$（转速上限，rad/s）。定义 $P_{\mathrm{req}}$ 为当前模式下的有效目标有功（W），简化桨距控制为：
 
 $$
 \beta_* = \operatorname{clip}\!\left(
-\beta_{\min}+K_\beta\max(0,\omega_r-\omega_{r,\rm rated})+K_{\beta P}\max(0,\eta_g\eta_c P_a-P_{\rm req}),\beta_{\min},\beta_{\rm feather}
+\beta_{\min}+K_\beta\max(0,\omega_r-\omega_{r,\mathrm{rated}})+K_{\beta P}\max(0,\eta_g\eta_c P_a-P_{\mathrm{req}}),\beta_{\min},\beta_{\mathrm{feather}}
 \right),\qquad 0\le\omega_r\le\omega_{r,\max}.
-
 $$
 
 <p class="formula-caption">式（8-16）桨距控制目标</p>
 
-无超速且气动可转换功率不超过目标时，桨距趋于最小捕风角；出现功率超额或超速时，桨距目标增大，再由式（8-10） 的伺服限速执行。保护态直接执行配置的安全顺桨逻辑。$\beta_*$ 是统一桨距目标，不是额外开放的外部控制点。编程顺序为：读取**同一时步**气象快照→计算气动→选模式及转矩/桨距目标→更新三桨距与电磁转矩→积分叶轮速度→计算实际有功、无功、电流、可用功率和保护；防止用未来状态形成隐式代数闭环。
+无超速且气动可转换功率不超过目标时，桨距趋于最小捕风角；出现功率超额或超速时，桨距目标增大，再由式（8-10）的伺服限速执行。
+
+保护态直接执行配置的安全顺桨逻辑。$\beta_*$ 是统一桨距目标，不是额外开放的外部控制点。编程顺序为：读取**同一时步**气象快照→计算气动→选模式及转矩/桨距目标→更新三桨距与电磁转矩→积分叶轮速度→计算实际有功、无功、电流、可用功率和保护；防止用未来状态形成隐式代数闭环。
 
 测试至少覆盖风速阶跃引起 $P_a$、$T_a$、$\omega_r$、$T_g$、$P_e$ 连锁变化；恒功率有风能约束；限功率稳态不超限；转速超限触发变桨；三种模式切换不出现动能凭空跃迁。
 
@@ -2725,7 +2908,7 @@ $$
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   G["辐照度 / 气温"] --> T["组件温度"]
   T --> M["阵列可用直流功率"]
   C["MPPT / 直流电压目标"] --> U["DC 电压状态"]
@@ -2739,44 +2922,43 @@ flowchart LR
 
 $$
 \begin{aligned}
-\vartheta_{c,*}&=\vartheta_a+(NOCT-20^\circ{\rm C})\frac{G}{800\ {\rm W/m^2}},\\
-\vartheta_{c,k+1}&=\vartheta_{c,*}+(\vartheta_{c,k}-\vartheta_{c,*})e^{-\Delta t/\tau_{\rm th}},\\
-P_{\rm mp}&=\max\left(0,P_{\rm STC}\frac{G}{G_{\rm STC}}
-[1+\gamma_T(\vartheta_c-\vartheta_{\rm STC})]\right).
+\vartheta_{c,*}&=\vartheta_a+(NOCT-20^\circ{\mathrm{C}})\frac{G}{800\ {\mathrm{W/m^2}}},\\
+\vartheta_{c,k+1}&=\vartheta_{c,*}+(\vartheta_{c,k}-\vartheta_{c,*})e^{-\Delta t/\tau_{\mathrm{th}}},\\
+P_{\mathrm{mp}}&=\max\left(0,P_{\mathrm{STC}}\frac{G}{G_{\mathrm{STC}}}
+[1+\gamma_T(\vartheta_c-\vartheta_{\mathrm{STC}})]\right).
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-17）光伏组件温度与 MPPT 动态</p>
 
-采用以下**明确的近似功率—电压曲线**（不是实际短路 I–V 特性），并约束 $U_{\rm oc}>U_{\rm mp}>0$：
+采用以下**明确的近似功率—电压曲线**（不是实际短路 I–V 特性），并约束 $U_{\mathrm{oc}}>U_{\mathrm{mp}}>0$：
 
 $$
 \begin{aligned}
 \phi(U)&=\begin{cases}
-U/U_{\rm mp},&0\le U<U_{\rm mp},\\
-(U_{\rm oc}-U)/(U_{\rm oc}-U_{\rm mp}),&U_{\rm mp}\le U\le U_{\rm oc},\\
+U/U_{\mathrm{mp}},&0\le U<U_{\mathrm{mp}},\\
+(U_{\mathrm{oc}}-U)/(U_{\mathrm{oc}}-U_{\mathrm{mp}}),&U_{\mathrm{mp}}\le U\le U_{\mathrm{oc}},\\
 0,&\text{otherwise},
 \end{cases}\\
-P_{\rm dc}&=P_{\rm mp}\phi(U_{\rm dc}),\qquad
-I_{\rm dc}=\begin{cases}P_{\rm dc}/U_{\rm dc},&U_{\rm dc}>0,\\0,&U_{\rm dc}=0.\end{cases}
+P_{\mathrm{dc}}&=P_{\mathrm{mp}}\phi(U_{\mathrm{dc}}),\qquad
+I_{\mathrm{dc}}=\begin{cases}P_{\mathrm{dc}}/U_{\mathrm{dc}},&U_{\mathrm{dc}}>0,\\0,&U_{\mathrm{dc}}=0.\end{cases}
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-18）光伏直流功率近似</p>
 
-MPPT 开启时目标直流电压取 $U_{\rm mp}$；关闭时取配置的 `dc_voltage_setpoint`。实际电压按式（8-2） 以 $\tau_{\rm mppt}$ 更新。$U_{\rm mp},U_{\rm oc}$ 随气象条件的变化要么由显式参数曲线规定，要么采用声明的常值近似。
+MPPT 开启时目标直流电压取 $U_{\mathrm{mp}}$；关闭时取配置的 `dc_voltage_setpoint`。实际电压按式（8-2）以 $\tau_{\mathrm{mppt}}$ 更新。$U_{\mathrm{mp}},U_{\mathrm{oc}}$ 随气象条件的变化要么由显式参数曲线规定，要么采用声明的常值近似。
 
 $$
-0\le P_{\rm ac}\le\min(\eta_{\rm inv}P_{\rm dc},P_{\rm ac,rated},P_{\rm command}),\qquad
-|Q|\le\sqrt{\max(0,S_{\rm inv}^2-P_{\rm ac}^2)}.
-
+0\le P_{\mathrm{ac}}\le\min(\eta_{\mathrm{inv}}P_{\mathrm{dc}},P_{\mathrm{ac,rated}},P_{\mathrm{command}}),\qquad
+|Q|\le\sqrt{\max(0,S_{\mathrm{inv}}^2-P_{\mathrm{ac}}^2)}.
 $$
 
 <p class="formula-caption">式（8-19）光伏逆变器有功无功能力</p>
 
-此处 $P_{\rm ac,rated}$ 是逆变器交流额定有功(W)，$P_{\rm command}$ 是非负有功控制上限(W)，$S_{\rm inv}$ 是额定视在容量(VA)。实际输出可以一阶响应，但每一步仍以**当步**直流可用功率限额，夜间、停机和逆变器故障必须零注入。初值至少包含组件温度、直流电压、MPPT 状态、逆变器运行状态。PV 的组件冷却风速仅来自显式气象绑定，不自动复用任意风机数据。
+此处 $P_{\mathrm{ac,rated}}$ 是逆变器交流额定有功(W)，$P_{\mathrm{command}}$ 是非负有功控制上限(W)，$S_{\mathrm{inv}}$ 是额定视在容量(VA)。
+
+实际输出可以一阶响应，但每一步仍以**当步**直流可用功率限额，夜间、停机和逆变器故障必须零注入。初值至少包含组件温度、直流电压、MPPT 状态、逆变器运行状态。PV 的组件冷却风速仅来自显式气象绑定，不自动复用任意风机数据。
 
 ### 8.5.7 储能固定物理模型
 
@@ -2784,7 +2966,7 @@ $$
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   C["AGC / 本地功率 / FFR"] --> L["PCS、SOC 和电流可行域"]
   L --> P["实际充放电功率"]
   P --> E["电池能量与 SOC"]
@@ -2798,42 +2980,39 @@ flowchart LR
 
 $$
 \begin{aligned}
-SOC&=E/E_{\rm rated},\\
-P_{\rm dc}&=\begin{cases}
-P_{\rm ac}/\eta_{\rm dis},&P_{\rm ac}\ge0,\\
-\eta_{\rm ch}P_{\rm ac},&P_{\rm ac}<0,
+SOC&=E/E_{\mathrm{rated}},\\
+P_{\mathrm{dc}}&=\begin{cases}
+P_{\mathrm{ac}}/\eta_{\mathrm{dis}},&P_{\mathrm{ac}}\ge0,\\
+\eta_{\mathrm{ch}}P_{\mathrm{ac}},&P_{\mathrm{ac}}<0,
 \end{cases}\\
-E_{k+1}&=E_k-\Delta t\,U_{\rm oc}I_b,\qquad E_{\min}\le E_{k+1}\le E_{\max}.
+E_{k+1}&=E_k-\Delta t\,U_{\mathrm{oc}}I_b,\qquad E_{\min}\le E_{k+1}\le E_{\max}.
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-20）储能 SOC 与化学能积分</p>
 
-$E$ 是电池内部等效化学储能，不是端口电能累计。端口功率为 $P_{\rm dc}=U_bI_b$，内部化学功率为 $U_{\rm oc}I_b=P_{\rm dc}+I_b^2R_b$；内阻热耗散必须计入化学能下降（充电时也减少净储能增加量）。$\eta_{\rm ch},\eta_{\rm dis}$ **仅代表 PCS 交流/直流变换效率**，电池内阻损耗不再重复计算为效率。必须**先**按端口、电流、化学能余额限缩实际功率，**再**积分式（8-20）；不得事后钳制 SOC。电池电路采用：
+$E$ 是电池内部等效化学储能，不是端口电能累计。端口功率为 $P_{\mathrm{dc}}=U_bI_b$，内部化学功率为 $U_{\mathrm{oc}}I_b=P_{\mathrm{dc}}+I_b^2R_b$；内阻热耗散必须计入化学能下降（充电时也减少净储能增加量）。$\eta_{\mathrm{ch}},\eta_{\mathrm{dis}}$ **仅代表 PCS 交流/直流变换效率**，电池内阻损耗不再重复计算为效率。必须**先**按端口、电流、化学能余额限缩实际功率，**再**积分式（8-20）；不得事后钳制 SOC。电池电路采用：
 
 $$
 \begin{aligned}
-U_b&=U_{\rm oc}(SOC,\vartheta_b)-R_bI_b,\qquad P_{\rm dc}=U_bI_b,\\
+U_b&=U_{\mathrm{oc}}(SOC,\vartheta_b)-R_bI_b,\qquad P_{\mathrm{dc}}=U_bI_b,\\
 I_b&=\begin{cases}
-\frac{2P_{\rm dc}}{U_{\rm oc}+\sqrt{U_{\rm oc}^2-4R_bP_{\rm dc}}},&R_b>0,\\
-P_{\rm dc}/U_{\rm oc},&R_b=0,
+\frac{2P_{\mathrm{dc}}}{U_{\mathrm{oc}}+\sqrt{U_{\mathrm{oc}}^2-4R_bP_{\mathrm{dc}}}},&R_b>0,\\
+P_{\mathrm{dc}}/U_{\mathrm{oc}},&R_b=0,
 \end{cases}\\
-U_b&=U_{\rm oc}-R_bI_b.
+U_b&=U_{\mathrm{oc}}-R_bI_b.
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-21）电池端口电压电流约束</p>
 
-`ocv_curve` 定义 $U_{\rm oc}$ 随 SOC/温度的可插值关系，须满足 $U_{\rm oc}>0$。先检查判别式非负、$U_b>0$、$|I_b|\le I_{\max}$，并验证预测能量 $E_k-\Delta t U_{\rm oc}I_b\in[E_{\min},E_{\max}]$；不满足时按固定容差缩小实际 $P_{\rm ac}$，重算端口功率、电流和 SOC 变化，直到可行或判定本步无可用功率。不得输出无效根或在积分后裁剪掩盖能量差。
+`ocv_curve` 定义 $U_{\mathrm{oc}}$ 随 SOC/温度的可插值关系，须满足 $U_{\mathrm{oc}}>0$。先检查判别式非负、$U_b>0$、$\lvert I_b\rvert \le I_{\max}$，并验证预测能量 $E_k-\Delta t U_{\mathrm{oc}}I_b\in[E_{\min},E_{\max}]$；不满足时按固定容差缩小实际 $P_{\mathrm{ac}}$，重算端口功率、电流和 SOC 变化，直到可行或判定本步无可用功率。不得输出无效根或在积分后裁剪掩盖能量差。
 
 $$
 \begin{aligned}
-C_b\dot\vartheta_b&=I_b^2R_b-h_b(\vartheta_b-\vartheta_a)-P_{\rm cooling},\\
-SOH_{k+1}&=\max(SOH_{\min},SOH_k-c_{\rm age}|I_b|\Delta t)\quad(\text{aging enabled}).
+C_b\dot\vartheta_b&=I_b^2R_b-h_b(\vartheta_b-\vartheta_a)-P_{\mathrm{cooling}},\\
+SOH_{k+1}&=\max(SOH_{\min},SOH_k-c_{\mathrm{age}}|I_b|\Delta t)\quad(\text{aging enabled}).
 \end{aligned}
-
 $$
 
 <p class="formula-caption">式（8-22）电池热状态与 SOH</p>
@@ -2841,46 +3020,45 @@ $$
 $SOH_{\min}$ 是配置健康状态下界；老化禁用时 SOH 保持。PCS 先施加充/放电功率、SOC、电压、电流与温度边界，再给出双向有功，最后在同一容量圆内计算无功：
 
 $$
--P_{\rm charge,max}(SOC)\le P_{\rm ac}\le P_{\rm discharge,max}(SOC),\qquad
-|Q|\le\sqrt{\max(0,S_{\rm PCS}^2-P_{\rm ac}^2)}.
-
+-P_{\mathrm{charge,max}}(SOC)\le P_{\mathrm{ac}}\le P_{\mathrm{discharge,max}}(SOC),\qquad
+|Q|\le\sqrt{\max(0,S_{\mathrm{PCS}}^2-P_{\mathrm{ac}}^2)}.
 $$
 
 <p class="formula-caption">式（8-23）储能 PCS 有功无功能力</p>
 
-$P_{\rm charge,max},P_{\rm discharge,max}$ 是配置导出的当步可用功率(W)，$S_{\rm PCS}$ 是 PCS 额定视在容量(VA)。初始状态至少包含 SOC、SOH、温度、PCS/BMS 运行态；充放电互锁、故障锁存和复位由明确状态机定义，不能交给随机值生成器决定。
+$P_{\mathrm{charge,max}},P_{\mathrm{discharge,max}}$ 是配置导出的当步可用功率(W)，$S_{\mathrm{PCS}}$ 是 PCS 额定视在容量(VA)。初始状态至少包含 SOC、SOH、温度、PCS/BMS 运行态；充放电互锁、故障锁存和复位由明确状态机定义，不能交给随机值生成器决定。
 
 #### 8.5.7.1 储能目标 SOC 控制与 PCS 无功能力
 
-储能运行策略在配置中选择 `power_demand`（有功需求）或 `soc_target`（目标 SOC）；两种设定可预先写入，但**只有配置中选定的策略具有执行权**，不因写入某个点而隐式切换策略。若加入 PPC 调度，须按场景配置唯一确定本地或 PPC 的有功来源，禁止双重叠加。$SOC_*$ 是目标荷电状态（0～1），$K_{\rm SOC}>0$ 是 SOC 比例调节系数（W），$P_{\rm charge,max}$、$P_{\rm discharge,max}$ 分别为实际可充/放功率上限（W）：
+储能运行策略在配置中选择 `power_demand`（有功需求）或 `soc_target`（目标 SOC）；两种设定可预先写入，但**只有配置中选定的策略具有执行权**，不因写入某个点而隐式切换策略。
+
+若加入 PPC 调度，须按场景配置唯一确定本地或 PPC 的有功来源，禁止双重叠加。$SOC_*$ 是目标荷电状态（0～1），$K_{\mathrm{SOC}}>0$ 是 SOC 比例调节系数（W），$P_{\mathrm{charge,max}}$、$P_{\mathrm{discharge,max}}$ 分别为实际可充/放功率上限（W）：
 
 $$
 P_*=\begin{cases}
-P_{\rm demand},&\text{power-demand mode},\\
-\operatorname{clip}\!\left(K_{\rm SOC}(SOC-SOC_*),
--P_{\rm charge,max},P_{\rm discharge,max}\right),&\text{SOC-target mode}.
+P_{\mathrm{demand}},&\text{power-demand mode},\\
+\operatorname{clip}\!\left(K_{\mathrm{SOC}}(SOC-SOC_*),
+-P_{\mathrm{charge,max}},P_{\mathrm{discharge,max}}\right),&\text{SOC-target mode}.
 \end{cases}
-
 $$
 
 <p class="formula-caption">式（8-24）储能有功目标与 SOC 调节</p>
 
-$P_{\rm demand}$ 是有功需求(W)。实际 $P_{\rm ac}$ 经 PCS 功率/电流、SOC 边界、爬坡及热保护约束后，进入式（8-20） 的化学储能积分。外部设置目标 SOC **不修改当前 SOC**。如果实际 SOC 低于目标，指令为负（充电）；高于目标则为正（放电）。在目标附近配置 SOC 死区，避免来回切换。
+$P_{\mathrm{demand}}$ 是有功需求(W)。实际 $P_{\mathrm{ac}}$ 经 PCS 功率/电流、SOC 边界、爬坡及热保护约束后，进入式（8-20）的化学储能积分。外部设置目标 SOC **不修改当前 SOC**。如果实际 SOC 低于目标，指令为负（充电）；高于目标则为正（放电）。在目标附近配置 SOC 死区，避免来回切换。
 
-储能是否允许独立无功补偿由型号参数 `reactive_support_enabled` 决定；具备四象限 PCS 的设备允许 $P_{\rm ac}=0$ 而 $Q\ne0$，但始终满足：
+储能是否允许独立无功补偿由型号参数 `reactive_support_enabled` 决定；具备四象限 PCS 的设备允许 $P_{\mathrm{ac}}=0$ 而 $Q\ne0$，但始终满足：
 
 $$
-P_{\rm ac}^2+Q^2\le S_{\rm PCS}^2,\qquad
+P_{\mathrm{ac}}^2+Q^2\le S_{\mathrm{PCS}}^2,\qquad
 Q=\begin{cases}
-\operatorname{clip}\left(Q_*, -\sqrt{S_{\rm PCS}^2-P_{\rm ac}^2},\sqrt{S_{\rm PCS}^2-P_{\rm ac}^2}\right),&\text{reactive-enabled and online},\\
+\operatorname{clip}\left(Q_*, -\sqrt{S_{\mathrm{PCS}}^2-P_{\mathrm{ac}}^2},\sqrt{S_{\mathrm{PCS}}^2-P_{\mathrm{ac}}^2}\right),&\text{reactive-enabled and online},\\
 0,&\text{otherwise}.
 \end{cases}
-
 $$
 
 <p class="formula-caption">式（8-25）储能无功控制及视在容量</p>
 
-$Q_*$ 为外部无功需求(var)，$S_{\rm PCS}$ 为 PCS 额定视在容量(VA)。不得以此方程假定所有 PCS 均具备无功补偿能力；直流侧能量不足限制有功，不意味着可绕开交流侧电流和运行状态限制。测试须包含零有功无功补偿、容量圆约束、禁用无功、SOC 目标充放电方向和实际 SOC 随时间连续变化。
+$Q_*$ 为外部无功需求(var)，$S_{\mathrm{PCS}}$ 为 PCS 额定视在容量(VA)。不得以此方程假定所有 PCS 均具备无功补偿能力；直流侧能量不足限制有功，不意味着可绕开交流侧电流和运行状态限制。测试须包含零有功无功补偿、容量圆约束、禁用无功、SOC 目标充放电方向和实际 SOC 随时间连续变化。
 
 ### 8.5.8 电网固定物理模型
 
@@ -2890,7 +3068,6 @@ $$
 P_\Sigma=\sum_{i=1}^{n}P_i,\qquad
 Q_\Sigma=\sum_{i=1}^{n}Q_i,\qquad
 S_\Sigma=\sqrt{P_\Sigma^2+Q_\Sigma^2}.
-
 $$
 
 <p class="formula-caption">式（8-26）场站有功无功汇总</p>
@@ -2898,7 +3075,6 @@ $$
 $$
 U_{LL}\approx U_s+\frac{R_gP_\Sigma+X_gQ_\Sigma}{U_0},\qquad
 I_\Sigma=\frac{S_\Sigma}{\sqrt3\,U_{LL}}\quad(U_{LL}>0).
-
 $$
 
 <p class="formula-caption">式（8-27）简化电网电压及电流</p>
@@ -2908,10 +3084,9 @@ $R_g,X_g$ 为每相等值电阻、电抗，$P_\Sigma,Q_\Sigma$ 为三相总功�
 外生频率模式：
 
 $$
-f_k=f_{{\rm input},k},\qquad
+f_k=f_{{\mathrm{input}},k},\qquad
 \Delta f_k=f_k-f_0,\qquad
 ROCOF_k=\frac{f_k-f_{k-1}}{\Delta t}.
-
 $$
 
 <p class="formula-caption">式（8-28）频率偏差及变化率</p>
@@ -2921,7 +3096,6 @@ $$
 $$
 \frac{2HS_b}{f_0}\frac{\mathrm df}{\mathrm dt}
 =\Delta P-D_f(f-f_0).
-
 $$
 
 <p class="formula-caption">式（8-29）简化频率动力学</p>
@@ -2930,13 +3104,15 @@ $S_b>0$、$H>0$、$f_0>0$；$\Delta P$ 必须由外部发电—负荷失衡明�
 
 ### 8.5.9 电厂控制（PPC）固定物理模型
 
-本节 PPC 为 **Data Generator 内部的虚拟设备响应模型**，只根据已授权的模拟场景和输入计算可观测的功率设定/测量响应，用于测试信号与物理约束，不充当 DCEMS、EnergyManager 或 Commander 的实际控制决策模块。真实控制指令必须沿 G1→Commander→G2→Data Generator 的冻结接口进入，虚拟 PPC 不可反向绕过该链路下发工业设备控制，也不得以内部设定值代替外部闭环执行反馈。
+本节 PPC 为 **Data Generator 内部的虚拟设备响应模型**，只根据已授权的模拟场景和输入计算可观测的功率设定/测量响应，用于测试信号与物理约束，不充当 DCEMS、EnergyManager 或 Commander 的实际控制决策模块。
+
+真实控制指令必须沿 G1→Commander→G2→Data Generator 的冻结接口进入，虚拟 PPC 不可反向绕过该链路下发工业设备控制，也不得以内部设定值代替外部闭环执行反馈。
 
 **适用边界**：有限容量与爬坡率下的 AGC 有功分配、AVC 无功/电压模式、按死区和下垂的快速频率响应。不模拟完整厂商 AGC/AVC 策略和复杂调度优化。PPC 是独立模拟设备，不能替代 Commander 短期查询和权限控制。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
+flowchart TB
   A["AGC 总有功设定"] --> D["有界加权分配"]
   U["AVC 电压或无功设定"] --> Q["容量约束无功分配"]
   F["上一时步频差"] --> R["FFR 死区与下垂"]
@@ -2957,16 +3133,14 @@ flowchart LR
 $$
 L_i=\max(P_{i,\min},P_{i,k}-r_i\Delta t),\qquad
 H_i=\min(P_{i,\max},P_{i,k}+r_i\Delta t).
-
 $$
 
 <p class="formula-caption">式（8-30）设备有功可行区间</p>
 
 $$
-P_{i,\rm AGC}=\operatorname{clip}(L_i+\alpha w_i,L_i,H_i),\qquad
-\sum_iP_{i,\rm AGC}=
-\operatorname{clip}\!\left(P_{\rm AGC,set},\sum_iL_i,\sum_iH_i\right).
-
+P_{i,\mathrm{AGC}}=\operatorname{clip}(L_i+\alpha w_i,L_i,H_i),\qquad
+\sum_iP_{i,\mathrm{AGC}}=
+\operatorname{clip}\!\left(P_{\mathrm{AGC,set}},\sum_iL_i,\sum_iH_i\right).
 $$
 
 <p class="formula-caption">式（8-31）场站 AGC 设备分配</p>
@@ -2976,11 +3150,10 @@ $$
 AVC 的无功目标模式和电压模式互斥：
 
 $$
-Q_{\rm req}=\begin{cases}
-Q_{\rm AVC,set},&\text{reactive-power mode},\\
-\operatorname{clip}\!\left(K_U(U_{\rm set}-U_{LL}),Q_{\min},Q_{\max}\right),&\text{voltage mode}.
+Q_{\mathrm{req}}=\begin{cases}
+Q_{\mathrm{AVC,set}},&\text{reactive-power mode},\\
+\operatorname{clip}\!\left(K_U(U_{\mathrm{set}}-U_{LL}),Q_{\min},Q_{\max}\right),&\text{voltage mode}.
 \end{cases}
-
 $$
 
 <p class="formula-caption">式（8-32）AVC 电压/无功需求</p>
@@ -2988,8 +3161,7 @@ $$
 其中 $Q_{\min},Q_{\max}$ 为电厂可分配无功边界(var)，需从参与设备的真实可用容量聚合。设备容量限制为：
 
 $$
-|Q_i|\le\sqrt{\max(0,S_{i,\rm rated}^2-P_i^2)}.
-
+|Q_i|\le\sqrt{\max(0,S_{i,\mathrm{rated}}^2-P_i^2)}.
 $$
 
 <p class="formula-caption">式（8-33）设备视在容量约束</p>
@@ -2997,13 +3169,12 @@ $$
 频率偏差 $\Delta f=f-f_0$，FFR 原始增量为：
 
 $$
-\Delta P_{\rm FFR}=
+\Delta P_{\mathrm{FFR}}=
 \begin{cases}
 -K_f(\Delta f-d_f),&\Delta f>d_f,\\
 0,&|\Delta f|\le d_f,\\
 -K_f(\Delta f+d_f),&\Delta f<-d_f.
 \end{cases}
-
 $$
 
 <p class="formula-caption">式（8-34）快速频率响应死区</p>
@@ -3012,7 +3183,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 ### 8.5.10 模型输入和状态生效规则
 
-每个 Generation 固定绑定已生效的场景版本、共享设备型号/点表、设备型号物理参数、气象场景及初始状态。运行时只接纳 §8.6 明确为外部可控的变量；配置参数一律通过 §9 的配置流程修改，不能伪装成实时控制输入。模型输入在 `effective_step` 的边界原子安装；停止、更换或重启 Generation 时禁止旧命令写入新运行实例。随机模型不需要设备方程，物理模型只能采用已登记的五类固定简化方程。
+每个 Generation 固定绑定已生效的场景版本、共享设备型号/点表、设备型号物理参数、气象场景及初始状态。运行时只接纳 §8.6 明确为外部可控的变量；
+
+配置参数一律通过 §9 的配置流程修改，不能伪装成实时控制输入。模型输入在 `effective_step` 的边界原子安装；
+
+停止、更换或重启 Generation 时禁止旧命令写入新运行实例。随机模型不需要设备方程，物理模型只能采用已登记的五类固定简化方程。
 
 ### 8.5.11 控制接口与配置的权威出处
 
@@ -3026,9 +3201,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 ### 8.5.13 模型边界和参数实例
 
-仿真与真实设备均通过 Configuration 当前 dev_model、inst_device 和 pt_table 解析；场景及模型参数由 task_data_generator.scenario、task_data_generator.model_parameters 提供，不重复写入点表或运行引导 YAML。业务值定位键为 device_id + point_id。
+仿真与真实设备均通过 Configuration 当前 `dev_model`、`inst_device` 和 `pt_table` 解析；
 
-<p class="table-caption">表 8-7 模型设备参数及边界示例（模型、设备示例）</p>
+场景及模型参数由 `task_data_generator.scenario`、`task_data_generator.model_parameters` 提供，不重复写入点表或运行引导 YAML。业务值定位键为 `device_id` + `point_id`。
+
+<p class="table-caption">表 8-8 模型设备参数及边界示例（模型、设备示例）</p>
 
 | 模型 | 设备示例 | 设备型号 | 点表名称 |
 |---|---|---|---|
@@ -3038,7 +3215,7 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | 电网 | `GRID_SIM01` | `grid_sim` | `modbus_grid_sim` |
 | 电厂控制 | `PPC_SIM01` | `plant_controller_sim` | `modbus_plant_controller_sim` |
 
-当 $U_{LL}\le0$，禁止计算式（8-3） 中的电流，输出不可用状态并触发已配置保护。状态和输出禁止出现 NaN/Infinity；对保护失效、越界、无有效能量输入等情况，不得仅靠最后一层限幅掩盖模型错误。
+当 $U_{LL}\le0$，禁止计算式（8-3）中的电流，输出不可用状态并触发已配置保护。状态和输出禁止出现 NaN/Infinity；对保护失效、越界、无有效能量输入等情况，不得仅靠最后一层限幅掩盖模型错误。
 
 **任务结构化 JSON 示例（Configuration 的 `task_data_generator.scenario` 与 `model_parameters` 两个字段）：**
 
@@ -3075,17 +3252,27 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 示例中的设备、点和 Gateway Task ID 必须真实存在于当前 Configuration；其中 `scenario` 与 `model_parameters` 为 Configuration 当前 Task 中的结构化字段，不是外部业务 YAML。
 
-气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变第 8 章列明的直接气象操作输入（平均风速、风向）；湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
+气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；
 
-气象场景由独立来源管理，每个气象变量在单步只计算一次，同一场景明确绑定的设备共享同一步气象快照；不同场景可各自采用确定性种子。外部 `UpdateVariables` 仅能修改已登记的气象操作输入，不能通过写入设备测量点直接修改计算结果。风机转矩/桨距、PV 直流 MPPT、储能 SOC 和内阻损耗的唯一算法分别以 §8.5.5～§8.5.7 的公式和规则为准，不在本节复制第二套算法。
+不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变第 8 章列明的直接气象操作输入（平均风速、风向）；
+
+湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
+
+气象场景由独立来源管理，每个气象变量在单步只计算一次，同一场景明确绑定的设备共享同一步气象快照；不同场景可各自采用确定性种子。
+
+外部 `UpdateVariables` 仅能修改已登记的气象操作输入，不能通过写入设备测量点直接修改计算结果。风机转矩/桨距、PV 直流 MPPT、储能 SOC 和内阻损耗的唯一算法分别以 §8.5.5～§8.5.7 的公式和规则为准，不在本节复制第二套算法。
 
 ## 8.6 气象、配置参数与 Modbus 点表的独立契约
 
-本节将**气象条件**、**模型配置参数**与**实际 Modbus PointTable** 分开。配置参数**不进入 PointTable**；气象控制输入由 Data Generator 气象场景管理，不伪装成每台风机或光伏的私有寄存器。设备点表只保留需要对外观察的测量量和少量真正业务控制设定。删除启停/复位、内部执行器使能、直接变桨/转矩命令等非必要外部控制点；物理模型内部可保留运行保护状态机，但不开放其内部动作命令。
+本节将**气象条件**、**模型配置参数**与**实际 Modbus PointTable** 分开。配置参数**不进入 PointTable**；
+
+气象控制输入由 Data Generator 气象场景管理，不伪装成每台风机或光伏的私有寄存器。设备点表只保留需要对外观察的测量量和少量真正业务控制设定。
+
+删除启停/复位、内部执行器使能、直接变桨/转矩命令等非必要外部控制点；物理模型内部可保留运行保护状态机，但不开放其内部动作命令。
 
 ### 8.6.1 外部气象条件（独立于设备 PointTable）
 
-<p class="table-caption">表 8-8 气象、配置参数与 Modbus 点表的独立契约：外部气象条件（独立于设备 PointTable）</p>
+<p class="table-caption">表 8-9 气象、配置参数与 Modbus 点表的独立契约：外部气象条件（独立于设备 PointTable）</p>
 
 | 气象量 | 变量简单说明 | 外部控制 | 配置参数 | 所属与生效说明 |
 |---|---|---|---|---|
@@ -3101,17 +3288,31 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 不同设备可绑定同一气象场景；同一瞬时风速只生成一次再被绑定设备共享。只有风机 `wind_speed` 作为监测点进入风机 PointTable。外部用户可控制平均风速和风向，但不直接写入派生瞬时风速、光照和环境温度。
 
-**气象输入路由**：`wind_speed_mean`、`wind_direction` 是固定气象模型的运行时变量，不属于 Modbus PointTable，也不占寄存器地址。绑定同一 `weather_ref` 的任一设备，均可用其 `generation_id + device_id` 通过 `ListVariables` 发现这两个气象输入，并经 `UpdateVariables` 修改共享气象场景。`point_id` 在此为模型变量标识，由气象变量 Schema 给出数据类型、单位和边界；`ModelVariable.source` 对这类变量标记为 `WEATHER_INPUT`、其 `business_point_id` 为空；响应 `point_table_version` 只指设备点表，不绑定气象模型。一个天气场景只有一份状态，合法输入在单写者队列按接收序号和 `effective_step` 生效，对所有绑定设备产生一致影响；同批重复点拒绝，随机状态不得重新播种。不增加气象设备或额外 RPC。
+**气象输入路由**：`wind_speed_mean`、`wind_direction` 是固定气象模型的运行时变量，不属于 Modbus PointTable，也不占寄存器地址。
+
+绑定同一 `weather_ref` 的任一设备，均可用其 `generation_id + device_id` 通过 `ListVariables` 发现这两个气象输入，并经 `UpdateVariables` 修改共享气象场景。
+
+`point_id` 在此为模型变量标识，由气象变量 Schema 给出数据类型、单位和边界；`ModelVariable.source` 对这类变量标记为 `WEATHER_INPUT`、其 `business_point_id` 为空；
+
+响应 `point_table_version` 只指设备点表，不绑定气象模型。一个天气场景只有一份状态，合法输入在单写者队列按接收序号和 `effective_step` 生效，对所有绑定设备产生一致影响；
+
+同批重复点拒绝，随机状态不得重新播种。不增加气象设备或额外 RPC。
 
 ### 8.6.2 设备型号物理参数（不属于共享模板或 Modbus PointTable）
 
-**配置归属**：以下固定物理参数仅声明于 Configuration 设备型号和场景当前结构化配置中的物理参数，由当前 `dev_model.id` 与 `device_config_identity` 内容寻址身份共同标识。Data Generator 的当前 Scenario/Task 仅选择设备、运行模型、气象工况及外部控制关系，不得重复额定参数。Point Table 只登记工业协议点位及业务语义。修改物理参数时，由 Configuration 更新当前业务对象，Data Generator 经显式 Reload 或重启后重新校验与安全装配。
+**配置归属**：以下固定物理参数仅声明于 Configuration 设备型号和场景当前结构化配置中的物理参数，由当前 `dev_model.id` 与 `device_config_identity` 内容寻址身份共同标识。
 
-本表中 **必填** 表示启用相应固定物理模型时必须给定有效值；**可选** 表示算法明确启用该功能时才要求配置。所有数值为可配置参数，不把示例设备的容量固定为 2 MW、1 MW 等型号。运行中不得通过 `UpdateVariables` 修改；变更须更新 Configuration 当前对应 Model/Task 资源，由 CLI 显式 Reload 或重新启动服务并完成安全验证后安全激活或重启生效。
+Data Generator 的当前 Scenario/Task 仅选择设备、运行模型、气象工况及外部控制关系，不得重复额定参数。
+
+Point Table 只登记工业协议点位及业务语义。修改物理参数时，由 Configuration 更新当前业务对象，Data Generator 经显式 Reload 或重启后重新校验与安全装配。
+
+本表中 **必填** 表示启用相应固定物理模型时必须给定有效值；**可选** 表示算法明确启用该功能时才要求配置。所有数值为可配置参数，不把示例设备的容量固定为 2 MW、1 MW 等型号。
+
+运行中不得通过 `UpdateVariables` 修改；变更须更新 Configuration 当前对应 Model/Task 资源，由 CLI 显式 Reload 或重新启动服务并完成安全验证后安全激活或重启生效。
 
 #### 8.6.2.1 风机物理参数
 
-<p class="table-caption">表 8-9 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
+<p class="table-caption">表 8-10 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
 
 | 参数名 | 含义 | 单位 | 要求 |
 |---|---|---|---|
@@ -3135,7 +3336,7 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 #### 8.6.2.2 光伏物理参数
 
-<p class="table-caption">表 8-10 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
+<p class="table-caption">表 8-11 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
 
 | 参数名 | 含义 | 单位 | 要求 |
 |---|---|---|---|
@@ -3144,14 +3345,14 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | `inverter_rated_apparent_power_va` | 逆变器额定视在容量 | VA | 必填，不小于额定交流有功 |
 | `stc_irradiance_w_m2`、`stc_cell_temperature_c` | 标准辐照度、标准电池片温度 | W/m²、°C | 必填，辐照度正值 |
 | `noct_c`、`power_temp_coefficient_per_k` | 额定工作电池温度、功率温度系数 | °C、1/K | 必填 |
-| `mppt_voltage_v`、`open_circuit_voltage_v` | MPPT 和开路电压 | V | 必填，$0<U_{\rm mp}<U_{\rm oc}$ |
+| `mppt_voltage_v`、`open_circuit_voltage_v` | MPPT 和开路电压 | V | 必填，$0<U_{\mathrm{mp}}<U_{\mathrm{oc}}$ |
 | `mppt_tau_s`、`thermal_tau_s`、`inverter_efficiency` | MPPT、温度惯性与逆变效率 | s、s、1 | 必填，时间常数正、效率在 $(0,1]$ |
 
 这里**不另设额定风速**；光伏可用有功由辐照度和电池温度决定，实际输出由逆变器容量限制。
 
 #### 8.6.2.3 储能物理参数
 
-<p class="table-caption">表 8-11 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
+<p class="table-caption">表 8-12 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
 
 | 参数名 | 含义 | 单位 | 要求 |
 |---|---|---|---|
@@ -3171,7 +3372,7 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 #### 8.6.2.4 电网与 PPC 参数
 
-<p class="table-caption">表 8-12 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
+<p class="table-caption">表 8-13 气象、配置参数与 Modbus 点表的独立契约：设备型号物理参数（不属于共享模板或 Modbus PointTable）</p>
 
 | 模型 | 必需配置及含义 |
 |---|---|
@@ -3192,7 +3393,7 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 **SQLite 点表与控制/测量点映射示例：**
 
-<p class="table-caption">表 8-13 当前点表结构化映射示例</p>
+<p class="table-caption">表 8-14 当前点表结构化映射示例</p>
 
 | 数据主题/对象 | 示例字段与关系 | 说明 |
 |---|---|---|
@@ -3207,9 +3408,9 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 ### 8.6.3 风机 Modbus 点表（32 项）
 
-<p class="table-caption">表 8-14 气象、配置参数与 Modbus 点表的独立契约：风机 Modbus 点表（32 项）</p>
+<p class="table-caption">表 8-15 气象、配置参数与 Modbus 点表的独立契约：风机 Modbus 点表（32 项）</p>
 
-| point_id | 变量简单说明 | business_point_id | data_type | unit | register_type | address / count | 外部控制 | 配置参数 |
+| `point_id` | 变量简单说明 | `business_point_id` | `data_type` | unit | `register_type` | address / count | 外部控制 | 配置参数 |
 |---|---|---|---|---|---|---|---|---|
 | `wind_speed` | 轮毂瞬时风速 | `wind_speed` | `float32` | `meter_per_second` | `input` | 0 / 2 | 否 | 否 |
 | `effective_wind_speed` | 考虑偏航后的等效风速 | `sim_effective_wind_speed` | `float32` | `meter_per_second` | `input` | 2 / 2 | 否 | 否 |
@@ -3244,12 +3445,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | `power_limit_setpoint` | 外部有功上限 | `sim_power_limit_setpoint` | `float32` | `watt` | `holding` | 3 / 2 | 是 | 否 |
 | `reactive_power_setpoint` | 外部无功需求 | `sim_reactive_power_setpoint` | `float32` | `var` | `holding` | 5 / 2 | 是 | 否 |
 
-
 ### 8.6.4 光伏 Modbus 点表（16 项）
 
-<p class="table-caption">表 8-15 气象、配置参数与 Modbus 点表的独立契约：光伏 Modbus 点表（16 项）</p>
+<p class="table-caption">表 8-16 气象、配置参数与 Modbus 点表的独立契约：光伏 Modbus 点表（16 项）</p>
 
-| point_id | 变量简单说明 | business_point_id | data_type | unit | register_type | address / count | 外部控制 | 配置参数 |
+| `point_id` | 变量简单说明 | `business_point_id` | `data_type` | unit | `register_type` | address / count | 外部控制 | 配置参数 |
 |---|---|---|---|---|---|---|---|---|
 | `cell_temperature` | 光伏电池片温度 | `pv_cell_temperature` | `float32` | `celsius` | `input` | 0 / 2 | 否 | 否 |
 | `pv_available_power` | 光伏当前可用功率 | `sim_pv_available_power` | `float32` | `watt` | `input` | 2 / 2 | 否 | 否 |
@@ -3268,12 +3468,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | `active_power_setpoint` | 外部有功需求 | `sim_active_power_setpoint` | `float32` | `watt` | `holding` | 0 / 2 | 是 | 否 |
 | `reactive_power_setpoint` | 外部无功需求 | `sim_reactive_power_setpoint` | `float32` | `var` | `holding` | 2 / 2 | 是 | 否 |
 
-
 ### 8.6.5 储能 Modbus 点表（20 项）
 
-<p class="table-caption">表 8-16 气象、配置参数与 Modbus 点表的独立契约：储能 Modbus 点表（20 项）</p>
+<p class="table-caption">表 8-17 气象、配置参数与 Modbus 点表的独立契约：储能 Modbus 点表（20 项）</p>
 
-| point_id | 变量简单说明 | business_point_id | data_type | unit | register_type | address / count | 外部控制 | 配置参数 |
+| `point_id` | 变量简单说明 | `business_point_id` | `data_type` | unit | `register_type` | address / count | 外部控制 | 配置参数 |
 |---|---|---|---|---|---|---|---|---|
 | `soc` | 电池实际荷电状态 | `battery_soc` | `float32` | `percent` | `input` | 0 / 2 | 否 | 否 |
 | `soh` | 电池健康状态 | `battery_soh` | `float32` | `percent` | `input` | 2 / 2 | 否 | 否 |
@@ -3296,12 +3495,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | `active_power_setpoint` | 外部有功需求 | `sim_active_power_setpoint` | `float32` | `watt` | `holding` | 2 / 2 | 是 | 否 |
 | `reactive_power_setpoint` | 外部无功需求 | `sim_reactive_power_setpoint` | `float32` | `var` | `holding` | 4 / 2 | 是 | 否 |
 
-
 ### 8.6.6 电网 Modbus 点表（15 项）
 
-<p class="table-caption">表 8-17 气象、配置参数与 Modbus 点表的独立契约：电网 Modbus 点表（15 项）</p>
+<p class="table-caption">表 8-18 气象、配置参数与 Modbus 点表的独立契约：电网 Modbus 点表（15 项）</p>
 
-| point_id | 变量简单说明 | business_point_id | data_type | unit | register_type | address / count | 外部控制 | 配置参数 |
+| `point_id` | 变量简单说明 | `business_point_id` | `data_type` | unit | `register_type` | address / count | 外部控制 | 配置参数 |
 |---|---|---|---|---|---|---|---|---|
 | `grid_frequency` | 电网频率 | `grid_frequency` | `float32` | `hertz` | `input` | 0 / 2 | 否 | 否 |
 | `frequency_deviation` | 频率偏差 | `frequency_deviation` | `float32` | `hertz` | `input` | 2 / 2 | 否 | 否 |
@@ -3319,12 +3517,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | `grid_voltage_source` | 等值电源电压设定 | `sim_grid_voltage_source` | `float32` | `volt` | `holding` | 2 / 2 | 是 | 否 |
 | `grid_connected` | 电网连接条件 | `sim_grid_connected` | `uint16` | `none` | `holding` | 4 / 1 | 是 | 否 |
 
-
 ### 8.6.7 PPC Modbus 点表（20 项）
 
-<p class="table-caption">表 8-18 气象、配置参数与 Modbus 点表的独立契约：PPC Modbus 点表（20 项）</p>
+<p class="table-caption">表 8-19 气象、配置参数与 Modbus 点表的独立契约：PPC Modbus 点表（20 项）</p>
 
-| point_id | 变量简单说明 | business_point_id | data_type | unit | register_type | address / count | 外部控制 | 配置参数 |
+| `point_id` | 变量简单说明 | `business_point_id` | `data_type` | unit | `register_type` | address / count | 外部控制 | 配置参数 |
 |---|---|---|---|---|---|---|---|---|
 | `active_power_feedback` | 电厂有功实际反馈 | `sim_active_power_feedback` | `float32` | `watt` | `input` | 0 / 2 | 否 | 否 |
 | `agc_allocated_power` | AGC已分配有功 | `sim_agc_allocated_power` | `float32` | `watt` | `input` | 2 / 2 | 否 | 否 |
@@ -3347,16 +3544,21 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | `avc_reactive_setpoint` | 电厂无功目标 | `sim_avc_reactive_setpoint` | `float32` | `var` | `holding` | 6 / 2 | 是 | 否 |
 | `ffr_enable` | 启用FFR | `sim_ffr_enable` | `uint16` | `none` | `holding` | 8 / 1 | 是 | 否 |
 
-**业务点登记契约**：Configuration 当前 `pt_business_point` 中语义、数据类型和单位可证明一致的业务点允许复用；对于未登记或数据类型/单位不一致的 `sim_<point_id>`，按本节表中的 `business_point_id`、`data_type`、`unit`、变量说明进行新增业务点登记，不修改已有 ID 的语义。Configuration `meta_unit` 所需单位 ID 必须存在且量纲一致。同名的 `sim_` 业务点可被多个设备复用，但类型/单位必须完全一致。若点表实际未落盘或业务点未登记，编码验收必须判为 **NOT_IMPLEMENTED**，不可把规划中的表格当作已生效配置。
+**业务点登记契约**：Configuration 当前 `pt_business_point` 中语义、数据类型和单位可证明一致的业务点允许复用；
+
+对于未登记或数据类型/单位不一致的 `sim_<point_id>`，按本节表中的 `business_point_id`、`data_type`、`unit`、变量说明进行新增业务点登记，不修改已有 ID 的语义。
+
+Configuration `meta_unit` 所需单位 ID 必须存在且量纲一致。同名的 `sim_` 业务点可被多个设备复用，但类型/单位必须完全一致。
+
+若点表实际未落盘或业务点未登记，编码验收必须判为 **`NOT_IMPLEMENTED`**，不可把规划中的表格当作已生效配置。
 
 ### 8.6.8 点表落盘与输入边界验收
 
 1. 为风机、光伏、储能、电网及 PPC 分别创建版本化 `modbus_*sim*` 点表文件；按上表逐行展开 `address.register_type`、`address.address`、`address.count`、`address.slave_id`、`business_point_id`、`point_groups`、`data_type`、`unit`、`scale`、`offset`、`description`。表里没有的模型配置参数、气象场景输入不得临时混入 PointTable。
 2. 每个 `business_point_id` 必须在 `pt_business_point` 中存在，单位必须在 `meta_unit` 中存在，并校验与对应点位的 `data_type`、`unit` 及量纲兼容；新业务点先注册再引用。禁止复用类型不符的既有 business point。
-3. 对同一 slave_id 和 register_type 校验所有 `[address,address+count)` 区间互不重叠，所有 32 位值必须指定唯一字节/字序。枚举映射必须有清晰状态码，不得靠布尔宽松转换。
+3. 对同一 `slave_id` 和 `register_type` 校验所有 `[address,address+count)` 区间互不重叠，所有 32 位值必须指定唯一字节/字序。枚举映射必须有清晰状态码，不得靠布尔宽松转换。
 4. `外部控制=是` 不等同于可任意强制写入：根据所选控制模式验证、饱和、执行，并以当步实际输出反馈；禁止外部直接修改 SOC、转速、转矩、桨距和保护状态。PPC/本地目标冲突必须有唯一来源决策。
 5. 仿真点表和真实设备点表分别注册；编码阶段实现并执行单元、契约、真实 Gateway 映射以及三相/能量守恒测试。未经实际端到端测试不得称为完成实现。
-
 
 ## 8.7 任务数据及目标变量映射
 
@@ -3368,21 +3570,31 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 每个 Task 继承 Data Generator Service 的 Farm；设备和模型实例必须同 Farm，enabled=false 不运行新的物理步进任务，但保留必要运行管理入口。
 
-每个场景记录模型类型、参数、确定性随机种子、运行时步长、设备标识和时间；外部测试观察器可采集生成顺序、produced_at、device_id、point_id、source_time、value 等已定义字段，不凭空增加新字段。控制 INPUT 只有在合法命令路由与模型边界允许时生效，accepted/effective_step 不是已执行证明，需按请求 ID 查询 PENDING/APPLIED/UNKNOWN 及实际物理输出。风机有功/无功、光伏、SOC、网频等物理量使用清楚的单位/符号，模型级约束错误时整个输入事务拒绝，不使模型处于半更新状态。
+每个场景记录模型类型、参数、确定性随机种子、运行时步长、设备标识和时间；外部测试观察器可采集生成顺序、`produced_at`、`device_id`、`point_id`、`source_time`、value 等已定义字段，不凭空增加新字段。
 
-物理模型测点的 PointTable 仍是唯一点定义。可在 `task_data_generator.model_parameters.point_models` 中按点名声明可选的 `variable_id` 和 `derived`（gain、offset、amplitude、period_seconds、phase）；前者将现有协议点映射到真实模型变量，后者从每台独立模型的已计算输出导出确定性浮点传感通道。不允许用该投影伪造另一台独立风机，也不能绕过 PointTable、数据类型、模型绑定或实际 G2 协议链路。G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立变量空间时，场景的 `variable_mapping_policy=point_name` 可按原点名映射，避免大规模实例重复维护冗长的逐点字典。此配置仅在隔离容量工况使用，正式配置不得被测试过程自动修改。
+控制 INPUT 只有在合法命令路由与模型边界允许时生效，accepted/effective_step 不是已执行证明，需按请求 ID 查询 PENDING/APPLIED/UNKNOWN 及实际物理输出。
 
+风机有功/无功、光伏、SOC、网频等物理量使用清楚的单位/符号，模型级约束错误时整个输入事务拒绝，不使模型处于半更新状态。
 
-**可重复的调试与评价工况。** 仿真验收记录模型版本、初始状态、仿真步长、气象输入、扰动种子及模型步与实际时标的对应关系。风速、初始桨距角和功率组合必须满足模型物理约束。不可直接设置的状态通过预运行进入目标区间，记录实测初始条件。阶跃由授权控制端经 Commander、G2 进入模型，保留实际生效步。DG 不生成伪造合格标签，不以强制覆盖输出替代控制响应。
+物理模型测点的 PointTable 仍是唯一点定义。可在 `task_data_generator.model_parameters.point_models` 中按点名声明可选的 `variable_id` 和 `derived`（gain、offset、amplitude、`period_seconds`、phase）；
+
+前者将现有协议点映射到真实模型变量，后者从每台独立模型的已计算输出导出确定性浮点传感通道。不允许用该投影伪造另一台独立风机，也不能绕过 PointTable、数据类型、模型绑定或实际 G2 协议链路。
+
+G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立变量空间时，场景的 `variable_mapping_policy=point_name` 可按原点名映射，避免大规模实例重复维护冗长的逐点字典。此配置仅在隔离容量工况使用，正式配置不得被测试过程自动修改。
+
+**可重复的调试与评价工况。** 仿真验收记录模型版本、初始状态、仿真步长、气象输入、扰动种子及模型步与实际时标的对应关系。
+
+风速、初始桨距角和功率组合必须满足模型物理约束。不可直接设置的状态通过预运行进入目标区间，记录实测初始条件。阶跃由授权控制端经 Commander、G2 进入模型，保留实际生效步。DG 不生成伪造合格标签，不以强制覆盖输出替代控制响应。
 
 ## 8.8 安全、诊断、Metrics 与运行技术契约
 
 ### 8.8.1 诊断的层级与真实边界
 
-外部调用 `CommonService.Diagnose(DiagnoseRequest)`；必须返回 `overall_status`、逐阶段 `DiagnosticStage`（含 `Evidence`）和 `limitations`。冻结 Gateway Proto 定义 `ClaimTargets` 与携带租约的 `UpdateVariables`。所有诊断阶段只执行真实只读检查，不得触发 Gateway UpdateVariables、ClaimTargets、Generation 模型步或配置更改；缺失证据返回 UNKNOWN 或明确不支持。
+外部调用 `CommonService.Diagnose(DiagnoseRequest)`；必须返回 `overall_status`、逐阶段 `DiagnosticStage`（含 `Evidence`）和 `limitations`。
 
+冻结 Gateway Proto 定义 `ClaimTargets` 与携带租约的 `UpdateVariables`。所有诊断阶段只执行真实只读检查，不得触发 Gateway UpdateVariables、ClaimTargets、Generation 模型步或配置更改；缺失证据返回 UNKNOWN 或明确不支持。
 
-<p class="table-caption">表 8-19 Diagnose 阶段与 PASS 口径</p>
+<p class="table-caption">表 8-20 Diagnose 阶段与 PASS 口径</p>
 
 | 阶段 | 检查方法 | 可证实结果 | 不得推断 |
 |---|---|---|---|
@@ -3392,14 +3604,17 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | D4 gRPC 通信 | 真实 Gateway 方法/握手及状态检查（按 Proto） | 受支持接口可调用 | 业务写入已成功 |
 | D5 依赖状态与变量可读性 | Gateway GetGateway、ListVariables 或 ReadVariables 的只读查询（有权限时） | 可观察已存在变量和依赖状态 | Gateway 写入成功或下游主站消费 |
 
-无可执行目标：`UNKNOWN` / `NO_DIAGNOSTIC_TARGETS`、检查数 0，不伪造检查步骤。结果至少区分 PASS、FAIL、UNKNOWN、SKIPPED/NOT_RUN；整体 PASS 仅代表已执行且范围明确的全部检查通过。业务写入需在独立 TC 中使用已授权的隔离测试目标，不得作为 Common.Diagnose 的调用路径。诊断 Task 不能直接修改运行来源的模型随机状态，应使用独立模型实例或只读快照。
+无可执行目标：`UNKNOWN` / `NO_DIAGNOSTIC_TARGETS`、检查数 0，不伪造检查步骤。结果至少区分 PASS、FAIL、UNKNOWN、SKIPPED/NOT_RUN；
+
+整体 PASS 仅代表已执行且范围明确的全部检查通过。业务写入需在独立 TC 中使用已授权的隔离测试目标，不得作为 Common.Diagnose 的调用路径。
+
+诊断 Task 不能直接修改运行来源的模型随机状态，应使用独立模型实例或只读快照。
 
 ### 8.8.2 Metrics 数据定义
 
 公共接口为 `CommonService.GetMetrics` 和 `CommonService.GetEvents`。前者严格映射为 `Metric(name,value,unit,window_ms,sampled_at)`，后者映射为 `Event(event_id,timestamp,severity,source,error_code,message)` 并支持分页及时间过滤。两者相互独立；无法以 Metrics 响应虚构状态字段。
 
-
-<p class="table-caption">表 8-20 关键指标及统计口径</p>
+<p class="table-caption">表 8-21 关键指标及统计口径</p>
 
 | 分类 | 指标与单位 | 采集时机 | 统计形式 |
 |---|---|---|---|
@@ -3415,7 +3630,11 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 | 时间一致性 | 仿真与真实时钟偏差及调度周期 | 每生成/重放周期 | Gauge 与窗口分布 |
 | 运行 | 服务启动时间、配置版本、最后错误 | 生命周期/异常 | 状态/有限标签 |
 
-指标只存储进程内有界窗口；服务重启后通过 `GetServiceInfo.started_at` 判定新运行纪元，禁止跨纪元拼接累计指标。失败事件包含对象、业务阶段、请求/样本 ID、时间与原因，不得泄露令牌、密钥或配置数据库内部 SQL。P99 只在有可用样本时返回，窗口空不返回虚构的分位数样本。任务、设备等高基数标签须限制并设置淘汰/拒绝策略。不可用指标不产生伪造数值；通过事件、诊断及缺席指标表达不可用或过期，不能以 0 代替。
+指标只存储进程内有界窗口；服务重启后通过 `GetServiceInfo.started_at` 判定新运行纪元，禁止跨纪元拼接累计指标。
+
+失败事件包含对象、业务阶段、请求/样本 ID、时间与原因，不得泄露令牌、密钥或配置数据库内部 SQL。P99 只在有可用样本时返回，窗口空不返回虚构的分位数样本。
+
+任务、设备等高基数标签须限制并设置淘汰/拒绝策略。不可用指标不产生伪造数值；通过事件、诊断及缺席指标表达不可用或过期，不能以 0 代替。
 
 #### 8.8.2.1 高负载指标及诊断边界
 
@@ -3425,12 +3644,17 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 
 只对明确配置的 Gateway 和历史来源访问，不直接连接真实 PLC；候选配置与运行信息不得回显密码。生产环境中的访问认证、内网访问授权、授权主体和角色须由部署安全策略及 `contracts` 统一确定，不能将 loopback-only 简单认为万能安全边界。
 
-**Gateway 受控内网通信与诊断。** Data Generator 对 Gateway 的 ListVariables、ClaimTargets、UpdateVariables、RENEW、RELEASE 以及 Diagnose 统一使用无 TLS 的内部 gRPC Channel，连接按 Gateway Endpoint 复用，默认要求回环地址。跨主机必须由隔离的专用网络与防火墙限制访问，不得自动连接未经批准的公网或不可信端点。业务写入必须携带服务端可验证的受限访问令牌及 Gateway 租约令牌，Diagnose 查询同样受访问控制，不允许用诊断路径绕过写入授权。
+**Gateway 受控内网通信与诊断。** Data Generator 对 Gateway 的 ListVariables、ClaimTargets、UpdateVariables、RENEW、RELEASE 以及 Diagnose 统一使用无 TLS 的内部 gRPC Channel，连接按 Gateway Endpoint 复用，默认要求回环地址。
 
-Data Generator 通过运行环境变量或受控密钥文件取得 Gateway 的授权令牌，配置只引用令牌来源，不出现 CA、客户端证书及私钥路径。启动/重连、变量预检、写入、租约续期和释放都采用同一授权主体；失败不得以匿名请求重试。CLI 仅配置内网 Endpoint 和操作授权令牌，不创建第二套证书身份。客户端仅使用冻结的内网 Bearer 令牌策略，不含客户端证书与 mTLS 运行路径。
+跨主机必须由隔离的专用网络与防火墙限制访问，不得自动连接未经批准的公网或不可信端点。业务写入必须携带服务端可验证的受限访问令牌及 Gateway 租约令牌，Diagnose 查询同样受访问控制，不允许用诊断路径绕过写入授权。
+
+Data Generator 通过运行环境变量或受控密钥文件取得 Gateway 的授权令牌，配置只引用令牌来源，不出现 CA、客户端证书及私钥路径。
+
+启动/重连、变量预检、写入、租约续期和释放都采用同一授权主体；失败不得以匿名请求重试。CLI 仅配置内网 Endpoint 和操作授权令牌，不创建第二套证书身份。
+
+客户端仅使用冻结的内网 Bearer 令牌策略，不含客户端证书与 mTLS 运行路径。
 
 输出重试不能掩盖未知投递；超时并不释放未结束底层 I/O 的所有权。日志带 `source_id`、`batch_sequence`、`device_id`、`trace_id`（有则记录）及错误阶段；大规模点值默认不写入日志。Metrics 与 Diagnose 仅用于观测与排障，不能充当可靠业务审计。
-
 
 ### 8.8.4 故障与运行状态约束
 
@@ -3440,7 +3664,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 ## 8.9 运行状态与故障恢复
 
-<p class="table-caption">表 8-21 运行状态、处置与验证</p>
+<p class="table-caption">表 8-22 运行状态、处置与验证</p>
 
 | 状态或事件 | 处理规则与恢复依据 |
 |---|---|
@@ -3456,13 +3680,27 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 **实现取舍。** 删除把每个底层步等同一个采样槽的断言、直接注入 EMS 的场景旁路，保留原始步与模型保护。
 
+## 8.10 场站计划与外生输入
+
+电网模型的计划频率、电压为初始来源。经授权、原子校验且在有效期内安装的同名外生量逐字段优先，保持到该字段再次安装或本代结束。未覆盖字段与上游调度装置继续按计划运行。每次扰动须有独立恢复输入，拒绝、过期或未安装不得改变来源。控制取证包含实际补算步，出口核对只计真实发布。
+
+## 8.11 正常输出与模型证据
+
+成功批次逐条更新累计指标、目标结果及运行记录。成功详情仅在调试级别输出，异常、未决和租约失效保持原有处置。通过阻塞日志管道验证默认成功路径不会拖住模型输入。按模型步、版本和输入身份区分预订、实际安装、覆盖及输出可见。不得用安装前已有同值证明新命令执行。
+
+发送热路径仅为本步实际更新的设备建立单设备更新标识。未更新时共享不可变空集合。默认关闭的成功详情不创建日志参数字典。保留每设备过期检查和最新值覆盖，不用整组强发掩盖调度超期。独占测试和并发资源干扰分列。
+
 # 9. 配置设计
 
-以 Configuration Service 的同一 SQLite 只读事务快照、正式 `DataGeneratorRuntimeConfig` DTO 及全局 `config_hash` 为唯一配置来源。Service 和业务参数按冻结配置结构逐字段映射；Runtime ModelState、Gateway 租约和历史 Reader 游标是运行时状态，不得写回 Configuration。
+以 Configuration Service 的同一 SQLite 只读事务快照、正式 `DataGeneratorRuntimeConfig` DTO 及全局 `config_hash` 为唯一配置来源。
+
+Service 和业务参数按冻结配置结构逐字段映射；Runtime ModelState、Gateway 租约和历史 Reader 游标是运行时状态，不得写回 Configuration。
 
 ## 9.1 Service 配置
 
-Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_data_generator`、`inst_device`、`dev_model` 和 PointTable 的类型化运行配置；不把旧 YAML 目录、Deployment 候选或文件发布当作运行权威。模型参数、物理状态、采样周期、变量名与设备身份须保持一致，Scenario/Task 与 Farm 引用必须合法。
+Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_data_generator`、`inst_device`、`dev_model` 和 PointTable 的类型化运行配置；
+
+不把旧 YAML 目录、Deployment 候选或文件发布当作运行权威。模型参数、物理状态、采样周期、变量名与设备身份须保持一致，Scenario/Task 与 Farm 引用必须合法。
 
 <p class="table-caption">表 9-1 Data Generator Service 引导与配置来源</p>
 
@@ -3477,29 +3715,33 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 
 ## 9.2 业务配置
 
-每台仿真风机拥有独立的物理模型状态、输出设备身份与 Gateway G2 工业协议会话。30/100/300 台容量测试采用每台 500 点、10 Hz 的独立供给，不允许一个模型复制为多个虚假实例。十机控制测试的物理反馈必须由实际控制链改变模型状态后，通过 G2、Collector、Sink、G1 返回 DCEMS，不得用测试脚本直接写末端数据库代替反馈。
+每台仿真风机拥有独立的物理模型状态、输出设备身份与 Gateway G2 工业协议会话。30/100/300 台容量测试采用每台 500 点、10 Hz 的独立供给，不允许一个模型复制为多个虚假实例。
+
+十机控制测试的物理反馈必须由实际控制链改变模型状态后，通过 G2、Collector、Sink、G1 返回 DCEMS，不得用测试脚本直接写末端数据库代替反馈。
 
 模型输出包含来源设备、测点、采样时间、质量和原生值。控制输入需经过 G2 与业务写指令处理，输入拒绝、实际未执行、成功执行以及物理反馈是不同事件。不能将控制 RPC 成功直接等同于物理功率达到目标。
-
 
 <p class="table-caption">表 9-2 业务 DTO 与模型状态边界</p>
 
 | DTO | 冻结字段/关联 | 权威及禁止行为 |
 |---|---|---|
-| `RuntimeGeneratorTask` | id、generator_id、scenario_json、model_parameters_json、enabled、effective_enabled | 对应 `task_data_generator`，模型参数/场景置于正式 JSON 字段，不能新建旁路持久表 |
-| `RuntimeDevice` | device_id、farm_id、model_id、protocol、endpoint、point_table_name、enabled | 设备身份与 PointTable 来自 Configuration |
-| `RuntimePointTable` | table_name、protocol、points | 配置输入定义测量/控制变量，不能从 Gateway 反写成为配置权威 |
-| `RuntimeGatewayTask` | id、gateway_id、device_id、listen_host、listen_port、effective_enabled 等 | G2 映射只可由受控 Gateway Task 与设备引用推导 |
+| `RuntimeGeneratorTask` | id、`generator_id`、`scenario_json`、`model_parameters_json`、enabled、`effective_enabled` | 对应 `task_data_generator`，模型参数/场景置于正式 JSON 字段，不能新建旁路持久表 |
+| `RuntimeDevice` | `device_id`、`farm_id`、`model_id`、protocol、endpoint、`point_table_name`、enabled | 设备身份与 PointTable 来自 Configuration |
+| `RuntimePointTable` | `table_name`、protocol、points | 配置输入定义测量/控制变量，不能从 Gateway 反写成为配置权威 |
+| `RuntimeGatewayTask` | id、`gateway_id`、`device_id`、`listen_host`、`listen_port`、`effective_enabled` 等 | G2 映射只可由受控 Gateway Task 与设备引用推导 |
 | 模型时步/积分状态、Generation ID | 当前运行内存 | 不属于 Configuration DTO，重启无检查点不得伪造恢复 |
 
 ## 9.3 配置模型与完整性
 
 启动时通过 `GetServiceRuntimeConfig` 获取当前 Service/Task/设备及点表，验证唯一标识、协议地址、可调模型参数及 Gateway 连接目标。冷启动缺失有效配置不能 READY；已运行期间 Configuration 暂时断联，不得以默认值替换已激活物理模型状态。
 
-配置数据库由 CLI 通过完整 SQLite 文件 `RestoreDatabase` 恢复，业务进程仅在显式目标 `Common.ReloadConfig` 后安全切换；改变设备数、端点、采样计划与模型参数时，必须确认已有任务、物理状态和时间连续性；不可无损迁移返回 RESTART_REQUIRED。重复 hash 返回 UNCHANGED，非法候选保留旧配置返回 FAILED。
+配置数据库由 CLI 通过完整 SQLite 文件 `RestoreDatabase` 恢复，业务进程仅在显式目标 `Common.ReloadConfig` 后安全切换；
+
+改变设备数、端点、采样计划与模型参数时，必须确认已有任务、物理状态和时间连续性；不可无损迁移返回 `RESTART_REQUIRED`。
+
+重复 hash 返回 UNCHANGED，非法候选保留旧配置返回 FAILED。
 
 验收覆盖独立设备隔离、配置变更的原子性、模型状态连续性、十机 AGC/AVC 真实执行证据和 30/100/300 台供给的实际吞吐、资源与故障恢复；三等级历史归档测试与单 PROTOCOL 容量工况分开执行。
-
 
 <p class="table-caption">表 9-3 配置变更与生效结果</p>
 
@@ -3508,18 +3750,26 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 当前全局 Hash 与活动 Hash 相同 | UNCHANGED | 不重建模型或 Gateway 连接 |
 | 新 DTO 业务闭包有效、变更可安全切换 | APPLIED | 生效配置及全局 Hash 原子更新 |
 | DTO/映射/类型非法、目标冲突 | FAILED | 原活动配置、模型状态和租约保持 |
-| 静态参数或模型状态无法无损转移 | RESTART_REQUIRED | 旧活动 Hash 不变，明确需要外部重启 |
-| Configuration 暂不可达 | 冷启动 WAITING_CONFIG；运行期不主动重新加载 | 不伪造新 Hash 或自动恢复旧 Generation |
+| 静态参数或模型状态无法无损转移 | `RESTART_REQUIRED` | 旧活动 Hash 不变，明确需要外部重启 |
+| Configuration 暂不可达 | 冷启动 `WAITING_CONFIG`；运行期不主动重新加载 | 不伪造新 Hash 或自动恢复旧 Generation |
 
 # 10. 测试与验收
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 Data Generator 进程、模型/仿真调度和工业数据输出端口；Configuration 和 G2 等外部业务服务使用符合正式配置、ClaimTargets/UpdateVariables 契约的替身；独立协议对端可按测试目的提供实际 ADS/Modbus/IEC104 通信证据。所有数值、时间、质量、模型状态与命令接纳行为由真实 DG 核验。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Data Generator 进程、模型/仿真调度和工业数据输出端口；
+
+Configuration 和 G2 等外部业务服务使用符合正式配置、ClaimTargets/UpdateVariables 契约的替身；
+
+独立协议对端可按测试目的提供实际 ADS/Modbus/IEC104 通信证据。所有数值、时间、质量、模型状态与命令接纳行为由真实 DG 核验。
 
 **系统测试责任边界**：DG→G2→Collector→Sink→DCEMS/Storage→Commander→DG 的物理控制反馈闭环归系统级 E2E，绝不作为 DG 模块独立验收的前置条件。
 
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/data_generator/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/data_generator/` 的 unit/module 范围执行；
+
+形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
+
+本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -3530,7 +3780,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-01；DG-UC-01：持续生成并发布仿真设备数据**；UR-01、UR-03、UR-04；对应业务场景：DG-SC-001、DG-SC-003、DG-SC-007 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 |
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | random/physical、风机三种功率区、光伏/储能 SOC 与四象限 PCS、独立气象、模型 NaN/Inf/越界、30/100/300 台负载、G2 租约及数据注入确认；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 独立 DG 进程运行合法种子和物理模型，用真实 Gateway G2 的正式 gRPC 注入并由独立工业客户端读取点表值；逐机对照模型真值/仿真时间/质量 |
@@ -3544,7 +3794,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-02；DG-UC-02：根据历史数据回放并输出设备记录**；UR-02、UR-03；对应业务场景：DG-SC-002、DG-SC-003 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 |
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | 相同时间戳稳定顺序、不同回放倍率/空源/坏记录、CSV 的非单调时间、长重放停止与恢复、输入时间和模型时间严格区分；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 真实历史来源 Reader→DG 回放→Gateway G2→独立工业协议客户端，使用独立数据集、记录并复核每个采样事件的输入次序与设备身份 |
@@ -3558,11 +3808,11 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-03；DG-UC-03：应用配置、维护生成任务及恢复生命周期**；UR-04、UR-05、UR-06；对应业务场景：DG-SC-004、DG-SC-007、DG-SC-008 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 |
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | 合法/非法 Service/Farm/Scenario/PointTable；同/异全局 Hash Reload，模型参数更新、设备/输出映射变化、正在运行的积分态、租约失效及未收敛 I/O；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | Configuration.GetServiceRuntimeConfig 同事务 DTO/Hash→DG 正式启动、Start/StopGeneration 和显式 Common.ReloadConfig，真实 Gateway G2 验证旧/新租约与物理状态 |
-| 验收判据 | 同 Hash 不重建；非法候选不修改模型和活动全局 Hash；不能无损迁移返回 RESTART_REQUIRED；旧输入执行身份和状态不伪造，已 STOP 的 Task 不复活；错误和 UNKNOWN 不被写入成功或物理达标掩盖 |
+| 验收判据 | 同 Hash 不重建；非法候选不修改模型和活动全局 Hash；不能无损迁移返回 `RESTART_REQUIRED`；旧输入执行身份和状态不伪造，已 STOP 的 Task 不复活；错误和 UNKNOWN 不被写入成功或物理达标掩盖 |
 | 证据要求 | 独立模型真值、gRPC/工业协议实测、状态/能量曲线、全局 Hash、源码 SHA、故障及恢复时标；实际 PASS/FAIL/BLOCKED/NOT_RUN 另存独立验收报告 |
 
 ### 10.2.4 TC-04 诊断并监视仿真运行状态
@@ -3572,13 +3822,12 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-04；DG-UC-04：诊断并监视仿真运行状态**；UR-04；对应业务场景：DG-SC-005、DG-SC-006、DG-SC-007 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 |
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | Common 九项与专用九项；Watch service.status、慢客户端 Gap、错误 Filter、权限撤销；无样本窗口、诊断失败和真实 Gateway 断连；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 独立 gRPC Client 与 Watch 订阅，注入配置服务/Gateway/来源故障，观测状态、Metrics 统计窗口、诊断阶段及事件无副作用 |
 | 验收判据 | 指标口径可核验且无样本不填 0；Watch 强类型状态、首帧/变化、Gap/取消合规，不触发模型更新或 Gateway 写入；错误和 UNKNOWN 不被写入成功或物理达标掩盖 |
 | 证据要求 | 独立模型真值、gRPC/工业协议实测、状态/能量曲线、全局 Hash、源码 SHA、故障及恢复时标；实际 PASS/FAIL/BLOCKED/NOT_RUN 另存独立验收报告 |
-
 
 **可重复的调试与评价工况验收。** 复现单机升降、分组限幅、等待超时及风速扰动。比对相同种子、模型步下的状态轨迹和现场再采样时标。目标工况不可达时报告未进入，不补造样本或评价指标。
 
@@ -3586,8 +3835,9 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 
 无既定强制阈值时，最多两轮不同优化方案或累计两小时定向优化，以先达到者为限。记录真实负载、重复试验、稳态窗口、失效边界、最终可复现稳定能力与瓶颈。该预算不豁免控制安全、数据完整性、资源所有权或必测全链路验收。
 
+在可复现固定种子和真实物理模型下按 30/100/300 台、500 点/台、10 Hz 梯度测步长误差、吞吐、注入成功率、丢弃与 UNKNOWN、P50/P95/P99、CPU/RSS、真实 Gateway 负载与资源回收；
 
-在可复现固定种子和真实物理模型下按 30/100/300 台、500 点/台、10 Hz 梯度测步长误差、吞吐、注入成功率、丢弃与 UNKNOWN、P50/P95/P99、CPU/RSS、真实 Gateway 负载与资源回收；场站全链路性能不以本模块直接输出统计代替。硬性物理边界和控制安全不可牺牲；无可信阈值时记录最终稳定容量、首个不合格边界及重复试验数据。
+场站全链路性能不以本模块直接输出统计代替。硬性物理边界和控制安全不可牺牲；无可信阈值时记录最终稳定容量、首个不合格边界及重复试验数据。
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 
@@ -3600,7 +3850,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | UR-03 | DG-UC-01、DG-UC-02 | TC-01、TC-02 | DG-UR03-E01/E02；租约、部分成功、UNKNOWN 和真实 G2 读取 |
 | UR-04 | DG-UC-01、DG-UC-03、DG-UC-04 | TC-01、TC-03、TC-04 | DG-UR04-E01/E02、DG-UR04-DIAG-E01/E02、DG-UR04-MET-E01/E02；Common 与专属 RPC |
 | UR-05 | DG-UC-03 | TC-03 | DG-UR05-E01/E02；Hash、失败保持与静态重启 |
-| UR-06 | DG-UC-03 | TC-03 | DG-UR06-E01/E02；WAITING_CONFIG、Stop、I/O 未收敛与安全恢复 |
+| UR-06 | DG-UC-03 | TC-03 | DG-UR06-E01/E02；`WAITING_CONFIG`、Stop、I/O 未收敛与安全恢复 |
 
 TC-01～TC-04 与 UC-01～UC-04 不是按数量强制配对；四项 TC 按完整业务范围组织，其异常条件必须在各 TC 中参数化并逐工况观察。全部六项 UR 均有分类需求、UC 和 TC；全部四项 UC 有完整 TC；不得因为某一 RPC 的单独测试文件缺失而制造第二套正式 TC 编号。
 
@@ -3608,10 +3858,12 @@ DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检
 
 ## 10.5 验收结果与证据要求
 
+<p class="table-caption">表 10-6 验收结果与证据要求</p>
+
 | 证据对象 | 必须保留的原始材料 | 裁决要求 |
 |---|---|---|
 | 功能与真实协议 | 实际请求/响应、G2 租约、变量读回、模型状态及采样身份 | 按 TC 各工况分别判定，不以 Mock 代替工业协议 |
-| 模型物理与数值 | 确定性随机种子、独立期望值、P/Q/能量/SOC 边界和时间步 | 给出单位、误差及可复算结果 |
+| 模型输出与边界 | 固定种子、P/Q、能量和 SOC 的单位、符号、范围与状态约束 | 验证输出契约；物理拟合误差与步长误差仅报告 |
 | 配置与生命周期 | Configuration 同事务 DTO/Hash、Reload 结果、Generation 状态、异常恢复时间线 | 活动 Hash 和安全副作用必须对应 |
 | 安全与错误 | Bearer 身份、非法/过期租约、UNKNOWN、超时与无授权副作用 | 错误和不确定状态不得冒充业务成功 |
 | 性能与可靠性 | 真实供数能力、30/100/300 台梯度、稳态窗口、CPU/RSS/延迟及积压 | 记录可复现能力、故障边界和受限探索预算 |
@@ -3619,49 +3871,10 @@ DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检
 
 本章只定义待执行测试及可核验判据。实际 PASS/FAIL/BLOCKED/NOT_RUN、测试环境、生产源码 SHA、测试 SHA 与复测记录全部写入独立验收报告；任何未执行实测不得声称测试通过。
 
+独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。
 
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+## 10.6 多协议场站与功率验证
 
-## 附录 AR132 双场联验与可靠交付
-
-双场联验使用同一物理电厂拓扑。三台协议风机均参加 GRID_SIM01 汇集，接受外部设定的风机使用本地控制模式。两场独占不同上层控制源。按模型步、设备和代次核对并网点、风光储实际功率及保护状态。风况正常而持续零功率时保留故障、转速、转矩、桨距和并网证据，不清除锁存，不修改保护阈值。
+双场联验使用同一物理电厂拓扑。三台协议风机均参加 `GRID_SIM01` 汇集，接受外部设定的风机使用本地控制模式。两场独占不同上层控制源。按模型步、设备和代次核对并网点、风光储实际功率及保护状态。风况正常而持续零功率时保留故障、转速、转矩、桨距和并网证据，不清除锁存，不修改保护阈值。
 
 恒功率和限功率模式下，目标反算桨距提供前馈，额定转速以上叠加既有转速反馈，受原有桨距、变桨速率及时间常数约束。超额转动能可经发电机转矩释放，但须同时满足原有电功率、转矩和转动能限制。不得通过截断转速曲线代替制动，不改变切出、超速锁存或额定参数。
-
-## 附录 AR242 场站计划与外生输入
-
-电网模型的计划频率、电压为初始来源。经授权、原子校验且在有效期内安装的同名外生量逐字段优先，保持到该字段再次安装或本代结束。未覆盖字段与上游调度装置继续按计划运行。每次扰动须有独立恢复输入，拒绝、过期或未安装不得改变来源。控制取证包含实际补算步，出口核对只计真实发布。
-
-## 实时职责与验收边界（2026 年 12 月 30 日冻结）
-
-每次启动使用新代标识，初始化模型并独占目标。输入按运行代、调用方和请求身份匹配，校验指纹、值域与截止时刻。入口和安装均不得接受过期输入。内存上限每代 10000 个身份，终态至少保留 60 秒并覆盖有效期，未决身份不淘汰。没有可回收项时明确拒绝。跨代请求不能修改新模型，停机不续算。模拟场景的外部 CSV 源按独立输入规则读取，不保存运行产生的控制历史或模型轨迹。
-
-模型单线程不可重入，推进与网络交付解耦。每个设备最多一个在途完整快照和一个可覆盖的待发快照。模型每次生成新快照即替换未发旧值并计数。设备独立串行发送，保持原生在途上限和目标租约。发送恢复时只选最新可用步，跳过关闭周期，不补发。停止和租约丢失后禁止启动后批，旧任务收束前不复用目标。发送失败、快照被覆盖、安装结果与独立反馈分别统计。
-
-控制链路时标由 Commander、Industrial Gateway、Data Generator、Collector 发送至 JetStream。四个模块不建立业务审计账本。各自使用独立角色凭据和有界内存，业务线程不等待消息确认。每个实例的追溯等待窗由 `WIND_HUB_TRACE_QUEUE_SECONDS` 设置，默认 900 s（15 分钟）。另由 `WIND_HUB_TRACE_QUEUE_LIMIT` 设置待发条数上限，默认 100000，先触及任一边界即淘汰最旧待发项并计数。另允许一个在途项，配对和事件触发采样各最多 256 条。有效缓存时长取决于实际速率。条数上限不表示必能容纳15 分钟峰值流量。
-
-优雅关闭时仅将尚未确认的时标写入服务数据卷，按风场、角色和服务标识隔离，使用临时文件及原子替换。恢复时先校验原签名、作用域和载荷，再按原身份续发。停机时间不计入新运行的等待窗。确认丢失可能产生重复，按原证据标识去重。损坏、凭据不匹配或不可写时报告异常，禁止当作发送成功。非正常退出可能丢失内存记录。仅时标允许续发，控制命令、模型状态、模拟遥测和业务审计均不得经此通路恢复。
-
-## 运行记录职责与验收
-
-遵循[总体设计](wind-hub_总体逻辑架构设计.md#统一运行记录)的时间、身份、编码及丢弃规则。
-
-| Input | Output |
-|---|---|
-| step:q、model_us:q、installed:I[]、input_points:I[]、inputs:d[] | output_points:I[]、outputs:d[]、state:B、elapsed_us:I |
-
-每步产生快照，生成、覆盖、网关接收分开标识。只保留最新待发输出，切换代次隔离旧输入，历史记录不得反向喂入模型。
-
-输出按设备分组，记录设备下标、点位下标及对应数值。输入安装成功另记状态 5，保留实际安装步、设备和原始输入。状态 1 至 4 分别表示生成、待发覆盖、Gateway 接收、发送失败。记录故障不得阻止模型推进。
-
-## 模拟设备发送任务的生命周期（2026 年 12 月 30 日冻结）
-
-每代按有映射的设备建立独立发送任务和唤醒事件，复用至本代结束。任务只读取本设备最新的完整快照。唤醒可以合并，覆盖与到期分别计数。发送前复核代次状态、失败信号和周期期限。停机、失败和租约丢失时收束全部发送任务，不跨代复用。固定数值范围的随机点保留类型及边界校验，布尔点和非固定范围沿用原随机序列。
-
-300 设备测试保留原有逐轮、逐设备、同序和租约断言。分开记录调度跳步、过期未发、覆盖及停机前已交付的批次，不用补发恢复计数。
-
-## 正常输出与模型证据
-
-成功批次逐条更新累计指标、目标结果及运行记录。成功详情仅在调试级别输出，异常、未决和租约失效保持原有处置。通过阻塞日志管道验证默认成功路径不会拖住模型输入。按模型步、版本和输入身份区分预订、实际安装、覆盖及输出可见。不得用安装前已有同值证明新命令执行。
-
-发送热路径仅为本步实际更新的设备建立单设备更新标识。未更新时共享不可变空集合。默认关闭的成功详情不创建日志参数字典。保留每设备过期检查和最新值覆盖，不用整组强发掩盖调度超期。独占测试和并发资源干扰分列。
