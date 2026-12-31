@@ -1,1 +1,0 @@
-trialtenc Counter({('CONFIRMED', 'read_requested'): 416, ('TIMEOUT', 'no_set_in_window'): 142}) MGET Counter({6: 241, 20: 157, 14: 104, 4: 91, 18: 79, 2: 77, 10: 68, 8: 59, 12: 53, 16: 46, 1: 11, 15: 5, 17: 4, 5: 1})

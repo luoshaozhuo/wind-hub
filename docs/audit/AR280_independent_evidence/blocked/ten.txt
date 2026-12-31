@@ -1,2 +1,0 @@
-Counter({('main', 18, 9): 30, ('warmup', 18, 9): 3})
-Counter({('main', 'SUCCEEDED', 'CONFIRMED_SUCCESS', 'APPLIED'): 540, ('warmup', 'SUCCEEDED', 'CONFIRMED_SUCCESS', 'APPLIED'): 54})

@@ -1,8 +1,0 @@
-INFO:core.infrastructure.timing_stream:Timing final role=COLLECTOR instance=366edc7a7dce43b0be2284897039eed5 attempted=143266 confirmed=143266 dropped=0 counters={'shutdown': 0}
-INFO:core.infrastructure.timing_stream:Timing final role=COMMANDER instance=bbfb5852804449a38637aa2de122d71c attempted=8889 confirmed=8889 dropped=0 counters={'shutdown': 0}
-INFO:core.infrastructure.control_archive:Control archive drain instance=6548dcb49e464680b56003787adc3433 peak_queued=8 outstanding=0 elapsed_ms=0.078
-INFO:core.infrastructure.control_archive:Control archive final instance=6548dcb49e464680b56003787adc3433 produced=2946 confirmed=2946 dropped=0
-INFO:core.infrastructure.timing_stream:Timing final role=GENERATOR instance=cff88fbbad1c45cf833a4e21cff0916a attempted=1459 confirmed=1459 dropped=0 counters={'shutdown': 0}
-INFO:core.infrastructure.timing_stream:Timing final role=GATEWAY instance=73004c05f48544c5bbf66b129fdcab49 attempted=1478 confirmed=1478 dropped=0 counters={'shutdown': 0}
-INFO:core.infrastructure.timing_stream:Timing final role=GATEWAY instance=9d6ec69492354d81a34c9245d0e1c422 attempted=1473 confirmed=1473 dropped=0 counters={'shutdown': 0}
-INFO:core.infrastructure.timing_stream:Timing final role=SINK instance=47fbd0016e834538a739c8820e5cc7be attempted=71663 confirmed=71663 dropped=0 counters={'shutdown': 0}

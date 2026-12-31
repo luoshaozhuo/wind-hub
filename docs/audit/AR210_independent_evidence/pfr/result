@@ -1,4 +1,0 @@
-outputs Counter({'WTG_ADS_SIM': 18, 'WTG_SIM01': 18, 'WTG_I104_SIM': 18}) feedback Counter({'GOOD': 54}) actual 54 unique 54 differences 0 0
-freq 49.54999923706055 50.5 1122 cycles 181
-top [(('pfr', 50.25, -230.0), 44), (('pfr', 50.5, -480.0), 41), (('pfr', 49.8, 180.001), 40), (('pfr', 49.55, 430.001), 40), (('pfr', 49.96, 20.001), 16)]
-limits -480.0 430.0007629394531

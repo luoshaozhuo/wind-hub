@@ -1,7 +1,0 @@
-A Counter({('windhub-history', 1, 1): 136511, ('JS', 1, 1): 68273, ('windhub-evaluation', 1, 1): 20475})
-B Counter({('windhub-history', 1, 1): 126867, ('JS', 1, 1): 63493, ('windhub-evaluation', 1, 1): 19029})
-A Counter({'good': 1788000, 'repeat': 0}) 1788000 1788000
-B Counter({'good': 1788000, 'repeat': 0}) 1788000 1788000
-B Counter({('windhub-history', 1, 1): 123199, ('JS', 1, 1): 61643, ('windhub-evaluation', 1, 1): 18449})
-cold Counter({('windhub-history', 1, 1): 138586, ('JS', 1, 1): 69293, ('windhub-evaluation', 1, 1): 20787})
-missing 0 changed 0 added 25375

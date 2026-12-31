@@ -1,2 +1,0 @@
-added 42 absent 5
-Counter({('PASS', 'PASS'): 3780, ('NOT_RUN', 'NOT_RUN'): 64, ('NOT_RUN', 'PASS'): 17, ('PASS', 'NOT_RUN'): 13, ('FAIL', 'PASS'): 11, ('FAIL', 'FAIL'): 11, ('BLOCKED', 'BLOCKED'): 7, ('PASS', 'FAIL'): 6, ('PASS', 'ABSENT'): 5, ('OUT_OF_SCOPE', 'OUT_OF_SCOPE'): 1})

@@ -1,9 +1,0 @@
-tests/scripts/ci/test_ci_gate_module_system.py::test_stage_receipt_rejects_changed_results
-tests/scripts/ci/test_ci_gate_module_system.py::test_failure_receipt_preserves_duplicate_case_events
-tests/scripts/ci/test_ci_gate_module_system.py::test_independent_seals_and_replay[False]
-tests/scripts/ci/test_ci_gate_module_system.py::test_independent_seals_and_replay[True]
-tests/scripts/ci/test_gate_pytest.py::test_capture_real_events[assert True-PASS]
-tests/scripts/ci/test_gate_pytest.py::test_capture_real_events[assert False-FAIL]
-tests/scripts/ci/test_gate_pytest.py::test_capture_real_events[pytest.skip()-FAIL]
-tests/scripts/ci/test_gate_pytest.py::test_capture_real_events[pytest.xfail()-FAIL]
-tests/scripts/ci/test_gate_pytest.py::test_capture_real_events[request.addfinalizer(lambda: 1 / 0)-FAIL]

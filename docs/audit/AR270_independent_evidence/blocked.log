@@ -1,9 +1,0 @@
-FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-02] - AssertionError: BLOCKED: missing approved CTRL-02 control acceptance scenario
-FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-03] - AssertionError: BLOCKED: missing approved CTRL-03 control acceptance scenario
-FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-04] - AssertionError: BLOCKED: missing approved CTRL-04 control acceptance scenario
-FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02] - AssertionError: BLOCKED: missing E2E scenario E2E-02 from approved isolated deployment
-FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03] - AssertionError: BLOCKED: missing E2E scenario E2E-03 from approved isolated deployment
-FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05] - AssertionError: BLOCKED: missing E2E scenario E2E-05 from approved isolated deployment
-ERROR tests/e2e/test_deployment_modes.py::test_each_mode_deploys_full_stack_and_prove_three_exits[manual] - Failed: BLOCKED: single-engine deployment requires WIND_HUB_D12_DEPLOYMENT_MODES_DRAFT
-ERROR tests/e2e/test_deployment_modes.py::test_each_mode_deploys_full_stack_and_prove_three_exits[cli] - Failed: BLOCKED: single-engine deployment requires WIND_HUB_D12_DEPLOYMENT_MODES_DRAFT
-ERROR tests/e2e/test_deployment_modes.py::test_each_mode_deploys_full_stack_and_prove_three_exits[web] - Failed: BLOCKED: single-engine deployment requires WIND_HUB_D12_DEPLOYMENT_MODES_DRAFT

@@ -1,2 +1,0 @@
-trial	FAILED	segment=1/1 target=WTG_SIM01 range_us=[1798462209000000,1798462234000000) 历史数据质量或边界不满足覆盖条件 at_us=1798462246511188 valid_rows=388 missing=[] extra=[] invalid=['actual', 'target', 'wind']
-again	FAILED	segment=1/1 target=WTG_SIM01 range_us=[1798462209000000,1798462234000000) 历史数据质量或边界不满足覆盖条件 at_us=1798462246511188 valid_rows=388 missing=[] extra=[] invalid=['actual', 'target', 'wind']

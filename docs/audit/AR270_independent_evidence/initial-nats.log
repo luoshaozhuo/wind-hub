@@ -1,1 +1,0 @@
-FAILED tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[nats] - AssertionError: ('WTG_SIM01', 'sim_active_power__wtg_sim', '2026-12-28 06:23:47.752+00', 'BAD')

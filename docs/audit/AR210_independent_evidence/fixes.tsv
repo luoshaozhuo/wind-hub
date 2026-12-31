@@ -1,9 +1,0 @@
-sha	problem	change	regression	paths
-c0c16b634affb18cfcfa077f1edceaf7ea1b7ef7	管理网访问失败及启动摘要不一致，Kafka 和 JS 未就绪	统一启动参数与隔离网络，预建依赖	INT 47 项及 D12 复跑	tests/support/qualification_stack.py
-8c34a9133744ef99455ac05ea750fb77526f7c1d	强杀映射端口从 32930 变为 32931	绑定并核验同一回环端口	宽表 80 项，portchange	tests/support/qualification_storage.py
-486d8860ba9e29897d5e580b412d51a564f14e6a	共用栈故障残留污染下一轮	每次创建新栈，要求完整覆盖	INT 故障 9 项，未据此签署连续中断	tests/cross_module/test_xmod_fault_recovery_real.py,tests/support/qualification_cases.py
-bf35e0b951a2017185f8d5818521422b4bcd86c4	离线构建访问外网失败	使用锁定 wheel 并检查候选身份	offbuild 及实际运行镜像	tests/cross_module/build_candidate.py
-9364cabcfc2737f0a59a068f5b6a2c67d18f2c73	回放未就绪、厂商与 EM 并行驱动、IEC104 缺测注入过宽	就绪等待，分离周期，按地址注入	厂商控制和故障复测，缺测未闭合	tests/scripts/ci/test_qualification_supply.py,tests/support/qualification_quality.py,tests/support/qualification_stack.py
-eb82b6c4eb899a2ff811e8c18ec1bee17bddd57c	容量角色误配及 pytest 挂载预检和入参错误	按角色配置，私有命名空间，复核候选	Storage 600 秒及脚本回归	scripts/ci_gate.py,tests/scripts/ci/test_qualification_supply.py,tests/support/qualification_storage.py,tests/support/qualification_vendor.py
-336d64266aa44043e274b1e9b710c841ce6d1982	天气点混计及分页遗漏，故障共用环境	逐页逐机计数并分栈	长稳进入三出口校验，故障仍丢样	tests/e2e/conftest.py,tests/e2e/test_capacity.py,tests/e2e/test_full_chain_fault.py
-93363c61b1ed46c7a35b39339c5fdab3b06e4ea6	单机无 G1 阻塞分发、窗口缺参和挂载预检污染	关闭无接收端的单机分发，传窗口并延迟导入	385 项定向、398 项脚本，单机进入命令终态，长稳仍失败	tests/e2e/test_deployment_modes.py,tests/e2e/test_soak.py,tests/scripts/ci/test_qualification_supply.py,tests/storage_service/lifecycle/conftest.py,tests/support/qualification_stack.py,tests/support/qualification_storage.py

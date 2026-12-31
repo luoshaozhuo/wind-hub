@@ -1,2 +1,0 @@
-FAILED tests/commander/execution/test_protocol_process.py::test_other_protocol_crash_and_restart[before_write-ads]
-1 failed, 27 passed, 234 deselected in 18.05s

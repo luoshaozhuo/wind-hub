@@ -1,4 +1,0 @@
-window {'kafka': 188440, 'storage': 188025, 'missing': 415, 'extra': 0, 'conflicts': 0}
-stop {'kafka': 203199, 'storage': 203199, 'missing': 0, 'extra': 0, 'conflicts': 0}
-drain {'kafka': 203199, 'storage': 203199, 'missing': 0, 'extra': 0, 'conflicts': 0}
-restart {'kafka': 203199, 'storage': 203199, 'missing': 0, 'extra': 0, 'conflicts': 0}

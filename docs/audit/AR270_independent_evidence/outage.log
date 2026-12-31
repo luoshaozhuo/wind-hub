@@ -1,4 +1,0 @@
-targeted TIMEOUT 4 0 Counter({450.0: 4}) 0 Counter() Counter({2000000.0: 1057})
-targeted6 TIMEOUT 4 0 Counter({2000.0: 9, 450.0: 4}) 9 Counter({'APPLIED': 9}) Counter({2000000.0: 1054})
-targeted9 TIMEOUT 4 0 Counter({450.0: 4}) 0 Counter() Counter({2000000.0: 1054})
-targeted6 [250000.0, 450000.0]

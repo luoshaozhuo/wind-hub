@@ -1,1 +1,0 @@
-60000 60000 Counter({1: 60000}) Counter({('windhub-history', 'protocol'): 60000, ('windhub-history', 'business'): 60000, 'ack_count_2': 41988, ('windhub-evaluation', 'business'): 18000, 'ack_count_3': 17994, 'ack_count_0': 14, 'ack_count_1': 4})

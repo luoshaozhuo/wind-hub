@@ -1,2 +1,0 @@
-tests/cross_module/test_functional_worlds.py::test_automatic_feedback_uses_independent_simulated_telemetry[True]
-tests/cross_module/test_functional_worlds.py::test_automatic_feedback_uses_independent_simulated_telemetry[False]

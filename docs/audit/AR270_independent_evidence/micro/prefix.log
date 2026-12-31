@@ -1,5 +1,0 @@
-first 0
-Kafka submit failed topic=case270 partition=0 queued_builders=1 reason=_NotEnqueuedError
-prefix delivered (0,) native 1 done [True] Kafka batch not queued: Kafka shutdown before final probe
-unacked 1
-prefix cold 1

@@ -1,4 +1,0 @@
-PAUSE
-pending 1 False
-Kafka submit failed topic=case270 partition=0 queued_builders=1 reason=_NotEnqueuedError
-native delivered (0,) native 1 done [True] Kafka batch not queued: Kafka shutdown before producer handoff

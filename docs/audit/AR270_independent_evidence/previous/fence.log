@@ -1,1 +1,0 @@
-ERROR:commander.main:Commander startup/operation failed: Commander has unresolved in-flight device I/O: ['WTG_SIM02', 'WTG_SIM05', 'WTG_SIM06', 'WTG_SIM10']

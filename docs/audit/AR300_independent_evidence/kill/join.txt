@@ -1,3 +1,0 @@
-ack,k,saved,same,final,metadata,td Counter({('1', 1, '-', 0, '-', 1, 1): 10337, ('1', 0, '-', 0, '-', 0, 0): 5972, ('0', 0, '-', 0, '-', 0, 0): 5500, ('1', 0, 'UNSENT', 0, 'UNSENT', 0, 0): 866, ('1', 1, 'UNSENT', 1, 'UNSENT', 1, 1): 610, ('1', 1, 'UNCONFIRMED', 1, 'UNCONFIRMED', 1, 1): 1})
-files Counter({'saved': 1477, 'recovered': 1477, 'killed': 1477, 'final': 1477})
-duplicate keys 0 conflict 0

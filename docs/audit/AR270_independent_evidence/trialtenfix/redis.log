@@ -1,1 +1,0 @@
-trialtenfix Counter({('CONFIRMED', 'read_requested'): 1096, ('TIMEOUT', 'no_set_in_window'): 46, ('TIMEOUT', 'no_read_after_set'): 8}) MGET Counter({20: 419, 6: 232, 18: 169, 2: 152, 8: 138, 12: 134, 4: 109, 10: 97, 16: 89, 14: 82, 11: 58, 1: 45, 7: 20, 5: 20, 13: 18, 3: 14, 9: 7, 19: 2, 17: 1})

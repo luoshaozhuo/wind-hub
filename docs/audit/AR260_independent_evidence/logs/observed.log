@@ -1,5 +1,0 @@
-    236 ERROR:asyncio:Task exception was never retrieved
-      2 ERROR:collector.main:Collector process stopped: Collector shutdown exceeded publication deadline
-   1175 ERROR:commander.application.queued_executor:Commander request admission failed: command device/point/config reference is not authorized
-    104 ERROR:commander.application.queued_executor:Commander request admission failed: device unavailable for control
-      2 ERROR:commander.main:Commander startup/operation failed: Commander has unresolved in-flight device I/O: ['WTG_ADS_SIM', 'WTG_I104_SIM']

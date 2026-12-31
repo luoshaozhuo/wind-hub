@@ -1,1 +1,0 @@
-trialtenfp Counter({('CONFIRMED', 'read_requested'): 544, ('TIMEOUT', 'no_set_in_window'): 5, ('TIMEOUT', 'no_read_after_set'): 1}) MGET Counter({10: 539, 1: 209, 3: 161, 4: 132, 2: 120, 6: 108, 5: 103, 7: 72, 9: 65, 8: 60})

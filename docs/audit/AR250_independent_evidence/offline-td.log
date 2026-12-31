@@ -1,1 +1,0 @@
-21213 0 Counter({('nats2', 1, 1): 8100, ('resumed', 0, 0): 6520, ('postkill', 0, 0): 6120, ('offline', 0, 0): 3740, ('before', 1, 1): 3100, ('nats1', 1, 1): 3080, ('stopped', 0, 0): 2720, ('afterNATS', 0, 0): 2651, ('live', 0, 0): 2520, ('prekill', 0, 0): 2160, ('warmup', 1, 1): 1526, ('online', 0, 0): 100, ('afterNATS', 1, 1): 89})

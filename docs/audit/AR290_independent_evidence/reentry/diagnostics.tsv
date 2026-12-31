@@ -1,6 +1,0 @@
-commander.log	2026-12-28T10:27:47.345301766Z	Write interrupted device=WTG_SIM01 request=7a099694055744d59b1bb804f3ffa247 started=2 completed=1 batch=2 budget_ms=500.000 remaining_ms=-0.586 native_done=False
-commander.log	2026-12-28T10:27:47.347659596Z	Write interrupted device=WTG_SIM09 request=7a099694055744d59b1bb804f3ffa247 started=1 completed=1 batch=2 budget_ms=500.000 remaining_ms=-0.076 native_done=False
-commander.log	2026-12-28T10:27:47.365287256Z	Write interrupted device=WTG_SIM02 request=7a099694055744d59b1bb804f3ffa247 started=1 completed=1 batch=2 budget_ms=500.000 remaining_ms=-0.306 native_done=False
-commander.log	total	Write interrupted device=WTG_SIM01 request=7a099694055744d59b1bb804f3ffa247 started=2 completed=1 batch=2 budget_ms=500.000 remaining_ms=-0.586 native_done=False	1
-commander.log	total	Write interrupted device=WTG_SIM09 request=7a099694055744d59b1bb804f3ffa247 started=1 completed=1 batch=2 budget_ms=500.000 remaining_ms=-0.076 native_done=False	1
-commander.log	total	Write interrupted device=WTG_SIM02 request=7a099694055744d59b1bb804f3ffa247 started=1 completed=1 batch=2 budget_ms=500.000 remaining_ms=-0.306 native_done=False	1
