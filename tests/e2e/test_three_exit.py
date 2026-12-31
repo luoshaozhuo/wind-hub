@@ -9,10 +9,13 @@ import json
 import math
 import os
 import socket
+import sqlite3
 import struct
 import subprocess
 import time
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -26,6 +29,9 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
+from contracts.configuration_pb2 import FrozenDelivery
+from contracts.redis_frame import Layout, Selection, physical, project, reference
+from core.configuration.redis_layout import definitions
 from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
 from tests.e2e.conftest import docker_inspect, require_token
 
@@ -125,9 +131,9 @@ def _tdengine(
     config: dict[str, Any], *, capture: Path | None = None, include_invalid: bool = False
 ) -> list[dict[str, Any]]:
     rows = _tdengine_rows(config, capture=capture)
-    assert all(
-        len(row) == 5 for row in rows
-    ), "TDengine SQL must return device/point/time/value/quality"
+    assert all(len(row) == 5 for row in rows), (
+        "TDengine SQL must return device/point/time/value/quality"
+    )
     index = int(config["quality_point_index"])
     out = []
     for row in rows:
@@ -193,9 +199,9 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
         env=environment,
     )
     rows = [line.split("\t") for line in result.stdout.splitlines() if line]
-    assert all(
-        len(row) == 5 for row in rows
-    ), "DCEMS SQL must return device/point/time/value/quality"
+    assert all(len(row) == 5 for row in rows), (
+        "DCEMS SQL must return device/point/time/value/quality"
+    )
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
@@ -211,10 +217,14 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
+def _sync_redis_get(host: str, port: int, key: str, db: int = 0) -> bytes | None:
     """最小同步 RESP2 GET（测试边界独立实现，不引入第三方依赖）。"""
-    request = f"*2\r\n$3\r\nGET\r\n${len(key)}\r\n{key}\r\n".encode()
+    request = f"*2\r\n$3\r\nGET\r\n${len(key.encode())}\r\n{key}\r\n".encode()
     with socket.create_connection((host, port), timeout=5) as sock:
+        if db:
+            assert type(db) is int and db > 0
+            sock.sendall(f"*2\r\n$6\r\nSELECT\r\n${len(str(db))}\r\n{db}\r\n".encode())
+            assert sock.recv(5, socket.MSG_WAITALL) == b"+OK\r\n"
         sock.sendall(request)
         buffer = b""
         while b"\r\n" not in buffer:
@@ -239,18 +249,48 @@ def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
         return remainder[:length]
 
 
+@lru_cache(maxsize=1024)
+def _selection(database: str, delivery: str, key: str) -> tuple[str, Selection]:
+    """独立从本场配置库取冻结定义，避免共享被测写入端的运行时目录。"""
+    with closing(sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        ((raw,),) = db.execute("SELECT definition FROM delivery_catalog WHERE id=?", (delivery,))
+    frozen = FrozenDelivery.FromString(raw)
+    assert frozen.delivery_id == delivery
+    prefix, farm, collector, device, point = key.rsplit(":", 4)
+    assert prefix and (frozen.farm_id, frozen.collector_id) == (farm, collector)
+    (definition,) = (d for d in definitions((frozen,)) if d.device == device)
+    return reference(key, delivery), Selection(Layout(definition), (0,), (point,))
+
+
 def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:
     address = os.environ[config["url_env"]]
-    assert address.startswith("redis://127.0.0.1:") or address.startswith(
-        "redis://localhost:"
-    ), "live Redis endpoint must be isolated on loopback"
+    assert address.startswith("redis://127.0.0.1:") or address.startswith("redis://localhost:"), (
+        "live Redis endpoint must be isolated on loopback"
+    )
     host_port = address.removeprefix("redis://").rstrip("/")
     host, _, port_text = host_port.rpartition(":")
-    raw = _sync_redis_get(host, int(port_text), config["key"])
-    if not raw:
+    ref, selection = _selection(config["database"], config["delivery_id"], config["key"])
+    raw = _sync_redis_get(host, int(port_text), physical(ref), config["db_index"])
+    row = project((ref,), [raw], (selection,))[0]
+    if row is None:
         return None
-    value = json.loads(raw)
-    assert isinstance(value, dict)
+    value = {
+        k: row[k]
+        for k in (
+            "wind_farm_id",
+            "device_id",
+            "point_id",
+            "sample_id",
+            "sample_time",
+            "quality",
+            "data_level",
+            "business_point_id",
+            "unit",
+            "value",
+            "delivery_id",
+        )
+    }
+    assert value["delivery_id"] == config["delivery_id"]
     assert value["device_id"] == config["device_id"]
     assert value["point_id"] == config["point_id"]
     sample_id = value.get("sample_id")

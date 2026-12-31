@@ -465,6 +465,10 @@ message CollectorRuntimeConfig {
   repeated RuntimeCollectorTask tasks = 5;
   repeated RuntimeDevice devices = 6;
   repeated RuntimePointTable point_tables = 7;
+  repeated FrozenDelivery redis_deliveries = 8;
+  repeated RuntimeSinkTarget redis_targets = 9;
+  repeated string live_tasks = 10;
+  string reliable_stream = 11;
 }
 message SinkRuntimeConfig {
   RuntimeServiceBase service = 1;

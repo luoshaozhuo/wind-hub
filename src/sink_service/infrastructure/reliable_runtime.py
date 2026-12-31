@@ -31,9 +31,9 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
+from core.domain.business_projection import HistoricalPointTable
 from core.domain.history_batch import partition
 from core.domain.protocol_types import normalize_protocol_scalar_type
-from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
 from sink_service.application.history_buffer import Budget, HistoryBuffer
 from sink_service.application.latency_window import LatencyWindow

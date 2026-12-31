@@ -32,7 +32,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime, _SerializedTarget
-from tests.sink_service.modbus.modbus_dto import field, modbus_sink_source
+from tests.sink_service.modbus.modbus_dto import modbus_sink_source
 
 pytestmark = [pytest.mark.unit, pytest.mark.reliability, pytest.mark.fault_injection]
 
@@ -781,20 +781,7 @@ async def test_scheduler_death_is_reported_and_operator_can_restart_the_loop() -
 
 async def test_dead_delivery_reports_failed_and_never_appears_active() -> None:
     """CurrentSinkRealtime maps a dead scheduler to FAILED, not to RUNNING."""
-    source = modbus_sink_source(port=6379, target_type="redis")
-    parameters = source.config.sink.targets[0].target_parameters
-    del parameters[:]
-    parameters.extend(
-        [
-            field("key_prefix", "test:prefix"),
-            field("write_timeout_ms", 1000),
-            # inst_sink_ext_redis.db_index NOT NULL DEFAULT 0（Configuration 设计 §15 DDL）
-            field("db_index", 0),
-        ]
-    )
-    for table in source.config.sink.point_tables:
-        for point in table.points:
-            point.raw_dtype = point.dtype = "float64"
+    source = modbus_sink_source(port=15020)
     runtime = CurrentSinkRealtime(source)
     engine = runtime._engines["delivery-0"]
 

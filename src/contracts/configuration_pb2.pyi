@@ -1855,6 +1855,11 @@ class CollectorRuntimeConfig(_message.Message):
     TASKS_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
     POINT_TABLES_FIELD_NUMBER: _builtins.int
+    REDIS_DELIVERIES_FIELD_NUMBER: _builtins.int
+    REDIS_TARGETS_FIELD_NUMBER: _builtins.int
+    LIVE_TASKS_FIELD_NUMBER: _builtins.int
+    RELIABLE_STREAM_FIELD_NUMBER: _builtins.int
+    reliable_stream: _builtins.str
     @_builtins.property
     def service(self) -> Global___RuntimeServiceBase: ...
     @_builtins.property
@@ -1869,6 +1874,12 @@ class CollectorRuntimeConfig(_message.Message):
     def devices(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeDevice]: ...
     @_builtins.property
     def point_tables(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimePointTable]: ...
+    @_builtins.property
+    def redis_deliveries(self) -> _containers.RepeatedCompositeFieldContainer[Global___FrozenDelivery]: ...
+    @_builtins.property
+    def redis_targets(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeSinkTarget]: ...
+    @_builtins.property
+    def live_tasks(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
         *,
@@ -1879,10 +1890,14 @@ class CollectorRuntimeConfig(_message.Message):
         tasks: _abc.Iterable[Global___RuntimeCollectorTask] | None = ...,
         devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
         point_tables: _abc.Iterable[Global___RuntimePointTable] | None = ...,
+        redis_deliveries: _abc.Iterable[Global___FrozenDelivery] | None = ...,
+        redis_targets: _abc.Iterable[Global___RuntimeSinkTarget] | None = ...,
+        live_tasks: _abc.Iterable[_builtins.str] | None = ...,
+        reliable_stream: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["broker", b"broker", "farm", b"farm", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["broker", b"broker", "devices", b"devices", "farm", b"farm", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["broker", b"broker", "devices", b"devices", "farm", b"farm", "live_tasks", b"live_tasks", "point_tables", b"point_tables", "redis_deliveries", b"redis_deliveries", "redis_targets", b"redis_targets", "reliable_stream", b"reliable_stream", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

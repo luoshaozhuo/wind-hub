@@ -129,7 +129,11 @@ def _assemble(
     from configuration_service.infrastructure.persistence.delivery_catalog import catalog
 
     validate_bindings(db)
-    frozen = catalog(db) if service_type in (pb.SERVICE_SINK, pb.SERVICE_STORAGE) else {}
+    frozen = (
+        catalog(db)
+        if service_type in (pb.SERVICE_SINK, pb.SERVICE_STORAGE, pb.SERVICE_COLLECTOR)
+        else {}
+    )
     config = getattr(response, branch)
     _base(config.service, service)
     _parameters(config.service_parameters, table, service)
@@ -181,6 +185,36 @@ def _assemble(
         effective = bool(service["enabled"]) and bool(config.farm.enabled)
         if service_type == pb.SERVICE_COLLECTOR:
             _broker(db, service["broker_id"], config.broker)
+            targets: set[str] = set()
+            live: set[str] = set()
+            for route in _rows(
+                db,
+                """SELECT d.id,d.collector_task_id,d.sink_id,d.delivery_mode,
+                 i.target_type,s.reliable_stream,s.broker_id,s.farm_id FROM task_delivery_view d
+                 JOIN inst_sink i ON i.id=d.sink_id JOIN serv_sink s ON s.id=d.sink_service_id
+                 WHERE d.collector_id=? AND d.effective_enabled AND NOT d.retired ORDER BY d.id""",
+                service_id,
+            ):
+                if (
+                    route["broker_id"] != service["broker_id"]
+                    or route["farm_id"] != service["farm_id"]
+                ):
+                    raise ValueError("分发与采集来源不一致")
+                if route["delivery_mode"] == "reliable":
+                    if (
+                        config.reliable_stream
+                        and config.reliable_stream != route["reliable_stream"]
+                    ):
+                        raise ValueError("同一采集器的可靠流不唯一")
+                    config.reliable_stream = route["reliable_stream"]
+                elif route["target_type"] == "redis":
+                    config.redis_deliveries.add().CopyFrom(frozen[route["id"]])
+                    if route["sink_id"] not in targets:
+                        _sink_target(db, route["sink_id"], config.redis_targets.add())
+                        targets.add(route["sink_id"])
+                else:
+                    live.add(route["collector_task_id"])
+            config.live_tasks.extend(sorted(live))
             for row in tasks:
                 item = config.tasks.add()
                 item.id = row["id"]

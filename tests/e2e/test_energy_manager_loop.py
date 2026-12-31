@@ -76,7 +76,7 @@ def _switch_remote(
     )
     key = binding.redis_key
     point = {
-        "url_env": power["url_env"],
+        **power,
         "device_id": device,
         "key": key,
         "point_id": key.rsplit(":", 1)[-1],

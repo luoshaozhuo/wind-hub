@@ -5,10 +5,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from core.domain.business_projection import BusinessValue
 from core.domain.identities import BusinessPointId, PointTableId
 from core.domain.point import Point, PointTable
 from core.domain.value_objects import PointAccess, Protocol
-from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,

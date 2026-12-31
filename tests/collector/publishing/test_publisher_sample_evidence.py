@@ -87,8 +87,10 @@ async def test_confirmed_frame_has_reconstructible_sample_ids(device):
     (second,) = _pack(publisher._builder, device, samples)
     assert first.layout is second.layout
     assert not hasattr(first, "samples")
-    await publisher._send(first)
-    assert conn.published == [(first.route, first.payload)]
+    publisher._queue.put_nowait(first)
+    await publisher.start()
+    await publisher._queue.join()
+    assert conn.published == [(first.route.replace("wh.hist.", "wh.live."), first.payload)]
     decoded = unpack(first)
     assert [s.point_id for s in decoded.samples] == ["a", "z"]
     assert [s.sample_id for s in decoded.samples] == [first.batch_id + ".0", first.batch_id + ".1"]

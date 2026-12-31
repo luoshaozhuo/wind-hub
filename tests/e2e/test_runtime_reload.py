@@ -77,6 +77,8 @@ class _StubAcquisition:
 
 
 class _StubPublisher:
+    redis_health: tuple[tuple[str, bool], ...] = ()
+    reliable_rejected = 0
     connected = True
 
 

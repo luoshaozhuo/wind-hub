@@ -35,11 +35,6 @@ pytestmark = [
 ]
 
 
-class _FakeJetStream:
-    async def publish(self, *args: Any, **kwargs: Any) -> None:
-        return None
-
-
 class _FakeNats:
     def __init__(self) -> None:
         self.realtime_calls = 0
@@ -47,17 +42,17 @@ class _FakeNats:
         self.is_connected = True
         self.closed = False
 
-    async def publish(self, subject: str, payload: bytes) -> None:
-        self.realtime_calls += 1
+    async def subscribe(self, subject: str, *, cb: Any, **kwargs: Any) -> None:
+        self.cb = cb
 
-    def jetstream(self) -> _FakeJetStream:
-        outer = self
+    async def publish(self, subject: str, payload: bytes, reply: str = "", **kwargs: Any) -> None:
+        from types import SimpleNamespace
 
-        class _JS(_FakeJetStream):
-            async def publish(self, *args: Any, **kwargs: Any) -> None:
-                outer.js_calls += 1
-
-        return _JS()
+        if reply:
+            self.js_calls += 1
+            await self.cb(SimpleNamespace(subject=reply, data=b'{"stream":"WH_HISTORY","seq":1}'))
+        else:
+            self.realtime_calls += 1
 
     async def drain(self) -> None:
         return None

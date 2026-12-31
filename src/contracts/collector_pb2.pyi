@@ -412,18 +412,65 @@ Global___GetPublishingStatusRequest: _TypeAlias = GetPublishingStatusRequest  # 
 class PublishingStatus(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
+    @_typing.final
+    class RedisCountsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.int
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: _builtins.int = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
     CHANNEL_FIELD_NUMBER: _builtins.int
     NATS_CONNECTED_FIELD_NUMBER: _builtins.int
     PUBLISHED_FIELD_NUMBER: _builtins.int
     FAILED_FIELD_NUMBER: _builtins.int
     BACKPRESSURE_FIELD_NUMBER: _builtins.int
     LAST_ERROR_FIELD_NUMBER: _builtins.int
+    RELIABLE_QUEUED_FIELD_NUMBER: _builtins.int
+    RELIABLE_CAPACITY_FIELD_NUMBER: _builtins.int
+    RELIABLE_INFLIGHT_FIELD_NUMBER: _builtins.int
+    RELIABLE_INFLIGHT_BYTES_FIELD_NUMBER: _builtins.int
+    PUBACKED_FIELD_NUMBER: _builtins.int
+    RETRIES_FIELD_NUMBER: _builtins.int
+    INVALID_ACK_FIELD_NUMBER: _builtins.int
+    OLDEST_UNCONFIRMED_S_FIELD_NUMBER: _builtins.int
+    REDIS_READY_FIELD_NUMBER: _builtins.int
+    REDIS_INFLIGHT_FIELD_NUMBER: _builtins.int
+    REDIS_INFLIGHT_BYTES_FIELD_NUMBER: _builtins.int
+    REDIS_REVOKED_TARGETS_FIELD_NUMBER: _builtins.int
+    REDIS_COUNTS_FIELD_NUMBER: _builtins.int
     channel: _builtins.str
     nats_connected: _builtins.bool
     published: _builtins.int
     failed: _builtins.int
     backpressure: _builtins.int
     last_error: _builtins.str
+    reliable_queued: _builtins.int
+    reliable_capacity: _builtins.int
+    reliable_inflight: _builtins.int
+    reliable_inflight_bytes: _builtins.int
+    pubacked: _builtins.int
+    retries: _builtins.int
+    invalid_ack: _builtins.int
+    oldest_unconfirmed_s: _builtins.float
+    redis_ready: _builtins.int
+    redis_inflight: _builtins.int
+    redis_inflight_bytes: _builtins.int
+    redis_revoked_targets: _builtins.int
+    @_builtins.property
+    def redis_counts(self) -> _containers.ScalarMap[_builtins.str, _builtins.int]: ...
     def __init__(
         self,
         *,
@@ -433,10 +480,23 @@ class PublishingStatus(_message.Message):
         failed: _builtins.int = ...,
         backpressure: _builtins.int = ...,
         last_error: _builtins.str = ...,
+        reliable_queued: _builtins.int = ...,
+        reliable_capacity: _builtins.int = ...,
+        reliable_inflight: _builtins.int = ...,
+        reliable_inflight_bytes: _builtins.int = ...,
+        pubacked: _builtins.int = ...,
+        retries: _builtins.int = ...,
+        invalid_ack: _builtins.int = ...,
+        oldest_unconfirmed_s: _builtins.float = ...,
+        redis_ready: _builtins.int = ...,
+        redis_inflight: _builtins.int = ...,
+        redis_inflight_bytes: _builtins.int = ...,
+        redis_revoked_targets: _builtins.int = ...,
+        redis_counts: _abc.Mapping[_builtins.str, _builtins.int] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["backpressure", b"backpressure", "channel", b"channel", "failed", b"failed", "last_error", b"last_error", "nats_connected", b"nats_connected", "published", b"published"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["backpressure", b"backpressure", "channel", b"channel", "failed", b"failed", "invalid_ack", b"invalid_ack", "last_error", b"last_error", "nats_connected", b"nats_connected", "oldest_unconfirmed_s", b"oldest_unconfirmed_s", "pubacked", b"pubacked", "published", b"published", "redis_counts", b"redis_counts", "redis_inflight", b"redis_inflight", "redis_inflight_bytes", b"redis_inflight_bytes", "redis_ready", b"redis_ready", "redis_revoked_targets", b"redis_revoked_targets", "reliable_capacity", b"reliable_capacity", "reliable_inflight", b"reliable_inflight", "reliable_inflight_bytes", b"reliable_inflight_bytes", "reliable_queued", b"reliable_queued", "retries", b"retries"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

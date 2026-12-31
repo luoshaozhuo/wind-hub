@@ -30,6 +30,11 @@ pytestmark = [pytest.mark.module, pytest.mark.real_service, pytest.mark.docker]
 
 @pytest.fixture
 async def nats_url() -> AsyncIterator[str]:
+    import os
+
+    if external := os.environ.get("WIND_HUB_TEST_NATS"):
+        yield external
+        return
     try:
         subprocess.run(["docker", "version"], capture_output=True, check=True, timeout=10)
     except (OSError, subprocess.SubprocessError) as exc:

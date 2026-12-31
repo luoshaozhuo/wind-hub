@@ -410,6 +410,23 @@ def runtime_policies(
     selected = select_policies(
         bindings, pb.ServiceType.Name(kind), service, farms, tasks, em_points, roles
     )
+    if kind == pb.SERVICE_COLLECTOR:
+        # 声明过的写授权即使被停用，也不能退回无绑定的默认路径。
+        routes = {(d.sink_id, d.delivery_id) for d in response.collector.redis_deliveries}
+        declared = set()
+        allowed = set()
+        for ident, policy in policies.items():
+            binding = policy.binding_spec
+            if policy.kind != "binding" or binding.access != "write":
+                continue
+            resource = policies[binding.resource_id].resource_spec
+            route = (resource.sink_id, resource.delivery_id)
+            if resource.kind == "redis" and route in routes:
+                declared.add(route)
+                if ident in selected and binding.consumer == service:
+                    allowed.add(route)
+        if declared - allowed:
+            raise ValueError("Collector 未取得 Redis 分发写授权")
     return [policies[key] for key in selected]
 
 

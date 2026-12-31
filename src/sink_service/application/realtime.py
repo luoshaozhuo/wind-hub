@@ -18,7 +18,7 @@ from contracts.redis_frame import Block, Cell, Columns, Frame
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.sampling import selected_slot
 from core.domain import DataType
-from sink_service.application.business_projection import HistoricalPointTable
+from core.domain.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_value, target_value
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.output import BatchWriter

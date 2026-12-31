@@ -212,13 +212,13 @@ class NatsRealtimeIngress:
                 box = Inbox(self, limit, capacity)
                 for topic in subjects:
                     sub = await self._client.subscribe(
-                        topic,
+                        topic.replace("wh.hist.batch.", "wh.live.batch.", 1),
                         cb=box.receive,
                         pending_msgs_limit=max(2, limit // len(subjects)),
                         pending_bytes_limit=max(self._max_bytes, capacity // len(subjects)),
                     )
                     box.subs.append(sub)
-                    self._subscriptions[topic] = sub
+                    self._subscriptions[sub.subject] = sub
                 await self._client.flush(timeout=2)
                 self.inboxes[source] = box
             except BaseException:
@@ -285,19 +285,20 @@ class NatsRealtimeIngress:
                             await client.close()
 
     def _dispatch(self, msg: Msg) -> None:
+        topic = msg.subject.replace("wh.live.batch.", "wh.hist.batch.", 1)
         try:
-            layout = (self._layouts or {}).get(msg.subject)
+            layout = (self._layouts or {}).get(topic)
             if layout is None:
                 return
             batch = frame.decode_columns(
-                msg.subject,
+                topic,
                 msg.data,
                 layout,
                 mode="realtime",
                 max_samples=self._max_samples,
                 max_bytes=self._max_bytes,
             )
-            if msg.subject in self._latest and batch.sample_time <= self._latest[msg.subject]:
+            if topic in self._latest and batch.sample_time <= self._latest[topic]:
                 return
         except (ValueError, UnicodeError) as exc:
             self.last_error = str(exc)
@@ -311,7 +312,7 @@ class NatsRealtimeIngress:
             self.last_error = "unrecognized or stale Device/PointTable semantic identity"
             return
         # 只有通过设备及点表身份校验的批次才能推进源时标。
-        self._latest[msg.subject] = batch.sample_time
+        self._latest[topic] = batch.sample_time
         self.received_batches_total += 1
         self.received_values_total += len(layout.names)
         source = (batch.wind_farm_id, batch.collector_id)
@@ -319,7 +320,7 @@ class NatsRealtimeIngress:
         if not routes:
             return
         now = datetime.now(UTC)
-        plan = self._plans.get(msg.subject)
+        plan = self._plans.get(topic)
         if plan is None or plan[0] is not layout:
             points = []
             groups: dict[RealtimeEngine, list[int]] = {}
@@ -333,7 +334,7 @@ class NatsRealtimeIngress:
                 if individual:
                     points.append((offset, tuple(individual)))
             plan = (layout, tuple(points), tuple((e, tuple(cols)) for e, cols in groups.items()))
-            self._plans[msg.subject] = plan
+            self._plans[topic] = plan
         for engine, indices in plan[2]:
             if engine.offer_device(batch, indices, now):
                 self.routed_values_total += len(indices)

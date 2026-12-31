@@ -835,7 +835,7 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "metrics_publish_interval_s" INTEGER NOT NULL CHECK(metrics_publish_interval_s>0),
 "metrics_max_staleness_s" INTEGER NOT NULL CHECK(metrics_max_staleness_s>0),
 "metrics_event_capacity" INTEGER NOT NULL CHECK(metrics_event_capacity>0),
-"metrics_pending_capacity" INTEGER NOT NULL CHECK(metrics_pending_capacity>0)) STRICT;
+"metrics_pending_capacity" INTEGER NOT NULL CHECK(metrics_pending_capacity>0), "reliable_period_s" INTEGER NOT NULL DEFAULT 1 CHECK(reliable_period_s>0), "reliable_buffer_minutes" INTEGER NOT NULL DEFAULT 15 CHECK(reliable_buffer_minutes>0), "max_inflight_messages" INTEGER NOT NULL DEFAULT 512 CHECK(max_inflight_messages>0), "max_inflight_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(max_inflight_bytes>0), "puback_timeout_s" INTEGER NOT NULL DEFAULT 2 CHECK(puback_timeout_s>0), "send_slice_frames" INTEGER NOT NULL DEFAULT 32 CHECK(send_slice_frames>0), "ack_slice_count" INTEGER NOT NULL DEFAULT 64 CHECK(ack_slice_count>0), "slice_us" INTEGER NOT NULL DEFAULT 1000 CHECK(slice_us>0), "redis_inflight_requests" INTEGER NOT NULL DEFAULT 32 CHECK(redis_inflight_requests>0), "redis_inflight_bytes" INTEGER NOT NULL DEFAULT 8388608 CHECK(redis_inflight_bytes>0)) STRICT;
 CREATE VIEW serv_collector_view AS
                 SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
                   (s.enabled=1 AND f.enabled=1) AS effective_enabled

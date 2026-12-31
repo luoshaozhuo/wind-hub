@@ -136,6 +136,16 @@ def _verify_dependencies(
                 and b.access != "read"
             ):
                 raise ValueError("control service requires read-only Redis")
+            if response.HasField("collector") and (
+                b.access != "write"
+                or not any(
+                    d.sink_id == resource.sink_id and d.delivery_id == resource.delivery_id
+                    for d in response.collector.redis_deliveries
+                )
+            ):
+                raise ValueError("Collector Redis 授权越界")
+            if response.HasField("sink") and b.access == "write" and resource.sink_id:
+                raise ValueError("实时 Redis 写权限必须转交 Collector")
             if resource.sink_id and b.access == "read":
                 active.add((resource.infrastructure_id, resource.delivery_id))
     if response.HasField("energy_manager"):

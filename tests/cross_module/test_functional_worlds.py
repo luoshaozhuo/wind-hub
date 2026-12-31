@@ -124,11 +124,28 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     active = {d.delivery_id: d for d in plan.deliveries if d.enabled}
     history_routes = [d for k, d in active.items() if k.startswith("power_history_sim-")]
     business_routes = [d for k, d in active.items() if k.startswith("business_history_sim-")]
-    realtime_routes = [d for k, d in active.items() if k.startswith("ems_power_sim-")]
+    from collector.application.telemetry import CollectorTelemetry
+    from collector.main import build_publisher
+
+    source_config = source(pb.SERVICE_COLLECTOR, "collector")
+    pub = build_publisher(source_config, acquisition, CollectorTelemetry())
+    realtime_routes = list(source_config.config.collector.redis_deliveries)
+    assert {d.delivery_id for d in realtime_routes} == {
+        d.id
+        for d in sink.sink.deliveries
+        if d.effective_enabled
+        and d.id.startswith("ems_power_sim-")
+        and d.delivery_mode == "realtime"
+    }
+    assert not any(d.target_type == "redis" for d in plan.deliveries)
+    assert pub.transport_status()["reliable_capacity"] == 63000
+    assert len(pub._redis) == 1 and len(pub._redis[0].slots) == 7
     assert len(history_routes) == len(business_routes) == len(realtime_routes) == 7
     assert all(d.data_level == "protocol" for d in history_routes)
     assert all((d.mode, d.data_level) == ("reliable", "business") for d in business_routes)
-    assert all(d.mode == "realtime" for d in realtime_routes)
+    assert all(
+        d.data_level == "business" and d.collector_id == "collector" for d in realtime_routes
+    )
     assert len({d.sink_id for d in history_routes + business_routes}) == 1
     assert sum(d.target_type == "gateway" for d in active.values()) == (0 if manager else 3)
     evaluator = reader.get_runtime_config(pb.SERVICE_ENERGY_EVALUATOR, "ee-main").energy_evaluator
@@ -622,7 +639,7 @@ def test_clock_step_and_rate_are_separate(tmp_path: Path) -> None:
 
     path = tmp_path / "clock.tsv"
     header = "wall_ns\tmonotonic_ns\traw_ns\n"
-    rows = [f"{i*100000000}\t{i*100000000}\t{i*100000000}\n" for i in range(1801)]
+    rows = [f"{i * 100000000}\t{i * 100000000}\t{i * 100000000}\n" for i in range(1801)]
     path.write_text(header + "".join(rows))
     assert not diagnose(path)["review_required"]
     path.write_text(header + "".join(rows[:-1]) + "182225617000\t180000000000\t180011249000\n")
@@ -792,7 +809,7 @@ def test_clock_window_separates_rate_and_padding(tmp_path: Path) -> None:
     path = tmp_path / "probe"
     path.write_text(
         "wall_ns\tmonotonic_ns\traw_ns\n"
-        + "".join(f"{i*100000000}\t{i*90000000}\t{i*100000000}\n" for i in range(6100))
+        + "".join(f"{i * 100000000}\t{i * 90000000}\t{i * 100000000}\n" for i in range(6100))
     )
     window = diagnose(path, begin_ns=1_000_000_000)
     assert window["scheduled_periods"] == 5400 and window["mono_to_raw"] == 0.9

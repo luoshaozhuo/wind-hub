@@ -15,10 +15,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from contracts.redis_frame import Definition, install
 from contracts.scalar_codec import decode_scalar
 from core.application import records
-from core.configuration.redis_layout import definition
 from core.configuration.run_records import identity
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
@@ -438,59 +436,6 @@ class CurrentSinkRealtime:
     def _extension(target: Any) -> dict[str, Any]:
         return {item.column: decode_scalar(item.value) for item in target.target_parameters}
 
-    def _redis_grant(self, target_id: str, data: dict[str, Any]) -> tuple[str, int, int]:
-        """同一输出连接仅接受同一有效授权，不用其他目标凭据兜底。"""
-        policies = {p.id: p for p in self._source.config.policies}
-        active = []
-        declared = False
-        now = time.time_ns() // 1_000_000
-        for policy in policies.values():
-            if not policy.HasField("binding_spec"):
-                continue
-            binding = policy.binding_spec
-            if binding.consumer != self._plan.service_id:
-                continue
-            resource = policies.get(binding.resource_id)
-            if resource is None or not resource.HasField("resource_spec"):
-                raise ValueError("missing Sink resource")
-            spec = resource.resource_spec
-            if spec.kind != "redis" or spec.sink_id != target_id:
-                continue
-            declared = True
-            first = max(policy.from_ms, resource.from_ms)
-            last = min(x.to_ms if x.HasField("to_ms") else 2**63 for x in (policy, resource))
-            if not first <= now < last:
-                continue
-            task = self._tasks.get(spec.delivery_id)
-            if (
-                not policy.enabled
-                or not resource.enabled
-                or binding.access != "write"
-                or policy.farm_id != self._plan.farm_id
-                or resource.farm_id != self._plan.farm_id
-                or not spec.HasField("db_index")
-                or spec.db_index != data["db_index"]
-                or spec.key_prefix != data["key_prefix"]
-                or task is None
-                or task.sink_id != target_id
-                or not task.effective_enabled
-                or task.delivery_mode != "realtime"
-                or task.data_level != "business"
-            ):
-                raise ValueError("inconsistent Sink Redis grant")
-            active.append((binding.credential_ref, first, last, task.id))
-        if not declared:
-            return "", 0, 2**63
-        enabled = {
-            task.id
-            for task in self._tasks.values()
-            if task.sink_id == target_id and task.effective_enabled
-        }
-        if len(active) != 1 or enabled != {active[0][3]}:
-            raise ValueError("missing or ambiguous Sink Redis grant")
-        credential, first, last, _ = active[0]
-        return credential, first, last
-
     def _target_writer(self, target_id: str) -> _SerializedTarget:
         previous = self._writers.get(target_id)
         if previous is not None:
@@ -501,22 +446,7 @@ class CurrentSinkRealtime:
         if not host or not 1 <= target.port <= 65535:
             raise ValueError("Sink output endpoint is invalid")
         writer: RedisOutput | GatewayOutput | ModbusOutput
-        if target.target_type == "redis":
-            credential, first, last = self._redis_grant(target_id, data)
-            from sink_service.infrastructure.adapters.outbound.device_output import DeviceOutput
-
-            writer = DeviceOutput(
-                target_id=target_id,
-                credential_ref=credential,
-                valid_from_ms=first,
-                valid_to_ms=last,
-                host=host,
-                port=target.port,
-                namespace=str(data["key_prefix"]),
-                timeout_ms=int(data["write_timeout_ms"]),
-                db_index=int(data["db_index"]),
-            )
-        elif target.target_type == "modbus_tcp":
+        if target.target_type == "modbus_tcp":
             if data["value_encoding"] != "float32_be":
                 raise ValueError("Modbus output requires float32_be value encoding")
             if data["quality_encoding"] != "separate_register":
@@ -617,7 +547,6 @@ class CurrentSinkRealtime:
         return managed
 
     def _build(self, deliveries: tuple[Any, ...], identities: dict[str, tuple[str, str]]) -> None:
-        definitions: list[Definition] = []
         projections = {}
         levels: dict[tuple[str, str, str, str], str] = {}
         settings = self._plan.service_settings
@@ -651,32 +580,8 @@ class CurrentSinkRealtime:
                             device, self._tables[device.point_table_name], revision, table_id
                         )
                     tables[table_id] = projections[table_id]
-            if delivery.target_type == "redis":
-                for dev in allowed:
-                    tbl = self._tables[self._devices[dev].point_table_name]
-                    definitions.append(
-                        definition(
-                            delivery.delivery_id,
-                            self._plan.farm_id,
-                            delivery.collector_id,
-                            delivery.collector_task_id,
-                            dev,
-                            tbl,
-                            delivery.source_group,
-                            delivery.point_group,
-                            delivery.data_level,
-                        )
-                    )
             engine = _ScopedRealtimeEngine(
-                redis_delivery=delivery.delivery_id if delivery.target_type == "redis" else "",
                 allowed=allowed,
-                frame_window=writer.frame_window
-                if (
-                    delivery.target_type == "redis"
-                    and delivery.options["policy"] == "periodic"
-                    and delivery.options.get("source_interval_ms", 0) > 0
-                )
-                else None,
                 data_level=delivery.data_level,
                 tables=tables,
                 raw_units={
@@ -693,7 +598,6 @@ class CurrentSinkRealtime:
                 points=frozenset().union(*allowed.values()),
                 source_interval_ms=delivery.options.get("source_interval_ms", 0),
                 sampling_multiplier=delivery.options["sampling_multiplier"],
-                forward_invalidations=delivery.target_type == "redis",
                 policy=str(delivery.options["policy"]),
                 period_ms=int(delivery.options["period_ms"]),
                 max_points=int(settings["max_pending_points"]),
@@ -703,8 +607,6 @@ class CurrentSinkRealtime:
                 metrics_window_ms=int(settings["metrics_window_ms"]),
             )
             self._engines[delivery.delivery_id] = engine
-        if definitions:
-            install(tuple(definitions))
 
     async def start(self, initially_stopped: frozenset[str] = frozenset()) -> None:
         if self._stopped or self._started:

@@ -393,7 +393,7 @@ async def test_real_modbus_registers_match_nats_sample_batch(
     client = await nats.connect(servers=[nats_service])
     try:
         subject = "wh.hist.batch.farm-proof.collector-proof.task-proof.device-proof"
-        subscription = await client.subscribe(subject)
+        subscription = await client.subscribe(subject.replace("wh.hist.", "wh.live."))
         await client.flush()
         await runtime.start(collector_plan(response), revision="r1")
         try:
@@ -551,10 +551,10 @@ def _collector_process(port, url, pipe, *, reading=False):
         response, config, _, _, _, factory = _wire_plan(port)
 
         class PausedPublisher(CollectorPublisher):
-            async def _send(self, batch):
+            async def _send_live(self, batch):
                 pipe.send(batch.batch_id)
                 await asyncio.wait_for(stopped.wait(), 10)
-                await super()._send(batch)
+                await super()._send_live(batch)
 
         publisher = PausedPublisher(
             servers=[url],
@@ -588,7 +588,7 @@ async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service)
     client = await nats.connect(servers=[nats_service])
     subject = "wh.hist.batch.farm-proof.collector-proof.task-proof.device-proof"
     try:
-        subscription = await client.subscribe(subject)
+        subscription = await client.subscribe(subject.replace("wh.hist.", "wh.live."))
         await client.flush()
         proc.start()
         child.close()

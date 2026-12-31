@@ -9,32 +9,9 @@ from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
 from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
+from core.configuration.projection import bind_projection as bind_projection
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
-from core.configuration.typed_domain import build_runtime_domain
-from core.domain import DeviceId
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from sink_service.application.business_projection import HistoricalPointTable
-
-
-def bind_projection(
-    device: pb.RuntimeDevice, source: pb.RuntimePointTable, revision: str, table_id: str
-) -> HistoricalPointTable:
-    """实时与历史路径使用同一套 Core 点表和业务单位定义。"""
-    shared = build_runtime_domain(
-        farm_id=device.farm_id,
-        revision=revision,
-        devices_source=[device],
-        point_tables_source=[source],
-        enabled_ids=frozenset({device.device_id}),
-    )
-    model = shared.device_models[shared.site.devices[DeviceId(device.device_id)].device_model_id]
-    return HistoricalPointTable(
-        point_table_id=table_id,
-        device_type=device.device_type,
-        manifest_sha256=table_id[3:],
-        table=shared.point_tables[model.point_table_id],
-        business_points=dict(shared.business_points),
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +102,9 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
         target = targets.get(task.sink_id)
         if target is None:
             raise ValueError("Sink Delivery target is missing")
+        # 下游仍从配置快照读取分发身份，只有 Collector 可以执行 Redis 交付。
+        if target.target_type == "redis" and task.delivery_mode == "realtime":
+            continue
         if task.data_level not in allowed_levels:
             raise ValueError("Sink Delivery has an unknown data level")
         if task.data_level == "raw" and target.target_type not in {"kafka", "redis"}:

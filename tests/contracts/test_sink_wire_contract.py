@@ -9,9 +9,9 @@ import pytest
 from collector.application.batch_builder import BatchBuilder
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.application.protocol_contract import ProtocolSample
+from core.domain.business_projection import BusinessValue
 from core.domain.kafka_wire import WideDataLevel
 from core.domain.ordered_record import OrderedRecord
-from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord

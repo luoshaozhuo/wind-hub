@@ -60,6 +60,39 @@ def status(
         raise typer.BadParameter(str(exc)) from exc
 
 
+@services.command("publishing")
+def publishing(
+    endpoint: str = typer.Option(..., "--endpoint"),
+    token_env: str | None = typer.Option(None, "--token-env"),
+) -> None:
+    """查询 Collector 两路待发、在途、确认、重发和撤权状态。"""
+    from contracts import collector_pb2 as pb
+    from contracts import collector_pb2_grpc as rpc
+
+    validate_service_endpoint(endpoint)
+    token = os.environ.get(token_env, "") if token_env else ""
+    if token_env and len(token) < 32:
+        raise typer.BadParameter("service caller Bearer token is missing")
+    metadata = (("authorization", f"Bearer {token}"),) if token else None
+    try:
+        with grpc.insecure_channel(endpoint) as channel:
+            result = rpc.CollectorServiceStub(channel).GetPublishingStatus(
+                pb.GetPublishingStatusRequest(), timeout=10, metadata=metadata
+            )
+        print(
+            json.dumps(
+                MessageToDict(
+                    result,
+                    preserving_proto_field_name=True,
+                    always_print_fields_with_no_presence=True,
+                ),
+                indent=2,
+            )
+        )
+    except grpc.RpcError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
 @services.command("compose")
 def compose(
     action: str = typer.Argument(..., help="up, stop, start, ps, logs"),

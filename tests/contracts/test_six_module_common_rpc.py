@@ -97,6 +97,8 @@ class _StubAcquisition:
 
 
 class _StubPublisher:
+    redis_health: tuple[tuple[str, bool], ...] = ()
+    reliable_rejected = 0
     connected = True
 
 
@@ -666,8 +668,8 @@ async def test_watch_capacity_is_bounded(monkeypatch: pytest.MonkeyPatch) -> Non
             stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
             for _ in range(8)
         ]
-        for call in calls:
-            frame = await call.read()
+        for watch_call in calls:
+            frame = await watch_call.read()
             assert isinstance(frame, common.WatchFrame)
             assert frame.sequence == 1
         overflow = stub.Watch(
@@ -676,8 +678,8 @@ async def test_watch_capacity_is_bounded(monkeypatch: pytest.MonkeyPatch) -> Non
         with pytest.raises(grpc.RpcError) as denied:
             await overflow.read()
         assert denied.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
-        for call in calls:
-            call.cancel()
+        for watch_call in calls:
+            watch_call.cancel()
         await channel.close()
     finally:
         await _close(harness)

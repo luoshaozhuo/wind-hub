@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -44,7 +45,17 @@ class FakeNatsClient:
         self.closed = False
         self.drained = False
 
-    async def publish(self, subject: str, payload: bytes) -> None:
+    async def subscribe(self, subject: str, *, cb: Any, **kwargs: Any) -> None:
+        self.cb = cb
+
+    async def publish(
+        self, subject: str, payload: bytes, reply: str = "", headers: dict[str, str] | None = None
+    ) -> None:
+        if reply:
+            assert headers
+            await self.jetstream().publish(subject, payload, 2.0, headers)
+            await self.cb(SimpleNamespace(subject=reply, data=b'{"stream":"WH_HISTORY","seq":1}'))
+            return
         self.published.append({"subject": subject, "payload": payload})
 
     def jetstream(self) -> FakeJetStream:
@@ -148,7 +159,7 @@ async def test_realtime_source_batch_becomes_one_nats_publish(fake_nats: FakeNat
     await publisher.stop()
     assert len(fake_nats.published) == 1
     record = fake_nats.published[0]
-    assert record["subject"] == "wh.hist.batch.farm-a.collector-1.task-component.wtg-01"
+    assert record["subject"] == "wh.live.batch.farm-a.collector-1.task-component.wtg-01"
     assert publisher.published == 1
     assert publisher.published_samples == 2
     assert publisher.client_submitted == 1
@@ -233,7 +244,7 @@ async def test_realtime_backpressure_drops_without_raising(fake_nats: FakeNatsCl
 
 
 @pytest.mark.asyncio
-async def test_overflow_discards_oldest_unsent_frame(
+async def test_overflow_preserves_oldest_reliable_frame(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher("reliable", capacity=1, enqueue_timeout_s=0.05)
@@ -254,7 +265,7 @@ async def test_overflow_discards_oldest_unsent_frame(
         task_id="task-component",
     )
     assert publisher.dropped == 1
-    assert unpack(publisher._queue.pending()[0]).samples[0].point_id == "p2"
+    assert unpack(publisher._queue.pending()[0]).samples[0].point_id == "p1"
     assert publisher.not_attempted >= 1
     assert publisher.backpressure == 1
 
@@ -307,7 +318,7 @@ async def test_reliable_oversized_rejection_preserves_other_queued_events(
 
 
 @pytest.mark.asyncio
-async def test_overflow_replaces_complete_event_without_waiting(
+async def test_overflow_rejects_new_event_without_waiting(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher("reliable", capacity=1, max_samples_per_batch=2, enqueue_timeout_s=1.0)
@@ -330,7 +341,7 @@ async def test_overflow_replaces_complete_event_without_waiting(
     await asyncio.wait_for(accepted, timeout=1)
     await publisher.stop()
     assert len(fake_nats.jetstream_calls) == 1
-    assert fake_nats.jetstream_calls[0]["subject"].endswith(".wtg-split")
+    assert fake_nats.jetstream_calls[0]["subject"].endswith(".wtg-existing")
     assert publisher.pubacked_samples == 2
 
 
@@ -460,9 +471,10 @@ async def test_mixed_publish_during_reliable_wait(
         await release.wait()
         await send(self, *args, **kwargs)
 
-    async def observed(subject: str, payload: bytes) -> None:
-        await publish(subject, payload)
-        live.set()
+    async def observed(subject: str, payload: bytes, **kwargs: Any) -> None:
+        await publish(subject, payload, **kwargs)
+        if not kwargs:
+            live.set()
 
     monkeypatch.setattr(FakeJetStream, "publish", delayed)
     monkeypatch.setattr(fake_nats, "publish", observed)
@@ -471,7 +483,7 @@ async def test_mixed_publish_during_reliable_wait(
     await publisher.start()
     try:
         await _publish(publisher, "d1", (_sample(),), task_id="history")
-        await asyncio.wait_for(waiting.wait(), 1)
+        await asyncio.wait_for(waiting.wait(), 2)
         await _publish(publisher, "d2", (_sample(),), task_id="live")
         await asyncio.wait_for(live.wait(), 1)
         assert not fake_nats.jetstream_calls
@@ -496,10 +508,10 @@ async def test_mixed_capacity_and_source_expiry(fake_nats: FakeNatsClient) -> No
         sample_time=datetime.now(UTC) - timedelta(seconds=1),
     )
     await _publish(publisher, "d3", (_sample(),), task_id="history")
-    assert [b.device_id for b in publisher._queue.pending()] == ["d2", "d3"]
+    assert [b.device_id for b in publisher._queue.pending()] == ["d1", "d2", "d3"]
     await publisher.start()
     await publisher.stop()
-    assert publisher.backpressure == publisher.expired == publisher.pubacked == 1
+    assert publisher.backpressure == 0 and publisher.expired == 1 and publisher.pubacked == 2
     assert not fake_nats.published
 
 
@@ -521,3 +533,73 @@ async def test_mixed_expiry_after_connect(
     await publisher.start()
     await publisher.stop()
     assert publisher.expired == 1 and not fake_nats.published
+
+
+@pytest.mark.asyncio
+async def test_ack_order_invalid_reply_and_stop_ownership(
+    fake_nats: FakeNatsClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """在途耗尽、停止超时、错误流、未知回复和重复回复均不能误释放。"""
+    from collector.infrastructure.adapters.outbound.dispatch import Limits
+
+    replies: list[str] = []
+
+    async def hold(subject: str, payload: bytes, reply: str, headers: dict[str, str]) -> None:
+        replies.append(reply)
+
+    monkeypatch.setattr(fake_nats, "publish", hold)
+    pub = _publisher("reliable", limits=Limits(max_inflight_messages=2), shutdown_timeout_s=0.1)
+    await pub.start()
+    for n in range(3):
+        await _publish(pub, f"d{n}", (_sample(),))
+    with pytest.raises(RuntimeError, match="deadline"):
+        await pub.stop()
+    assert len(replies) == 2 and pub.transport_status()["reliable_queued"] == 1
+
+    async def ack(subject: str, data: bytes = b'{"stream":"WH_HISTORY","seq":3}') -> None:
+        await fake_nats.cb(SimpleNamespace(subject=subject, data=data))
+
+    await ack("unknown")
+    await ack(replies[0], b'{"stream":"wrong","seq":1}')
+    await ack(replies[0], b'{"stream":"WH_HISTORY","seq":false}')
+    assert pub.pubacked == 0 and pub.transport_status()["reliable_inflight"] == 2
+    await ack(replies[1])
+    await ack(replies[1])
+    async with asyncio.timeout(1):
+        while len(replies) < 3:
+            await asyncio.sleep(0)
+    assert pub.pubacked == 1 and pub.transport_status()["invalid_ack"] == 4
+    await ack(replies[2])
+    await ack(replies[0])
+    await pub.stop()
+    assert pub.pubacked == 3 and pub.transport_status()["reliable_inflight_bytes"] == 0
+
+
+@pytest.mark.asyncio
+async def test_dropped_ack_reuses_identity_and_ignores_late_reply(
+    fake_nats: FakeNatsClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collector.infrastructure.adapters.outbound.dispatch import Limits
+
+    sent: list[tuple[str, bytes, str, str]] = []
+
+    async def hold(subject: str, payload: bytes, reply: str, headers: dict[str, str]) -> None:
+        sent.append((subject, payload, headers["Nats-Msg-Id"], reply))
+
+    monkeypatch.setattr(fake_nats, "publish", hold)
+    pub = _publisher("reliable", limits=Limits(puback_timeout_s=1))
+    await pub.start()
+    await _publish(pub, "d", (_sample(),))
+    async with asyncio.timeout(4):
+        while len(sent) < 2:
+            await asyncio.sleep(0.01)
+    assert sent[0][:3] == sent[1][:3] and sent[0][3] != sent[1][3]
+    for index in (0, 1):
+        await fake_nats.cb(
+            SimpleNamespace(
+                subject=sent[index][3], data=b'{"stream":"WH_HISTORY","seq":1,"duplicate":true}'
+            )
+        )
+        assert pub.pubacked == index
+    await pub.stop()
+    assert pub.transport_status()["retries"] == 1

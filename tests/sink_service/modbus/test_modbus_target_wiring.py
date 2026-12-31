@@ -131,7 +131,7 @@ def test_unsupported_realtime_target_type_is_still_rejected() -> None:
         CurrentSinkRealtime(source)
 
 
-def test_redis_realtime_dispatch_is_unchanged() -> None:
+def test_redis_target_cannot_start_a_sink_writer() -> None:
     source = modbus_sink_source(port=6379, target_type="redis")
     parameters = source.config.sink.targets[0].target_parameters
     del parameters[:]
@@ -144,8 +144,9 @@ def test_redis_realtime_dispatch_is_unchanged() -> None:
         ]
     )
     runtime = CurrentSinkRealtime(source)
-    writer = runtime._target_writer("modbus-view")._writer
-    assert writer.__class__.__name__ == "RedisOutput"
+    assert not runtime._engines and not runtime._writers
+    with pytest.raises(ValueError, match="unsupported realtime target"):
+        runtime._target_writer("modbus-view")
 
 
 def test_gateway_realtime_dispatch_is_unchanged() -> None:
@@ -158,7 +159,7 @@ def test_gateway_realtime_dispatch_is_unchanged() -> None:
             field("source_interval_ms", 1000),
             field(
                 "target_mappings",
-                '[{"source_device_id": "wtg-1", "source_point_id": "p1", ' '"variable_id": "v1"}]',
+                '[{"source_device_id": "wtg-1", "source_point_id": "p1", "variable_id": "v1"}]',
             ),
         ],
     )

@@ -1,0 +1,140 @@
+"""从相同采集事件独立验证真实 Redis 与 JetStream，覆盖额度耗尽和恢复。"""
+
+import asyncio
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import nats
+import pytest
+
+from collector.application.telemetry import CollectorTelemetry
+from collector.infrastructure.adapters.outbound.dispatch import Limits
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from collector.infrastructure.adapters.outbound.redis_sender import RedisSender
+from contracts.redis_frame import install, project, reference
+from core.application import ProtocolSample
+from tests.sink_service.test_realtime_real_link import _batch, _config
+from tests.support.redis_client import RedisTestClient
+
+pytestmark = [
+    pytest.mark.module,
+    pytest.mark.real_service,
+    pytest.mark.functional,
+    pytest.mark.asyncio,
+]
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"), [("protocol", 42.0), ("business", 0.1), ("raw", "4045000000000000")]
+)
+async def test_device_direct_and_history(
+    redis_service: str, nats_service: str, level: str, expected: str | float
+) -> None:
+    original = _config(redis_service, nats_service)
+    from tests.support.direct_delivery import direct_config
+
+    prefix = "test-" + uuid4().hex
+    stream = "WH_" + uuid4().hex
+    install(())
+    response = direct_config(original, prefix, level)
+    target = response.collector.redis_targets[0]
+    limits = Limits(max_inflight_messages=2)
+    sender = RedisSender(response, target, limits, CollectorTelemetry())
+    publisher = CollectorPublisher(
+        servers=[nats_service],
+        site_id="farm-a",
+        collector_id="collector-rt",
+        delivery="reliable",
+        limits=limits,
+        stream=stream,
+        redis_senders=(sender,),
+        live_tasks=frozenset(),
+    )
+    client = await nats.connect(servers=[nats_service])
+    js = client.jetstream()
+    subject = "wh.hist.batch.farm-a.collector-rt.task-1.device-1"
+    await js.add_stream(name=stream, subjects=[subject])
+    sample = _batch(original)
+
+    async def submit() -> None:
+        now = datetime.now(UTC)
+        await publisher.publish(
+            "device-1",
+            (
+                ProtocolSample(
+                    point_id="p1",
+                    value=42.0,
+                    timestamp=now,
+                    raw_payload=bytes.fromhex("4045000000000000"),
+                ),
+            ),
+            device_type="turbine",
+            task_id="task-1",
+            point_table_id=sample.point_table_id,
+            device_config_id=sample.device_config_id,
+            sample_time=now,
+            expected_point_ids=("p1",),
+        )
+
+    try:
+        async with RedisTestClient(redis_service) as redis:
+            await publisher.start()
+            for _ in range(7):
+                await submit()
+            frames = publisher._queue.pending()
+            assert len(frames) == 7
+            await asyncio.wait_for(sender.drain(), 0.45)
+            assert publisher.pubacked == 0
+            key = sender.slots[0].key
+            raw = await redis.get_bytes(key)
+            assert raw and 0 < await redis.pttl(key) <= 500
+            ref = reference(f"{prefix}:farm-a:collector-rt:device-1:p1", "delivery-rt")
+            payload = project((ref,), [raw])[0]
+            assert payload and payload["value"] == expected and payload["data_level"] == level
+            assert payload["point_id"] == "p1"
+            assert payload["business_point_id"] == ("bp1" if level == "business" else None)
+            assert payload["unit"] == ("kilowatt" if level == "business" else None)
+            await asyncio.wait_for(publisher._queue.join(), 1.6)
+            status = publisher.transport_status()
+            assert status["pubacked"] == 7 and not publisher._reliable.pending
+            assert status["reliable_queued"] == status["reliable_inflight"] == 0
+            assert status["reliable_inflight_bytes"] == status["redis_inflight"] == 0
+            assert (await js.stream_info(stream)).state.messages == 7
+            for i, b in enumerate(frames, 1):
+                msg = await js.get_msg(stream, seq=i)
+                assert (
+                    msg.data == b.payload
+                    and msg.headers
+                    and msg.headers["Nats-Msg-Id"] == b.batch_id
+                )
+            assert await redis.get_bytes(key) is None
+            if level == "protocol":
+                sender.sha = b"0" * 40
+                await submit()
+                async with asyncio.timeout(2):
+                    while (
+                        not sender.counts.get("noscript")
+                        or not sender.connected
+                        or sender.sha == b"0" * 40
+                    ):
+                        await asyncio.sleep(0.005)
+                await submit()
+                await asyncio.wait_for(sender.drain(), 0.45)
+                assert await redis.get_bytes(key)
+                assert await redis.delete(sender.session) == 1
+                await submit()
+                async with asyncio.timeout(2):
+                    while not sender.revoked:
+                        await asyncio.sleep(0.005)
+                await submit()
+                await asyncio.wait_for(publisher._queue.join(), 2)
+                assert sender.counts["blocked"] == 1
+                assert publisher.pubacked == 11
+                assert (await js.stream_info(stream)).state.messages == 11
+    finally:
+        try:
+            await publisher.stop()
+        finally:
+            await js.delete_stream(stream)
+            await client.close()
+            install(())

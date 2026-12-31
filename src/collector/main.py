@@ -20,8 +20,10 @@ from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorCommonService,
     CollectorRpcService,
 )
+from collector.infrastructure.adapters.outbound.dispatch import Limits
 from collector.infrastructure.adapters.outbound.metrics_publisher import CollectorMetricsPublisher
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from collector.infrastructure.adapters.outbound.redis_sender import RedisSender
 from collector.infrastructure.runtime_config import collector_plan
 from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -103,8 +105,62 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
         base.port,
         base.farm_id,
         dto.broker.SerializeToString(deterministic=True),
+        dto.reliable_stream,
+        tuple(dto.live_tasks),
+        tuple(
+            x.SerializeToString(deterministic=True)
+            for x in (*dto.redis_targets, *dto.redis_deliveries, *source.config.policies)
+        ),
+        tuple((t.id, t.interval_ms) for t in dto.tasks if t.requires_ack),
+        tuple(
+            (d.device_id, d.group, d.model_id)
+            for d in dto.devices
+            if any(t.requires_ack for t in dto.tasks)
+        ),
         tuple(sorted(params.items())),
         tuple(sorted((t.id, t.requires_ack) for t in dto.tasks if t.model_id)),
+    )
+
+
+def build_publisher(
+    initial: CurrentRuntimeConfig, plan: AcquisitionPlan, telemetry: CollectorTelemetry
+) -> CollectorPublisher:
+    """在启动前按各设备冻结周期计算可靠容量，包含在途帧。"""
+    config = initial.config.collector
+    settings = _parameters(initial)
+    limits = Limits.parse(settings)
+    intervals = {t.id: t.interval_ms for t in config.tasks if t.requires_ack}
+    window = limits.reliable_buffer_minutes * 60000
+    capacity = sum(
+        (window + intervals[d.task_id] - 1) // intervals[d.task_id]
+        for d in plan.devices
+        if d.task_id in intervals
+    )
+    if intervals and not config.reliable_stream:
+        raise ValueError("缺少可靠流")
+    if config.redis_deliveries and int(settings.get("max_staleness_ms") or 500) != 500:
+        raise ValueError("实时输入有效期必须为500ms")
+    return CollectorPublisher(
+        limits=limits,
+        stream=config.reliable_stream,
+        live_tasks=frozenset(config.live_tasks),
+        reliable_capacity=max(1, capacity),
+        shutdown_timeout_s=plan.shutdown_timeout,
+        redis_senders=tuple(
+            RedisSender(initial.config, target, limits, telemetry)
+            for target in config.redis_targets
+        ),
+        servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
+        site_id=config.farm.farm_id,
+        collector_id=config.service.service_id,
+        delivery="reliable",
+        confirmed_tasks=frozenset(intervals),
+        max_staleness_ms=int(settings.get("max_staleness_ms", 500)),
+        capacity=int(settings["queue_capacity"]),
+        max_samples_per_batch=int(settings["max_samples_per_batch"]),
+        max_batch_bytes=int(settings["max_batch_bytes"]),
+        enqueue_timeout_s=float(settings["enqueue_timeout_s"]),
+        telemetry=telemetry,
     )
 
 
@@ -137,19 +193,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         max_staleness_s=float(settings["metrics_max_staleness_s"]),
         pending_capacity=int(settings["metrics_pending_capacity"]),
     )
-    publisher = CollectorPublisher(
-        servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
-        site_id=config.farm.farm_id,
-        collector_id=bootstrap.service_id,
-        delivery="reliable",
-        confirmed_tasks=frozenset(t.id for t in config.tasks if t.requires_ack),
-        max_staleness_ms=int(settings.get("max_staleness_ms", 500)),
-        capacity=int(settings["queue_capacity"]),
-        max_samples_per_batch=int(settings["max_samples_per_batch"]),
-        max_batch_bytes=int(settings["max_batch_bytes"]),
-        enqueue_timeout_s=float(settings["enqueue_timeout_s"]),
-        telemetry=telemetry,
-    )
+    publisher = build_publisher(initial, plan, telemetry)
     registry = ProtocolRegistry()
     registry.register("ads", ADSDriver)
     registry.register("modbus", ModbusDriver)

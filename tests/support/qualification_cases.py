@@ -27,6 +27,12 @@ def cases(
     if profile == "common":
         return {"segments": {}}
     with closing(sqlite3.connect(f"file:{world}/configuration.sqlite3?mode=ro", uri=True)) as db:
+        redis_routes = db.execute("""
+            SELECT t.collector_task_id,t.id,r.key_prefix,r.db_index,c.definition
+            FROM task_delivery_view t JOIN inst_sink_ext_redis r ON r.sink_id=t.sink_id
+            JOIN delivery_catalog c ON c.id=t.id
+            WHERE t.effective_enabled AND NOT t.retired AND t.delivery_mode='realtime'
+            """).fetchall()
         fleet = profile in {"capacity", "soak"}
         ((scenario,),) = db.execute(
             "SELECT id FROM task_data_generator WHERE enabled=1 AND id LIKE ?",
@@ -94,6 +100,14 @@ def cases(
                         f"WHERE device_id='{device}' ORDER BY ts DESC LIMIT 2048"
                     ),
                 }
+        candidates = [
+            (ident, ns, index)
+            for source, ident, ns, index, blob in redis_routes
+            if source == task
+            and any(v.device_id == device for v in cfg.FrozenDelivery.FromString(blob).devices)
+        ]
+        if len(candidates) > 1:
+            raise ValueError("探针需要唯一明确的实时分发任务")
         target = {"device_id": device, "point_id": point}
         variants[protocol] = {
             "protocol": protocol,
@@ -117,7 +131,12 @@ def cases(
                 entries["redis"],
                 **target,
                 url_env=prefix + "REDIS_URL",
-                key=f"windhub:simulation:collector:{device}:{point}",
+                key=f"{candidates[0][1]}:simulation:collector:{device}:{point}"
+                if candidates
+                else "",
+                database=str(world / "configuration.sqlite3"),
+                delivery_id=candidates[0][0] if candidates else "",
+                db_index=candidates[0][2] if candidates else 0,
             ),
             "storage": dict(
                 entries["storage"], **target, wind_farm_id="simulation", backup_enabled=bool(backup)

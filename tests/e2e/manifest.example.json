@@ -12,6 +12,9 @@
     "container": "test-owned-generator"
   },
   "redis": {
+    "database": "/path/to/configuration.sqlite3",
+    "delivery_id": "REAL_DELIVERY",
+    "db_index": 0,
     "url_env": "WIND_HUB_D12_REDIS_URL",
     "key": "actual:device:point:key",
     "container": "test-owned-redis",
@@ -1847,6 +1850,9 @@
       },
       "endpoints": {
         "redis": {
+          "database": "/path/to/configuration.sqlite3",
+          "delivery_id": "REAL_DELIVERY",
+          "db_index": 0,
           "url_env": "WIND_HUB_D12_REDIS_URL",
           "key": "actual:device:point:key",
           "container": "test-manual-redis",
@@ -1958,6 +1964,9 @@
       },
       "endpoints": {
         "redis": {
+          "database": "/path/to/configuration.sqlite3",
+          "delivery_id": "REAL_DELIVERY",
+          "db_index": 0,
           "url_env": "WIND_HUB_D12_REDIS_URL",
           "key": "actual:device:point:key",
           "container": "test-cli-redis",
@@ -2077,6 +2086,9 @@
       },
       "endpoints": {
         "redis": {
+          "database": "/path/to/configuration.sqlite3",
+          "delivery_id": "REAL_DELIVERY",
+          "db_index": 0,
           "url_env": "WIND_HUB_D12_REDIS_URL",
           "key": "actual:device:point:key",
           "container": "test-web-redis",

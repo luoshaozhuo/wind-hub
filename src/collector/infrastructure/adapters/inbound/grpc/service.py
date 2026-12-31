@@ -13,7 +13,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Any, TypeVar
+from typing import Any
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
@@ -32,8 +32,6 @@ from core.application.runtime_reload import RuntimeReloadManager
 from core.domain import PointAccess
 from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status
-
-_T = TypeVar("_T")
 
 
 def _time(value: datetime) -> Timestamp:
@@ -66,7 +64,7 @@ def _sample(item: ProtocolSample) -> common.Sample:
     return result
 
 
-def _page(items: list[_T], size: int, token: str) -> tuple[list[_T], str]:
+def _page[T](items: list[T], size: int, token: str) -> tuple[list[T], str]:
     if token and not token.isdecimal():
         raise ValueError("invalid pagination token")
     offset = int(token) if token else 0
@@ -114,16 +112,25 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         source = effective.source.config.collector
         workers = self._acquisition.workers.values()
         enabled = source.service.enabled and source.farm.enabled
+        need_nats = bool(
+            source.live_tasks
+            or any(t.requires_ack for t in source.tasks)
+            or not source.redis_deliveries
+        )
+        redis_health = self._publisher.redis_health
         if not enabled:
             state = common.RUNTIME_DISABLED
         elif (
             self._acquisition.errors
+            or self._publisher.reliable_rejected
+            or any(not healthy for _, healthy in redis_health)
             or any(
                 worker.desired_state == "START" and worker.actual_state != "RUNNING"
                 for worker in workers
             )
             or (
                 any(task.effective_enabled for task in source.tasks)
+                and need_nats
                 and not self._publisher.connected
             )
         ):
@@ -131,7 +138,12 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         else:
             state = common.RUNTIME_READY
         result = effective_status(self._manager, state)
-        if any(task.effective_enabled for task in source.tasks):
+        for host, healthy in redis_health:
+            dependency = result.dependencies.add(
+                name=host, dependency_type="redis", health="READY" if healthy else "DEGRADED"
+            )
+            dependency.observed_at.CopyFrom(_time(datetime.now(UTC)))
+        if need_nats and any(task.effective_enabled for task in source.tasks):
             dependency = result.dependencies.add()
             dependency.name = source.broker.hostname
             dependency.dependency_type = "nats"
@@ -822,6 +834,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
             failed=self._publisher.failed,
             backpressure=self._publisher.backpressure,
             last_error=self._publisher.last_error,
+            **self._publisher.transport_status(),
         )
         if request.channel and request.channel != item.channel:
             return collector_pb.GetPublishingStatusResponse()

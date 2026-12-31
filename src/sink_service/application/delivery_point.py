@@ -15,7 +15,7 @@ from typing import Literal, NamedTuple
 from contracts.acquisition_frame import DeviceColumns, FrameItem
 from contracts.redis_frame import Frame
 from contracts.sample_batch import SampleBatch, SampleItem
-from sink_service.application.business_projection import BusinessValue
+from core.domain.business_projection import BusinessValue
 
 Scalar = float | int | bool | str
 

@@ -221,6 +221,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_runtime_payload_above_the_static_floor_is_wholly_rejected_and_not_persisted",
         ),
         "COL-TC-03": (
+            "tests/collector/publishing/test_dual_delivery.py::test_device_direct_and_history[business-0.1]",
             "tests/collector/acquisition/test_telemetry.py"
             "::test_empty_window_omits_unobserved_metrics",
             "tests/collector/acquisition/test_telemetry.py"
@@ -240,7 +241,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/acquisition/test_switch_task_state.py"
             "::test_failed_runtime_policy_rolls_back_the_acquisition_plan",
             "tests/collector/publishing/test_publisher.py"
-            "::test_overflow_discards_oldest_unsent_frame",
+            "::test_overflow_preserves_oldest_reliable_frame",
             "tests/collector/publishing/test_batch_pipeline_load.py"
             "::test_realtime_30_devices_10hz_load_counts_close_and_tasks_released",
             "tests/collector/publishing/test_batch_pipeline_load.py"
@@ -290,12 +291,12 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_route_change_requires_restart_and_preserves_original_command",
         ),
     },
-    # --- sink_service：SINK-TC-01 实时派发 Redis/Modbus/Gateway；TC-02 可靠
+    # --- sink_service：SINK-TC-01 实时派发 Modbus/Gateway；TC-02 可靠
     # 历史交付/确认/故障恢复；TC-03 配置与 Delivery 生命周期；TC-04 指标与诊断 ---
     "sink_service": {
         "SINK-TC-01": (
             "tests/sink_service/test_realtime_real_link.py"
-            "::test_realtime_batch_lands_in_real_redis_through_real_nats[business-0.1]",
+            "::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership",
             "tests/sink_service/redis/test_redis_ttl.py"
             "::test_older_sample_cannot_roll_back_the_value",
             "tests/sink_service/modbus/test_modbus_output.py"
@@ -818,6 +819,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/configuration/test_wide_row_limits.py",
         ),
         "COL-TC-03": (
+            "tests/collector/publishing/test_dual_delivery.py",
             "tests/collector/acquisition/test_telemetry.py",
             "tests/collector/acquisition/test_metrics_emitter.py",
             "tests/collector/publishing/test_metrics_nats_real_link.py",

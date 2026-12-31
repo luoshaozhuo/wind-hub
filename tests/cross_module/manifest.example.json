@@ -146,6 +146,9 @@
           },
           "settle_seconds": 120,
           "redis": {
+            "database": "/path/to/configuration.sqlite3",
+            "delivery_id": "REAL_DELIVERY",
+            "db_index": 0,
             "url_env": "WIND_HUB_INT_REDIS_URL",
             "key": "REPLACE_REAL_modbus_KEY",
             "device_id": "REPLACE_REAL_modbus_DEVICE",
@@ -184,6 +187,9 @@
           },
           "settle_seconds": 120,
           "redis": {
+            "database": "/path/to/configuration.sqlite3",
+            "delivery_id": "REAL_DELIVERY",
+            "db_index": 0,
             "url_env": "WIND_HUB_INT_REDIS_URL",
             "key": "REPLACE_REAL_iec104_KEY",
             "device_id": "REPLACE_REAL_iec104_DEVICE",
@@ -222,6 +228,9 @@
           },
           "settle_seconds": 120,
           "redis": {
+            "database": "/path/to/configuration.sqlite3",
+            "delivery_id": "REAL_DELIVERY",
+            "db_index": 0,
             "url_env": "WIND_HUB_INT_REDIS_URL",
             "key": "REPLACE_REAL_ads_KEY",
             "device_id": "REPLACE_REAL_ads_DEVICE",

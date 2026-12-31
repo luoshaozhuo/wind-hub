@@ -124,7 +124,9 @@ async def _serve(monkeypatch: pytest.MonkeyPatch) -> tuple[grpc.aio.Server, int,
             "collector-svc",
             manager,  # type: ignore[arg-type]
             intent,  # type: ignore[arg-type]
-            SimpleNamespace(connected=True, validate_encoding=None),  # type: ignore[arg-type]
+            SimpleNamespace(
+                connected=True, validate_encoding=None, redis_health=(), reliable_rejected=0
+            ),  # type: ignore[arg-type]
             intent.telemetry,
         ),
         server,

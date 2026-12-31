@@ -24,28 +24,13 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 from pymodbus.datastore import ModbusServerContext
 
+from core.infrastructure.redis_wire import _BULK_HEADERS, _redis_command
+from core.infrastructure.secrets import resolve_secret
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import SubmissionWindow
 from sink_service.domain.value_objects.outcome import BatchOutcome
-from sink_service.infrastructure.secrets import resolve_secret
 
 _REDIS_PAYLOAD = TypeAdapter(dict[str, Any])
-
-
-# 只复用常用字节长度的 RESP 头，不缓存负载、密钥或会话。
-_BULK_HEADERS = tuple(f"${size}\r\n".encode("ascii") for size in range(1025))
-
-
-def _redis_command(*parts: str | bytes) -> bytes:
-    chunks = [f"*{len(parts)}\r\n".encode("ascii")]
-    append = chunks.append
-    for part in parts:
-        raw = part if isinstance(part, bytes) else part.encode("utf-8")
-        size = len(raw)
-        append(_BULK_HEADERS[size] if size < len(_BULK_HEADERS) else f"${size}\r\n".encode("ascii"))
-        append(raw)
-        append(b"\r\n")
-    return b"".join(chunks)
 
 
 @lru_cache(maxsize=65536)

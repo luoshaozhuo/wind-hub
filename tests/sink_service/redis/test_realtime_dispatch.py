@@ -19,7 +19,7 @@ from core.domain import (
     Protocol,
     Unit,
 )
-from sink_service.application.business_projection import HistoricalPointTable
+from core.domain.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine, SharedProjection
 from sink_service.domain.value_objects.outcome import BatchOutcome

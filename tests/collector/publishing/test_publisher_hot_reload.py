@@ -188,7 +188,7 @@ async def test_staleness_change_takes_effect_on_new_batches() -> None:
         await publisher.stop()
 
 
-async def test_shrink_preserves_latest_full_cycle_and_rejects_after_close() -> None:
+async def test_shrink_preserves_accepted_full_cycle_and_rejects_after_close() -> None:
     publisher = _publisher(delivery="reliable", capacity=2)
     await _publish(publisher, ("first", "second"))
     publisher.reconfigure(
@@ -201,8 +201,8 @@ async def test_shrink_preserves_latest_full_cycle_and_rejects_after_close() -> N
     await _publish(publisher, ("third", "fourth"))
     assert publisher.dropped == 1
     assert [item.point_id for item in unpack(publisher._queue.pending()[0]).samples] == [
-        "fourth",
-        "third",
+        "first",
+        "second",
     ]
     await publisher.stop()
     with pytest.raises(RuntimeError, match="stopping"):

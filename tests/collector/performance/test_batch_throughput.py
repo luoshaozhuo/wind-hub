@@ -33,21 +33,20 @@ pytestmark = [
 ]
 
 
-class _FakeJetStream:
-    async def publish(self, *args: Any, **kwargs: Any) -> None:
-        return None
-
-
 class _FakeNats:
     def __init__(self) -> None:
         self.calls = 0
         self.is_connected = True
 
-    async def publish(self, subject: str, payload: bytes) -> None:
-        self.calls += 1
+    async def subscribe(self, subject: str, *, cb: Any, **kwargs: Any) -> None:
+        self.cb = cb
 
-    def jetstream(self) -> _FakeJetStream:
-        return _FakeJetStream()
+    async def publish(self, subject: str, payload: bytes, reply: str = "", **kwargs: Any) -> None:
+        from types import SimpleNamespace
+
+        self.calls += 1
+        if reply:
+            await self.cb(SimpleNamespace(subject=reply, data=b'{"stream":"WH_HISTORY","seq":1}'))
 
     async def drain(self) -> None:
         return None
@@ -177,9 +176,7 @@ async def test_publisher_pipeline_throughput_with_fake_transport(
             sample_time=samples[0].timestamp,
             expected_point_ids=tuple(sample.point_id for sample in samples),
         )
-    # 确定性完成条件：先等到全部批次真正送达传输层，再 stop()。stop() 内的
-    # queue.join() 只有 2s 生产保护超时，负载竞争下直接 stop 会把未排空批次
-    # 计入 dropped，造成墙钟抖动型假失败；轮询实际送达数不改变任何生产指标。
+    # 观测完整发送后再启动停机排空。
     try:
         drain_deadline = asyncio.get_running_loop().time() + 10.0
         while asyncio.get_running_loop().time() < drain_deadline:

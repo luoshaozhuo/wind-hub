@@ -8,7 +8,7 @@ import time
 from collections import deque
 from datetime import UTC, datetime
 from heapq import merge
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import nats
 from nats.aio.client import Client
@@ -22,11 +22,17 @@ from contracts.sample_batch import (
 from core.application import ProtocolSample
 from core.application.runtime_reload import RestartRequiredError
 
+from .dispatch import Limits, ReliableSender
+
+if TYPE_CHECKING:
+    from .redis_sender import RedisSender
+
 logger = logging.getLogger(__name__)
+_DEFAULT_LIMITS = Limits()
 
 
 class _ResizableBatchQueue:
-    """两类发送各自有序，共用准入、淘汰顺序与停机计数。"""
+    """即时与可靠帧独立准入，可靠在途在收到确认后才结算。"""
 
     def __init__(self, maxsize: int) -> None:
         self.maxsize = maxsize
@@ -36,6 +42,22 @@ class _ResizableBatchQueue:
         self._unfinished = 0
         self._done = asyncio.Event()
         self._done.set()
+
+    @property
+    def sequence(self) -> int:
+        return self._sequence
+
+    @property
+    def reliable_depth(self) -> int:
+        return len(self._lanes[1])
+
+    def peek(self, end: int) -> PackedFrame | None:
+        lane = self._lanes[1]
+        return lane[0][1] if lane and lane[0][0] <= end else None
+
+    def discard_live(self) -> None:
+        self._lanes[0].popleft()
+        self.task_done()
 
     def qsize(self) -> int:
         return len(self._lanes[0]) + len(self._lanes[1])
@@ -47,7 +69,7 @@ class _ResizableBatchQueue:
         return self.qsize() >= self.maxsize
 
     def resize(self, capacity: int) -> None:
-        if capacity <= 0 or self.qsize() > capacity:
+        if capacity <= 0 or len(self._lanes[0]) > capacity:
             raise RestartRequiredError("queued batches exceed new Collector capacity")
         self.maxsize = capacity
 
@@ -55,7 +77,7 @@ class _ResizableBatchQueue:
         return [frame for _, frame in merge(*self._lanes, key=lambda entry: entry[0])]
 
     def put_nowait(self, item: PackedFrame, confirmed: bool = False) -> None:
-        if self.full():
+        if not confirmed and len(self._lanes[0]) >= self.maxsize:
             raise asyncio.QueueFull
         self._sequence += 1
         self._lanes[confirmed].append((self._sequence, item))
@@ -104,6 +126,12 @@ class CollectorPublisher:
         max_samples_per_batch: int = DEFAULT_MAX_SAMPLES_PER_BATCH,
         max_batch_bytes: int = DEFAULT_MAX_BATCH_BYTES,
         enqueue_timeout_s: float = 2.0,
+        limits: Limits = _DEFAULT_LIMITS,
+        stream: str = "WH_HISTORY",
+        reliable_capacity: int | None = None,
+        live_tasks: frozenset[str] | None = None,
+        redis_senders: tuple[RedisSender, ...] = (),
+        shutdown_timeout_s: float = 10,
         telemetry: CollectorTelemetry | None = None,
         confirmed_tasks: frozenset[str] | None = None,
     ) -> None:
@@ -138,9 +166,20 @@ class CollectorPublisher:
         self._max_bytes = max_batch_bytes
         self._enqueue_timeout_s = enqueue_timeout_s
         self._queue: _ResizableBatchQueue = _ResizableBatchQueue(maxsize=capacity)
+        self._fixed_capacity = reliable_capacity
+        self._live_tasks = live_tasks
+        self._redis = redis_senders
+        self._shutdown = shutdown_timeout_s
+        self.reliable_rejected = 0
+        self._reliable = ReliableSender(self, limits, stream)
+        if (
+            max_batch_bytes > limits.max_inflight_bytes
+            or reliable_capacity is not None
+            and reliable_capacity <= 0
+        ):
+            raise ValueError("invalid reliable capacity")
         self._active: dict[bool, PackedFrame] = {}
         self._connecting = asyncio.Lock()
-        self._attempts = {False: 0, True: 0}
         self._connection: Client | None = None
         self._task: asyncio.Task[None] | None = None
         self.last_error = ""
@@ -158,6 +197,40 @@ class CollectorPublisher:
         self.attempted_samples = 0
         self.published_samples = 0
         self.pubacked_samples = 0
+
+    def transport_status(self) -> dict[str, Any]:
+        """按当前队列和连接快照返回状态，时间从最老样本起算。"""
+        sender = self._reliable
+        first = self._queue.peek(self._queue.sequence)
+        pending = next(iter(sender.pending.values()), None)
+        oldest = pending.frame if pending else first
+        counts: dict[str, int] = {}
+        for channel in self._redis:
+            for key, n in channel.counts.items():
+                counts[key] = counts.get(key, 0) + n
+        return {
+            "reliable_queued": self._queue.reliable_depth,
+            "reliable_capacity": self._fixed_capacity or self._queue.maxsize,
+            "reliable_inflight": len(sender.pending),
+            "reliable_inflight_bytes": sender.used,
+            "pubacked": self.pubacked,
+            "retries": sender.retries,
+            "invalid_ack": sender.invalid,
+            "oldest_unconfirmed_s": max(
+                0.0, (datetime.now(UTC) - oldest.sample_time).total_seconds()
+            )
+            if oldest
+            else 0.0,
+            "redis_ready": sum(c.ready.bit_count() for c in self._redis),
+            "redis_inflight": sum(c.inflight for c in self._redis),
+            "redis_inflight_bytes": sum(c.used for c in self._redis),
+            "redis_revoked_targets": sum(c.revoked for c in self._redis),
+            "redis_counts": counts,
+        }
+
+    @property
+    def redis_health(self) -> tuple[tuple[str, bool], ...]:
+        return tuple((s.host, s.connected and not s.revoked) for s in self._redis)
 
     @property
     def connected(self) -> bool:
@@ -192,11 +265,23 @@ class CollectorPublisher:
             raise ValueError("invalid enqueue timeout")
         if self._delivery == "realtime" and max_staleness_ms <= 0:
             raise ValueError("realtime staleness must be positive")
-        if self._queue.qsize() > capacity:
+        if (
+            self._queue.qsize() - self._queue.reliable_depth > capacity
+            or self._fixed_capacity is None
+            and self._queue.reliable_depth + len(self._reliable.pending) > capacity
+            or max_batch_bytes > self._reliable.limits.max_inflight_bytes
+        ):
             raise RestartRequiredError("queued source batches exceed new capacity")
-        pending = self._queue.pending()
+        if self._redis and max_staleness_ms != 500:
+            raise ValueError("实时输入有效期必须为500ms")
+        pending = (
+            self._queue.pending()
+            if max_samples_per_batch < self._max_samples or max_batch_bytes < self._max_bytes
+            else []
+        )
         pending.extend(self._active.values())
-        for batch in {item.batch_id: item for item in pending}.values():
+        pending.extend(i.frame for i in self._reliable.pending.values())
+        for batch in pending:
             try:
                 if (
                     not batch.payload
@@ -291,24 +376,38 @@ class CollectorPublisher:
         if self._closing:
             raise RuntimeError("Collector publisher is stopping")
         for batch in batches:
-            # 单个事件循环中无等待地替换最旧待发送帧，绝不操作在途帧。
-            if self._queue.full():
-                evicted = self._queue.get_nowait()
-                self._queue.task_done()
-                self.last_error = "batch queue capacity exhausted"
-                self.backpressure += 1
-                self.not_attempted += 1
-                self.dropped += 1
-                if self._telemetry is not None:
-                    self._telemetry.increment("collector.publisher.backpressure")
-                    self._telemetry.increment("collector.publisher.dropped")
-                    self._telemetry.event(
-                        "WARNING",
-                        "nats",
-                        "BACKPRESSURE",
-                        f"evicted device={evicted.device_id} batch={evicted.batch_id}",
-                    )
-            self._queue.put_nowait(batch, self._needs_ack(batch))
+            for sender in self._redis:
+                try:
+                    sender.offer(batch)
+                except (ValueError, OverflowError, TypeError) as exc:
+                    self.last_error = type(exc).__name__
+                    self.failed += 1
+            ack = self._needs_ack(batch)
+            live = not ack if self._live_tasks is None else batch.task_id in self._live_tasks
+            if live:
+                if self._queue.qsize() - self._queue.reliable_depth >= self._queue.maxsize:
+                    self._queue.discard_live()
+                    self._overflow("live")
+                self._queue.put_nowait(batch)
+            if ack:
+                if self._queue.reliable_depth + len(self._reliable.pending) >= (
+                    self._fixed_capacity or self._queue.maxsize
+                ):
+                    self._overflow("reliable")
+                else:
+                    self._queue.put_nowait(batch, True)
+
+    def _overflow(self, lane: str) -> None:
+        if lane == "reliable":
+            self.reliable_rejected += 1
+        self.last_error = lane + " queue capacity exhausted"
+        self.backpressure += 1
+        self.not_attempted += 1
+        self.dropped += 1
+        if self._telemetry:
+            self._telemetry.increment("collector.publisher.backpressure")
+            self._telemetry.increment("collector.publisher.dropped")
+            self._telemetry.event("ERROR", "nats", "BACKPRESSURE", self.last_error)
 
     async def _connect(self) -> Client:
         if self._connection is not None and self._connection.is_connected:
@@ -329,71 +428,44 @@ class CollectorPublisher:
         return self._builder.requires_ack(batch.task_id)
 
     def _expired(self, batch: PackedFrame) -> bool:
-        ttl = batch.max_staleness_ms
-        if (
-            not self._needs_ack(batch)
-            and ttl is not None
-            and (datetime.now(UTC) - batch.sample_time).total_seconds() * 1000 >= ttl
+        if (datetime.now(UTC) - batch.sample_time).total_seconds() * 1000 >= (
+            batch.max_staleness_ms or 500
         ):
             self.expired += 1
             self.dropped += 1
-            if self._telemetry is not None:
+            if self._telemetry:
                 self._telemetry.increment("collector.publisher.expired")
-                self._telemetry.increment("collector.publisher.dropped")
             return True
         return False
 
-    async def _send(self, batch: PackedFrame) -> None:
-        if self._expired(batch):
-            return
-        connection = await self._connect()
-        if self._expired(batch):
-            return
-        payload = batch.payload
-        if not payload:
-            raise ValueError("缺少已编码采集帧")
-        subject = batch.route
+    def _attempt(self, batch: PackedFrame) -> None:
         self.attempted += 1
-        self._attempts[self._needs_ack(batch)] += 1
         self.attempted_samples += len(batch.layout.names)
-        if self._telemetry is not None:
+        if self._telemetry:
             self._telemetry.increment("collector.publisher.attempted")
             self._telemetry.increment(
                 "collector.publisher.samples_attempted", len(batch.layout.names)
             )
-        if not self._needs_ack(batch):
-            await connection.publish(subject, payload)
-            self.client_submitted += 1
-            if self._telemetry is not None:
-                self._telemetry.increment("collector.publisher.client_submitted")
-        else:
-            # Retries, if initiated by the broker or an operator, retain the
-            # original batch_id. PubAck is the only publication confirmation.
-            started = time.monotonic()
-            stream = connection.jetstream()
-            await stream.publish(
-                subject,
-                payload,
-                timeout=2,
-                headers={"Nats-Msg-Id": batch.batch_id},
+
+    def _confirmed(self, batch: PackedFrame, seconds: float) -> None:
+        self.pubacked += 1
+        self.pubacked_samples += len(batch.layout.names)
+        if self._telemetry:
+            self._telemetry.increment("collector.publisher.pubacked")
+            self._telemetry.increment(
+                "collector.publisher.samples_pubacked", len(batch.layout.names)
             )
-            # 统一主题的实时消费者也使用此次调用，不能用 PubAck 时间代替 T05。
-            if self._telemetry is not None:
-                elapsed = (time.monotonic() - started) * 1000
-                self._telemetry.observe_milliseconds("collector.publisher.puback_ms", elapsed)
-                self._telemetry.observe_milliseconds(
-                    f"collector.device.{batch.device_id}.publisher.puback_ms", elapsed
-                )
-            self.pubacked += 1
-            self.pubacked_samples += len(batch.layout.names)
-            if self._telemetry is not None:
-                self._telemetry.increment("collector.publisher.pubacked")
-                self._telemetry.increment(
-                    "collector.publisher.samples_pubacked", len(batch.layout.names)
-                )
+            self._telemetry.observe_milliseconds("collector.publisher.puback_ms", seconds * 1000)
+            self._telemetry.observe_milliseconds(
+                f"collector.device.{batch.device_id}.publisher.puback_ms", seconds * 1000
+            )
+        self._published(batch)
+        self._queue.task_done()
+
+    def _published(self, batch: PackedFrame) -> None:
         self.published += 1
         self.published_samples += len(batch.layout.names)
-        if self._telemetry is not None:
+        if self._telemetry:
             self._telemetry.increment(
                 "collector.publisher.samples_published", len(batch.layout.names)
             )
@@ -403,82 +475,53 @@ class CollectorPublisher:
             )
 
     async def _run(self) -> None:
-        if not self._confirmed_tasks:
-            await self._publish_lane(self._confirmed_tasks is None and self._delivery == "reliable")
-            return
         async with asyncio.TaskGroup() as group:
-            group.create_task(self._publish_lane(True))
-            group.create_task(self._publish_lane(False))
+            for sender in self._redis:
+                group.create_task(sender.run())
+            if self._delivery == "reliable" or self._confirmed_tasks:
+                group.create_task(self._reliable.run())
+            if self._live_tasks is None or self._live_tasks:
+                group.create_task(self._publish_live())
 
-    async def _publish_lane(self, confirmed: bool) -> None:
+    async def _send_live(self, batch: PackedFrame) -> None:
+        if self._expired(batch):
+            return
+        client = await self._connect()
+        if self._expired(batch):
+            return
+        self._attempt(batch)
+        await client.publish(
+            batch.route.replace("wh.hist.batch.", "wh.live.batch.", 1), batch.payload
+        )
+        self.client_submitted += 1
+        self._published(batch)
+
+    async def _publish_live(self) -> None:
         while True:
-            batch = await self._queue.get(confirmed)
-            self._active[confirmed] = batch
+            batch = await self._queue.get()
+            self._active[False] = batch
             try:
-                delay = 0.2
-                while True:
-                    attempts_before = self._attempts[confirmed]
-                    try:
-                        await self._send(batch)
-                        self.last_error = ""
-                        break
-                    except asyncio.CancelledError:
-                        if self._attempts[confirmed] > attempts_before:
-                            self.unconfirmed += 1
-                            if self._telemetry is not None:
-                                self._telemetry.increment("collector.publisher.unconfirmed")
-                        raise
-                    except (TypeError, ValueError) as exc:
-                        self.last_error = str(exc)
-                        self.failed += 1
-                        self.not_attempted += 1
-                        if self._telemetry is not None:
-                            self._telemetry.increment("collector.publisher.failed")
-                            self._telemetry.event(
-                                "ERROR",
-                                "nats",
-                                "BATCH_NOT_TRANSMITTABLE",
-                                str(exc),
-                            )
-                        break
-                    except Exception as exc:
-                        self.last_error = str(exc)
-                        if self._attempts[confirmed] > attempts_before:
-                            self.unconfirmed += 1
-                            if self._telemetry is not None:
-                                self._telemetry.increment("collector.publisher.unconfirmed")
-                        else:
-                            self.connection_failed += 1
-                            if self._telemetry is not None:
-                                self._telemetry.increment("collector.publisher.connection_failed")
-                        logger.warning("Batch publication not confirmed: %s", exc)
-                        if not self._needs_ack(batch):
-                            self.dropped += 1
-                            if self._telemetry is not None:
-                                self._telemetry.increment("collector.publisher.dropped")
-                            break
-                        # Reliable: retain the SAME batch and source identities
-                        # until PubAck or an explicit process shutdown.
-                        await asyncio.sleep(delay)
-                        delay = min(30.0, delay * 2)
+                async with asyncio.timeout(self._enqueue_timeout_s):
+                    await self._send_live(batch)
+            except Exception as exc:
+                self.last_error = type(exc).__name__
+                self.dropped += 1
             finally:
-                del self._active[confirmed]
+                del self._active[False]
                 self._queue.task_done()
 
     async def stop(self) -> None:
         """Drain queued batches and close the transport with finite deadlines."""
         self._closing = True
-        timed_out = False
+        self._reliable.wake.set()
         if self._task is not None:
             try:
-                await asyncio.wait_for(self._queue.join(), timeout=2)
-            except TimeoutError:
-                timed_out = True
-                while not self._queue.empty():
-                    self._queue.get_nowait()
-                    self._queue.task_done()
-                    self.dropped += 1
-                    self.not_attempted += 1
+                async with asyncio.timeout(self._shutdown):
+                    await self._queue.join()
+                    for sender in self._redis:
+                        await sender.drain()
+            except TimeoutError as exc:
+                raise RuntimeError("Collector shutdown exceeded publication deadline") from exc
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             self._task = None
@@ -497,5 +540,3 @@ class CollectorPublisher:
                     raise RuntimeError("Collector NATS connection did not close") from exc
                 else:
                     self._connection = None
-        if timed_out:
-            raise RuntimeError("Collector shutdown exceeded publication deadline")

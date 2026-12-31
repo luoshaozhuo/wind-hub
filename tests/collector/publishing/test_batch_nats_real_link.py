@@ -29,6 +29,11 @@ pytestmark = [pytest.mark.module, pytest.mark.real_service, pytest.mark.docker]
 
 @pytest.fixture
 async def nats_url() -> AsyncIterator[str]:
+    import os
+
+    if external := os.environ.get("WIND_HUB_TEST_NATS"):
+        yield external
+        return
     try:
         subprocess.run(
             ["docker", "version"],
@@ -100,7 +105,7 @@ async def test_realtime_preserves_one_message_per_source_cycle(
 ) -> None:
     client = await nats.connect(servers=[nats_url])
     subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-01"
-    subscription = await client.subscribe(subject)
+    subscription = await client.subscribe(subject.replace("wh.hist.", "wh.live."))
     publisher = CollectorPublisher(
         servers=[nats_url],
         site_id="farm-a",
@@ -143,13 +148,14 @@ async def test_reliable_source_puback_is_observed_in_real_jetstream(
     client = await nats.connect(servers=[nats_url])
     stream = f"WH_{uuid.uuid4().hex[:10].upper()}"
     js = client.jetstream()
-    await js.add_stream(name=stream, subjects=["wh.hist.batch.>"])
+    await js.add_stream(name=stream, subjects=["wh.hist.batch.farm-a.collector-1.task-wtg.wtg-02"])
     subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-02"
     publisher = CollectorPublisher(
         servers=[nats_url],
         site_id="farm-a",
         collector_id="collector-1",
         delivery="reliable",
+        stream=stream,
         capacity=16,
     )
     try:
@@ -179,6 +185,7 @@ async def test_reliable_source_puback_is_observed_in_real_jetstream(
         await items[0].ack()
     finally:
         await publisher.stop()
+        await js.delete_stream(stream)
         await client.drain()
 
 
@@ -189,7 +196,7 @@ async def test_jetstream_message_identity_deduplicates_real_publication(
     client = await nats.connect(servers=[nats_url])
     js = client.jetstream()
     stream = f"WH_{uuid.uuid4().hex[:10].upper()}"
-    await js.add_stream(name=stream, subjects=["wh.hist.batch.>"])
+    await js.add_stream(name=stream, subjects=["wh.hist.batch.farm-a.collector-1.task-wtg.wtg-03"])
     subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-03"
     try:
         first = await js.publish(
@@ -207,4 +214,5 @@ async def test_jetstream_message_identity_deduplicates_real_publication(
         info = await js.stream_info(stream)
         assert info.state.messages == 1
     finally:
+        await js.delete_stream(stream)
         await client.drain()

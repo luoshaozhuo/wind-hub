@@ -39,6 +39,19 @@ message GetPublishingStatusRequest { string channel = 1; }
 message PublishingStatus {
   string channel = 1; bool nats_connected = 2; uint64 published = 3;
   uint64 failed = 4; uint64 backpressure = 5; string last_error = 6;
+  uint64 reliable_queued = 7;
+  uint64 reliable_capacity = 8;
+  uint64 reliable_inflight = 9;
+  uint64 reliable_inflight_bytes = 10;
+  uint64 pubacked = 11;
+  uint64 retries = 12;
+  uint64 invalid_ack = 13;
+  double oldest_unconfirmed_s = 14;
+  uint64 redis_ready = 15;
+  uint64 redis_inflight = 16;
+  uint64 redis_inflight_bytes = 17;
+  uint64 redis_revoked_targets = 18;
+  map<string,uint64> redis_counts = 19;
 }
 message GetPublishingStatusResponse { repeated PublishingStatus channels = 1; }
 message InterrogateDeviceRequest {
