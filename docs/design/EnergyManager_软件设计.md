@@ -352,7 +352,7 @@ pre code {
 | UR-05 | 服务管理与对外接口 | 管理、遥控、遥调、逐轮订阅 | UR-01～UR-04 |
 | UR-06 | 服务运行生命周期 | 启动等待、就绪、受控停止／重启、异常恢复及在途控制责任 | UR-03～UR-05 |
 
-**系统边界：** 实时测量与设备状态取自 Collector→Delivery→Sink→Redis 的业务数据；Configuration 是配置权威；指令执行经 Commander；EnergyManager 不自行实现现场协议写入、Commander 幂等执行存储或持久配置 CRUD。
+**系统边界：** 实时测量与设备状态取自 Collector→Delivery→Collector→Redis 的业务数据；Configuration 是配置权威；指令执行经 Commander；EnergyManager 不自行实现现场协议写入、Commander 幂等执行存储或持久配置 CRUD。
 
 ### 1.1.1 UR-01 功率控制目标计算
 
@@ -2441,7 +2441,7 @@ flowchart TB
 
 EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设备写入；控制指令只通过 Commander。
 
-数据面经过 Collector→Sink→Redis，配置面经过 Configuration，指令面经过 Commander；
+数据面经过 Collector→Redis，配置面经过 Configuration，指令面经过 Commander；
 
 订阅客户端故障只影响该订阅连接。部署不持久化第二份配置或本地候选配置数据库。
 

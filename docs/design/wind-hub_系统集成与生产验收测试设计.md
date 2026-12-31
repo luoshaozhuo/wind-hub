@@ -332,6 +332,8 @@ INT 的公共接口按角色准备，数据段只依赖本段的真实出口，�
 
 ## 2.1 适用对象
 
+**采集双通道。** 在相同 CPU 总额、运行记录和下游共载下，以 100 台每台 75 点和 200 台每台 20 点，10 Hz 同步、均匀和随机错相，对照串行确认、无让行和 1、2、5 秒限时片发布。按全部计划帧分别统计计划时刻及实际采集至 Redis 可读严格小于 100 ms 的比例，目标均至少 99.9%。覆盖、未采、过期、不可证实均不得计入。独立对账 JetStream 身份、内容、积压和停机排空。验证双端中断、脚本丢失、撤权、乱序和丢失确认、满队列、额度耗尽、热切换、动态启停、跨去重窗口重发及内存稳定性。
+
 **控制与恢复约束。** 对周期、手动同值及异值覆盖，超时边界、不同地址、配置切换、应答丢失、强杀和迟到样本逐项验证。确认率同时列出全量分母及有效观察窗口，单列 SUPERSEDED，末次稳定值须独立确认。协议抓帧、DG 安装与效果独立核查，确认缺失不得重标成功。
 
 本设计用于判定wind-hub 能否在指定规模、部署方式和运行条件下交付生产使用。开发人员据此核查实现，测试人员据此编排独立运行，审查人员依据原始记录签署结论。版本、运行环境、配置和资格范围须同时给出。
@@ -357,7 +359,7 @@ EE 消费实际业务值并开展评价、试验和归档，不承担设备控�
 | 场景 | 数据与控制主路径 | 两场景共同的评价与应用链 | 完整验收要求 |
 |---|---|---|---|
 | A：DCEMS + EE | 设备 → Collector → NATS/JetStream → Sink → G1 → DCEMS；DCEMS → G1 → Commander → 设备 → 再采集 | Sink → Kafka → Storage → TDengine，EE 查询 Storage；CLI / Web Server / Web App | 第三方 Vendor 真实许可、AGC/AVC/PFR 等冻结控制能力、授权与 Fencing、真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
-| B：EM + EE | 设备 → Collector → NATS/JetStream → Sink → Redis → EM → Commander → 设备 → 再采集 | Sink → Kafka → Storage → TDengine，EE 查询 Storage；CLI / Web Server / Web App | EM 控制周期、逐机 P/Q、控制权限、限值、恢复和真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
+| B：EM + EE | 设备 → Collector → Redis → EM → Commander → 设备 → 再采集 | Sink → Kafka → Storage → TDengine，EE 查询 Storage；CLI / Web Server / Web App | EM 控制周期、逐机 P/Q、控制权限、限值、恢复和真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
 
 两个场景均应从独立部署、配置、设备采集、控制、评价、历史数据、CLI/Web 实际操作、权限、安全、容量、故障恢复直至生产准入完整验收。EE 不得仅因控制链已经通过而免验，控制链也不得以评价结果正确代替设备真实执行反馈。
 
@@ -427,7 +429,7 @@ Sink 自身 Modbus 服务属于独立目标，四类目标的模块验收与联�
 
 G1 转换并经正式接口提交 Commander。不存在 DCEMS→Commander 直接调用。G1 的场站 Modbus 接口不随 PLC 的 Modbus/IEC 104/ADS 协议变化而改变。
 
-**内部方案**：EM 通过 Sink→Redis 获取实时测量与设备状态，经正式控制接口直接向 Commander 提交目标。
+**内部方案**：EM 通过 Collector→Redis 获取实时测量与设备状态，经正式控制接口直接向 Commander 提交目标。
 
 DCEMS 和 EM 均受同一 Commander 授权、幂等、Fencing 和 UNKNOWN 约束；同设备不得无授权双主站并发写入。
 
@@ -439,7 +441,7 @@ DCEMS 和 EM 均受同一 Commander 授权、幂等、Fencing 和 UNKNOWN 约束
 |---|---|---|---|
 | PLC/工业协议源 | 现场 PLC：Modbus TCP、IEC 104、ADS | G2 工业协议接口 + DG 模型 | 源样本、执行后的 DG 状态及再次真实采集 |
 | DCEMS 控制适配 | 同一个 G1 Modbus 接口 | 同一个 G1 Modbus 接口 | DCEMS 实际 Modbus 读/写、G1→Commander 受理与拒绝 |
-| EM 控制适配 | Sink→Redis→EM | 同一路径 | EM 周期输入、目标、Commander 请求及设备反馈 |
+| EM 控制适配 | Collector→Redis→EM | 同一路径 | EM 周期输入、目标、Commander 请求及设备反馈 |
 | 存储 | Sink→Kafka→Storage→TDengine | 真实服务容器 | SQL 实际持久化、身份、时间、质量、查询一致性 |
 | 在线评价 | Storage 业务值与实际目标、反馈 | EE 按时段查询 | 实测时标、覆盖、事件、评价版本、独立复算与审核记录 |
 
@@ -501,7 +503,7 @@ DCEMS 和 EM 均受同一 Commander 授权、幂等、Fencing 和 UNKNOWN 约束
 | Module | 各模块设计书内 TC | 本模块独立逻辑和规定真实 Adapter 通过；外部模块可使用契约替身 |
 | INT | INT-01～26 及必要协议参数 | 全部参与本段的真实服务、真实协议与异常/恢复证据；不替代完整 E2E |
 | E2E-DCEMS | 模拟 PLC→Collector→Sink→同一 G1↔DCEMS→G1→Commander→模拟 PLC | Vendor 实际算法/Modbus 控制写入、G1 正式转发、Commander 终局、DG 真实状态及再采集 |
-| E2E-EM | 模拟 PLC→Collector→Sink→Redis→EM→Commander→模拟 PLC | Redis 真实源输入、EM 实际周期/目标、Commander 终局、DG 执行及再采集 |
+| E2E-EM | 模拟 PLC→Collector→Redis→EM→Commander→模拟 PLC | Redis 真实源输入、EM 实际周期/目标、Commander 终局、DG 执行及再采集 |
 | E2E-STORAGE | 模拟 PLC→Collector→Sink→Kafka→Storage→TDengine | Kafka 身份/位点、TDengine 独立 SQL、Storage 正式查询及质量/时间完整性 |
 | E2E-EE | 实测业务值、DCEMS 或 EM 的真实目标与反馈、EE 与 Web | FL-EE 的真实链路、无 Storage 分支及独立证据齐全 |
 | E2E-JOINT | 一次源激励，同窗三个数据末端；两控制方案按正式设备授权切换 | 单一 `run_id` 与时间窗口、各出口独立对账、EE 同窗复算、两路控制请求与物理反馈、越权拒绝 |
@@ -718,7 +720,7 @@ CLI/Compose 切换配置时必须区分 Configuration 的全部业务 View Hash�
 | E2E-COMMON-02 | CLI → Configuration → 各业务服务 | 整库 Restore→全局 View Hash→显式 Reload→GetConfig→GetServiceStatus | 不自动 Reload；同一快照各 Service Hash 相同，失败保留旧 Hash；全局 Hash 与活动 Hash 比较正确 | 真实 GetConfig 应返回最后成功生效配置；接口缺失则记录 `NOT_IMPLEMENTED` 并阻断 |
 | E2E-COMMON-03 | 任一业务服务及 CLI | 错误身份、越权、超时、非法请求、不可热切换 | gRPC 状态及返回值符合 Common 统一错误语义；无越权副作用 | 设计验收要求；真实运行结果另行记录 |
 | E2E-COMMON-04 | 进程管理器与业务服务 | 启停、重启、在途操作、配置不合法、依赖失联 | 幂等生命周期、真实 READY、恢复无非法重复执行；服务状态与实际生效全局 `config_hash` 一致 | 设计验收要求；真实运行结果另行记录 |
-| E2E-COMMON-05 | Collector → NATS/JetStream → Sink，Sink → Redis、G1 和 Kafka，Kafka → Storage → TDengine，DCEMS ↔ G1 → Commander → G2 ↔ DG，Redis → EM → Commander，Storage → EE | 真实数据和控制路径执行 | 三出口、工业协议控制闭环和真实持久化均有独立物证；无 Mock/Fake/Stub 冒充 E2E | 依外部环境及真实执行证据裁定 |
+| E2E-COMMON-05 | Collector → NATS/JetStream → Sink，Collector → Redis，Sink → G1 和 Kafka，Kafka → Storage → TDengine，DCEMS ↔ G1 → Commander → G2 ↔ DG，Redis → EM → Commander，Storage → EE | 真实数据和控制路径执行 | 三出口、工业协议控制闭环和真实持久化均有独立物证；无 Mock/Fake/Stub 冒充 E2E | 依外部环境及真实执行证据裁定 |
 | E2E-COMMON-06 | 所有独立 CommonService，包括 Configuration、Commander、Collector、Sink、Storage、Gateway G1/G2、DG、EnergyManager、EnergyEvaluator（按部署实际范围） | Watch(service.status)：首次快照、状态变化、错误 Topic/Filter、未授权、慢消费、Gap、取消与进程重启 | `WatchFrame` 强类型 `GetServiceStatusResponse`、实例内单调序号、显式缺口、取消后连接/队列资源释放；不触发业务读写或提交控制 | 按真实RPC/Stream逐模块核验；未执行不得判PASS |
 | E2E-COMMON-07 | Configuration → CLI → 所有业务模块 | 仅修改无关 Service 的正式 View、同 Hash Reload、异 Hash Reload 失败、Restore 后逐服务 GetConfig/Status | 同一数据库快照计算全局 Hash；独立时点读取应记录各自读取时标及对应 Hash，不要求跨时点必然相等；未受影响 Service 可更新活动全局 Hash 摘要但不得重建无关业务资源；FAILED/RESTART_REQUIRED 保留旧生效 Hash；Restore 不自动通知 | 按正式契约检查真实服务；未执行不得判PASS |
 | E2E-COMMON-08 | Core、Collector、Commander、Gateway G1/G2、Sink、DG | ADS/Modbus TCP/IEC104 客户端驱动与 Gateway/Sink Server 能力互操作；在途旧 I/O 取消/超时及安全隔离 | Core 为宿主库不独立启进程；客户端固定 pyads/pymodbus/hat-drivers；Server 不用客户端库冒充服务端；超时不直接释放未收敛 I/O | 独立协议对端/容器逐能力核验，缺失时 BLOCKED/NOT_RUN |
@@ -800,7 +802,7 @@ CLI 按正式语法验证指定目标部署（`deploy up <services>`）、`deplo
 | INT-01 | G2+DG 模拟 PLC→Collector | Modbus/IEC104/ADS 真采集、身份、质量、时间 | XMOD-TC-001-01 |
 | INT-02 | Collector→NATS/JetStream→Sink | 采集帧、实时/可靠交付、异常与恢复 | XMOD-TC-001-01 |
 | INT-03 | Sink→同一 Modbus G1↔DCEMS | Vendor 实际 Modbus 测量读取和寄存器映射 | XMOD-TC-004-01、E2E-TC-002 组 |
-| INT-04 | Sink→Redis→EM | 真实输入、质量、时标、周期状态 | E2E-TC-006 组 |
+| INT-04 | Collector→Redis→EM | 真实输入、质量、时标、周期状态 | E2E-TC-006 组 |
 | INT-05 | Sink→Kafka→Storage→TDengine | 记录身份、Offset、持久化和历史查询 | XMOD-TC-003-01 |
 | INT-06 | DCEMS→同一 G1→Commander | Modbus 控制写入、G1 转换、Commander 受理与拒绝 | XMOD-TC-004-01 |
 | INT-07 | EM→Commander | 逐机 P/Q、授权、命令和 UNKNOWN | E2E-TC-006 组 |
@@ -1396,7 +1398,7 @@ AVC、PFR、惯量及 Admin 的功能结果不能彼此代替。性能目标按�
 
 **强制执行边界：**EnergyManager 必须从统一 OCI 发行镜像真实启动，Common 九项 RPC 与六项专用 Unary 接口均须由其真实服务注册并通过授权校验。任何服务、协议适配、运行环境或真实对端不具备时，对相应完整闭环标记 BLOCKED/NOT_RUN，不得用测试替身降低必测范围。
 
-在三个原有**数据末端**之外，独立验证 `FL-EM-CTRL` 控制闭环：Data Generator → G2 → Collector → NATS → Sink → Redis → EnergyManager → Commander → Gateway G2 → Data Generator/设备反馈。
+在三个原有**数据末端**之外，独立验证 `FL-EM-CTRL` 控制闭环：Data Generator → G2 → Collector → Redis → EnergyManager → Commander → Gateway G2 → Data Generator/设备反馈。
 
 该链路不取代原有 FL-DCEMS、FL-REDIS、FL-TD，也不能以仅验证 EnergyManager 算法输出代替真实执行结果。
 
@@ -1418,7 +1420,7 @@ EnergyManager、DCEMS 可以分别发起控制需求，所有设备写入均受 
 
 | 用例 ID | 测试输入与主要工况 | 核心断言 | 必备独立证据 |
 |---|---|---|---|
-| EM-E2E-01 | DG/G2 产生多设备正常、坏质量、过期和缺测输入 | Collector→NATS→Sink→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制 | 独立源样本、Redis 读回、EM 周期输入记录 |
+| EM-E2E-01 | DG/G2 产生多设备正常、坏质量、过期和缺测输入 | Collector→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制 | 独立源样本、Redis 读回、EM 周期输入记录 |
 | EM-E2E-02 | AGC 目标与多个不同可用容量的设备 | 有功逐机分配约束正确，Commander 逐项执行与 DG 实际响应关联 | 周期 ID、逐机 P 设定、`request_id`、模型反馈 |
 | EM-E2E-03 | AVC 目标及功率因数/无功边界 | 无功逐机分配符合设备能力并独立执行确认 | Q 目标、约束计算、Commander 结果及 Q 测量 |
 | EM-E2E-04 | AGC/AVC 同时运行并加入适用的 PFR/INR/PVR 事件 | P/Q 同时满足可行域，模式优先级、事件结束和设备级提交仲裁正确 | 输入事件标识、控制周期、P/Q 目标及结果 |
@@ -1846,7 +1848,7 @@ Kafka ACK不等于TDengine 成功。Configuration DB 文件 Restore 不自动 Re
 
 不构造假 Kafka 消息来替代 E2E。30 台 $\times$ 500 点 $\times$ 10 Hz 目标和 100/300 台扩展均以本轮实测为准，其他工况的报告不可替代。
 
-必须在 DG→Collector→NATS→Sink→Redis 的真实路径下验证：正确的业务点身份、时间、质量、最新值覆盖、TTL/过期、设备隔离、多采样率、重启恢复和输出目标停用；不能直接向 Redis 写测试数据并将其作为全链路 PASS。可选其他 Sink 出口仅做单独诊断，不增加第四个验收终点。
+必须在 DG→Collector→Redis 的真实路径下验证：正确的业务点身份、时间、质量、最新值覆盖、TTL/过期、设备隔离、多采样率、重启恢复和输出目标停用；不能直接向 Redis 写测试数据并将其作为全链路 PASS。可选其他 Sink 出口仅做单独诊断，不增加第四个验收终点。
 
 <p class="table-caption">表 11-5 Storage 最终落库、查询与恢复验证</p>
 
@@ -2264,7 +2266,7 @@ CTRL-02 至 CTRL-06 及 E2E-02、03、05 由开发者按冻结工况、真实点
 |---|---|
 | `COMMON_PATH` | DG→工业源→Collector→NATS/JetStream→Sink 的真实公共链 PASS |
 | FL-DCEMS | **公共链+Sink→Gateway1→DCEMS**，实际消费、工业读写和启用的控制闭环 PASS |
-| FL-REDIS | **公共链+Sink→Redis**，独立 Redis Client 全量读回 PASS |
+| FL-REDIS | **设备→Collector→Redis**，独立 Redis Client 全量读回 PASS |
 | FL-TD | **公共链+Sink→Kafka→Storage→TDengine**，独立 SQL/Storage 查询、物理数据和可靠确认 PASS |
 | FL-EM-CTRL | **公共链+Redis→EnergyManager→Commander→G2→DG→再次采集**，逐机 P/Q、执行及物理反馈实际 PASS |
 | FL-EM-COEXIST | 正式权限下两路控制通路隔离、无权/旧 Fencing 请求拒绝并有独立证据；未确认并行授权不得同设备双主站 |

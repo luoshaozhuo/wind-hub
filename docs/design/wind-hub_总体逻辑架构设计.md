@@ -383,7 +383,7 @@ CM["Commander"]
 
 | 通路 | 关键路径 | 完成证据 |
 |---|---|---|
-| 实时数据 | 设备/G2 → Collector → NATS → Sink → Redis | 独立读取实际值、源时间与质量 |
+| 实时数据 | 设备/G2 → Collector → Redis | 独立读取实际值、源时间与质量 |
 | DCEMS 数据输入 | 共用采集链 → Sink → G1 → DCEMS | DCEMS 真实工业协议读取 |
 | 可靠历史 | 共用采集链 → JetStream → Sink → Kafka → Storage → TDengine | Storage RPC／SQL 读回持久数据 |
 | DCEMS 控制 | DCEMS → G1 → Commander → G2 或现场设备 | 请求状态、执行结果、设备反馈分别验证 |
@@ -401,6 +401,8 @@ Redis 最新值不能证明连续覆盖。控制归属按同版本控制归档�
 **状态不得混淆：** NATS/Kafka ACK不等于最终持久化；Commander 受理不等于执行成功不等于设备实际功率达到目标；配置提交不等于配置生效。EnergyManager 订阅数据须关联完整设备状态、周期中间量、逐机设定值及 Commander 请求结果。
 
 ## 3.1 连续控制和历史责任
+
+**采集双通道。** Collector 从同一采集帧独立提交 Redis 最新快照和 JetStream 可靠 FIFO。其他实时出口通过即时 Core 主题到 Sink。Redis 写入不依赖 Sink。可靠发送默认每秒启动一轮，缓存默认 15 分钟，配额、发送、确认和故障恢复相互隔离。
 
 **连续控制和历史责任。** EM 维护最新候选，Commander 按授权与设备顺序接纳、派发并产生追溯时标，Core 按互操作约定关联真实协议应答。
 
@@ -475,7 +477,7 @@ Commander 不维护事件流、发件箱和业务历史，DG 不承担控制历�
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
 A["Collector 采集帧"] --> B["Sink 分发"]
- B --> C["Redis 实时输入"]
+ A --> C["Redis 实时输入"]
  B --> D["Kafka 历史"]
  D --> E["Storage"]
  C --> F["EnergyManager"]
@@ -568,7 +570,7 @@ Configuration 不主动管理业务进程，不将 SQLite 直接暴露给业务�
 | EM Runtime DB、Commander DB | EM 保存试验与控制决策，Commander 单独保存请求、执行与幂等事实 | 仅经各自接口对账。失去执行证明时禁止自动重发 |
 | TDengine | Storage 写历史测点与控制过程 | 按原始时标、配置和实际覆盖查询，归档失败单列缺口 |
 | 业务文件卷 | 生成方独占录波、分析及导出文件 | 临时写入、同步、原子改名后登记摘要，缺文件返回证据缺失 |
-| Redis | Sink 写实时区，Web 写自身缓存区 | 分区授权、限量过期。缓存失效重建，实时源失效按控制安全条件退出 |
+| Redis | Collector 写实时区，Web 写自身缓存区 | 分区授权、限量过期。缓存失效重建，实时源失效按控制安全条件退出 |
 
 **物理资源和依赖。** 按实例、逻辑资源、消费者授权三层解析连接。Redis 实例可共享，逻辑库共用内存、淘汰策略和故障域。
 

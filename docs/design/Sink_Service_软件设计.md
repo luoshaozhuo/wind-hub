@@ -210,7 +210,7 @@ pre code {
 - 2. 用例视图
   - 2.1 系统上下文图
   - 2.2 业务场景与完整用例
-    - 2.2.1 SINK-UC-01 将实时样本派发到 Redis/Modbus/Gateway
+    - 2.2.1 SINK-UC-01 将实时样本派发到 Modbus/Gateway
       - 2.2.1.1 SINK-SC-002 启动 Delivery 并建立输出
       - 2.2.1.2 SINK-SC-003 停止 Delivery 并释放共享资源
       - 2.2.1.3 SINK-SC-004 实时样本按策略派发
@@ -319,7 +319,7 @@ pre code {
 - 10. 测试与验收
   - 10.1 测试范围与环境
   - 10.2 用例测试与验收
-    - 10.2.1 SINK-TC-01 将实时样本派发到 Redis/Modbus/Gateway
+    - 10.2.1 SINK-TC-01 将实时样本派发到 Modbus/Gateway
     - 10.2.2 SINK-TC-02 可靠历史交付、确认及故障恢复
     - 10.2.3 SINK-TC-03 配置与 Delivery 生命周期安全管理
     - 10.2.4 SINK-TC-04 获取运行指标并诊断交付故障
@@ -374,7 +374,7 @@ pre code {
 | 触发方式（Trigger） | 消息：实时样本到达；周期：按 Delivery 输出/保底周期；状态：目标恢复后重试未过期最新值 |
 | 输入（Input） | 批量实时样本（Contracts §7.2.1 目标同步 采集帧）、来源规则、逐测点有效期、Delivery 输出策略 |
 | 反馈（Response） | 不逐条应答 Core 消息；通过状态、指标与事件查询派发结果 |
-| 目标方（Destination） | 已绑定的 Redis、Modbus TCP Server 或 Industrial Gateway（Realtime）；Kafka 不属于本实时用例 |
+| 目标方（Destination） | 已绑定的 Modbus TCP Server 或 Industrial Gateway（Realtime）；Kafka 不属于本实时用例 |
 | 业务输出（Output） | 未过期的最新值及原始质量、时间、测点身份 |
 
 #### 1.1.1.2 业务流程
@@ -405,7 +405,7 @@ flowchart TD
 
 #### 1.1.1.3 业务规则
 
-**模块边界：** 从 NATS Core/JetStream 消费 Collector 的实时/可靠 采集帧，按 `task_delivery` 派发到 Gateway1 工业目标、Redis 或 Kafka，并对每个目标执行对应的可靠性与质量规则。
+**模块边界：** 从 NATS Core/JetStream 消费 Collector 的实时/可靠 采集帧，按 `task_delivery` 派发到 Gateway1 工业目标、Kafka，并对每个目标执行对应的可靠性与质量规则。
 
 **业务功能：** 实时 Writer、可靠 Writer、输出映射与数据类型/单位转换、JetStream 确认、Kafka Broker ACK、DLQ、重试/退避/背压、目标可用状态；Gateway 与 Redis 是实时出口，Kafka 是历史可靠出口。
 
@@ -449,7 +449,7 @@ Modbus Server 必须定义明确的质量关联寄存器或映射，否则相关
 
 #### 1.1.1.5 可配置参数
 
-实时 Redis/Modbus/Gateway 目标、设备点组与质量规则来自已生效 Delivery 配置；具体类型、单位、默认值和生效方式取第 8～10 章现有契约，本节不引入未经批准的新参数。
+实时 Modbus/Gateway 目标、设备点组与质量规则来自已生效 Delivery 配置；具体类型、单位、默认值和生效方式取第 8～10 章现有契约，本节不引入未经批准的新参数。
 
 #### 1.1.1.6 异常及处理
 
@@ -1140,6 +1140,8 @@ Configuration 实现公共 `CommonService.ReloadConfig`，但仅用于自身 Boo
 
 ## 2.1 系统上下文图
 
+**采集双通道。** 实时 Redis 交付由 Collector 独占。Sink 仅为其他实时目标订阅 wh.live.batch 下的设备主题，按原采集身份校验。可靠消费保持 wh.hist.batch、JetStream 和 Kafka 确认边界。Redis 设备帧写入、质量合并、会话及撤权测试归 Collector，禁止启动第二个写入者。
+
 **Redis 设备帧。** 整设备投影按冻结定义写入预分配缓冲区。正常路径每段至多 16 台且常规载荷不超过 128 KiB，大帧单独处理。设备级 Lua 仅比较固定头并验证会话、授权、时间、顺序、冲突和 PXAT。异常列从旧帧合并后再原子比较前态头。未决交付隔离，禁止盲重放。订阅激活须等服务端确认，连续消费限定单次占用。保留逐点结果计数。
 
 **窗口调度。** 设备帧正常唤醒只检查变更集合。定时清理仍覆盖全缓存，回拨、未决或部分结算后恢复全量判定。结算前逐帧核验源时间和单调截止。变更集合只记录候选，不能充当交付回执。
@@ -1216,7 +1218,7 @@ P0(["P0 Sink Service"])
 
 | 归并 UC | 完整业务目标 | 来源 UR | 详细 SC |
 |---|---|---|---|
-| `SINK-UC-01` | 将实时样本派发到 Redis/Modbus/Gateway | UR-01、UR-03、UR-06 | `SINK-SC-002`、`SINK-SC-003`、`SINK-SC-004`、`SINK-SC-011` |
+| `SINK-UC-01` | 将实时样本派发到 Modbus/Gateway | UR-01、UR-03、UR-06 | `SINK-SC-002`、`SINK-SC-003`、`SINK-SC-004`、`SINK-SC-011` |
 | `SINK-UC-02` | 可靠历史交付、确认及故障恢复 | UR-02、UR-03 | `SINK-SC-005`、`SINK-SC-010`、`SINK-SC-012` |
 | `SINK-UC-03` | 配置与 Delivery 生命周期安全管理 | UR-03、UR-05、UR-06、UR-07 | `SINK-SC-001`、`SINK-SC-002`、`SINK-SC-003`、`SINK-SC-007`、`SINK-SC-008`、`SINK-SC-009` |
 | `SINK-UC-04` | 获取运行指标并诊断交付故障 | UR-04、UR-06 | `SINK-SC-006`、`SINK-SC-013`、`SINK-SC-014` |
@@ -1242,15 +1244,15 @@ P0(["P0 Sink Service"])
 | `SINK-UR06-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
 | `SINK-UR06-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
 
-### 2.2.1 SINK-UC-01 将实时样本派发到 Redis/Modbus/Gateway
+### 2.2.1 SINK-UC-01 将实时样本派发到 Modbus/Gateway
 
-<p class="table-caption">表 2-4 SINK-UC-01 将实时样本派发到 Redis/Modbus/Gateway</p>
+<p class="table-caption">表 2-4 SINK-UC-01 将实时样本派发到 Modbus/Gateway</p>
 
 | 项目 | 完整业务用例 |
 |---|---|
-| 业务目标 | 将实时样本派发到 Redis/Modbus/Gateway |
+| 业务目标 | 将实时样本派发到 Modbus/Gateway |
 | 关联 UR 与细化 SC | UR-01、UR-03、UR-06；SINK-SC-002/003/004/011 |
-| 前置条件及范围 | 真实 NATS Core、Redis、Modbus Server、Gateway、合法 Delivery 和权限 |
+| 前置条件及范围 | 真实 NATS Core、Modbus Server、Gateway、合法 Delivery 和权限 |
 | 主要业务流程 | 读取 采集帧→校验质量/TTL→映射设备点位→按目标派发→独立协议读回 |
 | 关键边界、异常与恢复 | 无效点、过期、目标拥塞、租约冲突、部分失败和 UNKNOWN；不得伪造成功或越权写入 |
 | 验收设计与证据 | §10.2.1；记录真实数据、状态、确认、副作用及故障前后证据 |
@@ -1787,7 +1789,7 @@ SINK-SC-012 仅查询死信与积压证据，不授权重投；SINK-SC-013 仅�
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
 | 冷启动 | `SERVICE_ID`、`CONFIGURATION_ENDPOINT`；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 从 NATS Core/JetStream 消费 Collector 的实时/可靠 采集帧，按 `task_delivery` 派发到 Gateway1 工业目标、Redis 或 Kafka，并对每个目标执行对应的可靠性与质量规则。 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 从 NATS Core/JetStream 消费 Collector 的实时/可靠 采集帧，按 `task_delivery` 派发到 Gateway1 工业目标、Kafka，并对每个目标执行对应的可靠性与质量规则。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
@@ -1894,7 +1896,7 @@ P4(["P4 SinkAdapterManager"])
 | P1 DeliveryControl | F03/F04、子进程 IPC 回执 | 活动 DTO/Hash、运行命令与管理证据 | Main 进程配置与运行态协调 | 最后成功配置、Delivery 运行期意图、Worker 监督 | Start/Stop 不直接修改 Configuration 持久配置 |
 | P2 RealtimeDelivery | NATS Core、有效配置 | 最新值及质量时标、Adapter 批次 | 实时过滤、过期与有界输出调度 | 最新值缓存与待发送状态 | 不执行 JetStream Reliable ACK |
 | P3 ReliableDelivery | JetStream、适配器结果、DLQ 回执 | ACK/NAK/DLQ 及可靠批次 | 消费确认、顺序及失败恢复 | 源确认状态、内存队列、退出快照 | 不能将 Kafka ACK 冒充 TDengine 持久化 |
-| P4 SinkAdapterManager | 实时/可靠批、协议请求和写确认 | Redis/Modbus/G1/Kafka 数据与结果 | 目标协议 Adapter 与映射 | 各 Worker 独立客户端/Server 和未完成 I/O | 各目标确认语义分离，禁止隐式控制写入 |
+| P4 SinkAdapterManager | 实时/可靠批、协议请求和写确认 | Modbus/G1/Kafka 数据与结果 | 目标协议 Adapter 与映射 | 各 Worker 独立客户端/Server 和未完成 I/O | 各目标确认语义分离，禁止隐式控制写入 |
 | P5 Observability | P1～P4 的真实状态及证据 | Common/专用查询、指标和 Watch | 有界状态聚合、事件与诊断 | 运行指标及事件快照 | 只读诊断不得触发派发或重试 |
 
 <p class="table-caption">表 3-2 Level 0 至 Level 1 的 F 数据流平衡</p>
@@ -1933,7 +1935,7 @@ flowchart TB
  J["JetStream"] --> RL
  RT --> AT["各自进程内的 Sink Adapter"]
  RL --> AT
- AT --> S["外部 Redis/Modbus/Gateway/Kafka 目标"]
+ AT --> S["外部 Modbus/Gateway/Kafka 目标"]
 ```
 
 <p class="figure-caption">图 3-4 Sink Service 逻辑组件结构</p>
@@ -2560,7 +2562,7 @@ Realtime Delivery 的启动、停止、上游注册及 I/O 收敛由 Application
 | `application/output_pool.py` | 物理目标额度、连接引用及 I/O 所有权 | 取消、动态最小限额、并发安全 |
 | `application/worker_coordinator.py` | Worker 收敛、Watchdog、指标调度 | 启停、重启、观测窗口及故障 |
 | `infrastructure/runtime_config.py`、`config_schema.py` | 类型化 DTO 与技术参数装配 | Configuration gRPC、NATS、访问授权及指标准入；禁止业务 YAML |
-| `infrastructure/adapters/` | 实际传输及网络 I/O | NATS、JetStream、Redis、Modbus、Gateway、Kafka |
+| `infrastructure/adapters/` | 实际传输及网络 I/O | NATS、JetStream、Modbus、Gateway、Kafka |
 | `infrastructure/adapters/inbound/` | JetStream Durable、ACK/NAK 与重投责任证据 | 崩溃恢复依赖真实 Broker 持久化状态，不建立第二份业务配置库 |
 
 ## 5.3 静态依赖方向与端口实现
@@ -2586,7 +2588,7 @@ flowchart LR
 
 Core 提供共享领域原语与工业协议 Client 能力，不提供本模块业务 YAML 读写；Configuration Service 通过正式强类型运行 DTO 负责统一配置装配，Contracts 负责传输消息类型；
 
-不得将 Core 的模板类别集合误认为已经包含 `sinks`。Sink Service 不在 Domain 引用 NATS、Protobuf、Redis 或 Kafka。
+不得将 Core 的模板类别集合误认为已经包含 `sinks`。Sink Service 不在 Domain 引用 NATS、Protobuf、Kafka。
 
 专用接口变更须同步核查 Web Server、CLI、配置装配、测试与生成物；禁止生产环境同时保留两套冲突语义。业务异常向 Adapter 错误、交付状态和 gRPC Status 三个边界分别映射，避免偷换结果。
 
@@ -2595,7 +2597,7 @@ Core 提供共享领域原语与工业协议 Client 能力，不提供本模块�
 | 执行资源及所有者 | 应用/基础设施责任 | 对应完整 TC | 严禁跨越的边界 |
 |---|---|---|---|
 | Main OS 进程 | DeliveryControl、ConfigSnapshotManager、Common/Sink gRPC Adapter | SINK-TC-03、SINK-TC-04 | 不消费样本、不直接写 Redis/Kafka/Gateway |
-| Realtime OS 进程 | RealtimeDelivery、最新值缓存、Redis/Modbus/Gateway Adapter | SINK-TC-01 | 不确认 Reliable 消息、不篡改源时间及质量 |
+| Realtime OS 进程 | RealtimeDelivery、最新值缓存、Modbus/Gateway Adapter | SINK-TC-01 | 不确认 Reliable 消息、不篡改源时间及质量 |
 | Reliable OS 进程 | ReliableDelivery、JetStream Consumer、Kafka Adapter、DLQ | SINK-TC-02 | 源处置独立确认，不把目标未知记为落库 |
 | Main 与 Worker IPC | 代际命令、配置及运行证据 | SINK-TC-03 | 不复活 STOP 任务、旧配置代不覆盖新状态 |
 | Observability | 有界事件/指标/Watch 订阅 | SINK-TC-04 | 只读检查不触发真实派发写入 |
@@ -2685,11 +2687,11 @@ Gateway Client 的租约、映射和 `UpdateVariables` 按 Gateway 专属契约�
 
 **Watch 只读订阅：**Sink 至少支持 Common 公共契约 `service.status`；强类型首帧为 `GetServiceStatusResponse`，仅在真实状态变化时推送。
 
-流缓冲与发送超时必须有界，溢出报告 Gap；无效 Topic/Filter、权限撤销和断流立即回收资源；订阅不得隐式确认消息、改变 Delivery 运行意图或触发 Redis/Modbus/Kafka 新写入。
+流缓冲与发送超时必须有界，溢出报告 Gap；无效 Topic/Filter、权限撤销和断流立即回收资源；订阅不得隐式确认消息、改变 Delivery 运行意图或触发 Modbus/Kafka 新写入。
 
 公共 RPC 采用 Common 统一字段与错误契约；运行配置以 Configuration 类型化 DTO 为准；专用 RPC 使用 `sink_service.proto` 与本章字段规则。
 
-Sink 实现 Common 九项公共 RPC；其专用 Delivery 管理 RPC 及 Redis、Modbus、Gateway、Kafka 数据映射由本章定义。
+Sink 实现 Common 九项公共 RPC；其专用 Delivery 管理 RPC 及 Modbus、Gateway、Kafka 数据映射由本章定义。
 
 提供给 EnergyManager 的 Redis 设备状态必须保留设备身份、质量、源时标及配置映射；过期和异常值不得伪装为零值。消息 ACK、工业协议确认与最终 TDengine 持久化具有不同完成语义。
 
@@ -2704,7 +2706,7 @@ Sink 实现 Common 九项公共 RPC；其专用 Delivery 管理 RPC 及 Redis、
 | CommonService | gRPC Server | 九项，包含只读 Watch Streaming | 公共字段、错误/状态、GetConfig/Reload 语义由 Common 公共契约 固定 |
 | SinkService | gRPC Server | ListDeliveries、GetDelivery、StartDelivery、StopDelivery 四项 Unary | Task 运行控制不修改持久 Configuration |
 | ConfigurationService | gRPC Client | GetServiceRuntimeConfig | 返回同一事务的 SinkRuntimeConfig、全局 `config_hash` |
-| Realtime Redis/Modbus/G1 | Client/Server/Client | 最新值与质量时标、Modbus Server、G1 Lease/UpdateVariables | 仅派发数据，不进行现场设备控制 |
+| Realtime Modbus/G1 | Client/Server/Client | 最新值与质量时标、Modbus Server、G1 Lease/UpdateVariables | 仅派发数据，不进行现场设备控制 |
 | Reliable Kafka/JetStream DLQ | Producer/Consumer | 设备级记录、可靠 ACK/失败恢复 | Kafka 确认与 TDengine 持久化彼此独立 |
 
 ## 7.2 专用接口契约
@@ -2769,7 +2771,7 @@ service SinkService {
 | 对外/对内契约 | 数据来源和类型 | 成功完成口径 | 错误、副作用和权限 |
 |---|---|---|---|
 | `ListDeliveries/GetDelivery` | Delivery ID、筛选、分页 | 实际期望/运行状态分别返回 | 查询未授权与对象缺失显式报告，不产生派发副作用 |
-| `StartDelivery/StopDelivery` | 当前已生效配置、任务标识 | 在活动配置允许范围内控制实际运行态，不改持久业务配置 | 受理不等于目标 Redis/Modbus/Kafka 已收到数据 |
+| `StartDelivery/StopDelivery` | 当前已生效配置、任务标识 | 在活动配置允许范围内控制实际运行态，不改持久业务配置 | 受理不等于目标 Modbus/Kafka 已收到数据 |
 | NATS `采集帧` | 设备 ID、点表、样本时间、质量与 TTL | 传输/JetStream 确认属于源消息边界 | 不能将 ACK 解释成 Storage/TDEngine 的最终写入 |
 | Redis 输出 | 当前有效业务点与时间质量 | 独立 Redis 客户端可读回最新值 | 过期、缺测与坏质量不能伪装为 0 或有效 |
 | Modbus 输出 | 正式寄存器映射与原生写入结果 | 对应协议确认与读回条件 | Server/Client 角色依真实配置，不把 ACK 当设备控制完成 |
@@ -2781,7 +2783,7 @@ service SinkService {
 
 本表逐字段约束第 7.2 节的 SinkService 目标 Proto；公共 `OperationRequest`/`OperationResult`/`ObjectId`/`AddressField` 的字段号和类型只引用正式 Common。
 
-受理、运行态与底层 Redis/Modbus/G1/Kafka 交付确认须分别判定。Proto3 无 optional 的标量不能凭默认值判断调用方是否显式赋值。
+受理、运行态与底层 Modbus/G1/Kafka 交付确认须分别判定。Proto3 无 optional 的标量不能凭默认值判断调用方是否显式赋值。
 
 <p class="table-caption">表 7-6 SinkService 字段、单位、合法域和错误副作用（15 项）</p>
 
@@ -2854,7 +2856,7 @@ service SinkService {
 
 `Watch` 至少支持单 Topic `service.status`，首帧为强类型 `GetServiceStatusResponse`，变更推送具有从 1 递增的流序号，有界缓冲、Gap、取消与权限撤销处理；
 
-订阅不触发采集、Delivery 启停或任何目标写入。`Diagnose` 严格限时只读、分阶段证据，不能通过探测写入 Redis/Modbus/Gateway/Kafka 来声称只读诊断。
+订阅不触发采集、Delivery 启停或任何目标写入。`Diagnose` 严格限时只读、分阶段证据，不能通过探测写入 Modbus/Gateway/Kafka 来声称只读诊断。
 
 ## 7.4 关键接口时序
 
@@ -3004,7 +3006,7 @@ flowchart TD
 
 <p class="figure-caption">图 8-2 批量输入可信边界</p>
 
-Collector 的一次采样周期、原生回调或主动上送分别形成一次源事件，不跨事件合并。Sink 在来源批次通过 Contracts 严格解码后，将 `SampleItem` 投影为私有 `DeliveryPoint` 供 Redis、Modbus 和 Gateway 实时输出；
+Collector 的一次采样周期、原生回调或主动上送分别形成一次源事件，不跨事件合并。Sink 在来源批次通过 Contracts 严格解码后，将 `SampleItem` 投影为私有 `DeliveryPoint` 供 Modbus 和 Gateway 实时输出；
 
 该对象不提供 NATS 解码或发布入口。Reliable Kafka 热路径直接使用 `采集帧 + SampleItem`，避免逐点重复创建校验模型。
 
@@ -3148,7 +3150,7 @@ flowchart TD
 
 退避间隔从 `retry_base_ms` 起逐次倍增，到 `retry_max_ms` 后封顶。达到年龄或容量上限终止该记录重试，连接健康探测可继续。实时任务与历史接收使用各自的事件循环，不增加进程。
 
-回放在途不得借用新数据保留配额。上游重连仍按原 Durable 顺序拉取，已有积压按源时间标为历史，不向 Redis、G1、控制或在线状态回灌。若源拉取能力不足以追上当前时刻，报告源滞后并降级，不得跳位或宣称已恢复。
+回放在途不得借用新数据保留配额。上游重连仍按原 Durable 顺序拉取，已有积压按源时间标为历史，不向 G1、控制或在线状态回灌。若源拉取能力不足以追上当前时刻，报告源滞后并降级，不得跳位或宣称已恢复。
 
 ### 8.9.2 DLQ 容量与外部重放
 
@@ -3205,7 +3207,7 @@ Realtime Delivery 经 `RuntimeDeliveryTask.delivery_parameters` 投影出的正�
 | Industrial Gateway | gRPC Client | 支持 | 不支持 | `ClaimTargets` 有效租约下 `UpdateVariables` 的逐项成功结果，不代表协议 Client 已读取 | 按 Gateway 分组、租约生命周期受控、失败/未知逐项归属；数据注入不得触发 Commander |
 | Kafka | Producer | 不支持 | 支持 | 所需 ACK 策略下 Broker 确认；不代表 Consumer 处理成功 | `enable_idempotence=true`、`acks=all`；同设备稳定 Key；跨系统重复按业务策略处理 |
 
-支持的目标为四类；TDengine、其他 gRPC 目标、MQTT 与 IEC 104 不在支持范围内。目标类型与通道在Configuration RuntimeConfig 装配及显式 Reload 阶段严格校验，禁止 Kafka→Realtime、Redis/Modbus/Gateway→Reliable。
+支持的目标为四类；TDengine、其他 gRPC 目标、MQTT 与 IEC 104 不在支持范围内。目标类型与通道在Configuration RuntimeConfig 装配及显式 Reload 阶段严格校验，禁止 Kafka→Realtime、Modbus/Gateway→Reliable。
 
 Adapter 返回 `CONFIRMED/FAILED/UNCERTAIN` 与底层 I/O 收敛状态，不能把超时当成明确失败。
 
@@ -3219,13 +3221,13 @@ Sink 只在 BUSINESS 等级完成本章规定的比例、偏移与标准单位�
 
 **输出批次契约**：上游 NATS 使用同步设备级 采集帧。Reliable Kafka 保留源设备采样事件边界，一设备/时刻/等级一条完整 Record，禁止按点数或字节拆分同一历史行；
 
-缺省未采集点填 NULL/0。Realtime Redis/Modbus/Gateway 仍按各自 Delivery 最新值、TTL、地址映射及确认规则组织调度批，不能将实时合并缓存冒充历史完整采样事件。
+缺省未采集点填 NULL/0。Realtime Modbus/Gateway 仍按各自 Delivery 最新值、TTL、地址映射及确认规则组织调度批，不能将实时合并缓存冒充历史完整采样事件。
 
 所有目标记录真实 I/O 和确认次数，Kafka 见 本章 §8.10.1.6 的 Kafka 有序记录 契约。
 
 **重复策略**：Kafka Reliable 按 `inst_sink_ext_kafka.business_duplicate_policy` 验证；
 
-`require_dedup` 必须提供可核验的去重方，`allow_at_least_once` 明确不承诺去重。Redis、Modbus TCP Server 与 Gateway 正式目标配置均须 `reliable: false`，Kafka 模板须 `realtime: false`；
+`require_dedup` 必须提供可核验的去重方，`allow_at_least_once` 明确不承诺去重。Modbus TCP Server 与 Gateway 正式目标配置均须 `reliable: false`，Kafka 模板须 `realtime: false`；
 
 违反通道矩阵的候选配置直接拒绝。Modbus 业务成功边界只到内存镜像。
 
@@ -3543,7 +3545,7 @@ Configuration SQLite 是业务配置的唯一持久权威。Sink 由 `serv_sink`
 |---|---|---|
 | `serv_sink` | 服务使能、运行策略及 Broker 引用 | 与 Farm 一致，加载时校验 |
 | `task_delivery` | Delivery、源组/目标组、模式及等级 | 任务使能仅表示期望状态 |
-| `inst_sink` 与扩展表 | Redis、Modbus、Kafka、Gateway 出口 | 目标类型与唯一扩展行匹配 |
+| `inst_sink` 与扩展表 | Modbus、Kafka、Gateway 出口 | 目标类型与唯一扩展行匹配 |
 | PointTable 与业务映射 | RAW/PROTOCOL/BUSINESS 解释 | 业务点与协议点身份可信，历史版不可被当前版覆盖 |
 
 Sink 启动通过 `GetServiceRuntimeConfig` 在一个 SQLite 一致性快照内获取完整运行依赖，验证 全局 `config_hash`、引用和出口契约。
@@ -3621,16 +3623,16 @@ Configuration/CLI 联合部署与跨独立配置域/跨主机治理按各自设�
 
 ## 10.2 用例测试与验收
 
-### 10.2.1 SINK-TC-01 将实时样本派发到 Redis/Modbus/Gateway
+### 10.2.1 SINK-TC-01 将实时样本派发到 Modbus/Gateway
 
 <p class="table-caption">表 10-1 SINK-UC-01 完整用例测试与验收</p>
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **SINK-UC-01：将实时样本派发到 Redis/Modbus/Gateway**；UR-01、UR-03、UR-06 |
+| 用例及关联需求 | **SINK-UC-01：将实时样本派发到 Modbus/Gateway**；UR-01、UR-03、UR-06 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 |
 | 前置条件 | 正式 Service/Task/Delivery/Target/PointTable 引用完整，记录全局 `config_hash`、真实 Broker/Adapter 状态及权限 |
-| 工况与输入 | 真实 NATS Core 样本→Sink Realtime→Redis/Modbus Server/Gateway 三条出口；Kafka 为 Reliable，不应列入 Realtime。多设备映射、空值、过期、质量、同一变量竞争、链路重连及拥塞；§1/§2 全部相关异常分支及恢复条件必须纳入 |
+| 工况与输入 | 真实 NATS Core 样本→Sink Realtime→Modbus Server/Gateway 三条出口；Kafka 为 Reliable，不应列入 Realtime。多设备映射、空值、过期、质量、同一变量竞争、链路重连及拥塞；§1/§2 全部相关异常分支及恢复条件必须纳入 |
 | 执行与观测 | 分别由独立 Redis 客户端、Modbus 主站及 Gateway Get/ReadVariables 读取真实目标状态；记录每条映射、时标、质量及写入确认 |
 | 验收判据 | 严格按 Delivery 配置目标派发，坏质量或过期不伪造有效值，未知确认不重试旧值覆盖新值；Gateway 目标须先持有有效 ClaimTargets lease，UpdateVariables 不转发 Commander；任何拒绝、UNKNOWN、局部成功须保持准确状态且无非授权副作用 |
 | 证据与结果 | 真实请求/响应、Broker 消息与 Ack、目标值或持久记录、进程日志/指标、Hash、源码 SHA、故障注入时标；**`NOT_RUN`** |
@@ -3673,7 +3675,7 @@ Configuration/CLI 联合部署与跨独立配置域/跨主机治理按各自设�
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 |
 | 前置条件 | 正式 Service/Task/Delivery/Target/PointTable 引用完整，记录全局 `config_hash`、真实 Broker/Adapter 状态及权限 |
 | 工况与输入 | Common 九项含 Watch，SinkService 四项；空样本、无 P99 分母、部分成功、链路不可用、诊断超时、慢客户端 Gap、权限撤销、非法 Topic；§1/§2 全部相关异常分支及恢复条件必须纳入 |
-| 执行与观测 | 独立客户端逐 RPC 调用与 Watch 订阅，按真实 NATS 消费、Redis/Modbus/Kafka 目标观察分子分母、延迟窗口及诊断分段证据 |
+| 执行与观测 | 独立客户端逐 RPC 调用与 Watch 订阅，按真实 NATS 消费、Modbus/Kafka 目标观察分子分母、延迟窗口及诊断分段证据 |
 | 验收判据 | 无数据不造 0，Broker ACK 与目标最终消费分层；Watch 有初始状态、状态变化、Gap/取消和强类型；诊断不得触发业务写入；任何拒绝、UNKNOWN、局部成功须保持准确状态且无非授权副作用 |
 | 证据与结果 | 真实请求/响应、Broker 消息与 Ack、目标值或持久记录、进程日志/指标、Hash、源码 SHA、故障注入时标；**`NOT_RUN`** |
 
@@ -3709,7 +3711,7 @@ Realtime 的合法覆盖须独立统计，不得以 dropped 或 offered 冒充 d
 
 **资源与适配器：** 三进程分别使用独立事件循环，Main 不参与采样解码与目标批写；Realtime、Reliable 必须同容器同时满载。
 
-所有目标协议需逐一标明原生批量能力、拆批上限与真实确认边界；Redis、Modbus、Gateway、Kafka 的全协议表现分别测试，不得由某一协议推断其他协议的吞吐能力。未实测时指标仅为待验收设计目标。
+所有目标协议需逐一标明原生批量能力、拆批上限与真实确认边界；Modbus、Gateway、Kafka 的全协议表现分别测试，不得由某一协议推断其他协议的吞吐能力。未实测时指标仅为待验收设计目标。
 
 #### 10.3.1.1 参考负载成立条件
 
@@ -3733,7 +3735,7 @@ Realtime 的合法覆盖须独立统计，不得以 dropped 或 offered 冒充 d
 
 | 工况 | 对应 TC | 真正触发/输入和故障注入 | 可观察的通过判据 |
 |---|---|---|---|
-| RE-01 实时 TTL 与覆盖 | SINK-TC-01 | NATS Core、过期包、重复采样 ID、变更和 periodic 策略 | Redis/Modbus/G1 有效源时间、质量和最新值正确；过期值不复活，不以覆盖掩盖错误 |
+| RE-01 实时 TTL 与覆盖 | SINK-TC-01 | NATS Core、过期包、重复采样 ID、变更和 periodic 策略 | Modbus/G1 有效源时间、质量和最新值正确；过期值不复活，不以覆盖掩盖错误 |
 | RE-02 三出口真实协议 | SINK-TC-01 | Redis Client，Sink Modbus TCP Server + 独立 Modbus Client，G1 Lease/UpdateVariables | 各端点真实读取成功；Server/Client 分离，部分成功/租约失效/UNKNOWN 明确可见 |
 | RE-03 Kafka 设备记录格式 | SINK-TC-02 | 500 点完整设备批、RAW/PROTOCOL/BUSINESS、空/坏质量、Unicode、uint64、非法值 | 一设备同步采样一 Record，类型/时间/质量/设备配置身份准确；不静默丢点或虚构 RAW |
 | RE-04 Kafka Builder/Producer 归属 | SINK-TC-02 | Builder 拆包但不拆 Record、部分 Future 成功、提交异常、Metadata 超时、分区变更 | 逐条关联真实目标结果，源确认独立 |
@@ -3761,7 +3763,7 @@ Realtime 的合法覆盖须独立统计，不得以 dropped 或 offered 冒充 d
 
 | UR | 正式 UC | 正式 TC | 关键异常/恢复工况 |
 |---|---|---|---|
-| UR-01 | SINK-UC-01 | SINK-TC-01 | SINK-UR01-E01/E02，Redis/Modbus/G1 实时有效值读回与 UNKNOWN |
+| UR-01 | SINK-UC-01 | SINK-TC-01 | SINK-UR01-E01/E02，Modbus/G1 实时有效值读回与 UNKNOWN |
 | UR-02 | SINK-UC-02 | SINK-TC-02 | SINK-UR02-E01/E02，Kafka ACK、JetStream ACK/NAK、DLQ、重投恢复 |
 | UR-03 | SINK-UC-01/02/03 | SINK-TC-01/02/03 | SINK-UR03-E01/E02，Delivery 管理互斥及共享资源 |
 | UR-04 | SINK-UC-04 | SINK-TC-04 | SINK-UR04-E01/E02，窗口统计、P99、无样本与容量 |

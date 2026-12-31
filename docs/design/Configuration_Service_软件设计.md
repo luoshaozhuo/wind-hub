@@ -700,6 +700,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+**采集双通道。** 按采集任务向 Collector 下发有效 Redis 冻结分发、目标、凭据引用及有效期，按设备顺序编译。每个来源给出唯一可靠流和其他实时出口标志。Sink 执行计划排除 Redis。跨来源、重复授权、无效期限和不一致目标一律拒绝。可靠缓存以分钟配置，批次启动以正整数秒配置。传输限额变化需重启。
+
 **Redis 设备帧。** 冻结分发定义登记风场、采集器、采集任务、设备、点表身份、数据等级、点序、源序号、业务点、单位和类型。以 delivery_id 选取任务，设备定位已编译方案。改变解释规则必须更换任务身份。新代完整校验后发布，冲突阻止切换。
 
 **定义供给。** 配置事务从 delivery_catalog 按当前实例的读取授权选择定义，通过 ServiceRuntimeConfigResponse.redis_layouts（字段 19，重复 FrozenDelivery）下发。Web Server 从已核验同版业务快照读取相同定义。校验分发身份与来源、编译后绑定读取计划。持有旧计划的读取须按原布局完成。变更布局必须使用新任务身份，禁止以旧载荷回退。
@@ -3971,6 +3973,16 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "max_samples_per_batch" INTEGER NOT NULL CHECK(max_samples_per_batch>0),
 "max_batch_bytes" INTEGER NOT NULL CHECK(max_batch_bytes>0),
 "queue_capacity" INTEGER NOT NULL CHECK(queue_capacity>0),
+"reliable_period_s" INTEGER NOT NULL DEFAULT 1 CHECK(reliable_period_s>0),
+"reliable_buffer_minutes" INTEGER NOT NULL DEFAULT 15 CHECK(reliable_buffer_minutes>0),
+"max_inflight_messages" INTEGER NOT NULL DEFAULT 512 CHECK(max_inflight_messages>0),
+"max_inflight_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(max_inflight_bytes>0),
+"puback_timeout_s" INTEGER NOT NULL DEFAULT 2 CHECK(puback_timeout_s>0),
+"send_slice_frames" INTEGER NOT NULL DEFAULT 32 CHECK(send_slice_frames>0),
+"ack_slice_count" INTEGER NOT NULL DEFAULT 64 CHECK(ack_slice_count>0),
+"slice_us" INTEGER NOT NULL DEFAULT 1000 CHECK(slice_us>0),
+"redis_inflight_requests" INTEGER NOT NULL DEFAULT 32 CHECK(redis_inflight_requests>0),
+"redis_inflight_bytes" INTEGER NOT NULL DEFAULT 8388608 CHECK(redis_inflight_bytes>0),
 "enqueue_timeout_s" REAL NOT NULL CHECK(enqueue_timeout_s>0),
 "shutdown_timeout_s" REAL NOT NULL CHECK(shutdown_timeout_s>0),
 "connect_timeout_s" REAL NOT NULL CHECK(connect_timeout_s>0),
