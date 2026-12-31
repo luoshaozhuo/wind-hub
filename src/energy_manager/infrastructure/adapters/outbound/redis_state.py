@@ -1,17 +1,17 @@
 """Read only the exact Sink Redis keys supplied by Configuration point bindings.
 
-Sink stores one JSON object per key, including original sample_time and quality.
+Sink stores device frames with individual sample times and quality.
 No wildcard discovery, generated keys or implicit point mapping is permitted.
 """
 
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from contracts.redis_frame import PointView
 from core.infrastructure.redis_reader import RedisReader, RedisStateError
 from energy_manager.domain.value_objects.device import Sample
 from energy_manager.infrastructure.business_units import business_number, control_unit
@@ -58,7 +58,7 @@ class RedisPoint:
     origin: str | None = field(init=False)
     target_unit: str = field(init=False)
 
-    def business_value(self, payload: dict[str, Any]) -> float | bool | str:
+    def business_value(self, payload: dict[str, Any] | PointView) -> float | bool | str:
         """拒绝旧协议值、业务点错配和跨物理量输入。"""
         identity = payload.get("business_point_id")
         unit = payload.get("unit")
@@ -126,15 +126,15 @@ class RedisStateReader(RedisReader):
                 b.device_id for b in bindings if b.device_id and b.role == "comm_state_rep"
             )
         keys = self._keys
-        blobs = await self.mget(keys)
+        blobs = await self.read_points(keys)
         self.nil_count = blobs.count(None)
         result: dict[tuple[str, str], Sample] = {}
         for binding, blob in zip(bindings, blobs, strict=True):
             if blob is None:
                 continue
             try:
-                payload: Any = json.loads(blob)
-                if not isinstance(payload, dict):
+                payload: Any = blob
+                if not isinstance(payload, (dict, PointView)):
                     raise TypeError("Redis sample must be object")
                 if (
                     payload.get("wind_farm_id") != binding.farm_id
@@ -147,14 +147,18 @@ class RedisStateReader(RedisReader):
                 if quality != "GOOD" or payload["value"] is None:
                     continue
                 raw = binding.business_value(payload)
-                original = datetime.fromisoformat(
-                    str(payload["sample_time"]).replace("Z", "+00:00")
-                )
-                if original.tzinfo is None:
-                    raise RedisStateError("source timestamp must be timezone-aware")
+                if isinstance(payload, PointView):
+                    source_timestamp = payload.at / 1000000
+                else:
+                    original = datetime.fromisoformat(
+                        str(payload["sample_time"]).replace("Z", "+00:00")
+                    )
+                    if original.tzinfo is None:
+                        raise RedisStateError("source timestamp must be timezone-aware")
+                    source_timestamp = original.timestamp()
                 result[(binding.device_id, binding.role)] = Sample(
                     value=raw,
-                    source_timestamp=original.timestamp(),
+                    source_timestamp=source_timestamp,
                     quality=quality,
                     valid_for_s=min(binding.valid_for_s, 0.5),
                     sample_id=str(payload.get("sample_id") or ""),

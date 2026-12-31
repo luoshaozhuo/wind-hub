@@ -792,6 +792,9 @@ async def test_dead_delivery_reports_failed_and_never_appears_active() -> None:
             field("db_index", 0),
         ]
     )
+    for table in source.config.sink.point_tables:
+        for point in table.points:
+            point.raw_dtype = point.dtype = "float64"
     runtime = CurrentSinkRealtime(source)
     engine = runtime._engines["delivery-0"]
 

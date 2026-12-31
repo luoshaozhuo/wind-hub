@@ -2,7 +2,8 @@
 
 import pytest
 
-from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateError
+from core.infrastructure.redis_reader import RedisStateError
+from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint
 from energy_manager.infrastructure.business_units import business_number
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
@@ -70,7 +71,7 @@ def test_remote_control_requires_explicit_boolean_binding() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source_time", [None, "2026-12-01T00:00:00Z"])
 async def test_optional_source_time_and_required_binding(source_time: str | None) -> None:
-    import json
+    from typing import Any
 
     from energy_manager.infrastructure.adapters.outbound.redis_state import RedisStateReader
 
@@ -91,9 +92,9 @@ async def test_optional_source_time_and_required_binding(source_time: str | None
     }
 
     class Reader(RedisStateReader):
-        async def mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
+        async def read_points(self, keys: tuple[str, ...]) -> list[dict[str, Any] | None]:
             assert keys == (point.redis_key,)
-            return [json.dumps(row).encode()]
+            return [row.copy()]
 
     reader = Reader("127.0.0.1:6379", timeout_s=1)
     row["source_time"] = source_time

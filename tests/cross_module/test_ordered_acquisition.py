@@ -1,5 +1,6 @@
 """配置副本、真实 NATS 双消费、Kafka 编解码和 Storage 绑定。"""
 
+import asyncio
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -171,8 +172,17 @@ async def test_single_publish_dual_consumers(
         stored = await js.get_msg(stream, seq=1)
         assert stored.data == msg.data
         assert b"sample_id" not in msg.data and layout.names[0].encode() not in msg.data
-        await live._ingress._on_message(msg)
-        await live._ingress._on_message(msg)
+        from sink_service.infrastructure.adapters.inbound.nats_consumer import Inbox
+
+        inbox = Inbox(live._ingress, 2, 2097152)
+        try:
+            await inbox.receive(msg)
+            await inbox.receive(msg)
+            async with asyncio.timeout(2):
+                while inbox.queue:
+                    await asyncio.sleep(0)
+        finally:
+            await inbox.close()
         assert live._ingress.received_batches_total == 1
         batch = frame.decode(
             route, msg.data, layout, mode="reliable", max_samples=500, max_bytes=1048576

@@ -409,5 +409,45 @@ class ConfigurationReader:
                 lambda table, branch: _assemble(db, service_type, service_id, table, branch),
             )
             response.policies.extend(runtime_policies(db, response))
+            if service_type in (
+                pb.SERVICE_ENERGY_MANAGER,
+                pb.SERVICE_ENERGY_EVALUATOR,
+                pb.SERVICE_COMMANDER,
+            ):
+                from configuration_service.infrastructure.persistence.delivery_catalog import (
+                    catalog,
+                )
+
+                policies = {p.id: p for p in response.policies}
+                grants = {
+                    p.binding_spec.resource_id
+                    for p in response.policies
+                    if p.enabled
+                    and p.HasField("binding_spec")
+                    and p.binding_spec.consumer == service_id
+                    and p.binding_spec.access == "read"
+                }
+                resources = [
+                    policies[k]
+                    for k in sorted(grants)
+                    if k in policies
+                    and policies[k].enabled
+                    and policies[k].resource_spec.kind == "redis"
+                ]
+                if resources:
+                    available = catalog(db)
+                    sent: set[str] = set()
+                    for policy in resources:
+                        spec = policy.resource_spec
+                        item = available.get(spec.delivery_id)
+                        if (
+                            item is None
+                            or item.farm_id != policy.farm_id
+                            or item.sink_id != spec.sink_id
+                        ):
+                            raise ValueError("分发定义与读取授权不符")
+                        if item.delivery_id not in sent:
+                            response.redis_layouts.add().CopyFrom(item)
+                            sent.add(item.delivery_id)
             db.commit()
             return response

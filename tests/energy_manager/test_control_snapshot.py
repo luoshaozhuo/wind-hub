@@ -1,6 +1,5 @@
 """控制槽快照、测点缺失和重复反馈的定向回归。"""
 
-import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -74,25 +73,23 @@ async def test_unavailable_point_does_not_drop_other_devices(quality: str) -> No
     reader = RedisStateReader("localhost:6379", timeout_s=1)
     bindings = tuple(RedisPoint("f", d, "p_meas", f"f:{d}:p", 1, "kW") for d in ("a", "b"))
 
-    def item(device: str, status: str, value: float | None) -> bytes:
-        return json.dumps(
-            {
-                "wind_farm_id": "f",
-                "device_id": device,
-                "point_id": "p",
-                "unit": "kW",
-                "business_point_id": "power",
-                "data_level": "business",
-                "value": value,
-                "quality": status,
-                "sample_time": "2026-12-29T00:00:00Z",
-            }
-        ).encode()
+    def item(device: str, status: str, value: float | None) -> dict[str, object]:
+        return {
+            "wind_farm_id": "f",
+            "device_id": device,
+            "point_id": "p",
+            "unit": "kW",
+            "business_point_id": "power",
+            "data_level": "business",
+            "value": value,
+            "quality": status,
+            "sample_time": "2026-12-29T00:00:00Z",
+        }
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
             reader,
-            "mget",
+            "read_points",
             AsyncMock(
                 return_value=[
                     item("a", "good", 12.0),

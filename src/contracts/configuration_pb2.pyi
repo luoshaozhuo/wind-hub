@@ -842,6 +842,7 @@ Global___BindingSpec: _TypeAlias = BindingSpec  # noqa: Y015
 class ServiceRuntimeConfigResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
+    REDIS_LAYOUTS_FIELD_NUMBER: _builtins.int
     POLICIES_FIELD_NUMBER: _builtins.int
     CONFIG_HASH_FIELD_NUMBER: _builtins.int
     SERVICE_TYPE_FIELD_NUMBER: _builtins.int
@@ -857,6 +858,8 @@ class ServiceRuntimeConfigResponse(_message.Message):
     config_hash: _builtins.str
     service_type: Global___ServiceType.ValueType
     service_id: _builtins.str
+    @_builtins.property
+    def redis_layouts(self) -> _containers.RepeatedCompositeFieldContainer[Global___FrozenDelivery]: ...
     @_builtins.property
     def policies(self) -> _containers.RepeatedCompositeFieldContainer[Global___DomainPolicy]: ...
     @_builtins.property
@@ -878,6 +881,7 @@ class ServiceRuntimeConfigResponse(_message.Message):
     def __init__(
         self,
         *,
+        redis_layouts: _abc.Iterable[Global___FrozenDelivery] | None = ...,
         policies: _abc.Iterable[Global___DomainPolicy] | None = ...,
         config_hash: _builtins.str = ...,
         service_type: Global___ServiceType.ValueType = ...,
@@ -893,7 +897,7 @@ class ServiceRuntimeConfigResponse(_message.Message):
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "data_generator", b"data_generator", "energy_evaluator", b"energy_evaluator", "energy_manager", b"energy_manager", "gateway", b"gateway", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "config_hash", b"config_hash", "data_generator", b"data_generator", "energy_evaluator", b"energy_evaluator", "energy_manager", b"energy_manager", "gateway", b"gateway", "policies", b"policies", "service_id", b"service_id", "service_type", b"service_type", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "config_hash", b"config_hash", "data_generator", b"data_generator", "energy_evaluator", b"energy_evaluator", "energy_manager", b"energy_manager", "gateway", b"gateway", "policies", b"policies", "redis_layouts", b"redis_layouts", "service_id", b"service_id", "service_type", b"service_type", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType_config: _TypeAlias = _typing.Literal["collector", "sink", "storage", "commander", "gateway", "data_generator", "energy_manager", "energy_evaluator"]  # noqa: Y015
     _WhichOneofArgType_config: _TypeAlias = _typing.Literal["config", b"config"]  # noqa: Y015

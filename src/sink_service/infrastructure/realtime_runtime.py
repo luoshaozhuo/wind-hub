@@ -15,8 +15,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from contracts.redis_frame import Definition, install
 from contracts.scalar_codec import decode_scalar
 from core.application import records
+from core.configuration.redis_layout import definition
 from core.configuration.run_records import identity
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
@@ -116,7 +118,7 @@ class _SerializedTarget:
     def frame_window(self, tick: float) -> float:
         """同一目标的并发交付不重复延长合批等待。"""
         if self._merge_until <= tick:
-            self._merge_until = tick + 0.022
+            self._merge_until = tick + 0.005
         return self._merge_until
 
     def _start_worker(self) -> None:
@@ -293,7 +295,7 @@ class _SerializedTarget:
                         (
                             identity(samples[0].collector_id, 31),
                             identity(self._sink_id, 31),
-                            len(samples),
+                            sum(x.width for x in samples),
                             success,
                             (time.monotonic_ns() - begin) // 1000,
                         ),
@@ -501,7 +503,10 @@ class CurrentSinkRealtime:
         writer: RedisOutput | GatewayOutput | ModbusOutput
         if target.target_type == "redis":
             credential, first, last = self._redis_grant(target_id, data)
-            writer = RedisOutput(
+            from sink_service.infrastructure.adapters.outbound.device_output import DeviceOutput
+
+            writer = DeviceOutput(
+                target_id=target_id,
                 credential_ref=credential,
                 valid_from_ms=first,
                 valid_to_ms=last,
@@ -612,6 +617,7 @@ class CurrentSinkRealtime:
         return managed
 
     def _build(self, deliveries: tuple[Any, ...], identities: dict[str, tuple[str, str]]) -> None:
+        definitions: list[Definition] = []
         projections = {}
         levels: dict[tuple[str, str, str, str], str] = {}
         settings = self._plan.service_settings
@@ -645,7 +651,24 @@ class CurrentSinkRealtime:
                             device, self._tables[device.point_table_name], revision, table_id
                         )
                     tables[table_id] = projections[table_id]
+            if delivery.target_type == "redis":
+                for dev in allowed:
+                    tbl = self._tables[self._devices[dev].point_table_name]
+                    definitions.append(
+                        definition(
+                            delivery.delivery_id,
+                            self._plan.farm_id,
+                            delivery.collector_id,
+                            delivery.collector_task_id,
+                            dev,
+                            tbl,
+                            delivery.source_group,
+                            delivery.point_group,
+                            delivery.data_level,
+                        )
+                    )
             engine = _ScopedRealtimeEngine(
+                redis_delivery=delivery.delivery_id if delivery.target_type == "redis" else "",
                 allowed=allowed,
                 frame_window=writer.frame_window
                 if (
@@ -680,6 +703,8 @@ class CurrentSinkRealtime:
                 metrics_window_ms=int(settings["metrics_window_ms"]),
             )
             self._engines[delivery.delivery_id] = engine
+        if definitions:
+            install(tuple(definitions))
 
     async def start(self, initially_stopped: frozenset[str] = frozenset()) -> None:
         if self._stopped or self._started:

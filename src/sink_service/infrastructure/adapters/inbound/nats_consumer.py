@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from hashlib import blake2b
 
 import nats
 from nats.aio.client import Client
@@ -18,8 +20,90 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine, SharedProjection
 
 logger = logging.getLogger(__name__)
-_INGRESS_SLICE_S = 0.003
-_INGRESS_BURST = 48
+
+
+@dataclass(frozen=True, slots=True)
+class Shard:
+    """同一风场、同一设备在全部采集和分发任务中具有唯一归属。"""
+
+    index: int
+    count: int
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.index < self.count <= 256:
+            raise ValueError("无效分片")
+
+    def owns(self, farm: str, device: str) -> bool:
+        digest = blake2b(f"{farm}\0{device}".encode(), digest_size=8).digest()
+        return int.from_bytes(digest, "big") % self.count == self.index
+
+
+class Inbox:
+    """单源单消费者。生产者不等待业务计算，退出时明确结算尚未派发的数量。"""
+
+    def __init__(self, parent: NatsRealtimeIngress, limit: int, capacity: int):
+        self.owner = parent
+        self.limit = limit
+        self.capacity = capacity
+        self.queue: deque[Msg] = deque()
+        self.ready = asyncio.Event()
+        self.size = 0
+        self.active = True
+        self.worker = asyncio.create_task(self.consume(), name="sink-ingress")
+        self.subs: list[Subscription] = []
+
+    async def receive(self, msg: Msg) -> None:
+        n = len(msg.data)
+        if not self.active or len(self.queue) >= self.limit or self.size + n > self.capacity:
+            self.owner.rejected_batches_total += 1
+            self.owner.overflows += int(self.active)
+            self.owner.retired += int(not self.active)
+            self.owner.last_error = "INGRESS_FULL" if self.active else "INGRESS_STOPPED"
+            return
+        if not self.queue:
+            self.ready.set()
+        self.queue.append(msg)
+        self.size += n
+        self.owner.peak = max(self.owner.peak, len(self.queue))
+
+    async def consume(self) -> None:
+        loop = asyncio.get_running_loop()
+        while self.active:
+            if not self.queue:
+                self.ready.clear()
+                await self.ready.wait()
+            until = loop.time() + 0.002
+            count = 0
+            while self.queue and count < 32:
+                msg = self.queue.popleft()
+                self.size -= len(msg.data)
+                try:
+                    self.owner._dispatch(msg)
+                except Exception as exc:
+                    self.owner.rejected_batches_total += 1
+                    self.owner.last_error = str(exc)
+                    logger.exception("设备帧派发失败")
+                count += 1
+                if loop.time() >= until:
+                    break
+            self.owner.batches[count] += 1
+            if self.queue:
+                await asyncio.sleep(0)
+
+    async def close(self) -> None:
+        self.active = False
+        self.worker.cancel()
+        await asyncio.gather(self.worker, return_exceptions=True)
+        self.owner.retired += len(self.queue)
+        self.owner.rejected_batches_total += len(self.queue)
+        self.queue.clear()
+        self.size = 0
+        results = await asyncio.gather(
+            *(s.unsubscribe() for s in self.subs), return_exceptions=True
+        )
+        for err in results:
+            if isinstance(err, BaseException):
+                raise err
 
 
 class NatsRealtimeIngress:
@@ -35,12 +119,20 @@ class NatsRealtimeIngress:
         identities: Mapping[str, tuple[str, str]],
         layouts: dict[str, frame.Layout] | None = None,
         tasks: dict[str, str] | None = None,
+        shard: Shard = Shard(0, 1),
     ) -> None:
         self._servers = servers
-        self._burst = 0
-        self._yield_at = 0.0
+        self.shard = shard
+        self.inboxes: dict[tuple[str, str], Inbox] = {}
+        self.peak = self.overflows = self.retired = 0
+        self.batches = [0] * 33
         self._plans: dict[
-            str, tuple[frame.Layout, tuple[tuple[int, tuple[RealtimeEngine, ...]], ...]]
+            str,
+            tuple[
+                frame.Layout,
+                tuple[tuple[int, tuple[RealtimeEngine, ...]], ...],
+                tuple[tuple[RealtimeEngine, tuple[int, ...]], ...],
+            ],
         ] = {}
         self._subject_prefix = subject_prefix.rstrip(".")
         self._max_samples = max_samples
@@ -50,7 +142,7 @@ class NatsRealtimeIngress:
         self._tasks = tasks or {}
         self._latest: dict[str, datetime] = {}
         self._client: Client | None = None
-        self._subscriptions: dict[tuple[str, str], Subscription] = {}
+        self._subscriptions: dict[str, Subscription] = {}
         self._engines: dict[str, RealtimeEngine] = {}
         self._routes: dict[tuple[str, str], dict[str, RealtimeEngine]] = {}
         self._target_cache: OrderedDict[
@@ -74,7 +166,11 @@ class NatsRealtimeIngress:
 
     @property
     def connected(self) -> bool:
-        return self._client is not None and self._client.is_connected
+        return (
+            self._client is not None
+            and self._client.is_connected
+            and all(not b.worker.done() for b in self.inboxes.values())
+        )
 
     async def add(self, delivery_id: str, engine: RealtimeEngine) -> None:
         async with self._lock:
@@ -91,59 +187,102 @@ class NatsRealtimeIngress:
                 )
                 self._client = client
             source = engine.source_identity
-            if source not in self._subscriptions:
-                assert self._client is not None
-                subject = f"{self._subject_prefix}.{source[0]}.{source[1]}.>"
-                try:
-                    subscription = await self._client.subscribe(
-                        subject,
-                        cb=self._on_message,
-                        pending_msgs_limit=8192,
-                        pending_bytes_limit=4 * 1024 * 1024,
+            self._engines[delivery_id] = engine
+            self._routes.setdefault(source, {})[delivery_id] = engine
+            box = None
+            try:
+                self._compile_routes()
+                if source in self.inboxes:
+                    return
+                prefix = f"{self._subject_prefix}.{source[0]}.{source[1]}."
+                subjects = (
+                    [prefix + ">"]
+                    if self.shard.count == 1
+                    else [
+                        topic
+                        for topic in self._layouts
+                        if topic.startswith(prefix)
+                        and self.shard.owns(source[0], topic.rsplit(".", 1)[1])
+                    ]
+                )
+                if not subjects:
+                    raise ValueError("空分片不得启动")
+                limit = max(1, 8192 // self.shard.count)
+                capacity = max(self._max_bytes, 4194304 // self.shard.count)
+                box = Inbox(self, limit, capacity)
+                for topic in subjects:
+                    sub = await self._client.subscribe(
+                        topic,
+                        cb=box.receive,
+                        pending_msgs_limit=max(2, limit // len(subjects)),
+                        pending_bytes_limit=max(self._max_bytes, capacity // len(subjects)),
                     )
-                except BaseException:
+                    box.subs.append(sub)
+                    self._subscriptions[topic] = sub
+                await self._client.flush(timeout=2)
+                self.inboxes[source] = box
+            except BaseException:
+                self._engines.pop(delivery_id, None)
+                self._routes[source].pop(delivery_id, None)
+                self._plans.clear()
+                self._target_cache.clear()
+                if not self._routes[source]:
+                    del self._routes[source]
+                try:
+                    if box:
+                        for sub in box.subs:
+                            self._subscriptions.pop(sub.subject, None)
+                        await box.close()
+                finally:
                     if not self._engines:
                         orphan, self._client = self._client, None
-                        if orphan is not None:
+                        if orphan:
                             await orphan.close()
-                    raise
-                self._subscriptions[source] = subscription
-            self._engines[delivery_id] = engine
-            self._routes.setdefault(engine.source_identity, {})[delivery_id] = engine
-            self._target_cache.clear()
-            self._plans.clear()
+                raise
+
+    def _compile_routes(self) -> None:
+        self._target_cache.clear()
+        self._plans.clear()
+        for route, layout in self._layouts.items():
+            farm, col, task, device = route.rsplit(".", 4)[1:]
+            active = self._routes.get((farm, col), {})
+            if not active or not all(e.whole_device for e in active.values()):
+                continue
+            groups = []
+            for ident, e in active.items():
+                if self._tasks.get(ident) and self._tasks[ident] != task:
+                    continue
+                cols = tuple(i for i, n in enumerate(layout.names) if e.accepts(device, n))
+                if cols:
+                    e.prepare_device(layout.point_table_id, layout.names, cols)
+                    groups.append((e, cols))
+            self._plans[route] = (layout, (), tuple(groups))
 
     async def remove(self, delivery_id: str) -> None:
         async with self._lock:
             engine = self._engines.pop(delivery_id, None)
-            if engine is not None:
-                route = self._routes[engine.source_identity]
-                route.pop(delivery_id)
-                if not route:
-                    del self._routes[engine.source_identity]
-                    subscription = self._subscriptions.pop(engine.source_identity)
-                    await subscription.unsubscribe()
-                self._target_cache.clear()
-            self._plans.clear()
-            if self._engines:
+            if engine is None:
                 return
-            client, self._client = self._client, None
-            if client is not None:
-                try:
-                    await asyncio.wait_for(client.drain(), timeout=3)
-                finally:
-                    await client.close()
-
-    async def _on_message(self, msg: Msg) -> None:
-        """Decode one source batch, then route only matching measurement points."""
-        self._dispatch(msg)
-        self._burst += 1
-        now = asyncio.get_running_loop().time()
-        # 首帧或空闲后的首帧及时唤醒就绪出口，连续积压时限制回调占用。
-        if self._burst >= _INGRESS_BURST or now >= self._yield_at:
-            self._burst = 0
-            self._yield_at = now + _INGRESS_SLICE_S
-            await asyncio.sleep(0)
+            source = engine.source_identity
+            routes = self._routes[source]
+            del routes[delivery_id]
+            self._target_cache.clear()
+            self._plans.clear()
+            try:
+                if not routes:
+                    del self._routes[source]
+                    box = self.inboxes.pop(source)
+                    for sub in box.subs:
+                        self._subscriptions.pop(sub.subject, None)
+                    await box.close()
+            finally:
+                if not self._engines:
+                    client, self._client = self._client, None
+                    if client:
+                        try:
+                            await asyncio.wait_for(client.drain(), timeout=3)
+                        finally:
+                            await client.close()
 
     def _dispatch(self, msg: Msg) -> None:
         try:
@@ -182,8 +321,22 @@ class NatsRealtimeIngress:
         now = datetime.now(UTC)
         plan = self._plans.get(msg.subject)
         if plan is None or plan[0] is not layout:
-            plan = (layout, self._compile(batch, layout, routes))
+            points = []
+            groups: dict[RealtimeEngine, list[int]] = {}
+            for offset, matched in self._compile(batch, layout, routes):
+                individual = []
+                for engine in matched:
+                    if engine.whole_device:
+                        groups.setdefault(engine, []).append(offset)
+                    else:
+                        individual.append(engine)
+                if individual:
+                    points.append((offset, tuple(individual)))
+            plan = (layout, tuple(points), tuple((e, tuple(cols)) for e, cols in groups.items()))
             self._plans[msg.subject] = plan
+        for engine, indices in plan[2]:
+            if engine.offer_device(batch, indices, now):
+                self.routed_values_total += len(indices)
         for index, targets in plan[1]:
             item = batch.item(index)
             if len(targets) == 1:

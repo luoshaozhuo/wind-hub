@@ -700,6 +700,10 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+**Redis 设备帧。** 冻结分发定义登记风场、采集器、采集任务、设备、点表身份、数据等级、点序、源序号、业务点、单位和类型。以 delivery_id 选取任务，设备定位已编译方案。改变解释规则必须更换任务身份。新代完整校验后发布，冲突阻止切换。
+
+**定义供给。** 配置事务从 delivery_catalog 按当前实例的读取授权选择定义，通过 ServiceRuntimeConfigResponse.redis_layouts（字段 19，重复 FrozenDelivery）下发。Web Server 从已核验同版业务快照读取相同定义。校验分发身份与来源、编译后绑定读取计划。持有旧计划的读取须按原布局完成。变更布局必须使用新任务身份，禁止以旧载荷回退。
+
 **控制与恢复约束。** 反馈观察默认 500 ms，在 Commander 启动时读取 `WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS`，非法值拒绝启动。点表新鲜度和操作授权独立校验。可写目标要求物理地址唯一。监视开关由有效的独立反馈绑定决定。
 
 ```mermaid

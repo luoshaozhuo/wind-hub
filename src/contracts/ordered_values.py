@@ -95,6 +95,15 @@ def decode_values(payload: bytes, count: int) -> tuple[tuple[Scalar, ...], tuple
         if "not_collected" in quality or not all(map(math.isfinite, floats)):
             raise ValueError("无效浮点列")
         return floats, quality
+    # 传感量前缀和一组状态位，保留每个状态的真实类型。
+    if not flag and 1 < len(tags) == count and tags[0] == 5:
+        suffix = tags.lstrip(b"\x05")
+        width = count - len(suffix)
+        if suffix and not suffix.strip(b"\x01\x02") and len(payload) - pos == 8 * width:
+            numbers = struct.unpack_from(f">{width}d", payload, pos)
+            if not all(map(math.isfinite, numbers)):
+                raise ValueError("非有限数值")
+            return numbers + tuple(v == 2 for v in suffix), quality
     values: list[Scalar] = []
     try:
         for i, tag in enumerate(tags):

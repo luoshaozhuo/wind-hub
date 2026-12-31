@@ -1,9 +1,9 @@
 """Commander 只读许可和独立业务反馈使用隔离 Redis 逻辑库。"""
 
 import asyncio
-import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -14,6 +14,8 @@ from commander.domain.command import (
 from commander.infrastructure.adapters.outbound.operations import load_operations
 from commander.infrastructure.runtime_config import CommanderPlan, CommanderPoint, CommanderRoute
 from contracts import configuration_pb2 as pb
+from contracts.ordered_values import micros
+from contracts.redis_frame import Cell, Columns, Definition, Frame, Layout, install
 from core.configuration.semantic_identity import point_table_identity
 from core.infrastructure.redis_reader import _command
 from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
@@ -103,8 +105,23 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
             point_name="cmd" if name == "start" else name,
             business_point_name=name,
             business_unit="1",
-            point_groups=["g"],
+            point_groups=["g", "acquisition"] if name in ("ready", "remote") else ["g"],
+            dtype="bool",
+            raw_dtype="bool",
         )
+
+    data.redis_layouts.add(
+        delivery_id="del",
+        farm_id="farm",
+        collector_id="c",
+        collector_task_id="test",
+        point_group="g",
+        data_level="business",
+        devices=sink.sink.devices,
+        point_table=table,
+        source_point_group="acquisition",
+        sink_id="redis",
+    )
 
     async def fetch(boot, kind):
         assert boot.service_id == "svc" and kind == pb.SERVICE_SINK
@@ -120,8 +137,15 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
     command = CommandSpec("wt", "cmd", True, "v1", now + timedelta(seconds=30), "on")
     reader, writer = await asyncio.open_connection(host, int(port))
 
+    fields = Columns(("ready", "remote"), (0, 1), ("ready", "remote"), ("1", "1"))
+    trusted = Definition(
+        "del", "farm", "c", "test", "wt", point_table_identity(table), "business", fields, "??"
+    )
+    install((trusted,))
+    cells: dict[str, Cell] = {}
+
     async def publish(name: str, **changes) -> None:
-        payload = {
+        payload: dict[str, Any] = {
             "sample_id": "id",
             "wind_farm_id": "farm",
             "device_id": "wt",
@@ -136,7 +160,53 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
             "value": True,
         }
         payload.update(changes)
-        writer.write(_command("SET", f"{prefix}:farm:c:wt:{name}", json.dumps(payload), "EX", "60"))
+        at = micros(datetime.fromisoformat(str(payload["sample_time"])))
+        expiry = at // 1000 + 60000
+        cells[name] = Cell(
+            name,
+            0 if name == "ready" else 1,
+            name,
+            "1",
+            payload["value"],
+            payload["quality"],
+            None,
+            at,
+            at,
+            expiry,
+            at,
+            expiry,
+        )
+        frame = Frame(
+            "del",
+            "farm",
+            "c",
+            "test",
+            "wt",
+            payload["point_table_id"],
+            payload["data_level"],
+            tuple(cells.values()),
+        )
+        # 用不受信的生产者构造非法身份和数据类型，不能修改接收方定义。
+        foreign = Definition(
+            "del",
+            "farm",
+            "c",
+            "test",
+            "wt",
+            frame.table,
+            frame.level,
+            fields,
+            "Q?" if type(payload["value"]) is int else "??",
+        )
+        raw = Layout(foreign).encode(frame)
+        key = frame.key(prefix).encode()
+        writer.write(
+            b"*3\r\n$3\r\nSET\r\n$%d\r\n" % len(key)
+            + key
+            + b"\r\n$%d\r\n" % len(raw)
+            + raw
+            + b"\r\n"
+        )
         await writer.drain()
         assert await reader.readline() == b"+OK\r\n"
 

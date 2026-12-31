@@ -95,6 +95,21 @@ class RedisTestClient:
         assert isinstance(reply, str)
         return reply
 
+    async def get_bytes(self, key: str) -> bytes | None:
+        assert self._writer and self._reader
+        async with asyncio.timeout(5):
+            self._writer.write(_command("GET", key))
+            await self._writer.drain()
+            header = await self._reader.readline()
+            assert header.startswith(b"$")
+            size = int(header[1:])
+            if size == -1:
+                return None
+            assert 0 <= size <= 1048576
+            data = await self._reader.readexactly(size + 2)
+            assert data[-2:] == b"\r\n"
+            return data[:-2]
+
     async def get(self, key: str) -> str | None:
         """读取 key 的当前值；不存在返回 ``None``。"""
         reply = await self._request("GET", key)

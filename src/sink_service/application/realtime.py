@@ -8,10 +8,16 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from time import monotonic
+from typing import Any, cast
+
+import msgspec
 
 from contracts.acquisition_frame import DeviceColumns, FrameItem
+from contracts.ordered_values import micros
+from contracts.redis_frame import Block, Cell, Columns, Frame
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.sampling import selected_slot
+from core.domain import DataType
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_value, target_value
 from sink_service.application.latency_window import LatencyWindow
@@ -63,6 +69,7 @@ class RealtimeEngine:
         sampling_multiplier: int = 1,
         forward_invalidations: bool = False,
         metrics_window_ms: int = 60000,
+        redis_delivery: str = "",
         frame_window: Callable[[float], float] | None = None,
     ) -> None:
         if policy not in {"periodic", "on_change", "change_with_heartbeat"}:
@@ -75,6 +82,10 @@ class RealtimeEngine:
             raise ValueError("unknown realtime Delivery level")
         if data_level == "business" and not tables:
             raise ValueError("business Delivery requires pinned PointTables")
+        self._column_plans: dict[
+            tuple[str, tuple[str, ...], tuple[int, ...]], tuple[bytes, tuple[Any, ...]]
+        ] = {}
+        self._redis_delivery = redis_delivery
         self._mappings = dict(mappings or {})
         self._raw_units = dict(raw_units or {})
         self._level = data_level
@@ -139,15 +150,28 @@ class RealtimeEngine:
             key=lambda sample: self._confirmed_at[self._key(sample)],
             reverse=True,
         )[: self.EVIDENCE_MAX_KEYS]
-        return tuple(
-            {
-                "device_id": sample.device_id,
-                "point_id": sample.point_id,
-                "sample_id": sample.sample_id,
-                "confirmed_at": self._confirmed_at[self._key(sample)].isoformat(),
-            }
-            for sample in recent
-        )
+        rows = []
+        for sample in recent:
+            at = self._confirmed_at[self._key(sample)].isoformat()
+            pairs = (
+                ((sample.point_id, sample.sample_id),)
+                if not sample.frame
+                else tuple(
+                    (c.point, f"{sample.batch_id}.{c.index}") for c in sample.frame.expanded()
+                )
+            )
+            for point, identity in pairs:
+                rows.append(
+                    {
+                        "device_id": sample.device_id,
+                        "point_id": point,
+                        "sample_id": identity,
+                        "confirmed_at": at,
+                    }
+                )
+                if len(rows) >= self.EVIDENCE_MAX_KEYS:
+                    return tuple(rows)
+        return tuple(rows)
 
     @property
     def source_identity(self) -> tuple[str, str]:
@@ -269,6 +293,189 @@ class RealtimeEngine:
             return False
         return self._store(sample, deadline)
 
+    @property
+    def whole_device(self) -> bool:
+        return bool(
+            self._redis_delivery
+            and self._slot_periodic
+            and self._multiple == 1
+            and not self._mappings
+        )
+
+    def prepare_device(
+        self, table_id: str, all_names: tuple[str, ...], indices: tuple[int, ...]
+    ) -> None:
+        """在订阅生效时一次编译静态投影和转换。"""
+        if self._level == "raw":
+            return
+        table = self._tables.get(table_id)
+        key = (table_id, all_names, indices)
+        if key not in self._column_plans:
+            names = tuple(all_names[i] for i in indices)
+            biz: list[str | None] = []
+            units: list[str | None] = []
+            converters = []
+            for name in names:
+                if self._level == "business":
+                    if not table:
+                        raise ValueError("未绑定业务点表")
+                    point = table.table.points[name]
+                    bp = table.business_points[point.business_point_id]
+                    unit_id = bp.standard_unit.unit_id
+                    if not bp.business_point_id or not unit_id:
+                        raise ValueError("缺少业务身份")
+                    biz.append(str(bp.business_point_id))
+                    units.append(unit_id)
+                    unit_def = bp.standard_unit
+                    direct = (
+                        point.scale == 1
+                        and point.offset == 0
+                        and point.source_unit == unit_def
+                        and unit_def.scale_to_base == 1
+                        and unit_def.offset_to_base == 0
+                    )
+                    converters.append(
+                        (
+                            float
+                            if bp.data_type is DataType.FLOAT64
+                            else bool
+                            if bp.data_type is DataType.BOOL
+                            else bp.coerce
+                        )
+                        if direct
+                        else None
+                    )
+                else:
+                    biz.append(None)
+                    units.append(None)
+            schema = msgspec.msgpack.encode(Columns(names, indices, tuple(biz), tuple(units)))
+            self._column_plans[key] = (schema, tuple(converters))
+
+    def offer_device(self, batch: DeviceColumns, indices: tuple[int, ...], now: datetime) -> bool:
+        """整帧共享准入时钟，按原始序号投影。异常帧不提交半成品。"""
+        if self._stop.is_set() or not batch.ttl or not indices:
+            return False
+        ttl = min(batch.ttl, self._max_age_ms or batch.ttl)
+        remaining = ttl / 1000 - (now - batch.sample_time).total_seconds()
+        self.received_total += len(indices)
+        if batch.sample_time > now or remaining <= 0:
+            self.dropped_total += len(indices)
+            return False
+        deadline = monotonic() + remaining
+        at = micros(batch.sample_time)
+        pub = micros(batch.publish_time)
+        expiry = at // 1000 + ttl
+        cells = []
+        table = self._tables.get(batch.point_table_id)
+        invalid = False
+        try:
+            block = None
+            if self._level != "raw" and all(
+                batch.qualities[i] == "good" and batch.values[i] is not None for i in indices
+            ):
+                key = (batch.point_table_id, batch.layout.names, indices)
+                if key not in self._column_plans:
+                    self.prepare_device(*key)
+                schema, ops = self._column_plans[key]
+                if (
+                    len(indices) == len(batch.values)
+                    and self._level == "business"
+                    and tuple(map(type, batch.values)) == ops
+                ):
+                    values = batch.values
+                elif table and self._level == "business":
+                    values = tuple(
+                        batch.values[i]
+                        if type(batch.values[i]) is op
+                        else op(batch.values[i])
+                        if op and op is not float and op is not bool
+                        else table.project(batch.layout.names[i], batch.values[i]).value
+                        for i, op in zip(indices, ops, strict=True)
+                    )
+                else:
+                    values = tuple(batch.values[i] for i in indices)
+                source = (
+                    tuple(micros(t) if (t := batch.source[i]) else None for i in indices)
+                    if any(batch.source)
+                    else None
+                )
+                block = Block(schema, values, at, pub, expiry, source)
+            else:
+                for i in indices:
+                    name = batch.layout.names[i]
+                    val = batch.values[i]
+                    unit = business = None
+                    if self._level == "business":
+                        if table is None:
+                            raise ValueError("unbound business PointTable")
+                        projected = table.project(name, val)
+                        business, unit, val = (
+                            projected.business_point_id,
+                            projected.unit,
+                            projected.value,
+                        )
+                        if not business or not unit:
+                            raise ValueError("missing business identity")
+                    elif self._level == "raw":
+                        val = project_value(batch.item(i), "raw", None).value
+                    q = batch.qualities[i]
+                    if q == "good" and val is None:
+                        q = "bad"
+                    if q != "good":
+                        invalid = True
+                    src = batch.source[i]
+                    cells.append(
+                        Cell(
+                            name,
+                            i,
+                            business,
+                            unit,
+                            val,
+                            cast(Any, q),
+                            micros(src) if src else None,
+                            at,
+                            pub,
+                            expiry,
+                            at,
+                            expiry,
+                        )
+                    )
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            self.dropped_total += len(indices)
+            self.last_error = str(exc)
+            return False
+        frame = Frame(
+            self._redis_delivery,
+            batch.wind_farm_id,
+            batch.collector_id,
+            batch.task_id,
+            batch.device_id,
+            batch.point_table_id,
+            cast(Any, self._level),
+            tuple(cells),
+            block,
+        )
+        item = DeliveryPoint(
+            batch.wind_farm_id,
+            batch.collector_id,
+            batch.task_id,
+            batch.device_type,
+            batch.device_id,
+            batch.point_table_id,
+            batch.batch_id,
+            "__device__",
+            batch.batch_id,
+            True,
+            "bad" if invalid else "good",
+            batch.sample_time,
+            batch.publish_time,
+            None,
+            ttl,
+            frame=frame,
+            data_level=self._level,
+        )
+        return self._store(item, deadline)
+
     def offer_routed_item(
         self, batch: SampleBatch | DeviceColumns, item: SampleItem | FrameItem, now: datetime
     ) -> bool:
@@ -342,9 +549,11 @@ class RealtimeEngine:
                 # 首次覆盖在途值时延后结算。再覆盖的中间值仍立即计损。
                 offset = self._inflight.pop(key, None)
                 if offset is None:
-                    self.dropped_total += 1
+                    self.dropped_total += prior.width
                 else:
                     self._replaced.add(offset)
+        if self._redis_delivery and sample.frame is None:
+            sample = replace(sample, redis_delivery=self._redis_delivery)
         self._latest[key] = (sample, deadline)
         self._authorities[key] = sample.task_id
         if self._frame_window is not None:
@@ -450,7 +659,7 @@ class RealtimeEngine:
     def _expire(self, key: tuple[str, str], sample: DeliveryPoint) -> None:
         confirmed = self._sent.get(key)
         if confirmed is None or confirmed.sample_id != sample.sample_id:
-            self.dropped_total += 1
+            self.dropped_total += sample.width
         self._dirty.discard(key)
         self._latest.pop(key, None)
         self._authorities.pop(key, None)
@@ -536,7 +745,9 @@ class RealtimeEngine:
                 next_tick += (
                     max(1, int((now_mono - next_tick) / self._interval) + 1) * self._interval
                 )
-            self._evict_expired(datetime.now(UTC), monotonic())
+            # 常规微批只检查实际候选；每个周期仍回收未被再次访问的过期项。
+            if self._frame_window is None or periodic_due or self._retry_pending:
+                self._evict_expired(datetime.now(UTC), monotonic())
             if self._policy == "periodic" and not periodic_due and not self._slot_periodic:
                 continue
             if (
@@ -548,6 +759,7 @@ class RealtimeEngine:
             if self._frame_window is not None and not (event_fired or self._retry_pending):
                 # 周期仍执行清退，空闲或合批中无需争抢配额。
                 continue
+            scan_all = self._retry_pending or self._frame_window is None
             self._retry_pending = False
             index = 0
             keys: list[tuple[str, str]] = []
@@ -557,18 +769,22 @@ class RealtimeEngine:
                 batch: tuple[DeliveryPoint, ...] = ()
 
                 def prepare(
-                    limit: int, periodic_due: bool = periodic_due, now_mono: float = now_mono
+                    limit: int,
+                    periodic_due: bool = periodic_due,
+                    now_mono: float = now_mono,
+                    scan_all: bool = scan_all,
                 ) -> tuple[DeliveryPoint, ...]:
                     nonlocal index, keys, batch
                     if self._stop.is_set():
                         return ()
                     # 首批取得目标写入权后固定本轮键序，尾批仍按原顺序复核最新样本。
                     if not index:
+                        candidates = self._latest.keys() if scan_all else self._dirty
+                        keys = sorted(
+                            key for key in candidates if self._due(key, periodic_due, now_mono)
+                        )
                         if self._frame_window is not None:
                             self._clear_frames()
-                        keys = sorted(
-                            key for key in self._latest if self._due(key, periodic_due, now_mono)
-                        )
                         if not keys:
                             return ()
                         if len(keys) > limit:
@@ -636,9 +852,11 @@ class RealtimeEngine:
                     break
                 finally:
                     # 异常或取消时也只结算已被替换、不能再投的样本。
-                    self.dropped_total += len(self._replaced)
+                    self.dropped_total += sum(batch[i].width for i in self._replaced)
                     self._replaced.clear()
                     self._inflight.clear()
+                if self._frame_window is not None and len(settled) != len(batch):
+                    self._retry_pending = True
                 confirmed_at = datetime.now(UTC)
                 sent_at = loop.time()
                 for offset in settled:
@@ -652,7 +870,7 @@ class RealtimeEngine:
                     else:
                         # A stale/duplicate target-side CAS skip is not a new success.
                         self._skipped[key] = sample.sample_id
-                self.delivered_total += len(delivered)
+                self.delivered_total += sum(batch[i].width for i in delivered)
                 self.write_success_total += outcome.successful_attempts
                 self.failed_total += outcome.failed_attempts
                 timestamp = datetime.now(UTC)

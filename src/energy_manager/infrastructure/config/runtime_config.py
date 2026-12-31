@@ -77,6 +77,7 @@ _LAWS = {
 
 @dataclass(frozen=True, slots=True)
 class RedisBinding:
+    delivery_id: str
     db_index: int
     key_prefix: str
     credential_ref: str
@@ -125,7 +126,9 @@ def _redis_binding(source: CurrentRuntimeConfig) -> RedisBinding | None:
         start = max(resource.from_ms, policy.from_ms)
         end = min(v.to_ms if v.HasField("to_ms") else 2**63 for v in (resource, policy))
         if start <= now < end:
-            active.append(RedisBinding(r.db_index, r.key_prefix, b.credential_ref, start, end))
+            active.append(
+                RedisBinding(r.delivery_id, r.db_index, r.key_prefix, b.credential_ref, start, end)
+            )
     if not declared:
         if any(point.redis_key for point in dto.point_bindings):
             raise RuntimeConfigError("Redis measurements require an explicit resource binding")

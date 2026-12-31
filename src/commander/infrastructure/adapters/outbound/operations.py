@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 import os
 from dataclasses import dataclass
@@ -12,7 +11,9 @@ from datetime import UTC, datetime
 from commander.domain.command import CommandSpec
 from commander.infrastructure.runtime_config import CommanderPlan
 from contracts import configuration_pb2 as pb
+from contracts.redis_frame import PointView, Result, reference
 from contracts.scalar_codec import decode_scalar
+from core.configuration.redis_layout import ReadLayouts, definitions
 from core.configuration.semantic_identity import point_table_identity
 from core.infrastructure.redis_reader import RedisReader
 from core.infrastructure.runtime_config import (
@@ -49,20 +50,23 @@ class Source:
 
     @property
     def key(self) -> str:
-        return ":".join(
-            (
-                self.resource.resource_spec.key_prefix,
-                self.signal.farm_id,
-                self.collector,
-                self.signal.signal_spec.device_id,
-                self.point,
-            )
+        return reference(
+            ":".join(
+                (
+                    self.resource.resource_spec.key_prefix,
+                    self.signal.farm_id,
+                    self.collector,
+                    self.signal.signal_spec.device_id,
+                    self.point,
+                )
+            ),
+            self.resource.resource_spec.delivery_id,
         )
 
-    def parse(self, blob: bytes | None, now: datetime) -> Reading:
+    def parse(self, blob: Result, now: datetime) -> Reading:
         if not blob or not all(_active(p, now) for p in (self.binding, self.resource, self.signal)):
             raise ValueError("missing or expired read authority")
-        row = json.loads(blob)
+        row = blob
         signal = self.signal.signal_spec
         expected = {
             "wind_farm_id": self.signal.farm_id,
@@ -76,7 +80,7 @@ class Source:
             "quality": "good",
         }
         if (
-            not isinstance(row, dict)
+            not isinstance(row, (dict, PointView))
             or not row.get("sample_id")
             or any(row.get(k) != v for k, v in expected.items())
         ):
@@ -100,6 +104,18 @@ class OperationGuard:
         self.plan = plan
         self.policies = policies
         self.sources = sources
+        self._pairs: dict[tuple[str, str], tuple[str, str]] = {}
+        for policy in policies.values():
+            if not policy.HasField("operation_spec"):
+                continue
+            op = policy.operation_spec
+            for left in sources.get(op.interlock_id, []):
+                for right in sources.get(op.permit_role, []):
+                    if left.reader is right.reader:
+                        keys = left.key, right.key
+                        self._pairs[keys] = keys
+                        if left.reader.layouts is not None:
+                            left.reader.layouts.bind(keys)
 
     def source(self, key: str, now: datetime) -> Source:
         (source,) = [
@@ -172,7 +188,7 @@ class OperationGuard:
             if pair[0].reader is not pair[1].reader:
                 raise ValueError("non-atomic interlock sources")
             async with asyncio.timeout(op.timeout_ms / 1000):
-                blobs = await pair[0].reader.mget(tuple(s.key for s in pair))
+                blobs = await pair[0].reader.read_points(self._pairs[(pair[0].key, pair[1].key)])
             now = datetime.now(UTC)
             self.resolve(spec, caller, now)
             for source, blob in zip(pair, blobs, strict=True):
@@ -268,6 +284,7 @@ async def load_operations(
                         password=password,
                         timeout_s=1,
                     )
+                    reader.layouts = ReadLayouts(definitions(current.config.redis_layouts))
                     readers[reader_id] = reader
                 else:
                     reader = readers[reader_id]
@@ -284,7 +301,9 @@ async def load_operations(
                         if t.table_name == device.point_table_name and t.protocol == device.protocol
                     ]
                     for point in table.points:
-                        if d.point_group not in point.point_groups:
+                        if "acquisition" not in point.point_groups or (
+                            d.point_group != "all" and d.point_group not in point.point_groups
+                        ):
                             continue
                         for signal in policies.values():
                             if signal.id not in required:

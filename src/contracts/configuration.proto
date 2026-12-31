@@ -154,6 +154,7 @@ message BindingSpec {
   string credential_ref = 5;
 }
 message ServiceRuntimeConfigResponse {
+  repeated FrozenDelivery redis_layouts = 19;
   repeated DomainPolicy policies = 18;
   reserved 1;
   string config_hash = 2;

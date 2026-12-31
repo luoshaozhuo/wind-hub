@@ -11,8 +11,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
+from nats.aio.client import Client
+from nats.aio.msg import Msg
 
 from contracts import configuration_pb2 as config
+from contracts.acquisition_frame import DeviceColumns, FrameItem
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.configuration.semantic_identity import (
     device_config_identity,
@@ -20,6 +23,7 @@ from core.configuration.semantic_identity import (
 )
 from core.infrastructure.protocol.modbus.codec import decode
 from core.infrastructure.protocol.modbus.mapping import ModbusPoint
+from sink_service.application.realtime import RealtimeEngine
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 from tests.e2e.reconcile import reconcile_persisted
 
@@ -47,27 +51,29 @@ def _identity(device_id: str, table_name: str, point_name: str) -> tuple[str, st
     return device_config_identity(device, table), point_table_identity(table)
 
 
-class _Recorder:
+class _Recorder(RealtimeEngine):
     """Minimal engine surface for NatsRealtimeIngress routing."""
 
     def __init__(self) -> None:
-        self.source_identity = ("simulation", "collector")
+        self._redis_delivery = ""
+        self._wind_farm_id, self._collector_id = ("simulation", "collector")
         self.offers: list[object] = []
 
     def accepts(self, device_id: str, point_id: str) -> bool:
         return True
 
-    def offer_routed_item(self, batch: SampleBatch, item: SampleItem, now: datetime) -> bool:
+    def offer_routed_item(
+        self, batch: SampleBatch | DeviceColumns, item: SampleItem | FrameItem, now: datetime
+    ) -> bool:
         self.offers.append((batch, item, now))
         return True
 
 
-class _Msg:
+class _Msg(Msg):
     def __init__(self, batch: SampleBatch) -> None:
         from tests.support.frame import route, wire
 
-        self.data = wire(batch)
-        self.subject = route(batch)
+        super().__init__(_client=Client(), data=wire(batch), subject=route(batch))
 
 
 def _batch(
@@ -130,11 +136,11 @@ async def test_swapped_device_identity_is_rejected_before_routing() -> None:
     ingress._routes.setdefault(recorder.source_identity, {})["d-1"] = recorder
 
     # Control: the honest batch is routed.
-    await ingress._on_message(_batch("wtg-1", *identity_a))
+    ingress._dispatch(_batch("wtg-1", *identity_a))
     assert len(recorder.offers) == 1
 
     # Swap attack: device A's payload presented under device B's identity.
-    await ingress._on_message(_batch("wtg-2", *identity_a))
+    ingress._dispatch(_batch("wtg-2", *identity_a))
     assert len(recorder.offers) == 1
     assert ingress.rejected_batches_total == 1
     assert "帧校验失败" in ingress.last_error
@@ -143,7 +149,7 @@ async def test_swapped_device_identity_is_rejected_before_routing() -> None:
     # accepts canonical dev_*/pt_* forms, so the attack uses a well-formed but
     # outdated semantic identity.
     stale_identity = _identity("wtg-1", "pt-rotated", "p1")
-    await ingress._on_message(_batch("wtg-1", *stale_identity))
+    ingress._dispatch(_batch("wtg-1", *stale_identity))
     assert len(recorder.offers) == 1
     assert ingress.rejected_batches_total == 2
 

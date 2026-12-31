@@ -18,11 +18,13 @@ import grpc
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as configuration
 from contracts import energy_manager_pb2 as em
+from contracts.redis_frame import reference
 from core.application.runtime_reload import (
     EffectiveConfiguration,
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.configuration.redis_layout import ReadLayouts, definitions
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -64,14 +66,21 @@ def _redis_points(prepared: PreparedRuntime) -> tuple[RedisPoint, ...]:
             farm_id=dto.farm_id,
             device_id=item.device_id,
             role=item.point_role,
-            redis_key=item.redis_key,
+            redis_key=reference(item.redis_key, prepared.redis_binding.delivery_id),
             valid_for_s=item.valid_for_s,
             unit=item.unit,
             business_point_id=item.business_point_id,
         )
         for item in dto.point_bindings
-        if item.scope in {"DEVICE", "FARM"} and item.redis_key
+        if prepared.redis_binding and item.scope in {"DEVICE", "FARM"} and item.redis_key
     )
+
+
+def _layouts(prepared: PreparedRuntime, points: tuple[RedisPoint, ...]) -> ReadLayouts:
+    layouts = ReadLayouts(definitions(prepared.source.config.redis_layouts))
+    if points:
+        layouts.bind(tuple(p.redis_key for p in points))
+    return layouts
 
 
 class EnergyService:
@@ -150,6 +159,7 @@ class EnergyService:
 
         async def activate(candidate: PreparedRuntime) -> None:
             points = _redis_points(candidate)
+            layouts = _layouts(candidate, points)
             # The same lock fences Redis snapshot adoption and configuration
             # replacement. No samples from the old DTO can reach the new engine.
             async with self._read_lock:
@@ -173,6 +183,8 @@ class EnergyService:
                     if self._watch is not None:
                         await self._watch.revoke_subscriptions()
                     self._cycle_failed = False
+                if isinstance(self._redis, RedisStateReader):
+                    self._redis.layouts = layouts
                 self._redis_points = points
                 self._prepared = candidate
                 self._readings = {}
@@ -296,6 +308,7 @@ class EnergyService:
             password=password,
             db_index=binding.db_index if binding else 0,
         )
+        reader.layouts = _layouts(self._prepared, self._redis_points)
         self._redis = reader
         self._commander = CommanderClient(
             dto.service.commander_endpoint,

@@ -30,7 +30,7 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine, SharedProjection
 from sink_service.domain.value_objects.outcome import BatchOutcome
-from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
+from sink_service.infrastructure.adapters.inbound.nats_consumer import Inbox, NatsRealtimeIngress
 from tests.support.frame import layout, route, wire
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
@@ -46,7 +46,7 @@ def _identities() -> dict[str, tuple[str, str]]:
     """Ingress 身份注册表：覆盖本文件路由用例涉及的全部设备。"""
     pair = (_DEVICE_CONFIG_ID, _POINT_TABLE_ID)
     devices = {"WT001", "WT002", "WT009"} | {f"WT{index:05d}" for index in range(16386)}
-    return {device: pair for device in devices}
+    return dict.fromkeys(devices, pair)
 
 
 def _sample(
@@ -140,6 +140,7 @@ class FakeEngine(RealtimeEngine):
         devices: frozenset[str] = frozenset(),
         points: frozenset[str] = frozenset(),
     ) -> None:
+        self._redis_delivery = ""
         self.delivery_id = delivery_id
         self._level = "protocol"
         self._wind_farm_id = farm
@@ -166,7 +167,7 @@ class FakeEngine(RealtimeEngine):
 
 
 def _ingress() -> NatsRealtimeIngress:
-    # No broker is contacted: the tests drive _on_message directly and only
+    # No broker is contacted: the tests drive _dispatch directly and only
     # use remove(), whose NATS teardown is skipped while no client exists.
     return NatsRealtimeIngress(
         servers=["nats://127.0.0.1:1"],
@@ -182,6 +183,7 @@ class _FakeSubscription(Subscription):
     """Stands in for the NATS subscription torn down by remove()."""
 
     def __init__(self) -> None:
+        self._subject = "wh.hist.batch.farm.c.>"
         self.unsubscribed = 0
 
     async def unsubscribe(self, limit: int = 0) -> None:
@@ -194,7 +196,7 @@ def _register(ingress: NatsRealtimeIngress, engine: FakeEngine) -> None:
     ingress._engines[engine.delivery_id] = engine
     source = engine.source_identity
     ingress._routes.setdefault(source, {})[engine.delivery_id] = engine
-    ingress._subscriptions.setdefault(source, _FakeSubscription())
+    ingress._plans.clear()
     # add() invalidates every cached route decision on topology change.
     ingress._target_cache.clear()
 
@@ -210,7 +212,7 @@ async def test_ingress_routes_single_and_multi_delivery_fanout() -> None:
     _register(ingress, narrow)
 
     sample = _batch_msg("s-1", device="WT001")
-    await ingress._on_message(sample)
+    ingress._dispatch(sample)
 
     assert [engine for engine in (wide, narrow) if engine.offers] == [wide, narrow]
     assert wide.offers[0][0].sample_id.endswith(".0")
@@ -222,7 +224,7 @@ async def test_ingress_routes_single_and_multi_delivery_fanout() -> None:
 
     # Second delivery rejects a device it does not own; the wide one still gets it.
     other = _batch_msg("s-2", device="WT002")
-    await ingress._on_message(other)
+    ingress._dispatch(other)
     assert len(wide.offers) == 2
     assert len(narrow.offers) == 1
     cached = ingress._target_cache[(FARM, COLLECTOR, "task-1", "WT002", "active_power")]
@@ -232,7 +234,7 @@ async def test_ingress_routes_single_and_multi_delivery_fanout() -> None:
     solo = _ingress()
     only = FakeEngine("d-only")
     _register(solo, only)
-    await solo._on_message(_batch_msg("s-3"))
+    solo._dispatch(_batch_msg("s-3"))
     assert len(only.offers) == 1
     assert solo._target_cache[(FARM, COLLECTOR, "task-1", "WT001", "active_power")] == (only,)
 
@@ -248,7 +250,7 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
 
     # Foreign wind farm / collector has no route entry: the ingress returns
     # before the point cache and must not fabricate a negative record.
-    await ingress._on_message(_batch_msg("foreign", farm="farm-b"))
+    ingress._dispatch(_batch_msg("foreign", farm="farm-b"))
     assert engine.offers == []
     foreign_key = ("farm-b", COLLECTOR, "task-1", "WT001", "active_power")
     assert foreign_key not in ingress._target_cache
@@ -256,10 +258,10 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
     # Rejected device identity is negative-cached: while the topology is
     # unchanged, repeated arrivals reuse the empty tuple instead of
     # re-evaluating every engine.
-    await ingress._on_message(_batch_msg("other-device", device="WT009"))
+    ingress._dispatch(_batch_msg("other-device", device="WT009"))
     assert engine.offers == []
     assert ingress._target_cache[(FARM, COLLECTOR, "task-1", "WT009", "active_power")] == ()
-    await ingress._on_message(_batch_msg("other-device-repeat", device="WT009"))
+    ingress._dispatch(_batch_msg("other-device-repeat", device="WT009"))
     assert engine.offers == []
 
     # A topology change (add) invalidates the whole cache: the new engine
@@ -267,16 +269,16 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
     late = FakeEngine("d-late", devices=frozenset({"WT009"}))
     _register(ingress, late)
     assert ingress._target_cache == {}
-    await ingress._on_message(_batch_msg("other-device-2", device="WT009"))
+    ingress._dispatch(_batch_msg("other-device-2", device="WT009"))
     assert len(late.offers) == 1
     assert late.offers[0][0].sample_id.endswith(".0")
     # A fresh identity is unaffected by the evicted negative entry.
-    await ingress._on_message(_batch_msg("allowed", device="WT001"))
+    ingress._dispatch(_batch_msg("allowed", device="WT001"))
     assert len(engine.offers) == 1
     assert engine.offers[0][0].sample_id.endswith(".0")
 
     point_filtered = _batch_msg("bad-point", device="WT001", point="wind_speed")
-    await ingress._on_message(point_filtered)
+    ingress._dispatch(point_filtered)
     assert len(engine.offers) == 1
     assert ingress._target_cache[(FARM, COLLECTOR, "task-1", "WT001", "wind_speed")] == ()
 
@@ -290,7 +292,7 @@ async def test_target_cache_evicts_oldest_identity_at_lru_capacity() -> None:
     assert limit == 16384  # one engine: the floor, not the per-engine 4096
 
     for index in range(limit):
-        await ingress._on_message(_batch_msg(f"cap-{index}", device=f"WT{index:05d}"))
+        ingress._dispatch(_batch_msg(f"cap-{index}", device=f"WT{index:05d}"))
     assert len(ingress._target_cache) == limit
     oldest_key = (FARM, COLLECTOR, "task-1", "WT00000", "active_power")
     assert ingress._target_cache[oldest_key] == (engine,)
@@ -298,7 +300,7 @@ async def test_target_cache_evicts_oldest_identity_at_lru_capacity() -> None:
     # The (limit+1)th distinct identity evicts only the oldest FIFO entry;
     # the pre-fix behaviour was a full flush of every cached route.
     overflow_device = f"WT{limit:05d}"
-    await ingress._on_message(_batch_msg("cap-overflow", device=overflow_device))
+    ingress._dispatch(_batch_msg("cap-overflow", device=overflow_device))
     assert len(ingress._target_cache) == limit
     assert oldest_key not in ingress._target_cache
     overflow_key = (FARM, COLLECTOR, "task-1", overflow_device, "active_power")
@@ -306,7 +308,7 @@ async def test_target_cache_evicts_oldest_identity_at_lru_capacity() -> None:
     assert len(engine.offers) == limit + 1
 
     # An identity evicted by FIFO pressure is re-resolved on its next arrival.
-    await ingress._on_message(_batch_msg("cap-0-repeat", device="WT00000"))
+    ingress._dispatch(_batch_msg("cap-0-repeat", device="WT00000"))
     assert ingress._target_cache[oldest_key] == (engine,)
     assert len(engine.offers) == limit + 2
 
@@ -315,13 +317,19 @@ async def test_cache_has_no_stale_routes_after_remove_and_hot_update() -> None:
     ingress = _ingress()
     wide = FakeEngine("d-wide")
     _register(ingress, wide)
-    await ingress._on_message(_batch_msg("before", device="WT009"))
+    ingress._dispatch(_batch_msg("before", device="WT009"))
     assert len(wide.offers) == 1
     assert (FARM, COLLECTOR, "task-1", "WT009", "active_power") in ingress._target_cache
 
     # Production removal path must invalidate every cached route decision and
     # tear the source subscription down once the last engine leaves.
+    box = Inbox(ingress, 8, 1048576)
+    sub = _FakeSubscription()
+    box.subs.append(sub)
+    ingress.inboxes[wide.source_identity] = box
+    ingress._subscriptions[sub.subject] = sub
     await ingress.remove("d-wide")
+    assert sub.unsubscribed == 1 and box.worker.done()
     assert ingress._target_cache == {}
     assert ingress._routes == {}
     assert ingress._engines == {}
@@ -330,9 +338,9 @@ async def test_cache_has_no_stale_routes_after_remove_and_hot_update() -> None:
     # Hot update: a narrower Delivery takes over the same source identity.
     narrow = FakeEngine("d-narrow", devices=frozenset({"WT001"}))
     _register(ingress, narrow)
-    await ingress._on_message(_batch_msg("after-reject", device="WT009"))
+    ingress._dispatch(_batch_msg("after-reject", device="WT009"))
     assert narrow.offers == []
-    await ingress._on_message(_batch_msg("after-accept", device="WT001"))
+    ingress._dispatch(_batch_msg("after-accept", device="WT001"))
     assert len(narrow.offers) == 1
     assert narrow.offers[0][0].sample_id.endswith(".0")
 
@@ -538,8 +546,13 @@ async def test_ingress_returns_control_to_ready_writer_after_dispatch() -> None:
     def writer_ready() -> None:
         seen.append((len(left.offers), len(right.offers)))
 
-    asyncio.get_running_loop().call_soon(writer_ready)
-    await ingress._on_message(_batch_msg("burst"))
+    box = Inbox(ingress, 8, 1048576)
+    try:
+        await box.receive(_batch_msg("burst"))
+        asyncio.get_running_loop().call_soon(writer_ready)
+        await asyncio.sleep(0)
+    finally:
+        await box.close()
     assert seen == [(1, 1)]
 
 
@@ -550,9 +563,9 @@ async def test_rejected_identity_does_not_advance_source_clock() -> None:
     _register(ingress, engine)
     sample = _batch_msg("valid")
     identity = ingress._identities.pop("WT001")
-    await ingress._on_message(sample)
+    ingress._dispatch(sample)
     assert not engine.offers and ingress.rejected_batches_total == 1
     ingress._identities["WT001"] = identity
-    await ingress._on_message(sample)
-    await ingress._on_message(sample)
+    ingress._dispatch(sample)
+    ingress._dispatch(sample)
     assert len(engine.offers) == 1

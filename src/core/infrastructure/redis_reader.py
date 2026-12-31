@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import math
+from collections.abc import Sequence
+
+from contracts.redis_frame import Result, prepare, project
+from core.configuration.redis_layout import ReadLayouts
 
 
 class RedisStateError(ValueError):
@@ -19,7 +23,7 @@ def _command(*parts: str) -> bytes:
 
 
 class RedisReader:
-    """Short-lived RESP2 MGET requests with timeout, strict JSON and sample validation."""
+    """精确读取配置代内的设备键，整批受同一超时约束。"""
 
     def __init__(
         self, endpoint: str, *, timeout_s: float, password: str | None = None, db_index: int = 0
@@ -36,9 +40,10 @@ class RedisReader:
         self._password = password
         self._last_keys: tuple[str, ...] = ()
         self._request = b""
+        self.layouts: ReadLayouts | None = None
 
     async def _line(self, reader: asyncio.StreamReader) -> bytes:
-        value = await asyncio.wait_for(reader.readline(), self._timeout)
+        value = await reader.readline()
         if not value.endswith(b"\r\n"):
             raise RedisStateError("incomplete Redis response")
         if value.startswith(b"-"):
@@ -54,7 +59,7 @@ class RedisReader:
             return None
         if not 0 <= length <= 1_048_576:
             raise RedisStateError("Redis sample too large")
-        value = await asyncio.wait_for(reader.readexactly(length + 2), self._timeout)
+        value = await reader.readexactly(length + 2)
         if not value.endswith(b"\r\n"):
             raise RedisStateError("corrupt Redis bulk payload")
         return value[:-2]
@@ -63,31 +68,45 @@ class RedisReader:
         """认证和逻辑库选择均为连接级状态，失败时禁止回落到默认库。"""
         if self._password is not None:
             writer.write(_command("AUTH", self._password))
-            await asyncio.wait_for(writer.drain(), self._timeout)
+            await writer.drain()
             if await self._line(reader) != b"+OK":
                 raise RedisStateError("Redis authentication failed")
         if self._db_index:
             writer.write(_command("SELECT", str(self._db_index)))
-            await asyncio.wait_for(writer.drain(), self._timeout)
+            await writer.drain()
             if await self._line(reader) != b"+OK":
                 raise RedisStateError("Redis database selection failed")
 
     async def ping(self) -> None:
+        async with asyncio.timeout(self._timeout):
+            await self._ping()
+
+    async def _ping(self) -> None:
         """Probe the real configured Redis dependency without fabricating sample health."""
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(self._host, self._port), self._timeout
-        )
+        reader, writer = await asyncio.open_connection(self._host, self._port)
         try:
             await self._select(reader, writer)
             writer.write(_command("PING"))
-            await asyncio.wait_for(writer.drain(), self._timeout)
+            await writer.drain()
             if await self._line(reader) != b"+PONG":
                 raise RedisStateError("Redis did not acknowledge PING")
         finally:
             writer.close()
-            await writer.wait_closed()
+            owner = asyncio.current_task()
+            if owner is None or not owner.cancelling():
+                await writer.wait_closed()
+
+    async def read_points(self, keys: tuple[str, ...]) -> Sequence[Result]:
+        physical, selections = (
+            self.layouts.requests[keys] if self.layouts is not None else prepare(keys)
+        )
+        return project(keys, await self.mget(physical), selections)
 
     async def mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
+        async with asyncio.timeout(self._timeout):
+            return await self._mget(keys)
+
+    async def _mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
         """只读精确键，不扫描，也不从其他逻辑库回退。"""
         if not keys or len(keys) > 4096:
             raise RedisStateError("duplicate or invalid Redis point selection")
@@ -98,17 +117,17 @@ class RedisReader:
             self._last_keys = tuple(keys)
         # 只复用请求字节，不能跨并发读取借用后一次调用的键或数据。
         request = self._request
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(self._host, self._port), self._timeout
-        )
+        reader, writer = await asyncio.open_connection(self._host, self._port)
         try:
             await self._select(reader, writer)
             writer.write(request)
-            await asyncio.wait_for(writer.drain(), self._timeout)
+            await writer.drain()
             header = await self._line(reader)
             if not header.startswith(b"*") or int(header[1:]) != len(keys):
                 raise RedisStateError("Redis MGET length mismatch")
             return [await self._bulk(reader) for _ in keys]
         finally:
             writer.close()
-            await writer.wait_closed()
+            owner = asyncio.current_task()
+            if owner is None or not owner.cancelling():
+                await writer.wait_closed()

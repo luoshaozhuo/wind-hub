@@ -8,7 +8,6 @@ Sink Service 冻结设计要求 Realtime 经真实 NATS Core 落到真实 Redis�
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -16,6 +15,7 @@ import nats
 import pytest
 
 from contracts import configuration_pb2 as config_pb
+from contracts.redis_frame import Columns, Definition, install, physical, project, reference
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.application.runtime_config_model import ConfigSource
 from core.configuration.semantic_identity import (
@@ -32,6 +32,13 @@ pytestmark = [
     pytest.mark.real_service,
     pytest.mark.docker,
 ]
+
+
+@pytest.fixture(autouse=True)
+def isolate_catalog():
+    install(())
+    yield
+    install(())
 
 
 def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfigResponse:
@@ -209,8 +216,9 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
     try:
         batch = _batch(config)
         subject = "wh.hist.batch.farm-a.collector-rt.task-1.device-1"
-        key = f"{prefix}:farm-a:collector-rt:device-1:p1"
-        assert await redis.get(key) is None
+        ref = reference(f"{prefix}:farm-a:collector-rt:device-1:p1", "delivery-rt")
+        key = physical(ref)
+        assert await redis.get_bytes(key) is None
         payload_bytes = wire(batch)[:-1]
         await client.publish(subject, payload_bytes)
         await client.flush()
@@ -219,18 +227,19 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
                 await asyncio.sleep(0.02)
         assert runtime.delivery_error("delivery-rt")
         assert runtime._ingress.routed_values_total == 0
-        assert await redis.get(key) is None
+        assert await redis.get_bytes(key) is None
         await client.publish(subject, wire(batch))
         await client.flush()
 
         found = None
         for _ in range(100):
-            found = await redis.get(key)
+            found = await redis.get_bytes(key)
             if found is not None:
                 break
             await asyncio.sleep(0.05)
         assert found is not None, f"realtime sample never reached real Redis key {key}"
-        payload = json.loads(found)
+        payload = project((ref,), [found])[0]
+        assert payload is not None
         assert payload["data_level"] == level
         assert payload["value"] == expected
         assert payload["point_id"] == "p1"
@@ -264,9 +273,25 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
         return ConfigSource(config_hash=config.config_hash, config=config)
 
     def key(version: str) -> str:
-        return f"{prefix}-{version}:farm-a:collector-rt:device-1:p1"
+        return physical(reference(f"{prefix}-{version}:farm-a:collector-rt:device-1:p1", delivery))
 
-    runtime = SinkRuntime(source("a"))
+    first = source("a")
+    install(
+        (
+            Definition(
+                "delivery-rt",
+                "farm-a",
+                "collector-rt",
+                "task-1",
+                "device-1",
+                point_table_identity(first.config.sink.point_tables[0]),
+                "protocol",
+                Columns(("p1",), (0,), (None,), (None,)),
+                "d",
+            ),
+        )
+    )
+    runtime = SinkRuntime(first)
 
     async def wait_state(state: str) -> None:
         async with asyncio.timeout(15):
@@ -283,8 +308,9 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
     async def require_value(version: str, value: float) -> None:
         async with asyncio.timeout(8):
             while True:
-                raw = await redis.get(key(version))
-                if raw is not None and json.loads(raw)["value"] == value:
+                raw = await redis.get_bytes(key(version))
+                row = project((key(version) + ":p1",), [raw])[0]
+                if row is not None and row["value"] == value:
                     return
                 await asyncio.sleep(0.05)
 
@@ -298,11 +324,11 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
             old_pids = {child.process.pid for child in previous}
             await publish(41.0)
             await require_value("a", 41.0)
-            original = await redis.get(key("a"))
+            original = await redis.get_bytes(key("a"))
             report = await runtime.diagnose(delivery)
             assert report["source_nats"]["status"] == "PASS"
             assert report[f"delivery.{delivery}"]["status"] == "NOT_RUN"
-            assert await redis.get(key("a")) == original
+            assert await redis.get_bytes(key("a")) == original
             assert await runtime.set_delivery(delivery, start=False) == "STOPPED"
             await wait_state("STOPPED")
             await publish(51.0)
@@ -315,7 +341,7 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
                         await asyncio.sleep(0.05)
                     assert runtime.desired_state(delivery) == "STOP"
                     assert child.status[delivery]["state"] == "STOPPED"
-            assert await redis.get(key("a")) == original
+            assert await redis.get_bytes(key("a")) == original
             await runtime.apply_configuration(source("b"))
             assert runtime.plan.config_hash == "b" * 64
             assert all(child.connection.closed for child in previous)
@@ -324,12 +350,12 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
             assert all(child.generation == "b" * 64 for child in runtime._children.values())
             await wait_state("STOPPED")
             assert runtime.desired_state(delivery) == "STOP"
-            assert await redis.get(key("b")) is None
+            assert await redis.get_bytes(key("b")) is None
             await runtime.set_delivery(delivery, start=True)
             await wait_state("RUNNING")
             await publish(61.0)
             await require_value("b", 61.0)
-            assert await redis.get(key("a")) == original
+            assert await redis.get_bytes(key("a")) == original
         finally:
             try:
                 await runtime.stop()

@@ -1,7 +1,6 @@
 """常驻风场观测。严格按正式快照和显式 Redis 授权读取业务值。"""
 
 import asyncio
-import json
 import logging
 import math
 import tempfile
@@ -10,10 +9,12 @@ from contextlib import closing
 from datetime import UTC, datetime
 from graphlib import TopologicalSorter
 from pathlib import Path
+from time import time_ns
 from typing import Any
 
 from starlette.datastructures import State
 
+from contracts.redis_frame import PointView
 from web_server.application.use_cases.monitoring import gap, may_restore
 from web_server.domain.exceptions import Reason, require
 from web_server.domain.services.monitoring import derive
@@ -37,7 +38,9 @@ LOG = logging.getLogger(__name__)
 def prepare(
     state: State, farm: str, config: dict[str, Any], version: str, target: dict[str, Any]
 ) -> dict[str, Any]:
-    from configuration_service.offline import validate_policies
+    from configuration_service.offline import delivery_catalog, validate_policies
+    from contracts.redis_frame import reference
+    from core.configuration.redis_layout import ReadLayouts, definitions
     from core.configuration.semantic_identity import point_table_identity
     from core.infrastructure.redis_reader import RedisReader
 
@@ -70,6 +73,7 @@ def prepare(
                 "SELECT * FROM inst_device_view WHERE farm_id=? AND enabled=1", (farm,)
             )
         }
+        frozen = delivery_catalog(db)
         runtime = sink_snapshot(db, list(devices.values()))
         routes = observations.subscriptions(db, farm, devices, runtime.point_tables, active, config)
         sources = {}
@@ -116,6 +120,7 @@ def prepare(
             reader = RedisReader(
                 endpoint["endpoint"], timeout_s=1, password=secret, db_index=resource.db_index
             )
+            reader.layouts = ReadLayouts(definitions((frozen[resource.delivery_id],)))
             for ident, signal in active.items():
                 if signal.kind != "signal":
                     continue
@@ -136,7 +141,11 @@ def prepare(
                     for point in table.points:
                         if (
                             point.business_point_name != spec.point
-                            or delivery["point_group"] not in point.point_groups
+                            or "acquisition" not in point.point_groups
+                            or (
+                                delivery["point_group"] != "all"
+                                and delivery["point_group"] not in point.point_groups
+                            )
                         ):
                             continue
                         require(ident not in sources, Reason.PRECONDITION, "监控角色存在多个来源")
@@ -155,12 +164,19 @@ def prepare(
                             "data_level": "business",
                             "quality": "good",
                         }
-                        sources[ident] = (reader, redis_key, expected, spec)
+                        sources[ident] = (
+                            reader,
+                            reference(redis_key, resource.delivery_id),
+                            expected,
+                            spec,
+                        )
     require(sources, Reason.PRECONDITION, "未配置已审核的监控角色")
     groups: dict[Any, set[str]] = defaultdict(set)
     for reader, key, _, _ in sources.values():
         groups[reader].add(key)
     batches = tuple((reader, tuple(sorted(keys))) for reader, keys in groups.items())
+    for bound, refs in batches:
+        bound.layouts.bind(refs)
     positions = {
         (reader, key): (i, j)
         for i, (reader, keys) in enumerate(batches)
@@ -190,26 +206,31 @@ def prepare(
 async def collect(plan: dict[str, Any]) -> dict[str, Any]:
     responses = []
     for reader, keys in plan["batches"]:
-        rows = await reader.mget(keys)
+        rows = await reader.read_points(keys)
         if len(rows) != len(keys):
             raise ValueError("Redis 监控响应与请求键数量不符")
         responses.append(rows)
     values: dict[str, Any] = defaultdict(dict)
     for ident, group, offset, expected, spec in plan["selections"]:
         try:
-            row = json.loads(responses[group][offset] or b"{}")
+            row = responses[group][offset] or {}
             if not row.get("sample_id") or any(row.get(k) != v for k, v in expected.items()):
                 continue
-            ts = datetime.fromisoformat(row["sample_time"])
-            value = row["value"]
-            age = (datetime.now(UTC) - ts).total_seconds() * 1000
+            if isinstance(row, PointView):
+                instant = row.at // 1000
+                age = (time_ns() // 1000 - row.at) / 1000
+                value: Any = row.value
+            else:
+                ts = datetime.fromisoformat(row["sample_time"])
+                instant = int(ts.timestamp() * 1000)
+                age = (datetime.now(UTC) - ts).total_seconds() * 1000
+                value = row["value"]
             if (
                 not 0 <= age <= spec.max_skew_ms
                 or type(value) not in (float, int, bool)
                 or not math.isfinite(value)
             ):
                 continue
-            instant = int(ts.timestamp() * 1000)
             if instant >= plan["effective"][ident]:
                 values[spec.device_id][ident] = (spec.role, value, instant)
         except (TypeError, ValueError, KeyError):

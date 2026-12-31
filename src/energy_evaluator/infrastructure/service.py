@@ -16,6 +16,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.configuration.redis_layout import ReadLayouts, definitions
 from core.infrastructure.common_runtime import timestamp
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
@@ -36,6 +37,7 @@ class Prepared:
     config: cfg.EnergyEvaluatorServiceConfig
     feeds: dict[tuple[str, str], Feed]
     config_hash: str
+    realtime: ReadLayouts | None = None
 
     def fixed(self) -> tuple[object, ...]:
         c = self.config
@@ -62,7 +64,12 @@ async def load(
 ) -> Prepared:
     c = source.config.energy_evaluator
     sources = await resolve_sources(boot, source, sinks)
-    return Prepared(c, prepare(c, sources, domain), source.config_hash)
+    return Prepared(
+        c,
+        prepare(c, sources, domain),
+        source.config_hash,
+        ReadLayouts(definitions(source.config.redis_layouts)),
+    )
 
 
 class Service:

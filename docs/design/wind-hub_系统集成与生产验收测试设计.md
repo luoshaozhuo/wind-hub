@@ -1840,6 +1840,8 @@ Kafka ACK不等于TDengine 成功。Configuration DB 文件 Restore 不自动 Re
 
 ## 11.5 Storage 与 Redis 实际读回
 
+**Redis 设备帧。** 隔离对照保持同一采集时序、资源绑定、500 ms 有效期和运行记录。三相位各计划 30000 个设备帧。未确认帧计入不准时。按采样至完整确认复算尾延迟，同时报告源进度、各阶段排队、全部读端缺值、GC、CPU、流量、重连与旧会话。冷启动和运行期分别列出，均计入分母。短测不替代生产验收。
+
 必须在 DG→Collector→Sink→Kafka→Storage→TDengine 的真实路径下验证 RAW/PROTOCOL/BUSINESS 三等级、PointTable 映射变更和采样时结构身份、GOOD/BAD/UNCERTAIN/NOT_COLLECTED、NULL、64 位 MIN/MAX、COUNT/AVG 精度约束、历史查询/聚合、去重、重放及 ACK 前物理持久化。
 
 不构造假 Kafka 消息来替代 E2E。30 台 $\times$ 500 点 $\times$ 10 Hz 目标和 100/300 台扩展均以本轮实测为准，其他工况的报告不可替代。

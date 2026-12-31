@@ -13,6 +13,7 @@ from math import isfinite, pi
 from typing import Literal, NamedTuple
 
 from contracts.acquisition_frame import DeviceColumns, FrameItem
+from contracts.redis_frame import Frame
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.business_projection import BusinessValue
 
@@ -45,6 +46,13 @@ class DeliveryPoint:
     business_point_id: str | None = None
     unit: str | None = None
     target_values: tuple[tuple[str, Scalar], ...] = ()
+
+    frame: Frame | None = None
+    redis_delivery: str = ""
+
+    @property
+    def width(self) -> int:
+        return self.frame.width if self.frame else 1
 
     @classmethod
     def from_batch(
