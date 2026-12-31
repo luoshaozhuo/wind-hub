@@ -332,6 +332,7 @@ def _start_storage(
     config_port: int,
     grpc_port: int,
     log_path: Path,
+    replay_gate: tuple[Path, str] | None = None,
 ) -> _StorageProcess:
     env = {
         **os.environ,
@@ -346,9 +347,13 @@ def _start_storage(
         # CONFIGURATION_ENDPOINT=configuration:<port> 的真实启动契约。
         "GRPC_DNS_RESOLVER": "native",
     }
+    args = [sys.executable, "-m", "storage_service.main"]
+    if replay_gate:
+        gate, topic = replay_gate
+        args = [sys.executable, "-m", "tests.support.storage_replay_gate", str(gate), topic]
     log = log_path.open("wb")
     popen = subprocess.Popen(
-        [sys.executable, "-m", "storage_service.main"],
+        args,
         stdout=log,
         stderr=subprocess.STDOUT,
         env=env,
@@ -381,6 +386,16 @@ def _wait_serving(process: _StorageProcess, deadline_seconds: float = 45.0) -> N
             last = exc
             time.sleep(0.5)
     raise AssertionError(f"Storage RPC did not become ready: {last}")
+
+
+def _replay_status(port: int) -> tuple[str, bool]:
+    from contracts import storage_service_pb2 as pb
+
+    with closing(_storage_channel(port)) as channel:
+        stats = storage_service_pb2_grpc.StorageServiceStub(channel).GetStorageStats(
+            pb.GetStorageStatsRequest(), metadata=_metadata(), timeout=5
+        )
+        return stats.service_state, stats.replay_in_progress
 
 
 def _status_request() -> Any:
@@ -885,21 +900,28 @@ async def test_full_offline_recovery_chain_a_to_e(
         config_service.stop()
         config_service = _ConfigService(chain.tmp_path / "configuration.sqlite3")
         restart_started = time.monotonic()
+        gate = tmp_path / "replay-gate"
+        gate.mkdir(mode=0o700)
         new_process = _start_storage(
+            replay_gate=(gate, chain.topic),
             config_port=config_service.port,
             grpc_port=grpc_port,
             log_path=tmp_path / "recovered-storage.log",
         )
-        first_unavailable: float | None = None
-        replay_seen_unavailable = False
         try:
-            _wait_serving(new_process)
-            # ---- 阶段 E：恢复窗口查询隔离 ----
+            # 仅延迟第一批处理。用真实目标和已提交位置证明查询落在重放窗口内。
             start_us = _iso_us("2026-12-09 09:59:00.000000")
             end_us = _iso_us("2026-12-09 10:01:00.000000")
-            deadline = time.monotonic() + 120
-            settled = False
-            while time.monotonic() < deadline:
+            try:
+                _wait_serving(new_process)
+                async with asyncio.timeout(25):
+                    while not (gate / "target").exists():
+                        assert new_process.popen.poll() is None, new_process.log_tail()
+                        await asyncio.sleep(0.01)
+                target_offset = int((gate / "target").read_text(encoding="ascii"))
+                before = await _read_committed(stack.kafka, chain.group, chain.topic)
+                assert before == 1 and target_offset == 3003
+                assert _replay_status(grpc_port) == ("REPLAYING", True)
                 category, payload = _query_samples(
                     new_process,
                     device_id=chain.device.device_id,
@@ -908,24 +930,16 @@ async def test_full_offline_recovery_chain_a_to_e(
                     end_us=end_us,
                     point_table_id=chain.table_id,
                 )
-                if category == "unavailable":
-                    if first_unavailable is None:
-                        first_unavailable = time.monotonic()
-                    replay_seen_unavailable = True
-                elif category == "error":
-                    raise AssertionError(f"query failed during replay: {payload}")
-                committed = await _read_committed(stack.kafka, chain.group, chain.topic)
-                if committed == 3003 and not replay_seen_unavailable:
-                    # 服务晚绑定时窗口可能已过：继续再探数轮直到观测到隔离或超时。
+                first_unavailable = time.monotonic()
+                assert category == "unavailable", payload
+                assert await _read_committed(stack.kafka, chain.group, chain.topic) == before
+                assert _replay_status(grpc_port) == ("REPLAYING", True)
+            finally:
+                (gate / "release").touch()
+            released = time.monotonic()
+            async with asyncio.timeout(120):
+                while await _read_committed(stack.kafka, chain.group, chain.topic) != target_offset:
                     await asyncio.sleep(0.1)
-                    continue
-                if committed == 3003:
-                    settled = True
-                    break
-                await asyncio.sleep(0.3)
-            assert settled, "重放必须推进到恢复边界（连续前缀提交）"
-            # 查询隔离必须在恢复窗口被观测到（或窗口内已瞬时完成——1000 条积压下不成立）。
-            assert replay_seen_unavailable, "恢复期间必须出现查询 UNAVAILABLE"
 
             # ---- 阶段 E：有序重放与最终一致性（恢复完成→查询恢复）----
             category, page = "unavailable", None
@@ -943,6 +957,7 @@ async def test_full_offline_recovery_chain_a_to_e(
                     break
                 await asyncio.sleep(0.3)
             assert category == "ok", page
+            assert _replay_status(grpc_port) == ("READY", False)
             rows = list(page)
             # 同 ts 同设备：off1(1500@历史)→off1'（1600 后到）最终 1600；+幂等副本不改。
             ts_rows = [
@@ -958,7 +973,6 @@ async def test_full_offline_recovery_chain_a_to_e(
                 expected[base_us + 1000 + index] = {"p0": float(index), "p1": 0.5, "p2": 0.25}
             assert len(rows) == len(expected) and dict(rows) == expected
             verified = time.monotonic()
-            assert first_unavailable is not None
             # 计划停机至完整读回含测试造数，不能代替非计划故障检测时间。
             assert chain.shutdown_started <= chain.drained <= chain.staged_at <= installed_at
             assert installed_at <= restart_started <= first_unavailable <= verified
@@ -971,7 +985,9 @@ async def test_full_offline_recovery_chain_a_to_e(
                     "installed_to_start_s": restart_started - installed_at,
                     "shutdown_to_verified_s": verified - chain.shutdown_started,
                     "start_to_unavailable_s": first_unavailable - restart_started,
-                    "unavailable_to_verified_s": verified - first_unavailable,
+                    "unavailable_to_release_s": released - first_unavailable,
+                    "release_to_verified_s": verified - released,
+                    "controlled_replay": True,
                     "start_to_verified_s": verified - restart_started,
                 },
             )
