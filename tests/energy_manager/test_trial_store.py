@@ -103,3 +103,120 @@ async def test_trial_replay_recovery_and_snapshot_cursor(tmp_path: Path) -> None
             await book.call(book.get, lookup)
     finally:
         await book.close()
+
+
+@pytest.mark.asyncio
+async def test_history_retention_across_restart(tmp_path: Path) -> None:
+    from energy_manager.infrastructure.cycle_history import prune
+
+    path = tmp_path / "history.sqlite3"
+    day = 86_400_000
+    book = TrialStore(path, "farm")
+    await book.call(book.open)
+
+    def seed() -> None:
+        with book._db as db:
+            for ident, phase, end in (
+                ("a", "COMPLETED", day),
+                ("b", "ABORTED", 2 * day),
+                ("c", "UNRESOLVED", day),
+                ("d", "WAITING", None),
+            ):
+                db.execute(
+                    "INSERT INTO em_trial VALUES(?, 'farm','actor',?,'',X'','',?,0,?,'')",
+                    (ident, ident, phase, end),
+                )
+                db.execute(
+                    "INSERT INTO em_round VALUES(?,1,1,1,X'',X'',0,?,NULL,?,X'')",
+                    (ident, end, phase),
+                )
+            for key, device, trial, feedback in [
+                ("ordinary", "w", None, "{}"),
+                ("pending", "w", None, None),
+                ("linked", "w1", "a", "{}"),
+                ("linked", "w2", "b", "{}"),
+                ("unresolved", "w", "c", "{}"),
+                ("open", "w", "d", "{}"),
+            ]:
+                db.execute(
+                    "INSERT INTO em_cycle VALUES('i',?,?,?,?,0,'rev','r',NULL,'{}',?)",
+                    (key, device, trial, 1 if trial else None, feedback),
+                )
+
+    def clean(at: int) -> set[str]:
+        with book._db as db:
+            prune(db, at)
+            return {row[0] for row in db.execute("SELECT cycle_id FROM em_cycle")}
+
+    try:
+        await book.call(seed)
+        assert "ordinary" in await book.call(clean, 30 * day - 1)
+        assert "ordinary" not in await book.call(clean, 30 * day)
+        assert "linked" in await book.call(clean, 367 * day - 1)
+
+        # 移除人造的空试验快照，避免将非业务数据传给重启恢复器。
+        def close_fixture() -> None:
+            with book._db as db:
+                db.execute("UPDATE em_trial SET end_ms=1,phase='UNRESOLVED' WHERE id='d'")
+
+        await book.call(close_fixture)
+    finally:
+        await book.close()
+    book = TrialStore(path, "farm")
+    await book.call(book.open)
+    try:
+        assert await book.call(clean, 367 * day) == {"unresolved", "open", "pending"}
+    finally:
+        await book.close()
+
+
+@pytest.mark.asyncio
+async def test_cycle_write_settlement_queue_and_shutdown(tmp_path: Path) -> None:
+    import asyncio
+    import sqlite3
+    import threading
+    import time
+    from contextlib import closing
+
+    from energy_manager.infrastructure.cycle_history import Outcome, Summary, prune
+
+    path = tmp_path / "cycles.sqlite3"
+    book = TrialStore(path, "farm")
+    await book.call(book.open)
+    now = time.time_ns() // 1_000_000
+    rows = tuple(
+        Summary("i", axis, "w", now, "rev", "req", axis, 1.5, "allocated") for axis in ("p", "q")
+    )
+    errors: list[str] = []
+
+    def report(scope: str, exc: Exception) -> None:
+        errors.append(f"{scope}:{exc}")
+
+    def outcome(state: str, settled: bool) -> Outcome:
+        return Outcome("p", "w", "req", "id", "SUCCEEDED" if settled else "UNKNOWN", state, settled)
+
+    gate = threading.Event()
+    blocker = asyncio.create_task(book.call(gate.wait, 5))
+    await asyncio.sleep(0)
+    try:
+        book.archive(rows, (), report)
+        book.archive((), (outcome("UNKNOWN", False),), report)
+        book.archive((), (outcome("CONFIRMED_SUCCESS", True),), report)
+        book.archive((), (outcome("UNKNOWN", False),), report)
+        for _ in range(29):
+            book.archive(
+                (), (Outcome("q", "w", "req", "q-id", "UNKNOWN", "UNKNOWN", False),), report
+            )
+        assert errors == ["cycle_archive:cycle archive full"]
+    finally:
+        gate.set()
+        await blocker
+        await book.close()
+    with closing(sqlite3.connect(path)) as db, db:
+        assert db.execute("SELECT count(*) FROM em_cycle").fetchone() == (2,)
+        assert db.execute(
+            "SELECT command_id,json_extract(feedback,'$.outcome') "
+            "FROM em_cycle WHERE cycle_id='p'"
+        ).fetchone() == ("id", "CONFIRMED_SUCCESS")
+        prune(db, now + 30 * 86_400_000)
+        assert db.execute("SELECT cycle_id FROM em_cycle").fetchall() == [("q",)]

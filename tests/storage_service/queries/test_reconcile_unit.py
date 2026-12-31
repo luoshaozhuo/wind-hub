@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -13,7 +14,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
 ORIGIN = datetime(2026, 12, 2, tzinfo=UTC)
 
 
-def sample(t: int, value: float, *, device: str = "WTG01") -> dict:
+def sample(t: int, value: float, *, device: str = "WTG01") -> dict[str, Any]:
     return {
         "device_id": device,
         "point_id": "active_power",
@@ -72,7 +73,7 @@ def test_storage_duplicates_cannot_inflate_coverage() -> None:
         sample(100, 600),
     ],
 )
-def test_identity_quality_time_and_value_are_all_required(incorrect: dict) -> None:
+def test_identity_quality_time_and_value_are_all_required(incorrect: dict[str, Any]) -> None:
     result = reconcile_persisted(
         [sample(100, 450)],
         [incorrect],
@@ -136,3 +137,41 @@ def test_storage_level_uses_all_acquisition_slots(variant: str) -> None:
     )
     assert result["off_grid"] == int(variant == "off_grid")
     assert result["duplicate_persisted"] == int(variant == "duplicate")
+
+
+@pytest.mark.parametrize("fault", ["none", "lost", "duplicate", "late", "wrong", "shift"])
+def test_acquired_slots_require_exact_sample(fault: str) -> None:
+    from tests.e2e.reconcile import reconcile_fault_slots
+
+    acquired = [sample(i, 42) for i in range(0, 10000, 100)]
+    rows = [dict(x) for x in acquired]
+    dg = [sample(i, 42) for i in range(-27, 10000, 50)]
+    if fault == "lost":
+        acquired.pop()
+    if fault == "duplicate":
+        acquired.append(acquired[0])
+    if fault == "late":
+        acquired[0] = sample(21, 42)
+    if fault == "wrong":
+        rows[0]["value"] = 44
+    if fault == "shift":
+        rows[0]["time"] += timedelta(microseconds=1)
+
+    def compare() -> int:
+        result = reconcile_fault_slots(
+            dg,
+            rows,
+            acquired=acquired,
+            anchor=ORIGIN - timedelta(milliseconds=100),
+            start=ORIGIN,
+            end=ORIGIN + timedelta(seconds=10),
+            max_time_error_seconds=0.02,
+            relative_value_error=0.005,
+        )
+        return int(result["matched"])
+
+    if fault in {"lost", "duplicate", "late"}:
+        with pytest.raises(AssertionError):
+            compare()
+    else:
+        assert compare() == (100 if fault == "none" else 99)

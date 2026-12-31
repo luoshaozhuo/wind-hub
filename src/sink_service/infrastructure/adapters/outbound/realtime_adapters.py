@@ -135,6 +135,23 @@ class RedisBatchOutcome(BatchOutcome):
     conflicts: tuple[int, ...] = ()
 
 
+def _bulk(raw: bytes) -> bytes:
+    size = len(raw)
+    header = _BULK_HEADERS[size] if size < len(_BULK_HEADERS) else f"${size}\r\n".encode()
+    return header + raw + b"\r\n"
+
+
+@lru_cache(maxsize=4096)
+def _encoded_keys(
+    namespace: str, farm: str, collector: str, device: str, point: str
+) -> tuple[bytes, bytes]:
+    key = ":".join((namespace, farm, collector, device, point))
+    return _bulk(key.encode()), _bulk(_quality_key(namespace, key).encode())
+
+
+_REDIS_EVAL = _bulk(b"EVAL") + _bulk(_REDIS_BATCH_CAS.encode())
+
+
 class RedisOutput:
     """One serial RESP2 connection with atomic per-point monotonic writes."""
 
@@ -286,6 +303,82 @@ class RedisOutput:
             return BatchOutcome(
                 (), (), error="Redis output batch exceeds 500 points", failed_attempts=1
             )
+        return await self.write_window(samples)
+
+    def _encode_batch(self, samples: tuple[DeliveryPoint, ...]) -> bytes:
+        keys: list[bytes] = []
+        watermarks: list[bytes] = []
+        arguments: list[bytes] = []
+        previous: DeliveryPoint | None = None
+        for sample in samples:
+            key, watermark = _encoded_keys(
+                self._namespace,
+                sample.wind_farm_id,
+                sample.collector_id,
+                sample.device_id,
+                sample.point_id,
+            )
+            keys.append(key)
+            watermarks.append(watermark)
+            # 同一采集帧的点共用时标。仅复用同一对象的编码，逐点保留有效期。
+            if previous is None or sample.sample_time is not previous.sample_time:
+                timestamp = sample.sample_time.astimezone(UTC).isoformat(timespec="microseconds")
+                stamp = _bulk(timestamp.encode())
+                sample_ms = int(sample.sample_time.timestamp() * 1000)
+            if (
+                previous is None
+                or sample.sample_time is not previous.sample_time
+                or sample.max_staleness_ms != previous.max_staleness_ms
+            ):
+                expiry = _bulk(
+                    str(sample_ms + sample.max_staleness_ms).encode()
+                    if sample.max_staleness_ms is not None
+                    else b""
+                )
+            if previous is None or sample.publish_time is not previous.publish_time:
+                published = sample.publish_time.isoformat().replace("+00:00", "Z")
+            previous = sample
+            payload = {
+                "wind_farm_id": sample.wind_farm_id,
+                "collector_id": sample.collector_id,
+                "device_id": sample.device_id,
+                "point_id": sample.point_id,
+                "sample_id": sample.sample_id,
+                "batch_id": sample.batch_id,
+                "source_time": sample.source_time.isoformat() if sample.source_time else None,
+                "point_table_id": sample.point_table_id,
+                "data_level": sample.data_level,
+                "business_point_id": sample.business_point_id,
+                "unit": sample.unit,
+                "value": sample.value,
+                "quality": "bad"
+                if sample.value is None and sample.quality == "good"
+                else sample.quality,
+                "sample_time": timestamp,
+                "publish_time": published,
+            }
+            if isinstance(sample.value, float) and not math.isfinite(sample.value):
+                raise ValueError("nonfinite Redis value")
+            encoded = _REDIS_PAYLOAD.dump_json(payload)
+            arguments.extend((_bulk(encoded), stamp, _bulk(sample.sample_id.encode()), expiry))
+        # EVAL、脚本、键数、会话键和令牌，另加逐点两键四参数。
+        return b"".join(
+            (
+                f"*{6 * len(keys) + 5}\r\n".encode(),
+                _REDIS_EVAL,
+                _bulk(str(2 * len(keys) + 1).encode()),
+                *keys,
+                *watermarks,
+                _bulk(self._session_key.encode()),
+                *arguments,
+                _bulk(self._token.encode()),
+            )
+        )
+
+    async def write_window(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+        """同一写入权内只流水发送已就绪的两批，读完全部回执才释放连接。"""
+        if not 1 <= len(samples) <= 1000:
+            raise ValueError("invalid Redis window")
         async with self._lock:
             if self._writer is None:
                 try:
@@ -305,70 +398,8 @@ class RedisOutput:
             if writer is None:
                 return BatchOutcome((), (), error="Redis output is disconnected", failed_attempts=1)
             try:
-                keys: list[str] = []
-                arguments: list[str | bytes] = []
-                previous: DeliveryPoint | None = None
-                for sample in samples:
-                    keys.append(
-                        ":".join(
-                            (
-                                self._namespace,
-                                sample.wind_farm_id,
-                                sample.collector_id,
-                                sample.device_id,
-                                sample.point_id,
-                            )
-                        )
-                    )
-                    # 同一采集帧的点共用时标。仅复用同一对象的编码，逐点保留有效期。
-                    if previous is None or sample.sample_time is not previous.sample_time:
-                        timestamp = sample.sample_time.astimezone(UTC).isoformat(
-                            timespec="microseconds"
-                        )
-                        sample_ms = int(sample.sample_time.timestamp() * 1000)
-                    if previous is None or sample.publish_time is not previous.publish_time:
-                        published = sample.publish_time.isoformat().replace("+00:00", "Z")
-                    previous = sample
-                    payload = {
-                        "wind_farm_id": sample.wind_farm_id,
-                        "collector_id": sample.collector_id,
-                        "device_id": sample.device_id,
-                        "point_id": sample.point_id,
-                        "sample_id": sample.sample_id,
-                        "batch_id": sample.batch_id,
-                        "source_time": sample.source_time.isoformat()
-                        if sample.source_time
-                        else None,
-                        "point_table_id": sample.point_table_id,
-                        "data_level": sample.data_level,
-                        "business_point_id": sample.business_point_id,
-                        "unit": sample.unit,
-                        "value": sample.value,
-                        "quality": "bad"
-                        if sample.value is None and sample.quality == "good"
-                        else sample.quality,
-                        "sample_time": timestamp,
-                        "publish_time": published,
-                    }
-                    if isinstance(sample.value, float) and not math.isfinite(sample.value):
-                        raise ValueError("nonfinite Redis value")
-                    encoded = _REDIS_PAYLOAD.dump_json(payload)
-                    expiry = (
-                        str(sample_ms + sample.max_staleness_ms)
-                        if sample.max_staleness_ms is not None
-                        else ""
-                    )
-                    arguments.extend((encoded, timestamp, sample.sample_id, expiry))
-                command = _redis_command(
-                    "EVAL",
-                    _REDIS_BATCH_CAS,
-                    str(2 * len(keys) + 1),
-                    *keys,
-                    *(_quality_key(self._namespace, key) for key in keys),
-                    self._session_key,
-                    *arguments,
-                    self._token,
-                )
+                batches = (samples[:500], samples[500:]) if len(samples) > 500 else (samples,)
+                command = b"".join(self._encode_batch(part) for part in batches)
             except Exception as exc:
                 # 本地编码/校验失败发生在任何字节发送之前：确定性未写入。
                 return BatchOutcome((), (), error=str(exc) or type(exc).__name__, failed_attempts=1)
@@ -380,7 +411,10 @@ class RedisOutput:
                 writer.write(command)
                 async with asyncio.timeout(self._timeout):
                     await writer.drain()
-                results = await self._integer_array(len(samples))
+                results: list[int] = []
+                async with asyncio.timeout(self._timeout):
+                    for part in batches:
+                        results.extend(await self._integer_array(len(part)))
                 latency_ms = (time.perf_counter() - started) * 1000
                 if sink := timing_sink("SINK"):
                     ack_ns = time.time_ns()

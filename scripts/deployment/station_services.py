@@ -125,7 +125,7 @@ def manager(
                 raise ValueError("missing source " + name)
             opt.business_point_id, opt.data_type, opt.unit = row
             opt.redis_key = f"windhub:simulation:collector:{device}:{name}"
-            opt.valid_for_s = 1
+            opt.valid_for_s = 0.5
         db.execute(
             "INSERT INTO serv_energy_manager_point VALUES (?,?,?,?,?,?,?)",
             (f"em-{device}-{role}", EM, opt.scope, opt.device_id or None, role, ch, encode(opt)),

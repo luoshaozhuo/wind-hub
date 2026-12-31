@@ -45,6 +45,7 @@ from energy_manager.infrastructure.adapters.outbound.commander_client import Com
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.control_timing import record_cycle
+from energy_manager.infrastructure.cycle_history import Outcome, Summary
 from energy_manager.infrastructure.trials import TrialController
 
 
@@ -393,6 +394,11 @@ class EnergyCycleRunner:
                     inhibit_dispatch=unavailable or bool(trials and trials.blocked),
                 )
                 execution_end = time.monotonic_ns()
+                if trials:
+                    try:
+                        self._archive_decisions(trials, result)
+                    except Exception as archive_error:
+                        self._record_error("cycle_archive", archive_error)
                 if deadline is not None and records.enabled():
                     elapsed = (execution_end - began) // 1000
                     start = round(now_utc * 1e6)
@@ -476,6 +482,34 @@ class EnergyCycleRunner:
                 await asyncio.wait_for(self._wake.wait(), timeout=seconds)
             except TimeoutError:
                 continue
+
+    def _archive_decisions(
+        self, trials: TrialController, result: ControlCycleResult[cmd.GetRequestResultResponse]
+    ) -> None:
+        """保留实际输入源时标，未发设备不关联其他设备的请求。"""
+        rows = []
+        for channel in result.channels:
+            candidate = channel.allocation
+            if candidate is None:
+                continue
+            power = channel.raw_inputs.get(channel.channel + "_meas")
+            if power is None:
+                power = result.farm_samples[channel.channel + "_meas"]
+            for item in candidate.plan.devices:
+                rows.append(
+                    Summary(
+                        trials.instance,
+                        candidate.cycle_id,
+                        item.device_id,
+                        int(power.source_timestamp * 1000),
+                        candidate.config_hash,
+                        result.current_request if item.setpoint is not None else "",
+                        channel.channel,
+                        item.setpoint,
+                        item.reason,
+                    )
+                )
+        trials.book.archive(tuple(rows), (), self._record_error)
 
     async def _publish_channel(self, out: ChannelCycle, now_utc: float) -> None:
         channel = out.channel
@@ -671,9 +705,31 @@ class EnergyCycleRunner:
         )
 
     async def _publish_dispatch(self, submitted: DispatchReceipt) -> None:
+        receipt = submitted.request
+        if self._trials and not receipt.accepted and receipt.io_settled and not receipt.trial_id:
+            try:
+                self._trials.book.archive(
+                    (),
+                    tuple(
+                        Outcome(
+                            receipt.cycle_for(self._command_channel(device, point)),
+                            device,
+                            receipt.request_id,
+                            "",
+                            "REJECTED",
+                            "NOT_SENT",
+                            True,
+                        )
+                        for device, point in zip(
+                            receipt.command_devices, receipt.point_ids, strict=True
+                        )
+                    ),
+                    self._record_error,
+                )
+            except Exception as exc:
+                self._record_error("cycle_archive", exc)
         if not self._watch.has_subscribers("energy_manager.control_execution"):
             return
-        receipt = submitted.request
         update = em.CommandExecutionUpdate(
             request_id=receipt.request_id,
             progress=em.COMMAND_PROGRESS_ACCEPTED
@@ -716,6 +772,23 @@ class EnergyCycleRunner:
     async def _publish_query(
         self, tracked: TrackedRequest, result: cmd.GetRequestResultResponse
     ) -> None:
+        if self._trials and not tracked.trial_id and tracked.cycle_ids:
+            try:
+                outcomes = tuple(
+                    Outcome(
+                        tracked.cycle_for(self._command_channel(item.device_id, item.point_id)),
+                        item.device_id,
+                        tracked.request_id,
+                        item.command_id,
+                        item.state,
+                        item.outcome,
+                        tracked.io_settled and item.io_settled,
+                    )
+                    for item in result.commands
+                )
+                self._trials.book.archive((), outcomes, self._record_error)
+            except Exception as exc:
+                self._record_error("cycle_archive", exc)
         if not self._watch.has_subscribers("energy_manager.control_execution"):
             return
         update = em.CommandExecutionUpdate(

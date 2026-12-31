@@ -300,3 +300,44 @@ def test_timing_lookup_isolates_farms_and_returned_instance() -> None:
     assert list(trace.append(db, Mock(), batch).item_status) == ["duplicate", "stored"]
     assert "farm_id='f'" in db.query.call_args_list[-2].args[0]
     assert "farm_id='other'" in db.query.call_args_list[-1].args[0]
+
+
+def test_table_reuse_requires_confirmed_insert() -> None:
+    trace = ControlTrace("farm", "30d", b"test")
+    db = Mock()
+    db.query.return_value = []
+    db.execute.return_value = 1
+
+    def add(n: int) -> str:
+        batch = pb.ControlBatch(records=[record(n, n)])
+        trace.append(db, Mock(), batch)
+        return str(db.execute.call_args.args[0])
+
+    assert " USING " in add(1)
+    assert " USING " not in add(2)
+    db.execute.return_value = 0
+    with pytest.raises(RuntimeError):
+        add(3)
+    db.execute.return_value = 1
+    assert " USING " in add(3)
+
+
+def test_prepared_trace_keeps_digest_and_fields_together() -> None:
+    from storage_service.infrastructure.adapters.outbound.control_trace import ArchiveItem
+
+    trace = ControlTrace("simulation", "30d", b"test")
+    db = Mock()
+    db.query.return_value = []
+    db.execute.return_value = 1
+    source = record(1, 1)
+    source.stage = "em_timing"
+    first = ArchiveItem.prepare(source)
+    source.device_id = "other"
+    second = ArchiveItem.prepare(source)
+    ack = trace.append(db, Mock(), [first, first, second])
+    assert list(ack.item_status) == ["stored", "duplicate", "conflict"]
+    sql = db.execute.call_args.args[0]
+    assert first.digest in sql and second.digest not in sql and "other" not in sql
+    source.signal_id = "invalid"
+    with pytest.raises(ValueError):
+        ArchiveItem.prepare(source)

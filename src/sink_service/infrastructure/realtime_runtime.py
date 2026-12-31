@@ -128,7 +128,7 @@ class _SerializedTarget:
             await asyncio.wait_for(self._writer.close(), timeout=self._budget)
 
     async def write_latest(self, prepare: PrepareBatch) -> BatchOutcome:
-        """每个实时任务仅等待一批。持锁后再取最新样本，按到达顺序填满一次 EVAL。"""
+        """每个实时任务仅等待一批。持锁后再取最新样本，按到达顺序合并已就绪键。"""
         result: asyncio.Future[BatchOutcome] = asyncio.get_running_loop().create_future()
         self._waiting[result] = prepare
         try:
@@ -144,6 +144,7 @@ class _SerializedTarget:
             self._waiting.pop(result, None)
 
     async def _flush_latest(self) -> None:
+        limit = 2 * _BATCH_SIZE if isinstance(self._writer, RedisOutput) else _BATCH_SIZE
         parts: list[tuple[asyncio.Future[BatchOutcome], int, int]] = []
 
         def collect() -> tuple[DeliveryPoint, ...]:
@@ -152,7 +153,7 @@ class _SerializedTarget:
                 del self._waiting[future]
                 start = len(samples)
                 try:
-                    batch = prepare(_BATCH_SIZE - start)
+                    batch = prepare(limit - start)
                 except Exception as exc:
                     future.set_exception(exc)
                     continue
@@ -161,12 +162,12 @@ class _SerializedTarget:
                     continue
                 samples.extend(batch)
                 parts.append((future, start, len(samples)))
-                if len(samples) == _BATCH_SIZE:
+                if len(samples) == limit:
                     break
             return tuple(samples)
 
         try:
-            outcome = await self._write_locked(collect)
+            outcome = await self._write_locked(collect, pipeline=True)
         except BaseException:
             for future, _, _ in parts:
                 future.set_result(BatchOutcome((), (), "TARGET_IO_UNSETTLED", native_unknown=True))
@@ -178,7 +179,9 @@ class _SerializedTarget:
         async with self._lock:
             return await self._write_locked(lambda: samples)
 
-    async def _write_locked(self, collect: Callable[[], tuple[DeliveryPoint, ...]]) -> BatchOutcome:
+    async def _write_locked(
+        self, collect: Callable[[], tuple[DeliveryPoint, ...]], *, pipeline: bool = False
+    ) -> BatchOutcome:
         pending = self._unsettled
         if pending is not None:
             if not pending.done():
@@ -201,11 +204,16 @@ class _SerializedTarget:
             if not samples:
                 return BatchOutcome((), ())
             started = True
+            send = (
+                self._writer.write_window
+                if pipeline and isinstance(self._writer, RedisOutput) and len(samples) > _BATCH_SIZE
+                else self._writer.write_batch
+            )
             if not records.enabled():
-                return await self._writer.write_batch(samples)
+                return await send(samples)
             begin = time.monotonic_ns()
             at = time.time_ns() // 1000
-            outcome = await self._writer.write_batch(samples)
+            outcome = await send(samples)
             records.capture(
                 lambda target: target.submit(
                     at,

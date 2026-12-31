@@ -236,6 +236,13 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
         if profile == "common":
             conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
             conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
+            conn.execute(
+                "UPDATE task_gateway SET control=json_set(control, '$.target.token_env', ?) "
+                "WHERE gateway_id='gateway-g1' "
+                "AND json_extract(control, '$.target.kind')='commander' "
+                "AND json_extract(control, '$.target.token_env')=?",
+                ("WIND_HUB_COMMANDER_GATEWAY_TOKEN", "WIND_HUB_GATEWAY_COMMANDER_TOKEN"),
+            )
         if profile == "energy_manager_loop":
             # 单机回路不部署 G1。保留历史任务，只退役无接收端的网关分发，
             # 否则实时进程等待 G1 超时，连同一进程的 Redis 输出也无法启动。

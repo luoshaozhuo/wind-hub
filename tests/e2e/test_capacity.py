@@ -6,6 +6,7 @@ Gateway → Collector → NATS → Sink → Kafka → Storage → TDengine data 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,8 @@ from contracts import data_generator_pb2 as generator
 from contracts import data_generator_pb2_grpc as generator_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
+from contracts.ordered_values import micros
+from tests.e2e.capacity_coverage import coverage, watermark
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.resources import docker_resources
 from tests.e2e.test_three_exit import _dcems, _redis, _tdengine
@@ -196,6 +199,7 @@ def test_capacity_scenario_against_independent_persisted_points(
                 metadata,
                 response.generation_id,
             )
+            first = asyncio.run(watermark(config["nats"])) if device_count <= 100 else 0
             window_start = datetime.now(UTC)
             start = time.monotonic()
             next_sample = start + 1
@@ -277,7 +281,23 @@ def test_capacity_scenario_against_independent_persisted_points(
     delta_points = after.persisted_points_total - before.persisted_points_total
     target_points = device_count * 500 * 10 * seconds
     throughput = delta_points / seconds
+    matched: dict[str, int] = {}
+    if device_count <= 100:
+        left = micros(window_start)
+        matched = coverage(
+            config,
+            actual_devices,
+            first,
+            left,
+            left + seconds * 1_000_000,
+            seconds,
+            evidence_dir / f"capacity-{device_count}-coverage.jsonl",
+        )
     measurements = {
+        "matched_coverage": matched,
+        "generation_id": response.generation_id,
+        "window_start": window_start.isoformat(),
+        "source_after_seq": first,
         "scenario": str(device_count),
         "devices": device_count,
         "verified_dg_device_ids": actual_devices,
@@ -305,6 +325,9 @@ def test_capacity_scenario_against_independent_persisted_points(
     assert progress and resources
     assert all(not item["blocked"] for item in progress)
     if device_count <= 100:
+        assert scenario["min_persisted_fraction"] == 0.99
+        assert 100 * matched["credited_points"] >= 99 * target_points
+        assert 100 * matched["matched_points"] >= 99 * matched["source_points"]
         assert delta_points >= target_points * scenario["min_persisted_fraction"]
         assert after.buffer_rows == 0
         assert sum(item.lag for item in after.partitions) == 0

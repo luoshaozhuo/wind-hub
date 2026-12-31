@@ -164,3 +164,28 @@ async def test_cancelled_page_closes_in_reader(
     assert await asyncio.to_thread(closed.wait, 2)
     assert seen == [0]
     tables.close.assert_called_once()
+
+
+def test_record_pages_keep_authenticated_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hmac
+    from types import SimpleNamespace
+
+    from core.configuration.run_records import HEADER, SIZE
+    from storage_service.infrastructure.run_records import _pages
+
+    secret = b"k" * 32
+    monkeypatch.setattr("storage_service.infrastructure.run_records.key", lambda role: secret)
+    task = Task(role="data-generator", task=1, enabled=True, store=True, revision="a")
+
+    def message(body: bytes) -> SimpleNamespace:
+        return SimpleNamespace(topic="dg", value=hmac.digest(secret, b"dg" + body, "sha256") + body)
+
+    frame = SIZE.pack(HEADER.size) + bytes(HEADER.size)
+    messages = [message(frame)] * 127 + [message(frame * 2)]
+    assert [len(page) for page in _pages(messages, task)] == [127, 2]
+    broken = message(frame)
+    broken.value += b"x"
+    with pytest.raises(ValueError, match="签名"):
+        list(_pages([messages[0], broken], task))
+    with pytest.raises(ValueError, match="帧"):
+        list(_pages([message(frame[:-1]), message(frame[-1:])], task))

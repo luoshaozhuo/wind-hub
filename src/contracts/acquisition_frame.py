@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Literal
 
 from contracts.ordered_values import decode_values, encode_values, instant, micros
-from contracts.sample_batch import SampleBatch, SampleItem, validate_subject_token
+from contracts.sample_batch import SampleBatch, validate_subject_token
 
 _HEADER = struct.Struct(">qqI")
 _SIZE = struct.Struct(">I")
@@ -177,31 +177,31 @@ def decode(
         if isinstance(value, bytes):
             raise ValueError("RAW 仅允许在扩展中出现")
         samples.append(
-            SampleItem.model_validate(
-                {
-                    "point_id": name,
-                    "sample_id": f"{identity}.{i}",
-                    "value": value,
-                    "quality": quality[i],
-                    "sample_time": stamp,
-                    "source_time": clocks[0][i],
-                    "receive_time": clocks[1][i],
-                    "raw_payload_hex": raw[i],
-                    "max_staleness_ms": ttl if mode == "realtime" else None,
-                }
-            )
+            {
+                "point_id": name,
+                "sample_id": f"{identity}.{i}",
+                "value": value,
+                "quality": quality[i],
+                "sample_time": stamp,
+                "source_time": clocks[0][i],
+                "receive_time": clocks[1][i],
+                "raw_payload_hex": raw[i],
+                "max_staleness_ms": ttl if mode == "realtime" else None,
+            }
         )
-    return SampleBatch(
-        batch_id=identity,
-        mode=mode,
-        wind_farm_id=farm,
-        collector_id=collector,
-        task_id=task,
-        device_type=layout.device_type,
-        device_id=device,
-        point_table_id=layout.point_table_id,
-        device_config_id=layout.device_config_id,
-        sample_time=stamp,
-        publish_time=instant(published),
-        samples=tuple(samples),
+    return SampleBatch.model_validate(
+        {
+            "batch_id": identity,
+            "mode": mode,
+            "wind_farm_id": farm,
+            "collector_id": collector,
+            "task_id": task,
+            "device_type": layout.device_type,
+            "device_id": device,
+            "point_table_id": layout.point_table_id,
+            "device_config_id": layout.device_config_id,
+            "sample_time": stamp,
+            "publish_time": instant(published),
+            "samples": tuple(samples),
+        }
     )

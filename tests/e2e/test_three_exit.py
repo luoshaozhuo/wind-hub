@@ -96,9 +96,7 @@ def _modbus_float(value: Any) -> float:
     return float(number)
 
 
-def _tdengine(
-    config: dict[str, Any], *, capture: Path | None = None, include_invalid: bool = False
-) -> list[dict[str, Any]]:
+def _tdengine_rows(config: dict[str, Any], *, capture: Path | None = None) -> list[list[Any]]:
     endpoint = os.environ[config["url_env"]]
     secret = os.environ[config["auth_env"]]
     assert endpoint.startswith(("http://127.0.0.1:", "http://localhost:"))
@@ -120,6 +118,13 @@ def _tdengine(
     assert payload.get("status") == "succ" or payload.get("code") == 0, payload
     rows = payload["data"]
     assert isinstance(rows, list)
+    return rows
+
+
+def _tdengine(
+    config: dict[str, Any], *, capture: Path | None = None, include_invalid: bool = False
+) -> list[dict[str, Any]]:
+    rows = _tdengine_rows(config, capture=capture)
     assert all(
         len(row) == 5 for row in rows
     ), "TDengine SQL must return device/point/time/value/quality"

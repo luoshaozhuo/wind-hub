@@ -892,6 +892,17 @@ async def test_remote_enable_and_target_with_valid_measurements(
         await stack.stop_commander()
         await stack.redis.stop()
 
+    # 服务关闭必须排空普通周期记录，未决结果不能伪造成成功。
+    with contextlib.closing(sqlite3.connect(env_tokens / "data" / "trials.sqlite3")) as history:
+        rows = history.execute(
+            """SELECT request_id,device_id,decision,feedback FROM em_cycle
+               WHERE trial_id IS NULL AND request_id IS NOT NULL"""
+        ).fetchall()
+        archived = {key for key, device, _, _ in rows if device == DEVICE_ID}
+        assert {batch.request_id, replacement.request_id} <= archived
+        assert all(json.loads(decision)["axis"] == "p" for _, _, decision, _ in rows)
+        assert all(not feedback or json.loads(feedback)["pending"] for *_, feedback in rows)
+
 
 @pytest.mark.asyncio
 async def test_dependency_outage_is_visible_and_shutdown_converges(

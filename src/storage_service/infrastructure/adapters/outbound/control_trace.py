@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import hmac
 import math
+import re
 import threading
 import time
-from typing import Any
+from functools import lru_cache
+from typing import Any, NamedTuple
 
 from contracts import storage_service_pb2 as pb
 
@@ -50,8 +52,12 @@ _LIMITS = {
 }
 
 
+_UNSAFE = re.compile(r"['\\\x00\n\r]")
+
+
+@lru_cache(maxsize=4096)
 def _literal(value: str, maximum: int = 128) -> str:
-    if len(value.encode()) > maximum or any(c in value for c in "'\\\0\n\r"):
+    if len(value.encode()) > maximum or _UNSAFE.search(value):
         raise ValueError("invalid trace text")
     return "'" + value + "'"
 
@@ -83,21 +89,50 @@ def _fields(item: pb.ControlRecord) -> str:
         or not math.isfinite(item.value.value_f64)
     ):
         raise ValueError("invalid control evidence")
-    result = []
-    for field in _COLUMNS:
-        if field == "encoded_value":
-            data = item.value.SerializeToString(deterministic=True)
-            if len(data) > 4096:
-                raise ValueError("oversize control evidence")
-            result.append("'\\x" + data.hex() + "'")
-        elif field == "source_ns" and not item.HasField("source_ns"):
-            result.append("NULL")
-        else:
-            value = getattr(item, field)
-            result.append(
-                _literal(value, _LIMITS.get(field, 128)) if isinstance(value, str) else str(value)
-            )
-    return ",".join(result)
+    data = item.value.SerializeToString(deterministic=True)
+    if len(data) > 4096:
+        raise ValueError("oversize control evidence")
+    source = str(item.source_ns) if item.HasField("source_ns") else "NULL"
+    # 与 _COLUMNS 同序。证据键已逐条核验为十六进制摘要，不进入文本缓存。
+    return (
+        f"{source},{item.received_ns},{item.seq},{_literal(item.clock_source,64)},"
+        f"{_literal(item.sync_quality,32)},{item.resolution_ns},{_literal(item.config_hash,64)},"
+        f"{_literal(item.cycle_id)},{_literal(item.request_id)},{_literal(item.command_id)},"
+        f"{_literal(item.trial_id)},{item.round_no},{_literal(item.signal_id)},"
+        f"{_literal(item.unit,32)},{_literal(item.quality,32)},'\\x{data.hex()}','{item.evidence_id}'"
+    )
+
+
+@lru_cache(maxsize=4096)
+def _tags(farm: str, device: str, instance: str, stage: str) -> str:
+    return ",".join((_literal(farm), _literal(device), _literal(instance), _literal(stage, 32)))
+
+
+class ArchiveItem(NamedTuple):
+    """从已解码记录一次生成，跨线程传递时不保留可变消息。"""
+
+    identity: tuple[str, str]
+    seq: int
+    evidence: str
+    digest: str
+    tags: str
+    body: str
+    timing: bool
+
+    @classmethod
+    def prepare(cls, item: pb.ControlRecord) -> ArchiveItem:
+        tags = _tags(item.farm_id, item.device_id, item.instance_id, item.stage)
+        body = _fields(item)
+        digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
+        return cls(
+            (item.farm_id, item.instance_id),
+            item.seq,
+            item.evidence_id,
+            digest,
+            tags,
+            body,
+            item.stage.endswith("_timing"),
+        )
 
 
 def _record(row: tuple[Any, ...]) -> pb.ControlRecord:
@@ -155,6 +190,7 @@ class ControlTrace:
         self._secret = secret
         self._lock = threading.Lock()
         self._last = -1
+        self._tables: set[str] = set()
         self._sequences: dict[tuple[str, str], _SequenceWindow] = {}
 
     def _open(self, db: Any) -> None:
@@ -168,33 +204,35 @@ class ControlTrace:
         rows = list(db.query(f"SELECT MAX(CAST(archived_at AS BIGINT)) FROM {self._stable}"))
         self._last = int(rows[0][0] or 0) if rows else 0
 
-    def append(self, db: Any, lease: Any, batch: pb.ControlBatch) -> pb.ArchiveAck:
+    def append(
+        self, db: Any, lease: Any, batch: pb.ControlBatch | list[ArchiveItem]
+    ) -> pb.ArchiveAck:
         """按原顺序确认每项，连接失败时剩余项保留原键重试。"""
         ack = pb.ArchiveAck()
         with self._lock:
             lease.remaining()
             self._open(db)
-            for offset in range(0, len(batch.records), 128):
+            records = batch.records if isinstance(batch, pb.ControlBatch) else batch
+            for offset in range(0, len(records), 128):
                 sequences: dict[tuple[str, str], list[int]] = {}
                 groups: dict[tuple[str, str], list[tuple[int, str, str, str, str]]] = {}
-                for item in batch.records[offset : offset + 128]:
+                timing = True
+                for item in records[offset : offset + 128]:
                     index = len(ack.item_status)
                     ack.item_status.append("invalid")
                     try:
-                        tags = ",".join(_literal(getattr(item, k)) for k in _TAGS)
-                        body = _fields(item)
+                        prepared = (
+                            item if isinstance(item, ArchiveItem) else ArchiveItem.prepare(item)
+                        )
                     except ValueError:
+                        timing = False
                         continue
-                    digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
-                    identity = (item.farm_id, item.instance_id)
-                    sequences.setdefault(identity, []).append(item.seq)
-                    groups.setdefault(identity, []).append(
-                        (index, item.evidence_id, digest, tags, body)
+                    timing = timing and prepared.timing
+                    sequences.setdefault(prepared.identity, []).append(prepared.seq)
+                    groups.setdefault(prepared.identity, []).append(
+                        (index, prepared.evidence, prepared.digest, prepared.tags, prepared.body)
                     )
                 blocks: dict[str, list[str]] = {}
-                timing = all(
-                    row.stage.endswith("_timing") for row in batch.records[offset : offset + 128]
-                )
                 confirmed: dict[tuple[str, str], _SequenceWindow] = {}
                 pending_keys: dict[str, dict[str, list[str]]] = {}
                 for identity, entries in groups.items():
@@ -248,9 +286,14 @@ class ControlTrace:
                 sql = "INSERT INTO"
                 size = len(sql)
                 pending = 0
+                created: set[str] = set()
                 for tags, rows in blocks.items():
                     table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
-                    prefix = f" {table} USING {self._stable} TAGS({tags}) VALUES"
+                    if table in self._tables:
+                        prefix = f" {table} VALUES"
+                    else:
+                        prefix = f" {table} USING {self._stable} TAGS({tags}) VALUES"
+                        created.add(table)
                     for number, row in enumerate(rows):
                         piece = (prefix if number == 0 else "") + " " + row
                         if size + len(piece.encode()) > 256 * 1024:
@@ -266,16 +309,23 @@ class ControlTrace:
                 if blocks:
                     lease.remaining()
                     self._insert(db, sql, pending)
+                    if len(self._tables) + len(created) > 4096:
+                        self._tables.clear()
+                    self._tables.update(created)
                 if len(self._sequences) + len(confirmed) > 4096:
                     self._sequences.clear()
                 self._sequences.update(confirmed)
         return ack
 
-    @staticmethod
-    def _insert(db: Any, sql: str, expected: int) -> None:
+    def _insert(self, db: Any, sql: str, expected: int) -> None:
         # 影响行数异常时无法确定已落库的子表，保留原键供重试查重。
-        affected = db.execute(sql)
+        try:
+            affected = db.execute(sql)
+        except Exception:
+            self._tables.clear()
+            raise
         if type(affected) is not int or affected != expected:
+            self._tables.clear()
             raise RuntimeError(
                 f"control archive affected rows: expected {expected}, got {affected!r}"
             )

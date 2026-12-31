@@ -23,6 +23,8 @@ TEXT, round_no INTEGER, at_ms INTEGER NOT NULL, config_hash TEXT NOT NULL, reque
 command_id TEXT, decision TEXT NOT NULL, feedback TEXT, PRIMARY KEY(instance, cycle_id,
 device_id), FOREIGN KEY(trial_id, round_no) REFERENCES em_round, CHECK((trial_id IS
 NULL)=(round_no IS NULL))) STRICT;
+CREATE INDEX IF NOT EXISTS em_cycle_age ON em_cycle(at_ms);
+CREATE INDEX IF NOT EXISTS em_cycle_request ON em_cycle(request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS em_history ON em_cycle(trial_id, round_no, at_ms);
 CREATE TABLE IF NOT EXISTS em_receipt(actor TEXT, method TEXT, request_id TEXT, digest TEXT
 NOT NULL, trial_id TEXT REFERENCES em_trial, reply BLOB NOT NULL, at_ms INTEGER NOT NULL,

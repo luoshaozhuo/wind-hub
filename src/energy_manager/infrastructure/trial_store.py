@@ -19,6 +19,7 @@ from google.protobuf.message import Message
 
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
+from energy_manager.infrastructure.cycle_history import Outcome, Summary, persist, prune
 from energy_manager.infrastructure.runtime_schema import initialize
 
 _T = TypeVar("_T")
@@ -51,6 +52,44 @@ class TrialStore:
         self._thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="em-trial")
         self._db: sqlite3.Connection
         self._gate = asyncio.Semaphore(32)
+        self._queued = 0
+        self._maintenance = 0.0
+        self._closing = False
+
+    def archive(
+        self,
+        rows: tuple[Summary, ...],
+        results: tuple[Outcome, ...],
+        report: Callable[[str, Exception], None],
+    ) -> None:
+        """只排队不可变快照。与试验事务同线程串行，录入失败不阻塞控制。"""
+        if self._closing:
+            return
+        due = time.monotonic() >= self._maintenance
+        if not (rows or results or due):
+            return
+        if self._queued >= 32:
+            report("cycle_archive", RuntimeError("cycle archive full"))
+            return
+
+        def write() -> None:
+            persist(self._db, rows, results)
+            if due:
+                with self._db:
+                    prune(self._db, _now())
+
+        def finished(task: asyncio.Future[None]) -> None:
+            self._queued -= 1
+            try:
+                task.result()
+            except Exception as exc:
+                report("cycle_archive", exc)
+
+        task = asyncio.get_running_loop().run_in_executor(self._thread, write)
+        self._queued += 1
+        if due:
+            self._maintenance = time.monotonic() + 10
+        task.add_done_callback(finished)
 
     async def call(self, method: Callable[..., _T], *args: Any) -> _T:
         if self._gate.locked():
@@ -93,6 +132,7 @@ class TrialStore:
             raise
 
     async def close(self) -> None:
+        self._closing = True
         try:
             await asyncio.get_running_loop().run_in_executor(self._thread, self._db.close)
         finally:

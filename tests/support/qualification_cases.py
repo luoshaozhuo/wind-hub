@@ -149,8 +149,15 @@ def cases(
         **variants["iec104" if profile == "storage_quality" else "modbus"],
         services={r: entries[r] for r in ("collector", "sink", "storage")},
     )
+    if profile == "capacity":
+        result["capacity_binding"] = {
+            "database": str(world / "configuration.sqlite3"),
+            "table": f"{schema.database_name('simulation')}.{schema.supertable_name()}",
+            "columns": [c.point_id for c in schema.columns],
+        }
     if profile == "storage_levels":
         result["storage_levels"] = levels
+        result["acquisition_database"] = str(world / "configuration.sqlite3")
     if profile == "energy_manager_loop":
         em = entries["energy_manager"]
         result["services"]["energy-manager"] = dict(

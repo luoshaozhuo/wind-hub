@@ -14,11 +14,11 @@ from google.protobuf.message import DecodeError
 
 from contracts import storage_service_pb2 as pb
 from core.infrastructure.timing_stream import ROLES, TOPIC, decode, timing_key
-from storage_service.infrastructure.adapters.outbound.control_trace import ControlTrace, _fields
+from storage_service.infrastructure.adapters.outbound.control_trace import ArchiveItem, ControlTrace
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 
 _LOG = logging.getLogger(__name__)
-Writer = Callable[[pb.ControlBatch], Awaitable[pb.ArchiveAck]]
+Writer = Callable[[list[ArchiveItem]], Awaitable[pb.ArchiveAck]]
 
 
 async def consume_page(
@@ -44,7 +44,7 @@ async def consume_page(
     fetched = time.monotonic()
     deadline = fetched + 0.004
     offsets = {}
-    batch = pb.ControlBatch()
+    batch: list[ArchiveItem] = []
     for partition, items in pages.items():
         if not items:
             continue
@@ -64,11 +64,10 @@ async def consume_page(
                 if item.key != f"{farm}/{row.instance_id}/{row.device_id}".encode():
                     raise ValueError("invalid trace key")
                 reason = "fields"
-                _fields(row)
+                batch.append(ArchiveItem.prepare(row))
             except (ValueError, DecodeError):
                 rejected[reason] += 1
                 continue
-            batch.records.append(row)
         if rejected:
             _LOG.warning(
                 "Timing storage rejected=%d partition=%s reasons=%s",
@@ -78,9 +77,9 @@ async def consume_page(
             )
         offsets[partition] = items[-1].offset + 1
     started = time.monotonic()
-    if batch.records:
+    if batch:
         ack = await write(batch)
-        if len(ack.item_status) != len(batch.records) or any(
+        if len(ack.item_status) != len(batch) or any(
             s not in {"stored", "duplicate"} for s in ack.item_status
         ):
             raise RuntimeError("unsettled timing write")
@@ -139,7 +138,7 @@ async def run_consumer(
         _LOG.error("Timing consumer disabled: invalid role keys or scope")
         return
 
-    async def write(batch: pb.ControlBatch) -> pb.ArchiveAck:
+    async def write(batch: list[ArchiveItem]) -> pb.ArchiveAck:
         return await backend.run_trace(trace.append, batch)
 
     from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener

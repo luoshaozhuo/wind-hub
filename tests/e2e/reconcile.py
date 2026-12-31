@@ -175,6 +175,7 @@ def reconcile_fault_slots(
     end: datetime,
     max_time_error_seconds: float,
     relative_value_error: float,
+    acquired: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """D12 十赫兹，按故障前的实时相位展开应采槽，逐槽检查历史值与独立源。"""
     period = SLOT_PERIOD
@@ -205,12 +206,27 @@ def reconcile_fault_slots(
             aligned.append((slot, row))
     counts = Counter(slot for slot, _ in aligned)
     unique = [row for slot, row in aligned if counts[slot] == 1 and row["quality"] == "GOOD"]
-    # 每条源记录最多使用一次，仍按实际时标及原始值比较。
+    # 有独立采集帧时，容差只用于计划归槽。模型相位不参与实际行键核对。
+    if acquired is not None:
+        captured: dict[datetime, dict[str, Any]] = {}
+        for sample in acquired:
+            stamp = sample["time"]
+            slot = anchor + ((stamp - anchor + period / 2) // period) * period
+            if slot not in expected:
+                continue
+            assert abs((stamp - slot).total_seconds()) <= tolerance, "采集时标越界"
+            assert slot not in captured and sample["quality"] == "GOOD", "重复采集或坏质量"
+            captured[slot] = sample
+        assert captured.keys() == expected, "采集槽缺失"
+        reference = list(captured.values())
+    else:
+        reference = list(source)
+
     comparison = (
         reconcile_persisted(
             unique,
-            source,
-            max_time_error_seconds=tolerance,
+            reference,
+            max_time_error_seconds=0 if acquired is not None else tolerance,
             relative_value_error=relative_value_error,
         )
         if unique

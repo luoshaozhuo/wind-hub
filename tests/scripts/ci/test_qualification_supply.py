@@ -59,6 +59,23 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
     ]
     if profile == "common":
         roles.append((cfg.SERVICE_GATEWAY, "gateway-g1"))
+        # 角色校验不检查出站凭据，逐条核对三个实际启用的协议目标。
+        with closing(sqlite3.connect(source)) as db:
+            routes = [
+                (device, json.loads(raw)["target"])
+                for device, raw in db.execute(
+                    "SELECT device_id,control FROM task_gateway "
+                    "WHERE gateway_id='gateway-g1' AND enabled=1 ORDER BY device_id"
+                )
+            ]
+        assert [device for device, _ in routes] == [
+            "DCEMS_G1_ADS",
+            "DCEMS_G1_IEC104",
+            "DCEMS_G1_MODBUS",
+        ]
+        for _, target in routes:
+            assert target["kind"] == "commander"
+            assert target["token_env"] == "WIND_HUB_COMMANDER_GATEWAY_TOKEN"
     if profile in {"common", "energy_manager_loop", "control"}:
         simulation_plan(world, single=profile == "energy_manager_loop")
     assert {reader.get_runtime_config(r, k).config_hash for r, k in roles} == {expected}

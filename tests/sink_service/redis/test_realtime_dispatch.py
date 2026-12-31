@@ -272,3 +272,61 @@ async def test_periodic_refresh_does_not_favor_a_prefix_under_full_load() -> Non
     finally:
         writer.release.set()
         await engine.stop()
+
+
+@pytest.mark.parametrize("truncated", [True, False])
+async def test_two_ready_redis_commands_share_one_write(truncated: bool) -> None:
+    from unittest.mock import AsyncMock, Mock
+
+    from sink_service.infrastructure.realtime_runtime import _SerializedTarget
+
+    output = RedisOutput(host="localhost", port=6379, namespace="test", timeout_ms=500)
+    reader = asyncio.StreamReader()
+    writer = Mock(drain=AsyncMock())
+    output._reader = reader
+    output._writer = writer
+    samples = tuple(_point(str(i), "b") for i in range(760))
+    reader.feed_data(b"*500\r\n" + b":1\r\n" * 500 + b"*260\r\n" + b":1\r\n" * 259)
+    if not truncated:
+        reader.feed_data(b":-1\r\n")
+    reader.feed_eof()
+    target = _SerializedTarget(output, timeout_ms=1000)
+    refused = await target.write_batch(samples)
+    assert refused.error and not refused.native_unknown
+    writer.write.assert_not_called()
+    result = await target.write_latest(lambda limit: samples[:limit])
+    writer.write.assert_called_once()
+    assert writer.write.call_args.args[0].count(b"$4\r\nEVAL\r\n") == 2
+    if truncated:
+        assert not result.delivered and result.native_unknown
+        writer.transport.abort.assert_called_once()
+    else:
+        assert result.delivered == tuple(range(759))
+        assert result.permanent == (759,) and "759" in result.error
+
+
+def test_redis_wire_keys_and_per_point_expiry() -> None:
+    from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
+        _REDIS_BATCH_CAS,
+        _quality_key,
+        _redis_command,
+    )
+
+    writer = RedisOutput(host="localhost", port=6379, namespace="场", timeout_ms=500)
+    a = replace(_point("有功", "一"), max_staleness_ms=500)
+    b = replace(a, point_id="无功", sample_id="二", max_staleness_ms=100)
+    c = replace(a, point_id="状态", sample_id="三", max_staleness_ms=None)
+    data = writer._encode_batch((a, b, c))
+    keys = [f"场:farm:collector:device:{p.point_id}" for p in (a, b, c)]
+    head = _redis_command(
+        "EVAL",
+        _REDIS_BATCH_CAS,
+        "7",
+        *keys,
+        *(_quality_key("场", k) for k in keys),
+        writer._session_key,
+    )
+    assert data.startswith(b"*23\r\n" + head.split(b"\r\n", 1)[1])
+    at = int(a.sample_time.timestamp() * 1000)
+    for sample, expiry in [(a, str(at + 500)), (b, str(at + 100)), (c, "")]:
+        assert _redis_command(sample.sample_id, expiry)[4:] in data

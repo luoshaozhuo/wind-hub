@@ -60,7 +60,7 @@ class Sample:
             and math.isfinite(self.valid_for_s)
             and self.valid_for_s > 0
             and self.quality == "GOOD"
-            and 0 <= now - self.source_timestamp <= self.valid_for_s
+            and 0 <= now - self.source_timestamp < self.valid_for_s
             and (not isinstance(self.value, float | int) or math.isfinite(self.value))
         )
 

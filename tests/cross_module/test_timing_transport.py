@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from contracts import storage_service_pb2 as pb
-from core.infrastructure.timing_stream import Mark, TimingPublisher
+from core.infrastructure.timing_stream import Mark, TimingPublisher, decode
 from sink_service.infrastructure.timing_bridge import forward
 from storage_service.infrastructure.adapters.inbound.timing_consumer import consume_page
 from tests.support.functional_archive import verify
@@ -54,7 +54,10 @@ async def test_confirm_after_write_only() -> None:
         assert due[0] > 0
         consumer.commit.assert_awaited_with({0: 6})
     assert write.await_args is not None
-    record = write.await_args.args[0].records[0]
+    from storage_service.infrastructure.adapters.outbound.control_trace import ArchiveItem
+
+    record = decode(data, "simulation", keys)
+    assert write.await_args.args[0] == [ArchiveItem.prepare(record)]
     log = f"Timing final role=EM instance={record.instance_id} attempted=1 confirmed=1 dropped=0"
     assert verify([log], [record]) == {record.instance_id: 1}
     for invalid in [log.replace("dropped=0", "dropped=1"), log.replace("role=EM", "role=SINK")]:
@@ -195,15 +198,18 @@ async def test_stage_pair_limited_to_batch_and_connection(role: str, first: str,
     send(last, "a")
     assert publisher._queue.qsize() == 1
     pair = publisher._queue.get_nowait()
+    assert isinstance(pair, Mark)
     assert pair.cycle == "a" and pair.detail[first] == pair.detail[last] == "1"
     await asyncio.sleep(0.08)
-    assert publisher._queue.get_nowait().cycle == "b"
+    pending = publisher._queue.get_nowait()
+    assert isinstance(pending, Mark) and pending.cycle == "b"
     send(first, "c")
     publisher._discard("disconnected")
     assert publisher.loss["disconnected"] == 1
     publisher._client = MagicMock(is_connected=True)
     send(last, "c")
-    assert first not in publisher._queue.get_nowait().detail
+    fresh = publisher._queue.get_nowait()
+    assert isinstance(fresh, Mark) and first not in fresh.detail
 
 
 @pytest.mark.asyncio

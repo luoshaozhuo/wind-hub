@@ -112,6 +112,11 @@ def vendor_resources(project: str, world: Path, prefix: str, profile: str) -> di
     }
 
 
+def capacity_drain_seconds(count: int) -> int:
+    """按冻结容量工况给出排空预算。"""
+    return 180 if count == 100 else 120
+
+
 def bind(
     world: Path,
     data: dict[str, Any],
@@ -203,7 +208,7 @@ def bind(
                 "sample_hz": 10,
                 "scenario_id": data["generator"]["scenario_id"],
                 "duration_s": 600 if profile == "soak" else 60,
-                "drain_timeout_s": 120,
+                "drain_timeout_s": capacity_drain_seconds(count),
                 "resource_bounds": limits.get(profile, {}).get(str(count), {}),
                 "min_persisted_fraction": 0.99,
             }

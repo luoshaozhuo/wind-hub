@@ -103,6 +103,10 @@ async def test_unavailable_point_does_not_drop_other_devices(quality: str) -> No
         result = await reader.read(bindings)
     assert set(result) == {("a", "p_meas")}
     assert result["a", "p_meas"].value == 12
+    sample = result["a", "p_meas"]
+    assert sample.valid_at(sample.source_timestamp + 0.49)
+    assert not sample.valid_at(sample.source_timestamp + 0.50)
+    assert not sample.valid_at(sample.source_timestamp + 0.52)
 
 
 @pytest.mark.parametrize(("age", "validity"), [(1.0, 1.0), (0.75, 0.5), (1.01, 1.0)])

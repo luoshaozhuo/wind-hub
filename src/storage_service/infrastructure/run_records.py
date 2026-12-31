@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from core.configuration.record_catalog import MODULES, Catalog, Task, history
-from core.configuration.run_records import HEADER, frames
+from core.configuration.run_records import BATCH, HEADER, frames
 from core.infrastructure.record_runtime import key, topic, verified
 
 METRICS: Counter[str] = Counter()
@@ -147,6 +147,23 @@ class Tables:
             }
 
 
+def _pages(messages: list[Any], task: Task) -> Iterator[list[bytes]]:
+    """同分区整消息合批。每个信封独立验签、解帧，不跨消息补齐残帧。"""
+    page: list[bytes] = []
+    size = 0
+    for message in messages:
+        body = verified(message.value, message.topic, key(task.role))
+        rows = frames(body)
+        if page and (size + len(body) > BATCH or len(page) + len(rows) > 128):
+            yield page
+            page = []
+            size = 0
+        page.extend(rows)
+        size += len(body)
+    if page:
+        yield page
+
+
 async def consume(root: Path, catalog: Catalog) -> None:
     tasks = {topic(catalog.farm, t.role): t for t in catalog.tasks}
     if not tasks:
@@ -167,9 +184,10 @@ async def consume(root: Path, catalog: Catalog) -> None:
                 continue
             counts: Counter[str] = Counter()
             for messages in batches.values():
-                for message in messages:
-                    task = tasks[message.topic]
-                    rows = frames(verified(message.value, message.topic, key(task.role)))
+                if not messages:
+                    continue
+                task = tasks[messages[0].topic]
+                for rows in _pages(messages, task):
                     if task.store:
                         if tables is None:
                             tables = Tables(root, catalog)

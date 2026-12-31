@@ -159,7 +159,7 @@ class RedisStateReader(RedisReader):
                     value=raw,
                     source_timestamp=original.timestamp(),
                     quality=quality,
-                    valid_for_s=binding.valid_for_s,
+                    valid_for_s=min(binding.valid_for_s, 0.5),
                     sample_id=str(payload.get("sample_id") or "") if self.trace_inputs else "",
                     batch_id=str(payload.get("batch_id") or ""),
                     source_device=str(payload.get("device_id") or ""),
