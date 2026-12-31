@@ -1,0 +1,16 @@
+item	status	basis
+SOURCE_SHA_VERIFIED	PASS	baseline/remote,trees,chain + matrix/identity
+FROZEN_DESIGN_UNCHANGED	PASS	相对目标，含已提交冻结，不含后续变更
+RECORD_ISOLATION	PARTIAL	8×6000 无漏发，记录积压与完整隔离证明缺口
+STORAGE_RECOVERY	FAIL	共载时标持续落后，正常两停退出 0，离线恢复断言失败
+REDIS_FRESHNESS	FAIL	10 Hz 独立 308 NIL，EM 62 NIL
+COMMAND_SAFETY	PARTIAL	慢 P 拒发验证，完整跨代与三协议矩阵不足
+CONTINUOUS_TRACKING	PARTIAL	短场跟踪另列，10 Hz 连续缺口未过，90 分钟未执行
+DISCRETE_FEEDBACK	PARTIAL	缺全协议离散动作逐次独立反馈
+STRICT_FEEDBACK_DIAGNOSTIC	PARTIAL	安装后重寻见 strict，实际 PLC 内部时标不可见
+DCEMS_EE	PARTIAL	600 秒隔离实测，正式项目及在线历史配对不完整
+EM_EE	FAIL	10 Hz 三槽缺口，EE 不完整
+SYSTEM_GATE	FAIL	缺正式模块清单，跨模块和端到端失败
+RELEASE_GATE	FAIL	未满足强制条件
+PHASE6_READY	NO	维持第六阶段
+PRODUCTION_READY	NO	不签发生产准出

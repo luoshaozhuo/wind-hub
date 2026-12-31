@@ -1,0 +1,25 @@
+natural physical [(126000,)]
+natural [('attempts', 2941), ('confirmed', 2941), ('pages', 2960), ('poll', 2941), ('pulled', 126000), ('written_or_duplicate', 126000)]
+natural broker 2941 0.380545 0.75299 1.073942 7.882315
+natural poll 2941 13.273961 17.351228 18.006969 21.080672
+natural size 2941 42 42 42 1428
+natural write 2941 5.414661 9.714978 10.161297 480.03995
+delay physical [(126000,)]
+delay [('attempts', 257), ('confirmed', 257), ('pages', 1109), ('poll', 258), ('pulled', 126462), ('written_or_duplicate', 126000)]
+delay broker 257 0.798905 1.464365 2.18972 7.007153
+delay poll 258 0.395832 0.645914 2.530334 21.524394
+delay size 258 462 672 1718 1848
+delay write 257 27.386123 97.751674 562.748772 678.557987
+75normal [(('10', 'nil'), 0), (('10', 'rounds'), 150), (('5', 'nil'), 0), (('5', 'rounds'), 150)]
+76normal [(('10', 'nil'), 0), (('10', 'rounds'), 150), (('5', 'nil'), 0), (('5', 'rounds'), 150)]
+75pause [(('10', 'nil'), 0), (('10', 'rounds'), 60), (('5', 'nil'), 0), (('5', 'rounds'), 60)]
+76pause [(('10', 'nil'), 0), (('10', 'rounds'), 60), (('5', 'nil'), 0), (('5', 'rounds'), 60)]
+duplicate 167058b0e478cd89cded322235b69585e7119597842b245eac0a5d8ccbfd2c28 ['120987', '121046'] 1
+duplicate 8a432a22052369cd950ffb148dec0f5b43b956aa91925b2af3ef71406c983663 ['9', '7984'] 1
+DG distinct 362750 362750 0
+storage1.log commit logged partition rows 153 160.69 1378.75 2645.79 2645.79
+storage1.log decode logged partition rows 153 7199.57 15661.78 19262.79 19262.79
+storage1.log write logged partition rows 153 777.3 2494.95 4105.42 4105.42
+storage2.log commit logged partition rows 353 5.22 1251.15 2641.53 2645.79
+storage2.log decode logged partition rows 353 286.92 13973.0 17701.36 19262.79
+storage2.log write logged partition rows 353 1621.94 3987.94 4398.39 4870.81

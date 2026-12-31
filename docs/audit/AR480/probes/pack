@@ -1,0 +1,9 @@
+set -euo pipefail
+mkdir -p $H/evidence
+cd $D/material
+for i in "$@";do
+ date -Ins
+ find "$i" -type f -print0 | LC_ALL=C sort -z |xargs -0 sha256sum >$H/evidence/$i.files
+ tar --sort=name --owner=0 --group=0 --mtime=@0 -cf - "$i" |zstd -q -T2 -7 |split -b 40M -d -a3 - $H/evidence/$i.tar.zst.
+ du -ch $H/evidence/$i.tar.zst.* |tail -1
+done

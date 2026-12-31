@@ -1,0 +1,15 @@
+import asyncio,sys,nats,json
+from pathlib import Path
+from tests.support.functional_capture import read_layouts,frame
+async def main():
+ layouts=read_layouts(Path("/world/configuration.sqlite3"))
+ nc=await nats.connect("nats://nats:4222")
+ js=nc.jetstream()
+ stop=(await js.stream_info('WH_HISTORY')).state.last_seq
+ for seq in range(int(sys.argv[1]),stop+1):
+  msg=await js.get_msg('WH_HISTORY',seq=seq)
+  b=frame.decode(msg.subject,msg.data,layouts[msg.subject],mode='reliable',max_samples=65535,max_bytes=16777216).model_dump(mode='json')
+  for x in b['samples']:
+   if x['point_id'] in ('readback_active','readback_reactive'):print(seq,b['device_id'],x['point_id'],x['sample_time'],x['quality'],x['value'],sep='\t')
+ await nc.close()
+asyncio.run(main())

@@ -1,0 +1,11 @@
+ar480b A2 ack=6000 original=6000 before=67 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b B2 ack=6000 original=6000 before=68 post_install=5990 no_sample=10 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b C1 ack=6000 original=6000 before=39 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b C2 ack=6000 original=6000 before=50 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b D1 ack=6000 original=6000 before=72 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b D2 ack=6000 original=6000 before=57 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b b3 ack=6000 original=6000 before=59 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480b b4 ack=6000 original=6000 before=66 post_install=6000 no_sample=0 mismatch=0 replaced=0 expired=0 unknown=0
+ar480hz5sig b3 ack=59940 original=50949 before=6479 post_install=44790 no_sample=14152 mismatch=998 replaced=0 expired=0 unknown=0
+ar480hz5 b3 ack=60000 original=59604 before=394 post_install=59210 no_sample=615 mismatch=175 replaced=0 expired=0 unknown=0
+ar480hz10 b3 ack=59940 original=59940 before=173 post_install=59917 no_sample=13 mismatch=0 replaced=10 expired=0 unknown=0

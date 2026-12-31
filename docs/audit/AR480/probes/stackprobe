@@ -1,0 +1,19 @@
+import sys,os,faulthandler,signal
+if os.getpid()==1:
+ faulthandler.register(signal.SIGUSR2,all_threads=True)
+ import asyncio
+ original=asyncio.BaseEventLoop.run_forever
+ def monitored(loop):
+  def snap():
+   for task in asyncio.all_tasks(loop):
+    print("AR480",task.get_name(),[f.f_code.co_name for f in task.get_stack()],file=sys.stderr,flush=True)
+  if not hasattr(loop,"_ar480"):
+   loop._ar480=True
+   def check():
+    if os.path.exists('/tmp/ar480tasks'):
+     os.remove('/tmp/ar480tasks')
+     snap()
+    loop.call_later(0.5,check)
+   loop.call_later(0.5,check)
+  return original(loop)
+ asyncio.BaseEventLoop.run_forever=monitored

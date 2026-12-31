@@ -1,0 +1,25 @@
+import sys,time,os,json
+if os.getpid()==1 or "spawn_main" in str(sys.orig_argv):
+ m=sys.monitoring;m.use_tool_id(4,'sink')
+ fd=os.open('/tmp/sink470',os.O_APPEND|os.O_CREAT|os.O_WRONLY,0o600)
+ def log(*r):os.write(fd,(json.dumps(r,separators=(',',':'))+'\n').encode())
+ def line(code,n):
+  if n not in (161,212,451,384,166):return m.DISABLE
+  t=time.time_ns();x=sys._getframe(1).f_locals
+  try:
+   if code.co_name=='_on_message' and n in (161,212):
+    b=x['batch']
+    if n==161:log('in',b.device_id,b.batch_id,b.sample_time.isoformat(),b.publish_time.isoformat(),x['received_ns'],t)
+    else:log('route',b.batch_id,t)
+   elif code.co_name=='collect' and n==166 and x['samples']:log('take',t,x['samples'][0].sample_id)
+   elif code.co_name=='_dispatch' and n==451 and x['batch']:log('take',t,x['batch'][0].sample_id)
+   elif code.co_name=='write_batch' and n==384:
+    samples=x['samples'];d={}
+    for item,r in zip(samples,x['results'],strict=True):d.setdefault(item.batch_id,[]).append([item.point_id,r])
+    log('write',x['write_ns'],t,samples[0].sample_id,d)
+  except Exception as e:log('error',str(e)[:90])
+ def select(code,n):
+  if code.co_name in ("_on_message","_dispatch","write_batch"):log("probe",code.co_name,code.co_filename)
+  if any(code.co_name==a and code.co_filename.endswith(b) for a,b in [('collect','infrastructure/realtime_runtime.py'),('_on_message','inbound/nats_consumer.py'),('_dispatch','application/realtime.py'),('write_batch','outbound/realtime_adapters.py')]):m.set_local_events(4,code,m.events.LINE)
+  return m.DISABLE
+ m.register_callback(4,m.events.LINE,line);m.register_callback(4,m.events.PY_START,select);m.set_events(4,m.events.PY_START)

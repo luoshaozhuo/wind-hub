@@ -1,0 +1,12 @@
+set -eu
+mkdir -p $D/env
+cp -a --reflink=auto "$CONDA_PREFIX" "$D/env/wind-hub"
+python - "$CONDA_PREFIX" "$D/env/wind-hub" <<'PY'
+import sys,pathlib
+for p in (pathlib.Path(sys.argv[2])/'bin').iterdir():
+ if p.is_symlink() or not p.is_file():continue
+ with p.open('rb') as f:s=f.readline(200)
+ if s.startswith(b'#!'+sys.argv[1].encode()+b'/bin/python'):
+  p.write_bytes(p.read_bytes().replace(sys.argv[1].encode(),sys.argv[2].encode(),1))
+PY
+"$D/env/wind-hub/bin/python" -m pip install --no-index --no-deps --force-reinstall "$D"/fast/nats_py-*.whl

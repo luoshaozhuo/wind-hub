@@ -1,0 +1,10 @@
+set -u
+for hz in "$@";do
+ date -Ins
+ bash $D/runfreq $hz >$D/out/hz$hz.log 2>&1
+ r=$?;echo "$r" >$D/out/hz$hz.rc
+ date -Ins
+ echo "$hz $r"
+ test $r = 0 || exit "$r"
+ p=ar480hz$hz;if test "$hz" = 5;then p=ar480hz5r;mv $D/ar480hz5r $D/ar480hz5;fi;bash $D/park $p >$D/out/park$hz
+done

@@ -1,0 +1,11 @@
+set -eu
+while test ! -f $D/monitor.end;do
+date +%s%N
+docker exec $p-configuration-1 sh -c 'for f in /run/record-status/*/*.json;do echo "$f $(cat "$f")";done'
+for r in storage commander data-generator sink collector energy-manager gateway-g2 energy-evaluator;do
+ x=$(docker inspect -f '{{.State.Pid}}' $p-$r-1)
+ g=/sys/fs/cgroup$(cut -d: -f3 /proc/$x/cgroup)
+ echo "$r $(cat $g/cpu.stat $g/memory.current $g/pids.current|xargs) $(grep -E "VmRSS|Threads" /proc/$x/status|xargs)"
+done
+sleep 2
+done

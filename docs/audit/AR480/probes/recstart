@@ -1,0 +1,8 @@
+set -eu
+source $D/lib
+until test -s $D/b3/fb.tsv;do sleep 2;done
+probe - init <$D/records.py >$D/init 2>$D/init.err
+sleep 6
+probe - on <$D/records.py >$D/on 2>$D/on.err
+sleep 12
+if ! probe - query <$D/records.py >$D/q1 2>$D/q1.err;then echo query_failed;fi

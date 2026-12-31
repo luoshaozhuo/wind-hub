@@ -1,0 +1,5 @@
+set -eu
+for id in $(docker ps -q --filter label=com.docker.compose.project="$1");do
+ test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' $id)" = "$1"
+ docker stop "$id"
+done

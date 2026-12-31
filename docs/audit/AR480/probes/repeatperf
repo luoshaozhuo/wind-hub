@@ -1,0 +1,20 @@
+set -eu
+export WIND_HUB_QUALIFICATION=1
+f=$D/extra/logs
+date -Ins
+docker events --filter label=windhub.d2.disposable=true --format '{{.TimeNano}} {{.Action}} {{.ID}} {{index .Actor.Attributes "exitCode"}}' >$f/wide-events.log &
+event=$!
+python3 scripts/dev.py python scripts/ci_gate.py performance --output $f/perf2.xml >$f/perf2.log 2>&1 &
+pid=$!
+while kill -0 "$pid" 2>/dev/null;do
+ for cid in $(docker ps -q --filter label=windhub.d2.disposable=true);do
+  label=$(docker inspect -f '{{.Name}}' "$cid" 2>/dev/null || true)
+  [[ $label = /windhub-wide-* ]] || continue
+  docker logs --tail 50 "$cid" 2>&1|grep -iE 'dnode|vnode|failed|timeout|memory|disk|error' |tail -10 >>$f/wide-diag.log || true
+ done
+ sleep 6
+done
+rc=0;wait "$pid" || rc=$?;echo "$rc" >$f/perf2.rc
+kill "$event" 2>/dev/null || true
+date -Ins
+bash $D/offline >$f/recovery.log 2>&1 && echo 0 >$f/recovery.rc || echo $? >$f/recovery.rc

@@ -1,0 +1,11 @@
+set -eu
+while ! test -e "$D/out/schedule.rc";do sleep 10;done
+test "$(cat "$D/out/schedule.rc")" = 0
+for p in ar480hz5r ar480hz10 ar480a;do
+ for r in energy-evaluator sink collector commander gateway-g2 gateway-g1 energy-manager data-generator;do
+  if docker inspect $p-$r-1 >/dev/null 2>&1;then docker logs -t $p-$r-1 >$D/${p%r}/$r.log 2>&1;fi
+ done
+done
+bash "$D/cleanup" windhub-int-vendor-ar480ahk40001 ar480a ar480hz10 ar480hz5r ar480hz5 ar480b >$D/out/clean 2>&1
+source $D/active
+bash "$D/suites" >$D/out/suites 2>&1;echo $? >$D/out/suites.rc

@@ -1,0 +1,16 @@
+from core.configuration.record_catalog import Catalog
+from storage_service.infrastructure.run_records import Tables
+from pathlib import Path
+import time,json
+p=Path('/run/records');c=Catalog.load(p)
+t=Tables(p,c);t.open()
+try:
+ for task in c.tasks:
+  try:
+   a=t.table(task)
+   n=list(t.db.query('select count(*) from '+a))
+   print(time.time_ns(),task.role,n,flush=True)
+   if task.role=='commander':
+    for x in t.query(task,1,time.time_ns()//1000,limit=3):print('ROW',json.dumps(x))
+  except Exception as e:print(task.role,type(e).__name__,str(e)[:125])
+finally:t.close()

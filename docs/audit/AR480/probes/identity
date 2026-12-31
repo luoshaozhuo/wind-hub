@@ -1,0 +1,10 @@
+set -eu
+git ls-files -z 'src/*.py' 'src/*.pyi' 'src/*.proto'|xargs -0 sha256sum >$D/out/source.sha
+for id in $(docker ps -q --filter label=com.docker.compose.project=$p);do
+ docker inspect -f '{{.Name}} {{.Image}} {{.Config.User}} {{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{index .Config.Labels "org.opencontainers.image.revision"}}' $id >>$D/out/images
+ if [[ $(docker inspect -f '{{.Image}}' $id) == $(docker image inspect -f '{{.Id}}' windhub-int:1ca65d8b31b1) ]];then
+ docker exec -w /opt/wind-hub $id sha256sum $(awk '{print $2}' $D/out/source.sha) >$D/$id.sha
+ cmp $D/out/source.sha $D/$id.sha && echo "$id OK" >>$D/out/checked
+ fi
+done
+python $D/mounts.py >$D/out/mounts

@@ -1,0 +1,2 @@
+ar470hz5 {'rows': 60000, 'installed': 59980, 'no_original_hit': 49842, 'original_hit': 10138, 'at_or_after_install': 7403, 'before_install': 2735, 'no_install_time': 10, 'incomplete_chain': 10}
+ar470hz10 {'rows': 60000, 'installed': 60000, 'original_hit': 59834, 'at_or_after_install': 26427, 'before_install': 33407, 'no_original_hit': 166}

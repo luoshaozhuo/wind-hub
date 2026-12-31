@@ -1,0 +1,39 @@
+set -e
+umask 077
+z=$D/$1;v=$2
+src=$HOME/wind-hub/third_party/dc-ems
+test -z "$(docker ps -aq --filter label=com.docker.compose.project=$v)"
+test -z "$(ss -lnH 'sport = :19443')"
+for t in dc-ems-server timescaledb;do
+ docker image load -i "$src/images/$t.tar"
+done
+cp -r "$src"/{config,runtime,lib.sh,VERSION,deploy.sh} "$z/vendor/"
+sed -e "s|$U|$z|g;s|ar400v2|$v|g;s|$U/../bin/docker|/usr/bin/docker|g;s|$(dirname $U)/bin/docker|/usr/bin/docker|g" $U/bin/docker >$z/bin/docker
+chmod 700 $z/bin/docker
+python - "$U/vendor/.env" "$z/vendor/.env" <<'PY'
+import pathlib,sys,secrets
+d=dict(l.split('=',1) for l in open(sys.argv[1]).read().splitlines() if '=' in l and not l.startswith('#'))
+assert d['LICENSE_CODE'].strip() and not d.get('PEER_HOST')
+d.update(DB_PASSWORD=secrets.token_hex(20),HTTPS_PORT='19443')
+pathlib.Path(sys.argv[2]).write_text(''.join(f'{k}={v}\n' for k,v in d.items()))
+PY
+export DEPLOY_DATA_JSON=$z/dcems/data.json PATH=$z/bin:$PATH
+ROOT=$z/vendor
+cd "$ROOT"
+source ./lib.sh
+source <(sed -n '14,160p;182,241p;275,303p' deploy.sh)
+require_compose
+parse_env
+prepare_compose_env
+write_db_property containerized
+ensure_jks containerized
+dc(){ run_compose --project-name dc-ems --project-directory "$ROOT" --env-file /dev/null -f "$ROOT/runtime/containerized/compose.yaml" "$@"; }
+dc config --format json | python $D/candidate/scripts/check_local_compose.py
+dc up -d --no-build --pull never
+_health_check dc-ems-db 60
+_health_check dc-ems-server 120
+write_sys_config
+ensure_license
+sleep 16
+cd $D/candidate
+printf '\n'|docker exec -i $v-dc-ems-server-1 /opt/java/openjdk/bin/keytool -list -rfc -keystore /opt/dc-ems/ssl/dc-ems.jks 2>/dev/null|sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' >$z/ca.pem

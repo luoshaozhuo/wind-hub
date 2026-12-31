@@ -1,0 +1,5 @@
+while ! test -e $D/monitor.end;do
+ date +%s%N
+ docker exec "$p-storage-1" python -c 'open("/tmp/ar480tasks","w").close()' || break
+ sleep 37
+done

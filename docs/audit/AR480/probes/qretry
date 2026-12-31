@@ -1,0 +1,24 @@
+set -eu
+test -z "$(docker network ls -q --filter name=^plant_control$)"
+for arg in "int control" "d12 three_exit" "d12 capacity";do
+ set -- $arg;name=qr$2;project=windhub-$1-vendor-ar480rc6s$2
+ project=${project//_/}
+ test -z "$(docker ps -aq --filter label=com.docker.compose.project=$project)"
+ mkdir -m700 $D/$name;mkdir -p $D/$name/{bin,vendor}
+ cp "$U/bind.yaml" "$D/$name/"
+ python "$D/checkQ.py" "$name" "$project" "$2" create
+ id=$(docker network create --internal --subnet 192.168.50.0/24 plant_control)
+ if bash $D/vendorQ "$name" "$project" >$D/$name/private 2>&1;then
+   python "$D/checkQ.py" "$name" "$project" "$2" check || echo 'preflight failure'
+   bash "$D/vendor_schema" "$project" >$D/$name/schema
+   grep -E '\|cache_data\|' $D/$name/schema
+ else echo deploy-failure;fi
+ for cid in $(docker ps -aq --filter label=com.docker.compose.project=$project);do
+  test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$cid")" = "$project"
+  docker stop "$cid";docker rm -v "$cid"
+ done
+ for vol in $(docker volume ls -q --filter label=com.docker.compose.project=$project);do case "$vol" in ${project}_*)docker volume rm "$vol";;esac;done
+ docker network rm "${project}_default" || true
+ test "$(docker network inspect -f '{{.Id}}' plant_control)" = "$id"
+ docker network rm "$id"
+done

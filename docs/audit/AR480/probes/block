@@ -1,0 +1,11 @@
+import nats,sys,asyncio,time
+async def main():
+ nc=await nats.connect('nats://nats:4222')
+ js=nc.jetstream()
+ s=(await js.stream_info('RUN_RECORDS_simulation')).config
+ assert s.subjects in (['wh.records.simulation.*'],['ar460.unrouted.*'])
+ s.subjects=['wh.records.simulation.*'] if sys.argv[1]=='recover' else ['ar460.unrouted.*']
+ info=await js.update_stream(config=s)
+ print(time.time_ns(),info.config.subjects,info.state.messages)
+ await nc.close()
+asyncio.run(main())

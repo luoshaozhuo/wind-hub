@@ -1,0 +1,25 @@
+set -u
+while ! test -f "$D/out/gates.rc";do sleep 10;done
+date -Ins
+source $D/active
+bash $D/qretry >$D/out/qretry 2>$D/qretry.err;echo $? >$D/out/qretry.rc
+date -Ins
+bash $D/repeatperf >$D/out/perfretry 2>&1;echo $? >$D/out/perfretry.rc
+date -Ins
+cd $D/fix
+source $D/active
+export WIND_GATE_DIAGNOSTICS=$D/fixdiag
+mkdir -p "$WIND_GATE_DIAGNOSTICS"
+f=$D/extra/logs
+for stage in module system release;do
+ case $stage in
+ module)opts=(--module all --part all --record $D/fixdiag/modules.json);;
+ system)opts=(--part all --modules-manifest $D/fixdiag/modules.json);;
+ release)opts=(--part all --evidence-dir $D/fixrelease);;
+ esac
+ date -Ins;echo "$stage ${opts[*]}"
+ python3 scripts/dev.py python scripts/ci_gate.py "$stage" "${opts[@]}" >$f/fix-$stage.log 2>&1
+ echo $? >$f/fix-$stage.rc
+done
+WIND_HUB_QUALIFICATION=1 python -m pytest -q tests/cross_module/common_rpc/test_common_real.py --junitxml=$f/fix-common.xml >$f/fix-common.log 2>&1;echo $? >$f/fix-common.rc
+date -Ins

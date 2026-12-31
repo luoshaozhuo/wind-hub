@@ -1,0 +1,16 @@
+from aiokafka import AIOKafkaConsumer,TopicPartition
+import asyncio,time,sys
+async def main():
+ for group,topics in [('storage-main',['windhub-history']),('record_storage_simulation',['wh.records.simulation.'+r for r in ['energy-manager','commander','data-generator','energy-evaluator','sink','web-server']]),('wh-trace-storage-main-simulation',['control_trace'])]:
+  c=AIOKafkaConsumer(bootstrap_servers='kafka:9092',group_id=group,enable_auto_commit=False)
+  await c.start()
+  await c.topics()
+  try:
+   parts=[TopicPartition(t,p) for t in topics for p in range(1 if t.startswith('wh.') else 3)]
+   if not parts: continue
+   ends=await c.end_offsets(parts)
+   for p in parts:
+    o=await c.committed(p)
+    print(time.time_ns(),group,p.topic,p.partition,o,ends[p],ends[p]-(o or 0),flush=True)
+  finally:await c.stop()
+asyncio.run(main())

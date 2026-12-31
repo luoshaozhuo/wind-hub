@@ -1,0 +1,45 @@
+set -eu
+base=$D
+export p=ar480a D=$base/ar480a
+source $D/lib
+z=$D/field;mkdir "$z"
+test $(wc -l <$D/out/checked) = 9
+test -s $D/verification
+sed -i 's/energy-manager gateway-g2/gateway-g1 gateway-g2/' $D/monitor
+sed -i "s/'readback_active','readback_reactive'/'readback_active','readback_reactive','readback_inertia_target','readback_inertia_mode','readback_reactive_blocked'/" $D/capture
+first=$(docker exec -i $p-configuration-1 python - <$D/js |awk '/^WH_HISTORY /{print $3}')
+echo "$first" >$D/first
+bash $D/monitor >$D/metrics 2>$D/monitor.err &
+bash $base/stacks >$D/stacks 2>&1 &
+for r in gateway-g1 gateway-g2 commander collector;do
+ docker run --name $p-watch-$r --rm -i --network container:$p-$r-1 --user 0 --cap-drop ALL --cap-add NET_RAW --entrypoint python windhub-int:1ca65d8b31b1 - 630 <$D/frames.py >$z/$r.frames 2>$z/$r.err &
+done
+sleep 2
+for r in gateway-g1 gateway-g2 commander collector;do grep -q ready $z/$r.frames;done
+trap 'touch $D/monitor.end;python $D/modes off >$z/off-recovery' EXIT
+python $D/modes on >$z/on
+python "$base/vendorobserve.py" "$D" >$z/vendor.ws 2>$z/ws.err &
+t=$(date +%s%N)
+echo $((t+8000000000)) $((t+608000000000)) >$z/window
+probe - "$((t+8000000000))" <$base/read600 >$D/reads 2>$D/reader.err &
+sleep 608
+python $D/modes off >$z/off
+touch $D/monitor.end
+trap - EXIT
+sleep 7
+for r in commander data-generator;do docker exec $p-$r-1 cat /tmp/independent >$z/$r.tsv;done
+docker exec $p-data-generator-1 cat /tmp/events460 >$D/events
+docker exec $p-gateway-g1-1 cat /tmp/g1trace >$z/forward
+docker exec $p-collector-1 cat /tmp/slots460 >$D/collector.slots
+docker exec $p-sink-1 cat /tmp/sink470 >$D/sink.times
+wait
+task stop
+c stop commander collector data-generator gateway-g1 gateway-g2 sink energy-evaluator
+probe - <$D/lag >$D/lagstop
+date -Ins
+c stop storage
+date -Ins
+docker inspect -f '{{.Image}} {{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' $p-storage-1
+docker logs -t $p-storage-1 >$D/storage.log 2>&1
+D=$base bash $base/eeget >$D/ee.jsonl
+probe - "$first" <$D/capture >$z/fb.tsv 2>$z/caperr

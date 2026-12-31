@@ -1,0 +1,6 @@
+set -eu
+name=$1
+test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$name-dc-ems-db-1")" = "$name"
+docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$name-dc-ems-db-1" sh -c 'psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+select table_schema,table_name,string_agg(column_name,',' order by ordinal_position) from information_schema.columns where table_schema='public' group by table_name,table_schema order by table_name;
+SQL

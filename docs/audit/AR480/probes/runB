@@ -1,0 +1,16 @@
+set -eu
+base=$D;export p=ar480b D=$D/ar480b
+until test -s $D/out/mounts;do sleep 1;done
+test $(wc -l <$D/out/checked) = 9
+source $D/lib
+bash $D/measure >$D/tdstats 2>&1 &
+bash $D/main >$D/main.log 2>&1 & mid=$!
+until test -s $D/pages;do sleep 1;done
+bash $D/dgloop >$D/dg.log 2>&1 &
+(while test ! -e $D/monitor.end;do date +%s%N; probe - query <$D/records.py;date +%s%N;sleep 32;done) >$D/queries 2>$D/query.err &
+wait "$mid"
+touch $D/dgend $D/endmeasure $D/stoplag
+sleep 6
+tail -8000 $D/pages|docker exec -i $p-data-generator-1 python /tmp/getdg "$(cat $D/generation)" >>$D/dgcheck
+for r in collector energy-manager;do docker exec $p-$r-1 cat /tmp/slots460 >$D/$r.slots;done
+bash "$base/stop" >$D/end.log 2>&1

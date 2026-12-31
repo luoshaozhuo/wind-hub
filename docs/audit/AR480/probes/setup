@@ -1,0 +1,34 @@
+set -eu
+base=$D
+project=$1;hz=$2;net=$3;image=$4
+export D=$base/$project p=$project
+mkdir -m700 $D
+mkdir -p $D/{out,em,catalog,buffers,status}
+cp $base/{launch,lib,mkenv,gen,enable,watch,observe.py,frames.py,pager.py,records.py,dbread,getdg,capture,lag,monitor,short,recstart,cross,block,fault,series,js,mounts.py,samplelag,live.py,preflight.py,identity,main,dgloop,measure,reader,td.py,origin.py,sql} $D/
+cp $base/out/{recompute,plan}.py $D/out/
+if test "$hz" = 5;then cp $base/five/world/candidate/em/configuration.sqlite3 $D/em/;else cp $base/world/candidate/em/configuration.sqlite3 $D/em/;fi
+sed "s|$base/|$D/|g" $base/observe.yaml >$D/observe.yaml
+sed -i "s|windhub-int:1ca65d8b31b1|$image|g" $D/{lib,mkenv,identity,short}
+sed -i "s/em)n=0/em)n=$net/" $D/launch
+sed -i "/^(D\//i x.update(G2_DEVICE_IP='192.168.4$net.10',G1_PLANT_IP='192.168.5$net.10')" $D/mkenv
+python - "$net" "$hz" <<'PY'
+import sqlite3,sys,os
+c=sqlite3.connect(os.environ['D']+'/em/configuration.sqlite3')
+for t,f in [('task_gateway','listen_host'),('inst_device','ip')]:
+ for i in (4,5):
+  old=f'192.168.{i}0.10';new=f'192.168.{i}{sys.argv[1]}.10'
+  print(t,f,c.execute(f'update {t} set {f}=? where {f}=?',(new,old)).rowcount)
+print(c.execute('select interval_ms,count(*) from task_collector where enabled and not retired group by interval_ms').fetchall())
+c.commit();c.close()
+PY
+for r in commander energy-manager data-generator energy-evaluator sink web-server;do mkdir $D/{buffers,status}/$r;done
+setfacl -m u:65532:rwx $D/catalog $D/{buffers,status}/*
+setfacl -m u:65532:rx $D/status
+cp $base/stackprobe $D/
+chmod 644 $D/stackprobe $D/observe.py
+if test "$hz" != -1;then cp "$base/slotprobe" "$D/slotprobe";chmod 644 "$D/slotprobe";printf "  collector: &slot\n    volumes:\n      - %s/slotprobe:/usr/local/lib/python3.12/site-packages/sitecustomize.py:ro\n  energy-manager: *slot\n" "$D" >>"$D/observe.yaml";fi
+if test "$hz" != 0;then cp "$base/sinkprobe" "$D/sinkprobe";chmod 644 "$D/sinkprobe";printf "  sink:\n    volumes:\n      - %s/sinkprobe:/usr/local/lib/python3.12/site-packages/sitecustomize.py:ro\n" "$D" >>"$D/observe.yaml";fi
+umask 077
+bash $D/launch $p em >$D/launch.log 2>&1
+awk -F'"' '/^generation_id/{print $2}' $D/$p.gen >$D/generation
+bash $D/identity >$D/identity.log 2>&1

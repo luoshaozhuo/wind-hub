@@ -1,0 +1,5 @@
+import os,sys,grpc
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('localhost:53061'));kw=dict(metadata=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_CLI_TOKEN']),),timeout=15)
+r=api.StartGeneration(p.StartGenerationRequest(scenario_id='data-generator-sim:wind-plant-physical'),**kw) if len(sys.argv)==1 else api.StopGeneration(p.StopGenerationRequest(generation_id=sys.argv[1]),**kw)
+print(r);assert r.accepted

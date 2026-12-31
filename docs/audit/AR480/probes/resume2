@@ -1,0 +1,8 @@
+set -eu
+run_case(){ local label=$1;shift;date -Ins;echo "$label $*";local rc=0;"$@" >"$D/out/$label" 2>&1 || rc=$?;echo $rc >"$D/out/$label.rc";echo "$label rc=$rc";return "$rc"; }
+run_case freqpair bash $D/freqpair 5 10
+export COMPOSE_PROFILES=$COMPOSE_PROFILES,external-control
+run_case startA bash $D/startA
+run_case runA bash $D/runA
+run_case afterA bash $D/afterA
+date -Ins
