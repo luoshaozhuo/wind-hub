@@ -132,7 +132,7 @@ def _single_wtg_grid(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
         )
         db.execute(
             "INSERT INTO pt_point_group(point_name,point_set_id,[group]) "
-            "VALUES (?,'wtg_sim','all')",
+            "VALUES (?1,'wtg_sim','all'),(?1,'wtg_sim','acquisition')",
             (name,),
         )
         db.execute(
