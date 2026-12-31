@@ -23,10 +23,17 @@ def _builder(
         "max_batch_bytes": 1024 * 1024,
     }
     options.update(overrides)
-    return BatchBuilder(site_id="farm-a", collector_id="collector-1", delivery=delivery, **options)
+    return BatchBuilder(
+        site_id="farm-a",
+        collector_id="collector-1",
+        delivery=delivery,
+        max_staleness_ms=options["max_staleness_ms"],
+        max_samples_per_batch=options["max_samples_per_batch"],
+        max_batch_bytes=options["max_batch_bytes"],
+    )
 
 
-def _sample(point_id: str, value: object = 1.0) -> ProtocolSample:
+def _sample(point_id: str, value: float | int | bool | str | None = 1.0) -> ProtocolSample:
     return ProtocolSample(point_id=point_id, value=value, timestamp=datetime.now(UTC))
 
 
@@ -213,3 +220,29 @@ def test_task_switch_rebuilds_layout_without_mutating_pending_frames() -> None:
     assert old.layout == new.layout
     assert old.layout is not new.layout
     assert old.task_id == "task-a" and new.task_id == "task-b"
+
+
+def test_scratch_reuse_clears_partial_rows_after_error() -> None:
+    builder = _builder()
+
+    def build(*points: ProtocolSample):
+        return builder.pack(
+            "wtg-01",
+            points,
+            device_type=DEVICE_TYPE,
+            point_table_id=POINT_TABLE,
+            task_id="task",
+            device_config_id=DEVICE_CONFIG,
+            sample_time=datetime.now(UTC),
+            expected_point_ids=("p0", "p1"),
+        )[0]
+
+    first = build(_sample("p0", 3.0), _sample("p1", 7.0))
+    workspace = builder._scratch.columns
+    with pytest.raises(ValueError, match="duplicate"):
+        build(_sample("p0", 2.0), _sample("p0", 4.0))
+    second = build(_sample("p1", 5.0))
+    assert builder._scratch.columns is workspace
+    assert workspace.values == [None, None] and workspace.raw == [None, None]
+    assert [s.value for s in unpack(first).samples] == [3.0, 7.0]
+    assert [s.value for s in unpack(second).samples] == [None, 5.0]

@@ -1,4 +1,0 @@
-bad 400 749
-not_collected 400 1099
-after measurement deadline not_collected
-F

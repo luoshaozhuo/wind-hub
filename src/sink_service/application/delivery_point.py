@@ -12,6 +12,7 @@ from datetime import datetime
 from math import isfinite, pi
 from typing import Literal, NamedTuple
 
+from contracts.acquisition_frame import DeviceColumns, FrameItem
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.business_projection import BusinessValue
 
@@ -47,7 +48,11 @@ class DeliveryPoint:
 
     @classmethod
     def from_batch(
-        cls, batch: SampleBatch, item: SampleItem, *, projected: DeliveryValue | None = None
+        cls,
+        batch: SampleBatch | DeviceColumns,
+        item: SampleItem | FrameItem,
+        *,
+        projected: DeliveryValue | None = None,
     ) -> DeliveryPoint:
         """Project an already validated point without another Pydantic validation."""
         return cls(
@@ -84,7 +89,7 @@ class DeliveryValue(NamedTuple):
 
 
 def project_value(
-    sample: DeliveryPoint | SampleItem, level: str, business: BusinessValue | None
+    sample: DeliveryPoint | SampleItem | FrameItem, level: str, business: BusinessValue | None
 ) -> DeliveryValue:
     """所有出口共用层级选择，缺失原始字节时不得回退为协议值。"""
     if level == "business":
@@ -98,7 +103,7 @@ def project_value(
     return DeliveryValue(original_payload(sample), binary=True)
 
 
-def original_payload(sample: DeliveryPoint | SampleItem) -> str | None:
+def original_payload(sample: DeliveryPoint | SampleItem | FrameItem) -> str | None:
     """可靠入口可在访问归档前先校验原始字节。"""
     raw = sample.raw_payload_hex
     if raw is None:

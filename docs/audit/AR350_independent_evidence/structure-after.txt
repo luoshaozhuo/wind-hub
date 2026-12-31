@@ -1,1 +1,0 @@
-Test structure PASS: 382 test files, canonical functional directories

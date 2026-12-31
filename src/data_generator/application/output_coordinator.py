@@ -316,12 +316,11 @@ class GatewayOutputCoordinator:
         values = {(point.device_id, point.point_id): point.value for point in batch.points}
         groups: dict[str, list[tuple[OutputTarget, Scalar]]] = defaultdict(list)
         priority: set[str] = set()
-        for mapping in scenario.mappings:
-            key = (mapping.device_id, mapping.point_id)
+        for key, target in scenario.output_routes:
             if key in values:
-                groups[mapping.target.gateway_id].append((mapping.target, values[key]))
-                if mapping.device_id in batch.updated_devices:
-                    priority.add(mapping.target.gateway_id)
+                groups[target.gateway_id].append((target, values[key]))
+                if key[0] in batch.updated_devices:
+                    priority.add(target.gateway_id)
 
         async def group(
             gateway_id: str, entries: list[tuple[OutputTarget, Scalar]]

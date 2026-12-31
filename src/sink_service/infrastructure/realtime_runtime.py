@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -105,13 +105,66 @@ class _SerializedTarget:
         self._waiting: dict[asyncio.Future[BatchOutcome], PrepareBatch] = {}
         # Redis needs command+result round trips; native targets have their own timeout.
         self._budget = max(2.0, timeout_ms / 1000 * 4)
-        self._unsettled: asyncio.Task[BatchOutcome] | None = None
+        self._unsettled: asyncio.Future[BatchOutcome] | None = None
+        self._worker: asyncio.Task[None] | None = None
+        self._ready = asyncio.Event()
+        self._job: Callable[[], Awaitable[BatchOutcome]] | None = None
+        self._reply: asyncio.Future[BatchOutcome] | None = None
+        self._closing = False
+        self._merge_until = 0.0
+
+    def frame_window(self, tick: float) -> float:
+        """同一目标的并发交付不重复延长合批等待。"""
+        if self._merge_until <= tick:
+            self._merge_until = tick + 0.022
+        return self._merge_until
+
+    def _start_worker(self) -> None:
+        if self._worker is None:
+            self._worker = asyncio.create_task(self._serve(), name=f"sink-writer:{self._sink_id}")
+            self._worker.add_done_callback(self._worker_stopped)
+        elif self._worker.done():
+            raise RuntimeError("realtime writer stopped unexpectedly")
+
+    def _worker_stopped(self, worker: asyncio.Task[None]) -> None:
+        # 首轮调度前异常退出也必须唤醒交接者，不能把请求遗留在单槽中。
+        if self._worker is worker and self._reply is not None:
+            if not self._reply.done():
+                self._reply.set_exception(RuntimeError("realtime writer stopped before dispatch"))
+            self._job = self._reply = None
+
+    async def _serve(self) -> None:
+        """单槽交接，目标锁保证同一时刻只有一批持有写入权。"""
+        while True:
+            await self._ready.wait()
+            self._ready.clear()
+            job, reply = self._job, self._reply
+            if job is None or reply is None:
+                if self._closing:
+                    return
+                raise RuntimeError("missing realtime write")
+            try:
+                reply.set_result(await job())
+            except asyncio.CancelledError:
+                reply.set_exception(RuntimeError("resident writer cancelled"))
+                raise
+            except Exception as exc:
+                reply.set_exception(exc)
+            finally:
+                self._job = self._reply = None
+                del job, reply
 
     async def open(self) -> None:
-        await self._writer.open()
+        async with self._lock:
+            if self._unsettled is not None:
+                raise RuntimeError("realtime target still unsettled")
+            await self._writer.open()
+            self._closing = False
+            self._start_worker()
 
     async def close(self) -> None:
         async with self._lock:
+            self._closing = True
             pending = self._unsettled
             if pending is not None:
                 # Do not close native resources while a possibly committed
@@ -125,6 +178,13 @@ class _SerializedTarget:
                     # A completed failed write still needs a clean close.
                     pass
                 self._unsettled = None
+            if self._worker is not None:
+                self._ready.set()
+                await asyncio.wait_for(asyncio.shield(self._worker), timeout=self._budget)
+                self._worker = None
+                self._ready.clear()
+            if self._quota and self._quota.quarantined_for_sink(self._sink_id):
+                raise RuntimeError("physical Sink I/O remains quarantined")
             await asyncio.wait_for(self._writer.close(), timeout=self._budget)
 
     async def write_latest(self, prepare: PrepareBatch) -> BatchOutcome:
@@ -192,13 +252,21 @@ class _SerializedTarget:
             with contextlib.suppress(Exception, asyncio.CancelledError):
                 pending.result()
 
+        if self._closing:
+            raise RuntimeError("realtime writer is closing")
+        self._start_worker()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._budget
         started = False
         abandoned = False
+        admission: asyncio.Timeout | None = None
 
         async def submit() -> BatchOutcome:
             nonlocal started
             # 配额可能比目标锁更晚取得。超时或取消后禁止迟到提交。
-            if abandoned:
+            if admission is not None:
+                admission.reschedule(None)
+            if abandoned or loop.time() >= deadline:
                 return BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
             samples = collect()
             if not samples:
@@ -233,37 +301,50 @@ class _SerializedTarget:
                 )
 
         async def write() -> BatchOutcome:
-            if self._quota is None:
-                return await submit()
-            return await self._quota.run(
-                self._sink_id,
-                submit,
-                fence_unknown=self._writer.fence_unknown
-                if isinstance(self._writer, RedisOutput)
-                else None,
-            )
-
-        operation = asyncio.create_task(write())
-        try:
-            return await asyncio.wait_for(asyncio.shield(operation), timeout=self._budget)
-        except TimeoutError:
-            if not started:
-                abandoned = True
-                # 仅为等待者分配逐项失败结果，不再发起写入。
-                collect()
-                operation.cancel()
-                await asyncio.gather(operation, return_exceptions=True)
+            nonlocal admission
+            if abandoned:
                 return BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
-            self._unsettled = operation
-            return BatchOutcome((), (), "TARGET_IO_UNSETTLED", native_unknown=True)
-        except asyncio.CancelledError:
+            try:
+                async with asyncio.timeout_at(deadline) as admission:
+                    if self._quota is None:
+                        return await submit()
+                    return await self._quota.run_resident(
+                        self._sink_id,
+                        submit,
+                        self._writer.fence_unknown
+                        if isinstance(self._writer, RedisOutput)
+                        else None,
+                    )
+            except TimeoutError:
+                if started:
+                    raise
+                return BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
+
+        operation: asyncio.Future[BatchOutcome] = loop.create_future()
+        self._job, self._reply = write, operation
+        self._ready.set()
+        try:
+            async with asyncio.timeout_at(deadline):
+                response = await asyncio.shield(operation)
+            if not started and response.error:
+                collect()
+            return response
+        except (TimeoutError, asyncio.CancelledError) as exc:
             if started:
                 self._unsettled = operation
             else:
                 abandoned = True
-                operation.cancel()
-                await asyncio.gather(operation, return_exceptions=True)
-            raise
+                if admission is not None and not admission.expired() and not operation.done():
+                    admission.reschedule(loop.time())
+                self._unsettled = operation
+                await asyncio.shield(operation)
+                self._unsettled = None
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            if not started:
+                collect()
+                return BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
+            return BatchOutcome((), (), "TARGET_IO_UNSETTLED", native_unknown=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -566,6 +647,13 @@ class CurrentSinkRealtime:
                     tables[table_id] = projections[table_id]
             engine = _ScopedRealtimeEngine(
                 allowed=allowed,
+                frame_window=writer.frame_window
+                if (
+                    delivery.target_type == "redis"
+                    and delivery.options["policy"] == "periodic"
+                    and delivery.options.get("source_interval_ms", 0) > 0
+                )
+                else None,
                 data_level=delivery.data_level,
                 tables=tables,
                 raw_units={

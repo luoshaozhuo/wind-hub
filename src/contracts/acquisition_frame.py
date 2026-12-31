@@ -6,10 +6,11 @@ import hashlib
 import struct
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from functools import lru_cache
+from typing import Literal, NamedTuple, cast
 
 from contracts.ordered_values import decode_values, encode_values, instant, micros
-from contracts.sample_batch import SampleBatch, validate_subject_token
+from contracts.sample_batch import SampleBatch, SampleItem, validate_subject_token
 
 _HEADER = struct.Struct(">qqI")
 _SIZE = struct.Struct(">I")
@@ -114,7 +115,77 @@ def encode_columns(
     return _seal(route, revision, body) + body
 
 
-def decode(
+class FrameItem(NamedTuple):
+    """从已校验的列按索引取出的单点视图。"""
+
+    point_id: str
+    sample_id: str
+    value: float | int | bool | str | None
+    quality: Literal["not_collected", "good", "bad", "uncertain"]
+    sample_time: datetime
+    source_time: datetime | None
+    receive_time: datetime | None
+    raw_payload_hex: str | None
+    max_staleness_ms: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceColumns:
+    """单设备不可变帧，实时分发只提取已授权的列。"""
+
+    wind_farm_id: str
+    collector_id: str
+    task_id: str
+    device_id: str
+    layout: Layout
+    batch_id: str
+    sample_time: datetime
+    publish_time: datetime
+    ttl: int | None
+    values: tuple[float | int | bool | str | None, ...]
+    qualities: tuple[str, ...]
+    source: tuple[datetime | None, ...]
+    received: tuple[datetime | None, ...]
+    raw: tuple[str | None, ...]
+
+    @property
+    def device_type(self) -> str:
+        return self.layout.device_type
+
+    @property
+    def device_config_id(self) -> str:
+        return self.layout.device_config_id
+
+    @property
+    def point_table_id(self) -> str:
+        return self.layout.point_table_id
+
+    def item(self, index: int) -> FrameItem:
+        """点序属于完整采集帧，选择子集时不重编号。"""
+        return FrameItem(
+            self.layout.names[index],
+            f"{self.batch_id}.{index}",
+            self.values[index],
+            cast(Literal["not_collected", "good", "bad", "uncertain"], self.qualities[index]),
+            self.sample_time,
+            self.source[index],
+            self.received[index],
+            self.raw[index],
+            self.ttl,
+        )
+
+
+@lru_cache(maxsize=4096)
+def _validate_layout(layout: Layout) -> None:
+    """复用规范契约对配置身份和点名的约束，不缓存采集值。"""
+    validate_subject_token(layout.device_type)
+    SampleBatch._device_semantics(layout.device_config_id)
+    SampleBatch._point_table_identity(layout.point_table_id)
+    for name in layout.names:
+        SampleItem._point_token(name)
+
+
+def decode_columns(
     route: str,
     payload: bytes,
     layout: Layout,
@@ -122,7 +193,7 @@ def decode(
     mode: Literal["realtime", "reliable"],
     max_samples: int,
     max_bytes: int,
-) -> SampleBatch:
+) -> DeviceColumns:
     """校验不可变绑定和全帧边界后再提供业务值。"""
     n = len(layout.names)
     if n > max_samples or not 16 + _HEADER.size < len(payload) <= max_bytes:
@@ -131,6 +202,9 @@ def decode(
     if len(parts) != 7 or parts[:3] != ["wh", "hist", "batch"]:
         raise ValueError("采集主题无效")
     farm, collector, task, device = parts[3:]
+    _validate_layout(layout)
+    for token in parts[3:]:
+        validate_subject_token(token)
     data = payload[16:]
     if _seal(route, layout.device_config_id, data) != payload[:16]:
         raise ValueError("设备配置或帧校验失败")
@@ -171,37 +245,58 @@ def decode(
     values, quality = decode_values(data[pos:], n)
     identity = origin(route, at)
     stamp = instant(at)
-    samples = []
-    for i, name in enumerate(layout.names):
-        value = values[i]
-        if isinstance(value, bytes):
-            raise ValueError("RAW 仅允许在扩展中出现")
-        samples.append(
-            {
-                "point_id": name,
-                "sample_id": f"{identity}.{i}",
-                "value": value,
-                "quality": quality[i],
-                "sample_time": stamp,
-                "source_time": clocks[0][i],
-                "receive_time": clocks[1][i],
-                "raw_payload_hex": raw[i],
-                "max_staleness_ms": ttl if mode == "realtime" else None,
-            }
-        )
-    return SampleBatch.model_validate(
-        {
-            "batch_id": identity,
-            "mode": mode,
-            "wind_farm_id": farm,
-            "collector_id": collector,
-            "task_id": task,
-            "device_type": layout.device_type,
-            "device_id": device,
-            "point_table_id": layout.point_table_id,
-            "device_config_id": layout.device_config_id,
-            "sample_time": stamp,
-            "publish_time": instant(published),
-            "samples": tuple(samples),
-        }
+    if any(isinstance(value, bytes) for value in values):
+        raise ValueError("RAW 仅允许在扩展中出现")
+    if flag and any(
+        q == "not_collected" and r is not None for q, r in zip(quality, raw, strict=True)
+    ):
+        raise ValueError("未采集列不能携带原始字节")
+    if mode not in ("realtime", "reliable"):
+        raise ValueError("无效的采集模式")
+    return DeviceColumns(
+        farm,
+        collector,
+        task,
+        device,
+        layout,
+        identity,
+        stamp,
+        instant(published),
+        ttl if mode == "realtime" else None,
+        cast(tuple[float | int | bool | str | None, ...], values),
+        quality,
+        tuple(clocks[0]),
+        tuple(clocks[1]),
+        tuple(raw),
+    )
+
+
+def decode(
+    route: str,
+    payload: bytes,
+    layout: Layout,
+    *,
+    mode: Literal["realtime", "reliable"],
+    max_samples: int,
+    max_bytes: int,
+) -> SampleBatch:
+    """校验不可变绑定和全帧边界后再提供业务值。"""
+    columns = decode_columns(
+        route, payload, layout, mode=mode, max_samples=max_samples, max_bytes=max_bytes
+    )
+    return SampleBatch(
+        batch_id=columns.batch_id,
+        mode=mode,
+        wind_farm_id=columns.wind_farm_id,
+        collector_id=columns.collector_id,
+        task_id=columns.task_id,
+        device_type=columns.device_type,
+        device_id=columns.device_id,
+        point_table_id=columns.point_table_id,
+        device_config_id=columns.device_config_id,
+        sample_time=columns.sample_time,
+        publish_time=columns.publish_time,
+        samples=tuple(
+            SampleItem.model_validate(columns.item(i)._asdict()) for i in range(len(layout.names))
+        ),
     )

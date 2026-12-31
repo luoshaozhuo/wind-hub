@@ -1,6 +1,8 @@
 """历史评价只读查询业务样本及控制证据，按事件核对身份与覆盖。"""
 
 from collections.abc import Iterator
+from contextlib import contextmanager
+from copy import copy
 from hashlib import sha256
 from math import isfinite
 
@@ -26,6 +28,25 @@ class History:
         self.control = control
         self.endpoint = endpoint
         self._metadata = (("authorization", "Bearer " + token),)
+
+        self._stub: wire.StorageServiceStub | None = None
+
+    @contextmanager
+    def connected(self) -> Iterator["History"]:
+        """派生本进程独享的查询会话，原描述符不携带连接，可用于 spawn。"""
+        with grpc.insecure_channel(self.endpoint, options=(("grpc.enable_retries", 0),)) as channel:
+            reader = copy(self)
+            reader._stub = wire.StorageServiceStub(channel)
+            yield reader
+
+    @contextmanager
+    def _connection(self) -> Iterator[wire.StorageServiceStub]:
+        if self._stub is not None:
+            yield self._stub
+            return
+        with self.connected() as reader:
+            assert reader._stub is not None
+            yield reader._stub
 
     def samples(
         self, selector: storage.StorageFilter, signals: dict[str, tuple[str, str, str]]
@@ -58,8 +79,7 @@ class History:
         seen: set[str] = set()
         fingerprint = ""
         previous = left - 1
-        with grpc.insecure_channel(self.endpoint, options=(("grpc.enable_retries", 0),)) as channel:
-            stub = wire.StorageServiceStub(channel)
+        with self._connection() as stub:
             while True:
                 page = stub.QuerySamples(request, metadata=self._metadata, timeout=10)
                 if page.complete == bool(page.next_page_token) or page.next_page_token in seen:
@@ -149,8 +169,7 @@ class History:
             limit=500,
         )
         records: list[storage.ControlRecord] = []
-        with grpc.insecure_channel(self.endpoint, options=(("grpc.enable_retries", 0),)) as channel:
-            stub = wire.StorageServiceStub(channel)
+        with self._connection() as stub:
             seen: set[str] = set()
             while True:
                 page = stub.QueryControl(query, metadata=self._metadata, timeout=10)

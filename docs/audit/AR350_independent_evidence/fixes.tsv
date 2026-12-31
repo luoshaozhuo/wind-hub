@@ -1,4 +1,0 @@
-ID	对象	改动	复验
-001	tests/storage_service/test_storage_slot_reconciliation.py	eba155c506bd8c7a080382444bacadc52acc0fd6 原样移动	17/17及结构检查
-002	本轮私有依赖	按poetry.lock校验并加载nats-py 2.17.0	迟到PONG 2/2，Sink 364/364
-003	allocate.py	记录空分配事件，未改变正式分母	healthy1calc2和healthy1after2退出0

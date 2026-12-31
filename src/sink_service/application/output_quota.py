@@ -72,8 +72,8 @@ class OutputQuota:
             raise ValueError("physical output quota targets are incomplete")
         self._physical_limits = self._minimum_endpoints()
         self._global_active = 0
-        self._sink_active = {key: 0 for key in self._sink_limits}
-        self._physical_active = {key: 0 for key in self._physical_limits}
+        self._sink_active = dict.fromkeys(self._sink_limits, 0)
+        self._physical_active = dict.fromkeys(self._physical_limits, 0)
         # A cancelled native operation has UNKNOWN external effects. Quarantine
         # the whole endpoint, not merely the Sink ID that submitted it.
         self._quarantined_endpoints: set[str] = set()
@@ -130,6 +130,40 @@ class OutputQuota:
             self._sink_active[sink_id] -= 1
             self._physical_active[endpoint] -= 1
             self._condition.notify_all()
+
+    async def run_resident(
+        self,
+        sink_id: str,
+        operation: Callable[[], Coroutine[Any, Any, BatchOutcome]],
+        fence_unknown: Callable[[], Awaitable[None]] | None,
+    ) -> BatchOutcome:
+        """仅由独立常驻写入器调用，调用方的取消不传播到此处。"""
+        window = self._windows[sink_id]
+        async with window.before_submit():
+            await self._acquire(sink_id)
+        endpoint = self._endpoints[sink_id]
+        try:
+            if window.frozen:
+                result = BatchOutcome((), (), "TARGET_NOT_SUBMITTED")
+            else:
+                result = await operation()
+            if result.native_unknown:
+                if fence_unknown is None:
+                    self._quarantined_endpoints.add(endpoint)
+                    await self._notify_quarantine()
+                    return result
+                self._recovering[endpoint] += 1
+                try:
+                    await fence_unknown()
+                finally:
+                    self._recovering[endpoint] -= 1
+            await self._release(sink_id)
+            return result
+        except BaseException:
+            # 未知外部效果必须保留配额，直至权威隔离。
+            self._quarantined_endpoints.add(endpoint)
+            await self._notify_quarantine()
+            raise
 
     async def run(
         self,

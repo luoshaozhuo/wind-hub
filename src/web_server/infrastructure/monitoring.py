@@ -157,10 +157,25 @@ def prepare(
                         }
                         sources[ident] = (reader, redis_key, expected, spec)
     require(sources, Reason.PRECONDITION, "未配置已审核的监控角色")
+    groups: dict[Any, set[str]] = defaultdict(set)
+    for reader, key, _, _ in sources.values():
+        groups[reader].add(key)
+    batches = tuple((reader, tuple(sorted(keys))) for reader, keys in groups.items())
+    positions = {
+        (reader, key): (i, j)
+        for i, (reader, keys) in enumerate(batches)
+        for j, key in enumerate(keys)
+    }
+    selections = tuple(
+        (ident, *positions[reader, key], expected, spec)
+        for ident, (reader, key, expected, spec) in sources.items()
+    )
     return {
         "version": version,
         "expires": expires,
         "sources": sources,
+        "batches": batches,
+        "selections": selections,
         "alarms": alarms,
         "effective": {k: p.from_ms for k, p in active.items()},
         "derived": derived,
@@ -173,17 +188,16 @@ def prepare(
 
 
 async def collect(plan: dict[str, Any]) -> dict[str, Any]:
-    groups = defaultdict(set)
-    for reader, key, _, _ in plan["sources"].values():
-        groups[reader].add(key)
-    blobs: dict[tuple[Any, str], bytes | None] = {}
-    for reader, keys in groups.items():
-        batch = tuple(sorted(keys))
-        blobs.update(zip(((reader, key) for key in batch), await reader.mget(batch), strict=True))
+    responses = []
+    for reader, keys in plan["batches"]:
+        rows = await reader.mget(keys)
+        if len(rows) != len(keys):
+            raise ValueError("Redis 监控响应与请求键数量不符")
+        responses.append(rows)
     values: dict[str, Any] = defaultdict(dict)
-    for ident, (reader, key, expected, spec) in plan["sources"].items():
+    for ident, group, offset, expected, spec in plan["selections"]:
         try:
-            row = json.loads(blobs[reader, key] or b"{}")
+            row = json.loads(responses[group][offset] or b"{}")
             if not row.get("sample_id") or any(row.get(k) != v for k, v in expected.items()):
                 continue
             ts = datetime.fromisoformat(row["sample_time"])

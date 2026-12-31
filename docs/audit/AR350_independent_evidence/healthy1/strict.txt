@@ -1,1 +1,0 @@
-healthy1 Counter({('main', 'linked'): 5726, ('warmup', 'linked'): 568, ('main', 'no_independent_match'): 60, ('end', 'linked'): 32, ('warmup', 'no_independent_match'): 4})

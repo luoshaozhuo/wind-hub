@@ -65,14 +65,14 @@ def compute(history: History, job: Job, revision: str, *, preview: bool) -> tupl
 
 def _child(history: History, pipe: Connection, revision: str, preview: bool) -> None:
     """spawn 不继承活动 SQLite 连接。每次只接收一个独立分段。"""
-    with pipe:
+    with pipe, history.connected() as session:
         os.nice(10)
         while True:
             try:
                 job = pipe.recv()
                 if job is None:
                     return
-                pipe.send(compute(history, job, revision, preview=preview))
+                pipe.send(compute(session, job, revision, preview=preview))
             except (grpc.RpcError, ValueError, RuntimeError, ArithmeticError, KeyError) as exc:
                 pipe.send(str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
             except EOFError:
@@ -289,7 +289,7 @@ class Replays:
                     continue
                 if op.state == "QUEUED":
                     op.queue_position = self.ledger.db.execute(
-                        "SELECT count(*) FROM ee_operation WHERE state='QUEUED' AND " "rowid<=?",
+                        "SELECT count(*) FROM ee_operation WHERE state='QUEUED' AND rowid<=?",
                         (row[1],),
                     ).fetchone()[0]
                 result.items.append(op)

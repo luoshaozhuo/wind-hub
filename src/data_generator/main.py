@@ -153,9 +153,14 @@ async def serve() -> None:
         await runtime.shutdown()
 
 
-@producing("data-generator")
 def main() -> int:
+    """在运行记录启动后台线程前冻结进程启动基线。"""
     freeze_startup_objects()
+    with producing("data-generator"):
+        return _run_service()
+
+
+def _run_service() -> int:
     logging.basicConfig(level=logging.INFO)
     try:
         asyncio.run(serve())

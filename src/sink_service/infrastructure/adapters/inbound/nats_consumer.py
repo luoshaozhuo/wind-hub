@@ -18,7 +18,8 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine, SharedProjection
 
 logger = logging.getLogger(__name__)
-_INGRESS_SLICE_S = 0.001
+_INGRESS_SLICE_S = 0.003
+_INGRESS_BURST = 48
 
 
 class NatsRealtimeIngress:
@@ -36,7 +37,11 @@ class NatsRealtimeIngress:
         tasks: dict[str, str] | None = None,
     ) -> None:
         self._servers = servers
+        self._burst = 0
         self._yield_at = 0.0
+        self._plans: dict[
+            str, tuple[frame.Layout, tuple[tuple[int, tuple[RealtimeEngine, ...]], ...]]
+        ] = {}
         self._subject_prefix = subject_prefix.rstrip(".")
         self._max_samples = max_samples
         self._max_bytes = max_bytes
@@ -106,6 +111,7 @@ class NatsRealtimeIngress:
             self._engines[delivery_id] = engine
             self._routes.setdefault(engine.source_identity, {})[delivery_id] = engine
             self._target_cache.clear()
+            self._plans.clear()
 
     async def remove(self, delivery_id: str) -> None:
         async with self._lock:
@@ -118,6 +124,7 @@ class NatsRealtimeIngress:
                     subscription = self._subscriptions.pop(engine.source_identity)
                     await subscription.unsubscribe()
                 self._target_cache.clear()
+            self._plans.clear()
             if self._engines:
                 return
             client, self._client = self._client, None
@@ -129,11 +136,21 @@ class NatsRealtimeIngress:
 
     async def _on_message(self, msg: Msg) -> None:
         """Decode one source batch, then route only matching measurement points."""
+        self._dispatch(msg)
+        self._burst += 1
+        now = asyncio.get_running_loop().time()
+        # 首帧或空闲后的首帧及时唤醒就绪出口，连续积压时限制回调占用。
+        if self._burst >= _INGRESS_BURST or now >= self._yield_at:
+            self._burst = 0
+            self._yield_at = now + _INGRESS_SLICE_S
+            await asyncio.sleep(0)
+
+    def _dispatch(self, msg: Msg) -> None:
         try:
             layout = (self._layouts or {}).get(msg.subject)
             if layout is None:
                 return
-            batch = frame.decode(
+            batch = frame.decode_columns(
                 msg.subject,
                 msg.data,
                 layout,
@@ -157,34 +174,18 @@ class NatsRealtimeIngress:
         # 只有通过设备及点表身份校验的批次才能推进源时标。
         self._latest[msg.subject] = batch.sample_time
         self.received_batches_total += 1
-        self.received_values_total += len(batch.samples)
+        self.received_values_total += len(layout.names)
         source = (batch.wind_farm_id, batch.collector_id)
         routes = self._routes.get(source)
         if not routes:
             return
         now = datetime.now(UTC)
-        cache_limit = max(16384, len(self._engines) * 4096)
-        for item in batch.samples:
-            identity = (
-                batch.wind_farm_id,
-                batch.collector_id,
-                batch.task_id,
-                batch.device_id,
-                item.point_id,
-            )
-            targets = self._target_cache.get(identity)
-            if targets is None:
-                targets = tuple(
-                    engine
-                    for key, engine in routes.items()
-                    if not self._tasks.get(key) or self._tasks[key] == batch.task_id
-                    if engine.accepts(batch.device_id, item.point_id)
-                )
-                if len(self._target_cache) >= cache_limit:
-                    self._target_cache.popitem(last=False)
-                self._target_cache[identity] = targets
-            else:
-                self._target_cache.move_to_end(identity)
+        plan = self._plans.get(msg.subject)
+        if plan is None or plan[0] is not layout:
+            plan = (layout, self._compile(batch, layout, routes))
+            self._plans[msg.subject] = plan
+        for index, targets in plan[1]:
+            item = batch.item(index)
             if len(targets) == 1:
                 if targets[0].offer_routed_item(batch, item, now):
                     self.routed_values_total += 1
@@ -194,9 +195,34 @@ class NatsRealtimeIngress:
                 for engine in targets:
                     if engine.offer(sample, now=now, routed=True, shared=shared):
                         self.routed_values_total += 1
-        # 同一订阅有积压时，nats-py 可连续同步出队。按处理时间让出事件循环，
-        # 让共用循环的输出任务和 Redis 确认有机会运行。
-        loop = asyncio.get_running_loop()
-        if loop.time() >= self._yield_at:
-            await asyncio.sleep(0)
-            self._yield_at = loop.time() + _INGRESS_SLICE_S
+
+    def _compile(
+        self, batch: frame.DeviceColumns, layout: frame.Layout, routes: dict[str, RealtimeEngine]
+    ) -> tuple[tuple[int, tuple[RealtimeEngine, ...]], ...]:
+        """按分发身份和整帧点序定位，拓扑切换时失效。"""
+        cache_limit = max(16384, len(self._engines) * 4096)
+        selected = []
+        for index, name in enumerate(layout.names):
+            identity = (
+                batch.wind_farm_id,
+                batch.collector_id,
+                batch.task_id,
+                batch.device_id,
+                name,
+            )
+            targets = self._target_cache.get(identity)
+            if targets is None:
+                targets = tuple(
+                    engine
+                    for key, engine in routes.items()
+                    if not self._tasks.get(key) or self._tasks[key] == batch.task_id
+                    if engine.accepts(batch.device_id, name)
+                )
+                if len(self._target_cache) >= cache_limit:
+                    self._target_cache.popitem(last=False)
+                self._target_cache[identity] = targets
+            else:
+                self._target_cache.move_to_end(identity)
+            if targets:
+                selected.append((index, targets))
+        return tuple(selected)

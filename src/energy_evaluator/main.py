@@ -106,7 +106,7 @@ async def serve() -> None:
         replay = resources.enter_context(closing(Replays(service, history)))
         if history is None:
             raise ValueError("EE 必须配置 Storage")
-        service.attach_storage(history)
+        service.attach_storage(resources.enter_context(history.connected()))
         server = build_server(service, identity, replay)
         host = first.config.bind_host
         address = f"[{host}]" if ":" in host else host

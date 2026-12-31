@@ -1,4 +1,0 @@
->           assert not result.delivered and result.permanent == (0,)
-E           AssertionError: assert (not (0,))
-E            +  where (0,) = BatchOutcome(delivered=(0,), settled=(0,), error='', successful_attempts=1, failed_attempts=0, successful_latencies_ms... permanent=(), successful_latency_weights=(), kafka_stage_seconds=None, quota_stage_seconds=None, native_unknown=False).delivered
-1 failed, 23 deselected in 5.93s

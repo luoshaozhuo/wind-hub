@@ -12,6 +12,7 @@ import contextlib
 import logging
 import struct
 import time
+from bisect import bisect_left
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -180,6 +181,8 @@ class DeviceAdsServer:
         if not self._by_symbol:
             raise ValueError("ADS Server requires mapped variables")
 
+        self._addresses = tuple(sorted(self._by_address))
+
     @property
     def is_serving(self) -> bool:
         return self._server is not None and self._server.is_serving()
@@ -232,20 +235,17 @@ class DeviceAdsServer:
             return binding.encode(value)
         # A notification subscription may cover several contiguous point spans.
         end = offset + size
-        matching = sorted(
-            (
-                binding
-                for binding in self._by_address.values()
-                if binding.group == group
-                and offset <= binding.offset
-                and binding.offset + binding.size <= end
-            ),
-            key=lambda item: item.offset,
-        )
-        if not matching or matching[0].offset != offset:
+        first = bisect_left(self._addresses, (group, offset))
+        stop = bisect_left(self._addresses, (group, end))
+        if first == stop or self._addresses[first] != (group, offset):
+            raise AdsError(_INVALID_ADDRESS)
+        if self._by_address[group, offset].size > size:
             raise AdsError(_INVALID_ADDRESS)
         raw = bytearray(size)
-        for binding in matching:
+        for index in range(first, stop):
+            binding = self._by_address[self._addresses[index]]
+            if binding.offset + binding.size > end:
+                break
             sample = self._store.read(binding.point_id)
             value = sample.value
             if value is None or sample.stale(now, self._read_stale_after_ms):

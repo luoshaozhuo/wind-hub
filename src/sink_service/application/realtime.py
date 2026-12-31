@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from time import monotonic
 
+from contracts.acquisition_frame import DeviceColumns, FrameItem
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.sampling import selected_slot
 from sink_service.application.business_projection import HistoricalPointTable
@@ -62,6 +63,7 @@ class RealtimeEngine:
         sampling_multiplier: int = 1,
         forward_invalidations: bool = False,
         metrics_window_ms: int = 60000,
+        frame_window: Callable[[float], float] | None = None,
     ) -> None:
         if policy not in {"periodic", "on_change", "change_with_heartbeat"}:
             raise ValueError("unknown realtime output policy")
@@ -105,6 +107,11 @@ class RealtimeEngine:
         self._retry_pending = False
         self._saturated = False
         self._wakeup = asyncio.Event()
+        if frame_window is not None and not self._slot_periodic:
+            raise ValueError("frame windows require periodic source slots")
+        self._frame_window = frame_window
+        self._dirty: set[tuple[str, str]] = set()
+        self._timer: asyncio.TimerHandle | None = None
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self.last_error = ""
@@ -151,7 +158,9 @@ class RealtimeEngine:
     def _key(sample: DeliveryPoint) -> tuple[str, str]:
         return sample.device_id, sample.point_id
 
-    def _remaining_seconds(self, sample: DeliveryPoint | SampleItem, now: datetime) -> float:
+    def _remaining_seconds(
+        self, sample: DeliveryPoint | SampleItem | FrameItem, now: datetime
+    ) -> float:
         max_age = sample.max_staleness_ms
         if max_age is None:
             return 0.0
@@ -260,7 +269,9 @@ class RealtimeEngine:
             return False
         return self._store(sample, deadline)
 
-    def offer_routed_item(self, batch: SampleBatch, item: SampleItem, now: datetime) -> bool:
+    def offer_routed_item(
+        self, batch: SampleBatch | DeviceColumns, item: SampleItem | FrameItem, now: datetime
+    ) -> bool:
         """单一无映射业务出口直接投影，避免先构造中间协议点。"""
         if self._level != "business" or self._mappings:
             return self.offer(DeliveryPoint.from_batch(batch, item), now=now, routed=True)
@@ -281,7 +292,7 @@ class RealtimeEngine:
             return False
         return self._store(DeliveryPoint.from_batch(batch, item, projected=projected), deadline)
 
-    def _admit(self, sample: DeliveryPoint | SampleItem, now: datetime) -> float | None:
+    def _admit(self, sample: DeliveryPoint | SampleItem | FrameItem, now: datetime) -> float | None:
         # 失效通知不等待下一个抽样槽。恢复的正常值仍遵循配置周期。
         invalidation = self._forward_invalidations and (
             sample.quality != "good" or sample.value is None
@@ -336,6 +347,31 @@ class RealtimeEngine:
                     self._replaced.add(offset)
         self._latest[key] = (sample, deadline)
         self._authorities[key] = sample.task_id
+        if self._frame_window is not None:
+            # 共用目标的首帧定时器只设一次，后续帧不延长截止时间。
+            self._dirty.add(key)
+            if not self._wakeup.is_set():
+                loop = asyncio.get_running_loop()
+                tick = loop.time()
+                # 以本地准入截止时间反推样本年龄，传输消耗的合批预算不能再等。
+                ttl = sample.max_staleness_ms or 0
+                if self._max_age_ms is not None:
+                    ttl = min(ttl, self._max_age_ms)
+                latest = deadline - ttl / 1000 + self._interval / 4
+                if (
+                    tick >= latest
+                    or len(self._dirty) >= min(_BATCH_SIZE, self._capacity)
+                    or sample.quality != "good"
+                    or sample.value is None
+                    or deadline - tick <= 0.100
+                ):
+                    self._wakeup.set()
+                elif self._timer is None or latest < self._timer.when():
+                    if self._timer is not None:
+                        self._timer.cancel()
+                    cutoff = min(self._frame_window(tick), latest)
+                    self._timer = loop.call_at(cutoff, self._wakeup.set)
+            return True
         if not self._wakeup.is_set() and (
             self._slot_periodic
             or (self._policy != "periodic" and self._changed(sample, self._sent.get(key)))
@@ -364,6 +400,7 @@ class RealtimeEngine:
 
     async def stop(self) -> None:
         self._stop.set()
+        self._clear_frames()
         self._wakeup.set()
         task = self._task
         if task is not None:
@@ -383,6 +420,13 @@ class RealtimeEngine:
         self._wakeup.clear()
         self._retry_pending = False
         self._saturated = False
+
+    def _clear_frames(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        self._dirty.clear()
+        self._wakeup.clear()
 
     async def _run(self) -> None:
         # 调度任务结束后，观察者可能先于完成回调读到停止状态。
@@ -407,6 +451,7 @@ class RealtimeEngine:
         confirmed = self._sent.get(key)
         if confirmed is None or confirmed.sample_id != sample.sample_id:
             self.dropped_total += 1
+        self._dirty.discard(key)
         self._latest.pop(key, None)
         self._authorities.pop(key, None)
         self._conflicted.discard(key)
@@ -474,7 +519,11 @@ class RealtimeEngine:
                 self._wakeup.clear()
             if self._stop.is_set():
                 return
-            if event_fired and not (self._slot_periodic and self._saturated):
+            if (
+                self._frame_window is None
+                and event_fired
+                and not (self._slot_periodic and self._saturated)
+            ):
                 # A bounded microbatch lets a high-rate change burst coalesce
                 # into 500-point writes without waiting for the heartbeat tick.
                 await asyncio.sleep(min(0.005, self._interval / 20))
@@ -496,6 +545,9 @@ class RealtimeEngine:
                 and not (periodic_due and self._retry_pending)
             ):
                 continue
+            if self._frame_window is not None and not (event_fired or self._retry_pending):
+                # 周期仍执行清退，空闲或合批中无需争抢配额。
+                continue
             self._retry_pending = False
             index = 0
             keys: list[tuple[str, str]] = []
@@ -512,6 +564,8 @@ class RealtimeEngine:
                         return ()
                     # 首批取得目标写入权后固定本轮键序，尾批仍按原顺序复核最新样本。
                     if not index:
+                        if self._frame_window is not None:
+                            self._clear_frames()
                         keys = sorted(
                             key for key in self._latest if self._due(key, periodic_due, now_mono)
                         )
