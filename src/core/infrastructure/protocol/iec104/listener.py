@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from core.application.port.protocol import ListenHandle, ProtocolSampleCallback
-from core.application.protocol_contract import ProtocolSample
+from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
 
 if TYPE_CHECKING:
     from .driver import IEC104Driver
@@ -29,16 +29,20 @@ class _Listener(ListenHandle):
         self.callback = callback
         self.delivery_lock = asyncio.Lock()
         self.generation = 0
-        self.queue: asyncio.Queue[tuple[int, tuple[ProtocolSample, ...]]] = asyncio.Queue(
+        self.queue: asyncio.Queue[tuple[int, SampleBatchInput]] = asyncio.Queue(
             maxsize=queue_capacity
         )
         self.task = asyncio.create_task(self._run(), name="iec104-listener")
         self.failed = False
 
-    def offer(self, samples: tuple[ProtocolSample, ...]) -> None:
+    def offer(self, samples: SampleBatchInput) -> None:
         if self.failed or self.task.done():
             return
-        filtered = tuple(x for x in samples if x.point_id in self.point_ids)
+        filtered = (
+            samples
+            if isinstance(samples, SampleColumns)
+            else tuple(x for x in samples if x.point_id in self.point_ids)
+        )
         if not filtered:
             return
         try:
@@ -55,6 +59,11 @@ class _Listener(ListenHandle):
                 generation, batch = await self.queue.get()
                 async with self.delivery_lock:
                     if generation == self.generation:
+                        if isinstance(batch, SampleColumns):
+                            assert isinstance(self.callback, ColumnCallback)
+                            with self.owner._mapping_barrier.callback_scope():
+                                await self.callback(batch)
+                            continue
                         fresh = tuple(x for x in batch if x.point_id in self.point_ids)
                         if fresh:
                             with self.owner._mapping_barrier.callback_scope():

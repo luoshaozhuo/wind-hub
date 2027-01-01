@@ -354,3 +354,35 @@ async def test_unrelated_modbus_protocol_error_does_not_retry_gap() -> None:
     with pytest.raises(ProtocolError, match="illegal function"):
         await driver.read_many(["a", "b"])
     assert session.calls == 1
+
+
+@pytest.mark.parametrize("order", ["little_endian", "big_endian"])
+@pytest.mark.parametrize(
+    "dtype", ["int16", "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64"]
+)
+def test_group_columns_preserve_wire_order_and_values(dtype: str, order: str) -> None:
+    from datetime import UTC, datetime
+
+    from core.application.sample_columns import SampleColumns
+    from core.infrastructure.protocol.modbus.driver import _fill_group, _sample
+    from core.infrastructure.protocol.modbus.mapping import ModbusPoint
+
+    count = int(dtype[-2:]) // 16
+    group = tuple(
+        ModbusPoint(name, "holding", i * count, count, dtype, order)
+        for i, name in enumerate(("z", "a"))
+    )
+    raw = (0xBE10, 0x4567, 0xBBBB, 0x23, 0xCDAB, 0x9FED, 0xC000, 0x1020)[: 2 * count]
+    stamp = datetime.now(UTC)
+    cols = SampleColumns(("z", "a"))
+    _fill_group(cols, group, raw, stamp)
+    assert len(cols) == 2
+    for p in group:
+        i = cols.positions[p.point_id]
+        expected = _sample(p, raw, stamp, offset=p.address)
+        assert cols.values[i] == expected.value
+        assert cols.qualities[i] == expected.quality.value
+        block = cols.raw[i]
+        assert (
+            block and block[cols.starts[i] : cols.starts[i] + cols.sizes[i]] == expected.raw_payload
+        )

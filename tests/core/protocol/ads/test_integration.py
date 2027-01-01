@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import struct
+from unittest.mock import patch
+
 import pytest
 
-from core.application.protocol_contract import ProtocolWrite, WriteOutcome
+from core.application.protocol_contract import ProtocolSample, ProtocolWrite, WriteOutcome
+from core.application.sample_columns import SampleColumns
 from core.application.settings import ADSLocalConfig
 from core.domain import ConnectionEndpoint, PointAccess
 from core.domain.value_objects import DataType
@@ -50,11 +54,31 @@ async def test_real_ads_server_single_read_write_and_batch() -> None:
             assert result.dispatched_at is not None
             updated = await driver.read_one("power")
             assert updated.value == pytest.approx(15.0)
+            columns = SampleColumns(("power",))
+            with patch.object(
+                ProtocolSample,
+                "__post_init__",
+                side_effect=AssertionError("正常列采集不应创建单点样本"),
+            ):
+                await driver.read_columns(columns)
+            assert columns.values == [15.0]
+            block = columns.raw[0]
+            assert block and block[
+                columns.starts[0] : columns.starts[0] + columns.sizes[0]
+            ] == struct.pack("<f", 15)
             batch = await driver.write_many([ProtocolWrite("power", 17.5)])
             assert len(batch) == 1
             assert batch[0].outcome is WriteOutcome.CONFIRMED_SUCCESS
             assert batch[0].dispatched_at is not None
             assert (await driver.read_one("power")).value == pytest.approx(17.5)
+            with patch.object(
+                ProtocolSample,
+                "__post_init__",
+                side_effect=AssertionError("正常列采集不应创建单点样本"),
+            ):
+                await driver.read_columns(columns)
+            assert columns.values == [17.5]
+            assert columns.qualities == ["good"]
         finally:
             await driver.close()
             await ADSDriver.close_local()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from core.application import ProtocolSample
+from core.application.sample_columns import SampleBatchInput
 
 
 class MetricsSubjectPort(Protocol):
@@ -16,7 +16,7 @@ class SampleSink(Protocol):
     async def publish(
         self,
         device_id: str,
-        samples: tuple[ProtocolSample, ...],
+        samples: SampleBatchInput,
         *,
         device_type: str,
         point_table_id: str,

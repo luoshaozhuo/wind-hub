@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import struct
 from collections.abc import AsyncIterator
+from copy import deepcopy
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, cast
@@ -37,7 +38,8 @@ from contracts import collector_pb2 as col
 from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as pb
-from core.application import ConnectionHealth, ProtocolPort, ProtocolSample, WatchdogUseCase
+from core.application import ConnectionHealth, ProtocolPort, WatchdogUseCase
+from core.application.sample_columns import SampleBatchInput, SampleColumns
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.domain import ConnectionEndpoint, Device, DeviceId, Point, PointAccess, PointTable
 from core.domain.identities import BusinessPointId, PointTableId
@@ -86,7 +88,7 @@ def _table(*points: Point, table_id: str) -> PointTable:
 
 class RecordingPublisher:
     def __init__(self) -> None:
-        self.samples: dict[str, tuple[ProtocolSample, ...]] = {}
+        self.samples: dict[str, SampleBatchInput] = {}
         self.batches: list[tuple[str, str]] = []
 
     def update_site(self, site_id: str) -> None:
@@ -101,7 +103,7 @@ class RecordingPublisher:
     async def publish(
         self,
         device_id: str,
-        samples: tuple[ProtocolSample, ...],
+        samples: SampleBatchInput,
         *,
         device_type: str,
         point_table_id: str,
@@ -110,7 +112,7 @@ class RecordingPublisher:
         sample_time: datetime,
         expected_point_ids: tuple[str, ...],
     ) -> None:
-        self.samples[point_table_id] = samples
+        self.samples[point_table_id] = deepcopy(samples)
         self.batches.append((point_table_id, str(device_id)))
 
 
@@ -193,14 +195,19 @@ async def test_point_table_change_is_applied_against_a_real_modbus_peer(
             ("pt_new_table", ("speed",)),
         ):
             samples = publisher.samples[table_id]
-            assert tuple(item.point_id for item in samples) == ids
-            for index, item in enumerate(samples):
+            assert isinstance(samples, SampleColumns) and samples.ids == ids
+            for index, name in enumerate(ids):
                 payload = struct.pack(">HH", *words[index * 2 : index * 2 + 2])
-                assert item.raw_payload == payload
-                assert item.value == pytest.approx(struct.unpack(">f", payload)[0])
-                assert item.quality == "good"
-                assert item.timestamp == item.receive_time
-                assert item.timestamp_source == "local" and item.device_time is None
+                pos = samples.positions[name]
+                block = samples.raw[pos]
+                start = samples.starts[pos]
+                assert block is not None and block[start : start + samples.sizes[pos]] == payload
+                assert samples.values[pos] == pytest.approx(struct.unpack(">f", payload)[0])
+                assert samples.qualities[pos] == "good"
+                assert (
+                    samples.source[pos] is not None and samples.source[pos] == samples.received[pos]
+                )
+                assert not samples.device_clock[pos]
         assert modbus_server.write_count == 0
         # Every batch is bound to exactly one point table identity.
         assert {identity for identity, _ in publisher.batches} == {

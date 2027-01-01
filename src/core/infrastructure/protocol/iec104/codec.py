@@ -194,14 +194,13 @@ def decode_quality(quality: object) -> Quality:
         return Quality.UNCERTAIN
     if bool(getattr(quality, "invalid", False)):
         return Quality.BAD
-    uncertain_flags = (
-        "not_topical",
-        "substituted",
-        "blocked",
-        "overflow",
-        "adjusted",
-    )
-    if any(bool(getattr(quality, flag, False)) for flag in uncertain_flags):
+    if (
+        getattr(quality, "not_topical", False)
+        or getattr(quality, "substituted", False)
+        or getattr(quality, "blocked", False)
+        or getattr(quality, "overflow", False)
+        or getattr(quality, "adjusted", False)
+    ):
         return Quality.UNCERTAIN
     return Quality.GOOD
 

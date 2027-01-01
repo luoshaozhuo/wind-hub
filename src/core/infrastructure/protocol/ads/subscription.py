@@ -17,6 +17,7 @@ import pyads  # type: ignore[import-untyped]
 
 from core.application.port.protocol import ProtocolSampleCallback
 from core.application.protocol_contract import ProtocolSample, Quality
+from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
 from .codec import NotificationBlock, compile_notification_blocks
@@ -75,7 +76,7 @@ class ADSSubscription:
         self._loop = asyncio.get_running_loop()
         self._handles: list[tuple[Any, Any]] = []
         self._callbacks: list[Callable[..., None]] = []
-        self._queue: asyncio.Queue[tuple[int, tuple[ProtocolSample, ...]]] = asyncio.Queue(
+        self._queue: asyncio.Queue[tuple[int, SampleBatchInput]] = asyncio.Queue(
             maxsize=queue_capacity
         )
         self._start_task: asyncio.Task[None] | None = None
@@ -169,12 +170,30 @@ class ADSSubscription:
                 raw = b""
                 valid = False
             samples: list[ProtocolSample] = []
+            columns = (
+                SampleColumns(self._callback.ids)
+                if isinstance(self._callback, ColumnCallback)
+                else None
+            )
             for point, offset, decoder in block.fields:
                 try:
                     scalar = decoder(raw, offset) if valid else None
                     quality = Quality.GOOD if valid else Quality.BAD
                 except (TypeError, ValueError, struct.error, UnicodeDecodeError):
                     scalar, quality = None, Quality.BAD
+                if columns is not None:
+                    columns.put(
+                        point.point_id,
+                        scalar,
+                        quality,
+                        stamp,
+                        received_at,
+                        raw if valid else None,
+                        offset,
+                        point.size if valid else 0,
+                        device_clock=source == "device",
+                    )
+                    continue
                 samples.append(
                     ProtocolSample(
                         point_id=point.point_id,
@@ -187,14 +206,16 @@ class ADSSubscription:
                     )
                 )
             try:
-                self._loop.call_soon_threadsafe(self._enqueue, generation, tuple(samples))
+                self._loop.call_soon_threadsafe(
+                    self._enqueue, generation, columns if columns is not None else tuple(samples)
+                )
             except RuntimeError:
                 # 事件循环结束时的迟到原生回调：不可跨线程再次提交。
                 return
 
         return receive
 
-    def _enqueue(self, generation: int, samples: tuple[ProtocolSample, ...]) -> None:
+    def _enqueue(self, generation: int, samples: SampleBatchInput) -> None:
         if self._stopping or generation != self._generation:
             return
         if self._queue.full():
@@ -215,7 +236,11 @@ class ADSSubscription:
                 async with self.delivery_lock:
                     if not self._stopping and generation == self._generation:
                         with self._barrier.callback_scope():
-                            await self._callback(batch)
+                            if isinstance(batch, SampleColumns):
+                                assert isinstance(self._callback, ColumnCallback)
+                                await self._callback(batch)
+                            else:
+                                await self._callback(batch)
             except Exception:
                 self.callback_failures += 1
                 logger.exception("ADS notification delivery callback failed")

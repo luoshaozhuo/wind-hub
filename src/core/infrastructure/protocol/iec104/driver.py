@@ -35,11 +35,18 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from core.application.sample_columns import ColumnCallback, SampleColumns
 from core.application.write_window import may_send
 from core.domain import ConnectionEndpoint, PointTable, ProtocolOptions
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
-from .codec import build_command, decode_sample, matches_monitoring_type
+from .codec import (
+    build_command,
+    decode_data,
+    decode_sample,
+    decode_timestamp,
+    matches_monitoring_type,
+)
 from .config import parse_iec104_config
 from .listener import _Listener
 from .mapping import IEC104Point, build_iec104_index, validate_iec104_write_type
@@ -72,6 +79,7 @@ class _Interrogation:
     by_address: dict[Address, IEC104Point]
     accepted: bool = False
     samples: dict[Address, ProtocolSample] = field(default_factory=dict)
+    columns: SampleColumns | None = None
 
 
 class IEC104InterrogationIncompleteError(ProtocolError):
@@ -612,6 +620,16 @@ class IEC104Driver:
         raise ProtocolCapabilityError("IEC104 has no native atomic batch write")
 
     async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
+        return await self._interrogate(request, None)
+
+    async def interrogate_columns(self, columns: SampleColumns) -> None:
+        """只接纳本次总召，缺失列保持未采集。"""
+        columns.reset()
+        await self._interrogate(InterrogationRequest(), columns)
+
+    async def _interrogate(
+        self, request: InterrogationRequest, columns: SampleColumns | None
+    ) -> tuple[ProtocolSample, ...]:
         async with self._mapping_barrier.read():
             addresses = (
                 (request.common_address,)
@@ -631,7 +649,7 @@ class IEC104Driver:
                         raise ProtocolConnectionError("IEC104 session is closing")
                     future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
                     pending = _Interrogation(
-                        future, request.kind, request.group, dict(self._by_address)
+                        future, request.kind, request.group, self._by_address, columns=columns
                     )
                     self._interrogation[ca] = pending
                     try:
@@ -714,6 +732,9 @@ class IEC104Driver:
         if not isinstance(messages, tuple | list):
             raise ProtocolError("IEC104 receive callback must deliver a message batch")
         samples: list[ProtocolSample] = []
+        columns: dict[_Listener, SampleColumns] = {}
+        listeners = tuple(self._listeners)
+        legacy = any(not isinstance(listener.callback, ColumnCallback) for listener in listeners)
         received_at = datetime.now(UTC)
         for msg in messages:
             try:
@@ -727,9 +748,50 @@ class IEC104Driver:
                         # Listener notifications; avoid duplicate downstream delivery.
                         self._handle_interrogation(msg, received_at)
                     elif cot in (1, 2, 3):
-                        sample = self._handle_listen(msg, received_at)
-                        if sample is not None:
+                        if legacy:
+                            sample = self._handle_listen(msg, received_at)
+                            if sample is None:
+                                continue
                             samples.append(sample)
+                            clock = sample.timestamp_source
+                            name, scalar, q, stamp = (
+                                sample.point_id,
+                                sample.value,
+                                sample.quality,
+                                sample.timestamp,
+                            )
+                        else:
+                            point = self._by_address.get((msg.asdu_address, msg.io_address))
+                            if (
+                                msg.is_test
+                                or point is None
+                                or not matches_monitoring_type(point.type_id, msg)
+                            ):
+                                continue
+                            name = point.point_id
+                            stamp, clock = decode_timestamp(
+                                msg, receive_time=received_at, device_tz=self._device_tz
+                            )
+                            scalar, q = decode_data(msg.data)
+                        for listener in listeners:
+                            if (
+                                isinstance(listener.callback, ColumnCallback)
+                                and name in listener.point_ids
+                            ):
+                                buf = columns.get(listener)
+                                if buf is None or buf.received[buf.positions[name]] is not None:
+                                    if buf:
+                                        listener.offer(buf)
+                                    buf = SampleColumns(listener.callback.ids)
+                                    columns[listener] = buf
+                                buf.put(
+                                    name,
+                                    scalar,
+                                    q,
+                                    stamp,
+                                    received_at,
+                                    device_clock=clock == "device",
+                                )
                     else:
                         logger.debug("IEC104 monitoring COT not routed: %s", cot)
                 elif isinstance(msg, iec104.CommandMsg):
@@ -742,8 +804,11 @@ class IEC104Driver:
                 logger.exception("IEC104 invalid incoming message dropped")
         if samples:
             batch = tuple(samples)
-            for listener in tuple(self._listeners):
-                listener.offer(batch)
+            for listener in listeners:
+                if not isinstance(listener.callback, ColumnCallback):
+                    listener.offer(batch)
+        for listener, buf in columns.items():
+            listener.offer(buf)
 
     def _handle_read(self, msg: iec104.DataMsg | iec104.ReadMsg, received_at: datetime) -> None:
         if msg.is_test:
@@ -865,6 +930,27 @@ class IEC104Driver:
             if point is None or not matches_monitoring_type(point.type_id, msg):
                 return
             try:
+                if pending.columns is not None:
+                    if point.point_id not in pending.columns.positions:
+                        if not pending.result.done():
+                            pending.result.set_exception(
+                                ProtocolError("IEC104 interrogation returned foreign point")
+                            )
+                        return
+                    stamp, clock = decode_timestamp(
+                        msg, receive_time=received_at, device_tz=self._device_tz
+                    )
+                    value, quality = decode_data(msg.data)
+                    pending.columns.put(
+                        point.point_id,
+                        value,
+                        quality,
+                        stamp,
+                        received_at,
+                        replace=True,
+                        device_clock=clock == "device",
+                    )
+                    return
                 pending.samples[key] = decode_sample(
                     point.point_id,
                     msg,

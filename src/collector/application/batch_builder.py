@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import re
 import threading
 from dataclasses import dataclass
@@ -14,6 +13,7 @@ from contracts import acquisition_frame as frame
 from contracts.ordered_values import micros
 from contracts.sample_batch import validate_subject_token
 from core.application import ProtocolSample
+from core.application.sample_columns import SampleBatchInput, SampleColumns
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +35,7 @@ class PackedFrame:
 
 def _columns(
     device_type: str, revision: str, table: str, names: tuple[str, ...], farm: str, collector: str
-) -> tuple[frame.Layout, dict[str, int]]:
+) -> frame.Layout:
     validate_subject_token(device_type)
     if not re.fullmatch(r"pt_[0-9a-f]{64}", table) or not re.fullmatch(
         r"dev_[0-9a-f]{64}", revision
@@ -46,25 +46,7 @@ def _columns(
     layout = frame.Layout(
         device_type, revision, table, tuple(sorted(names, key=str.encode)), farm, collector
     )
-    return layout, {key: i for i, key in enumerate(layout.names)}
-
-
-class _Columns:
-    """单线程复用最近一个点数的工作区，交付前复制为不可变编码。"""
-
-    def __init__(self, size: int) -> None:
-        self.values: list[float | int | bool | str | None] = [None] * size
-        self.qualities = ["not_collected"] * size
-        self.source: list[datetime | None] = [None] * size
-        self.received: list[datetime | None] = [None] * size
-        self.raw: list[bytes | None] = [None] * size
-
-    def clear(self) -> None:
-        for i in range(len(self.values)):
-            self.values[i] = None
-            self.qualities[i] = "not_collected"
-            self.source[i] = self.received[i] = None
-            self.raw[i] = None
+    return layout
 
 
 class BatchBuilder:
@@ -123,10 +105,36 @@ class BatchBuilder:
             return task_id in self._confirmed_tasks
         return self._delivery == "reliable"
 
+    def columns(self, ids: tuple[str, ...], samples: tuple[ProtocolSample, ...]) -> SampleColumns:
+        """主动读取和通用驱动的样本在同步编码期间借用线程内工作区。"""
+        buf: SampleColumns | None = getattr(self._scratch, "columns", None)
+        if buf is None or buf.ids != ids:
+            buf = SampleColumns(ids)
+            self._scratch.columns = buf
+        else:
+            buf.reset()
+        for sample in samples:
+            if sample.point_id not in buf.positions:
+                raise ValueError("acquired point is not in the immutable PointTable")
+            if isinstance(sample.value, bytes):
+                raise ValueError("RAW only allowed in raw_payload")
+            buf.put(
+                sample.point_id,
+                sample.value,
+                sample.quality,
+                sample.timestamp,
+                sample.receive_time,
+                sample.raw_payload,
+                0,
+                len(sample.raw_payload or b""),
+                device_clock=sample.timestamp_source == "device",
+            )
+        return buf
+
     def pack(
         self,
         device_id: str,
-        samples: tuple[ProtocolSample, ...],
+        samples: SampleBatchInput,
         *,
         device_type: str,
         point_table_id: str,
@@ -140,7 +148,7 @@ class BatchBuilder:
         n = len(expected_point_ids)
         if n > self._max_samples:
             raise ValueError("reliable full device sample exceeds max_samples")
-        layout, positions = self._columns(
+        layout = self._columns(
             device_type,
             device_config_id,
             point_table_id,
@@ -151,70 +159,28 @@ class BatchBuilder:
         route = frame.subject(self._site_id, self.collector_id, task_id, device_id)
         at = micros(sample_time)
         identity = frame.binding(self._site_id, self.collector_id, device_config_id)
-        if (
-            len(samples) == n
-            and n
-            and all(
-                v.point_id == name
-                and v.quality.value == "good"
-                and v.timestamp == sample_time
-                and v.receive_time == sample_time
-                and v.raw_payload is None
-                and type(v.value) is float
-                and math.isfinite(v.value)
-                for v, name in zip(samples, layout.names, strict=True)
-            )
-        ):
-            published = micros(datetime.now(UTC))
-            floats = tuple(v.value for v in samples if type(v.value) is float)
-            payload = frame.encode_good_floats(
-                route, identity, at, published, self._staleness, floats, self._max_bytes
-            )
-            return [
-                PackedFrame(
-                    route,
-                    layout,
-                    frame.origin(route, at),
-                    self._site_id,
-                    task_id,
-                    device_id,
-                    sample_time,
-                    sample_time,
-                    None if self.requires_ack(task_id) else self._staleness,
-                    payload,
-                    published,
-                )
-            ]
-        buf: _Columns | None = getattr(self._scratch, "columns", None)
-        if buf is None or len(buf.values) != n:
-            buf = _Columns(n)
-            self._scratch.columns = buf
-        values, qualities = buf.values, buf.qualities
-        source, received, raw = buf.source, buf.received, buf.raw
+        owned = not isinstance(samples, SampleColumns)
         try:
-            for sample in samples:
-                pos = positions.get(sample.point_id)
-                if pos is None:
-                    raise ValueError("acquired point is not in the immutable PointTable")
-                if source[pos] is not None:
-                    raise ValueError("duplicate point_id in acquisition batch")
-                if isinstance(sample.value, bytes):
-                    raise ValueError("RAW only allowed in raw_payload")
-                values[pos] = sample.value
-                qualities[pos] = sample.quality.value
-                source[pos] = sample.timestamp
-                received[pos] = sample.receive_time
-                raw[pos] = sample.raw_payload
+            columns = (
+                samples
+                if isinstance(samples, SampleColumns)
+                else self.columns(expected_point_ids, samples)
+            )
+            if columns.names != layout.names:
+                raise ValueError("采集列与冻结点表不一致")
+            published = micros(datetime.now(UTC))
             payload = frame.encode_columns(
                 route,
                 identity,
                 at,
-                micros(datetime.now(UTC)),
-                values=values,
-                qualities=qualities,
-                source=source,
-                received=received,
-                raw=raw,
+                published,
+                values=columns.values,
+                qualities=columns.qualities,
+                source=columns.source,
+                received=columns.received,
+                raw=columns.raw,
+                raw_starts=columns.starts,
+                raw_sizes=columns.sizes,
                 max_bytes=self._max_bytes,
                 ttl=self._staleness,
             )
@@ -227,10 +193,12 @@ class BatchBuilder:
                     task_id,
                     device_id,
                     sample_time,
-                    min(t or sample_time for t in received),
+                    columns.earliest(sample_time),
                     None if self.requires_ack(task_id) else self._staleness,
                     payload,
+                    published,
                 )
             ]
         finally:
-            buf.clear()
+            if owned and hasattr(self._scratch, "columns"):
+                self._scratch.columns.reset()

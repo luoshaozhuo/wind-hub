@@ -271,3 +271,38 @@ async def test_stale_generation_callback_is_ignored_after_hot_update() -> None:
         assert session.deletions
     finally:
         await sub.stop()
+
+
+@pytest.mark.asyncio
+async def test_column_notifications_own_raw_data_and_clock() -> None:
+    from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
+
+    session = FakeAdsSession()
+    queue: asyncio.Queue[SampleColumns] = asyncio.Queue()
+
+    async def consume(batch: SampleBatchInput) -> None:
+        assert isinstance(batch, SampleColumns)
+        queue.put_nowait(batch)
+
+    sub = ADSSubscription(
+        session,  # type: ignore[arg-type]
+        (_point(),),
+        ColumnCallback(("p",), consume),
+        interval=0.1,
+        trigger="cyclic",
+        max_block_bytes=20,
+        max_delay=0.01,
+        queue_capacity=2,
+        barrier=MappingBarrier(),
+    )
+    await sub.start()
+    try:
+        for v in (1, 2):
+            sub._callbacks[0](1, ("ig", 100), _AWARE, (c_ubyte * 2)(v, 0))
+        first = await asyncio.wait_for(queue.get(), timeout=5)
+        second = await asyncio.wait_for(queue.get(), timeout=5)
+        assert first is not second and first.values == [1] and second.values == [2]
+        assert first.raw == [b"\x01\x00"] and first.sizes == [2]
+        assert first.source == [_AWARE] and first.device_clock[0] == 1
+    finally:
+        await sub.stop()

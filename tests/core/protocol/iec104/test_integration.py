@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import patch
 
 import pytest
 
 from core.application.protocol_contract import (
     InterrogationRequest,
+    ProtocolSample,
     ProtocolWrite,
     Quality,
     WriteOutcome,
 )
+from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
 from tests.core.protocol.conftest import iec104_driver
 
 
@@ -26,6 +29,15 @@ async def test_iec104_active_read_and_interrogation(iec104_server) -> None:
         assert sample.quality is Quality.GOOD
         samples = await driver.interrogate(InterrogationRequest(kind="station", common_address=1))
         assert any(sample.point_id == "power" for sample in samples)
+        columns = SampleColumns(("power",))
+        with patch.object(
+            ProtocolSample,
+            "__post_init__",
+            side_effect=AssertionError("正常列采集不应创建单点样本"),
+        ):
+            await driver.interrogate_columns(columns)
+        assert columns.values == [1500.5]
+        assert columns.qualities == ["good"]
     finally:
         await driver.close()
 
@@ -205,3 +217,23 @@ async def test_iec104_all_five_command_types_with_act_term(
     finally:
         await driver.close()
         await server.stop()
+
+
+@pytest.mark.asyncio
+async def test_iec104_column_notification(iec104_server) -> None:
+    driver = iec104_driver(iec104_server.port)
+    received = asyncio.Event()
+
+    async def callback(batch: SampleBatchInput) -> None:
+        assert isinstance(batch, SampleColumns)
+        if batch.values == [1700.0] and batch.qualities == ["good"]:
+            received.set()
+
+    await driver.connect()
+    listener = await driver.listen(["power"], ColumnCallback(("power",), callback))
+    try:
+        await iec104_server.set_value(100, 1700.0, spontaneous=True)
+        await asyncio.wait_for(received.wait(), timeout=5.0)
+    finally:
+        await listener.close()
+        await driver.close()

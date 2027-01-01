@@ -28,6 +28,7 @@ from core.application import (
     validate_read_many_results,
 )
 from core.application.cadence import first_tick_delay
+from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
 from core.domain import Device, PointAccess, PointTable
 
 from .ports.acquisition import MetricsSubjectPort, SampleSink
@@ -101,7 +102,7 @@ class DeviceWorker:
     actual_state: str = "STOPPED"
     last_error: str = ""
     applied_revision: str = ""
-    last_samples: tuple[ProtocolSample, ...] = ()
+    last_samples: SampleBatchInput = ()
     telemetry: CollectorTelemetry | None = None
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     _monitor: asyncio.Task[None] | None = None
@@ -369,7 +370,7 @@ class DeviceWorker:
             if ProtocolCapability.SUBSCRIBE not in caps:
                 raise ValueError("driver does not support native subscriptions")
             subscription = self.driver.subscribe(
-                point_ids, self._on_event, interval=self.plan.interval
+                point_ids, ColumnCallback(point_ids, self._on_event), interval=self.plan.interval
             )
             self._subscription = subscription
             # Session establishment is protocol I/O too: an unbounded handshake
@@ -379,7 +380,8 @@ class DeviceWorker:
             if ProtocolCapability.LISTEN not in caps:
                 raise ValueError("driver does not support native listening")
             self._listener = await self._bounded(
-                self.driver.listen(point_ids, self._on_event), self.connect_timeout
+                self.driver.listen(point_ids, ColumnCallback(point_ids, self._on_event)),
+                self.connect_timeout,
             )
         else:
             raise ValueError(f"unsupported acquisition mode: {mode}")
@@ -400,11 +402,11 @@ class DeviceWorker:
             self._recovery_started = None
         self.actual_state = "RUNNING"
 
-    async def _on_event(self, samples: tuple[ProtocolSample, ...]) -> None:
+    async def _on_event(self, samples: SampleBatchInput) -> None:
         await self._on_samples(samples)
 
     async def _on_samples(
-        self, samples: tuple[ProtocolSample, ...], *, sample_time: datetime | None = None
+        self, samples: SampleBatchInput, *, sample_time: datetime | None = None
     ) -> None:
         # ISOLATED is also set transiently while a healthy device has an
         # in-flight read, so it must not suppress the owned poll's own
@@ -418,18 +420,26 @@ class DeviceWorker:
         ):
             return
         # 保留协议值。实时消费者和可靠分发分别使用冻结点表投影。
-        points = self.plan.point_table.points
-        if not all(sample.point_id in points for sample in samples):
-            samples = tuple(sample for sample in samples if sample.point_id in points)
-        if any(sample.quality is Quality.GOOD for sample in samples):
+        if isinstance(samples, SampleColumns):
+            good = "good" in samples.qualities
+        else:
+            points = self.plan.point_table.points
+            if not all(sample.point_id in points for sample in samples):
+                samples = tuple(sample for sample in samples if sample.point_id in points)
+            good = any(sample.quality is Quality.GOOD for sample in samples)
+        if good:
             self._mark_running()
         if samples or self.plan.mode == "poll":
             await self._publish_samples(samples, sample_time or datetime.now(UTC))
 
-    async def _publish_samples(self, samples: tuple[ProtocolSample, ...], stamp: datetime) -> None:
+    async def _publish_samples(self, samples: SampleBatchInput, stamp: datetime) -> None:
         if self.telemetry is not None:
             self.telemetry.increment("collector.points.collected", len(samples))
-            bad = sum(item.quality is Quality.BAD for item in samples)
+            bad = (
+                samples.qualities.count("bad")
+                if isinstance(samples, SampleColumns)
+                else sum(item.quality is Quality.BAD for item in samples)
+            )
             self.telemetry.increment("collector.points.bad", bad)
             prefix = f"collector.device.{self.plan.device.device_id}."
             self.telemetry.increment(prefix + "points.collected", len(samples))
@@ -466,7 +476,24 @@ class DeviceWorker:
         read_many = ProtocolCapability.READ_MANY in self.driver.capabilities()
         allowed = frozenset(point_ids)
 
-        async def read_slot() -> tuple[tuple[ProtocolSample, ...], int, int, float]:
+        # 读取与接纳最多重叠一轮。先结算上轮才能再次使用同一个缓冲。
+        read_into = getattr(
+            self.driver, "read_columns" if read_many else "interrogate_columns", None
+        )
+        buffers = (SampleColumns(point_ids), SampleColumns(point_ids)) if read_into else ()
+        active = 0
+
+        async def read_slot() -> tuple[SampleBatchInput, int, int, float]:
+            nonlocal active
+            if read_into is not None:
+                columns = buffers[active]
+                active = 1 - active
+                await read_into(columns)
+                read_end = time.time_ns()
+                returned = time.monotonic_ns()
+                if read_many and len(columns) != len(point_ids):
+                    raise ValueError("协议批读不完整")
+                return columns, read_end, returned, time.monotonic()
             # 读取和校验都在受保护的 I/O 任务中完成。外层恢复可能晚于槽截止。
             if read_many:
                 received = await self.driver.read_many(point_ids)
@@ -486,7 +513,7 @@ class DeviceWorker:
             return samples, read_end, returned, time.monotonic()
 
         async def admit(
-            values: tuple[ProtocolSample, ...],
+            values: SampleBatchInput,
             stamp: datetime,
             started: float,
             read_finished: float,
@@ -516,7 +543,11 @@ class DeviceWorker:
                     prefix + "admission_ms", (time.monotonic() - read_finished) * 1000
                 )
                 self.telemetry.increment("collector.poll.success")
-                if any(item.quality is Quality.BAD for item in values):
+                if (
+                    "bad" in values.qualities
+                    if isinstance(values, SampleColumns)
+                    else any(item.quality is Quality.BAD for item in values)
+                ):
                     self.telemetry.increment("collector.poll.partial_success")
                 self.telemetry.observe_milliseconds(
                     "collector.poll.latency_ms",
@@ -568,7 +599,11 @@ class DeviceWorker:
                     self._good_until = (
                         read_finished + 2 * interval
                         if len(samples) == len(point_ids)
-                        and all(s.quality is Quality.GOOD for s in samples)
+                        and (
+                            samples.qualities.count("good") == len(point_ids)
+                            if isinstance(samples, SampleColumns)
+                            else all(s.quality is Quality.GOOD for s in samples)
+                        )
                         else 0.0
                     )
                     if self.telemetry is not None:
@@ -580,7 +615,9 @@ class DeviceWorker:
                         )
                     # 多块读取以最早的协议接收时间计龄，后续块和排队不得刷新旧值。
                     sample_time = (
-                        min(item.receive_time for item in samples)
+                        samples.earliest(instant(read_end_ns // 1000))
+                        if isinstance(samples, SampleColumns)
+                        else min(item.receive_time for item in samples)
                         if samples
                         else instant(read_end_ns // 1000)
                     )

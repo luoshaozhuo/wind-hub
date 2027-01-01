@@ -567,3 +567,17 @@ async def test_device_shard_generation(redis_service: str) -> None:
 
 def test_device_key_separates_escaped_task_and_device() -> None:
     assert device_key("test:1", "farm", "col", "d:2", "t:1") == "test:1:t%3A1:d%3A2"
+
+
+def test_string_block_preserves_cell_wire_format() -> None:
+    from contracts.redis_frame import Layout
+
+    fields = Columns(("p", "q"), (0, 1), ("p", "q"), ("1", "1"))
+    layout = Layout(
+        Definition("B", "farm", "col", "source", "d", "table", "business", fields, "s?")
+    )
+    for value in ("转动", "停止"):
+        block = Block(layout.schema, (value, False), 1000000, 1000010, 1500, (999999, None))
+        frame = Frame("B", "farm", "col", "source", "d", "table", "business", (), block)
+        expected = layout.encode(msgspec.structs.replace(frame, cells=frame.expanded(), block=None))
+        assert layout.encode(frame) == expected

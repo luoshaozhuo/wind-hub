@@ -21,6 +21,7 @@ from contracts.sample_batch import (
 )
 from core.application import ProtocolSample
 from core.application.runtime_reload import RestartRequiredError
+from core.application.sample_columns import SampleBatchInput, SampleColumns
 
 from .dispatch import Limits, ReliableSender
 
@@ -338,7 +339,7 @@ class CollectorPublisher:
     async def publish(
         self,
         device_id: str,
-        samples: tuple[ProtocolSample, ...],
+        samples: SampleBatchInput,
         *,
         device_type: str,
         point_table_id: str,
@@ -350,6 +351,8 @@ class CollectorPublisher:
         """Queue each complete source batch; reject invalid or duplicate points."""
         packed_at = time.monotonic()
         try:
+            if self._redis and not isinstance(samples, SampleColumns) and expected_point_ids:
+                samples = self._builder.columns(expected_point_ids, samples)
             batches = self._builder.pack(
                 device_id,
                 samples,
@@ -378,7 +381,8 @@ class CollectorPublisher:
         for batch in batches:
             for sender in self._redis:
                 try:
-                    sender.offer(batch)
+                    assert isinstance(samples, SampleColumns)
+                    sender.offer(batch, samples)
                 except (ValueError, OverflowError, TypeError) as exc:
                     self.last_error = type(exc).__name__
                     self.failed += 1

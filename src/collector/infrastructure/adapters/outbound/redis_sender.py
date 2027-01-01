@@ -15,10 +15,10 @@ from uuid import uuid4
 from collector.application.batch_builder import PackedFrame
 from collector.application.telemetry import CollectorTelemetry
 from contracts import configuration_pb2 as pb
-from contracts.acquisition_frame import decode_columns
 from contracts.ordered_values import micros
 from contracts.redis_frame import HEADER_SIZE, Block, Cell, Frame, Layout, device_key
 from contracts.scalar_codec import decode_scalar
+from core.application.sample_columns import SampleColumns
 from core.configuration.projection import bind_projection
 from core.configuration.redis_layout import definition
 from core.domain import DataType
@@ -68,21 +68,33 @@ class Slot:
                 )
             self.direct = tuple(ops)
 
-    def project(self, b: PackedFrame) -> Frame:
+    def project(self, b: PackedFrame, columns: SampleColumns) -> Frame:
         d = self.layout.d
         if (
-            b.published_us > 0
-            and b.route == self.layout.route
-            and b.layout.point_table_id == d.table
-            and b.layout.names == d.fields.names
-            and d.level == "protocol"
-            and b.layout.farm == d.farm
-            and b.layout.collector == d.collector
-            and d.types == "d" * len(b.layout.names)
+            b.layout.point_table_id != d.table
+            or b.device_id != d.device
+            or b.task_id != d.task
+            or b.layout.collector != d.collector
+            or b.layout.farm != d.farm
+            or b.wind_farm_id != d.farm
+            or b.route != self.layout.route
         ):
-            stamp = micros(b.sample_time)
+            raise ValueError("设备帧来源不符")
+        at = micros(b.sample_time)
+        c = d.fields
+        expiry = at // 1000 + 500
+        if b.layout.names != columns.names:
+            raise ValueError("采集列不匹配")
+        pub = b.published_us
+        if (
+            d.level == "protocol"
+            and b.layout.names == c.names
+            and columns.qualities.count("good") == len(c.names)
+            and None not in columns.values
+        ):
+            # 同源协议列直接冻结一次，不重解历史载荷。
             return Frame(
-                d.task,
+                d.delivery,
                 d.farm,
                 d.collector,
                 d.task,
@@ -92,47 +104,31 @@ class Slot:
                 (),
                 Block(
                     self.layout.schema,
-                    self.layout.values.unpack_from(b.payload, -self.layout.values.size),
-                    stamp,
-                    b.published_us,
-                    stamp // 1000 + 500,
-                    (stamp,) * len(b.layout.names),
+                    tuple(columns.values),
+                    at,
+                    pub,
+                    expiry,
+                    (at,) * len(c.names)
+                    if columns.source.count(b.sample_time) == len(c.names)
+                    else tuple(micros(t) if t else None for t in columns.source),
                 ),
             )
-        x = decode_columns(
-            b.route,
-            b.payload,
-            b.layout,
-            mode="realtime",
-            max_samples=len(b.layout.names),
-            max_bytes=len(b.payload),
-        )
-        at = micros(x.sample_time)
-        pub = micros(x.publish_time)
-        expiry = at // 1000 + 500
-        c = d.fields
-        if (
-            x.point_table_id != d.table
-            or x.device_id != d.device
-            or x.task_id != d.task
-            or x.collector_id != d.collector
-            or x.wind_farm_id != d.farm
-        ):
-            raise ValueError("设备帧来源不符")
         values = []
         sources = []
         quality = []
         for j, (name, i) in enumerate(zip(c.names, c.indexes, strict=True)):
             if b.layout.names[i] != name:
                 raise ValueError("测点顺序不符")
-            v = x.values[i]
+            v = columns.values[i]
             if self.table and v is not None and type(v) is not self.direct[j]:
-                v = self.table.project(name, v).value
+                v = self.table.project_value(name, v)
             elif d.level == "raw":
-                v = x.raw[i]
+                data = columns.raw[i]
+                start = columns.starts[i]
+                v = data[start : start + columns.sizes[i]].hex() if data else None
             values.append(v)
-            sources.append(micros(t) if (t := x.source[i]) else None)
-            q = x.qualities[i]
+            sources.append(micros(t) if (t := columns.source[i]) else None)
+            q = columns.qualities[i]
             quality.append("bad" if q == "good" and v is None else q)
         if all(q == "good" for q in quality):
             block = Block(
@@ -312,7 +308,7 @@ class RedisSender:
         self.counts[key] = self.counts.get(key, 0) + n
         self.telemetry.increment("collector.redis." + key, n)
 
-    def offer(self, b: PackedFrame) -> None:
+    def offer(self, b: PackedFrame, columns: SampleColumns) -> None:
         for i in self.routes.get((b.task_id, b.device_id), ()):
             slot = self.slots[i]
             stamp = micros(b.sample_time)
@@ -323,7 +319,7 @@ class RedisSender:
                 continue
             slot.stamp = stamp
             try:
-                self._submit(self.bound[i], slot, slot.project(b), stamp)
+                self._submit(self.bound[i], slot, slot.project(b, columns), stamp)
             except (ValueError, TypeError, KeyError, IndexError, OverflowError):
                 self._count("invalid")
 

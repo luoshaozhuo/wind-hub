@@ -345,9 +345,13 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
                     for source, (dev, _, _, _) in channels.items():
                         slot = sender.slots[sender.routes[dev.task_id, source][0]]
                         names = slot.layout.fields.names
+                        columns = builder.columns(
+                            names,
+                            tuple(ProtocolSample(k, raw[k], now, receive_time=now) for k in names),
+                        )
                         (frame,) = builder.pack(
                             source,
-                            tuple(ProtocolSample(k, raw[k], now, receive_time=now) for k in names),
+                            columns,
                             device_type="station",
                             task_id=dev.task_id,
                             point_table_id=dev.point_table_id,
@@ -355,7 +359,7 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
                             sample_time=now,
                             expected_point_ids=names,
                         )
-                        sender.offer(frame)
+                        sender.offer(frame, columns)
                     await asyncio.wait_for(sender.drain(), 0.45)
                     samples = await reader.read(bindings)
                     targets.accept_redis(samples, now=time.time())

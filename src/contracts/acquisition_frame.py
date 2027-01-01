@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -94,7 +96,7 @@ def encode_good_floats(
     at: int,
     published: int,
     ttl: int,
-    values: tuple[float, ...],
+    values: Sequence[float],
     max_bytes: int,
 ) -> bytes:
     """同步同源、无原始字节的全好浮点列，与通用编码逐字节一致。"""
@@ -123,32 +125,97 @@ def encode_columns(
     source: list[datetime | None],
     received: list[datetime | None],
     raw: list[bytes | None],
+    raw_starts: list[int] | None = None,
+    raw_sizes: list[int] | None = None,
     max_bytes: int,
     ttl: int,
 ) -> bytes:
     """按已校验布局直接编码，发布方无需生成逐点文本身份。"""
-    if not 0 < ttl <= 2**31 - 1 or not len(values) == len(source) == len(received) == len(raw):
+    if not 0 < ttl <= 2**31 - 1 or not len(values) == len(source) == len(received) == len(
+        raw
+    ) == len(qualities):
         raise ValueError("采集帧列数或有效期无效")
+    count = len(values)
+    if (raw_starts is None) != (raw_sizes is None) or (
+        raw_starts is not None
+        and raw_sizes is not None
+        and (len(raw_starts) != count or len(raw_sizes) != count)
+    ):
+        raise ValueError("原始列布局错误")
+    floats = qualities.count("good") == count and all(
+        type(v) is float and math.isfinite(v) for v in values
+    )
+    if (
+        floats
+        and count
+        and not any(raw)
+        and source[0] is not None
+        and micros(source[0]) == at
+        and source.count(source[0]) == count
+        and received.count(source[0]) == count
+    ):
+        return encode_good_floats(
+            route, revision, at, published, ttl, cast("Sequence[float]", values), max_bytes
+        )
     output = bytearray(_HEADER.pack(at, published, ttl))
-    for times in (source, received):
-        if all(t is None for t in times):
+    clocks_at = len(output)
+    for second, times in enumerate((source, received)):
+        if second and source == received:
+            output.extend(output[clocks_at:])
+        elif not times or times.count(None) == count:
             output.append(0)
-        elif all(t == times[0] for t in times):
+        elif times.count(times[0]) == count:
             output.append(1)
             assert times[0] is not None
             output.extend(_TIME.pack(micros(times[0])))
         else:
             output.append(2)
+            # 同组寄存器共享接收时刻，按连续时标处理。
+            previous = None
+            encoded = _TIME.pack(_ABSENT)
             for t in times:
-                output.extend(_TIME.pack(_ABSENT if t is None else micros(t)))
+                if t is not previous:
+                    encoded = _TIME.pack(_ABSENT if t is None else micros(t))
+                    previous = t
+                output.extend(encoded)
     has_raw = any(raw)
     output.append(int(has_raw))
     if has_raw:
-        for data in raw:
-            output.extend(_SIZE.pack(len(data) if data else 0))
-            if data:
-                output.extend(data)
-    output.extend(encode_values(values, qualities))
+        if raw_starts is not None and raw_sizes is not None:
+            # 直接从接收块拷贝到目标帧，避免先构造逐点字节串。
+            pos = len(output)
+            total = 4 * len(raw) + sum(raw_sizes)
+            if total < 0 or pos + total + 16 > max_bytes:
+                raise ValueError("采集帧超过字节预算")
+            output.extend(bytes(total))
+            for i, block in enumerate(raw):
+                length = raw_sizes[i]
+                start = raw_starts[i]
+                if (block is None and length != 0) or (
+                    block is not None
+                    and (not 0 < length <= 2048 or start < 0 or start + length > len(block))
+                ):
+                    raise ValueError("原始采集字节范围错误")
+                _SIZE.pack_into(output, pos, length)
+                pos += 4
+                if block is not None:
+                    # 原始字节直接落入目标位置，无逐点 bytes 切片。
+                    end = start + length
+                    while start < end:
+                        output[pos] = block[start]
+                        pos += 1
+                        start += 1
+        else:
+            for data in raw:
+                output.extend(_SIZE.pack(len(data) if data else 0))
+                if data:
+                    output.extend(data)
+    if floats and 0 < count <= 100000:
+        tags, codec = _float_plan(count)
+        output.extend(tags)
+        output.extend(codec.pack(*values))
+    else:
+        output.extend(encode_values(values, qualities))
     if len(output) + 16 > max_bytes:
         raise ValueError("采集帧超过字节预算")
     body = bytes(output)

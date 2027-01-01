@@ -251,23 +251,73 @@ def test_scratch_reuse_clears_partial_rows_after_error() -> None:
 
 
 def test_good_float_fast_path_matches_general_encoding() -> None:
+    import struct
+
+    from contracts.ordered_values import encode_values
+
     stamp = datetime.now(UTC)
     at = micros(stamp)
     route = frame.subject("farm", "collector", "task", "device")
     assert route == "wh.hist.batch.task.device"
     identity = frame.binding("farm", "collector", "table")
-    assert frame.encode_good_floats(
-        route, identity, at, at, 500, (1.0, -2.0), 2048
-    ) == frame.encode_columns(
-        route,
-        identity,
-        at,
-        at,
-        values=[1.0, -2.0],
-        qualities=["good"] * 2,
-        source=[stamp] * 2,
-        received=[stamp] * 2,
-        raw=[None] * 2,
-        max_bytes=2048,
+    body = struct.pack(">qqIBqBqB", at, at, 500, 1, at, 1, at, 0)
+    body += encode_values([1.0, -2.0], ["good", "good"])
+    expected = frame._seal(route, identity, body) + body
+    assert (
+        expected
+        == frame.encode_good_floats(route, identity, at, at, 500, (1.0, -2.0), 2048)
+        == frame.encode_columns(
+            route,
+            identity,
+            at,
+            at,
+            values=[1.0, -2.0],
+            qualities=["good"] * 2,
+            source=[stamp] * 2,
+            received=[stamp] * 2,
+            raw=[None] * 2,
+            max_bytes=2048,
+            ttl=500,
+        )
+    )
+
+
+def test_mixed_column_spans_match_payload_and_reset() -> None:
+    from datetime import timedelta
+
+    from core.application.sample_columns import SampleColumns
+    from core.domain.sample_value import Quality
+
+    stamp = datetime.now(UTC)
+    old = stamp - timedelta(milliseconds=9)
+    columns = SampleColumns(("z", "b", "c", "a"))
+    block = b"prefix\x01\x02\x03"
+    columns.put("b", True, Quality.GOOD, old, stamp, block, 6, 1, device_clock=True)
+    columns.put("a", -15, Quality.UNCERTAIN, stamp, stamp, block, 7, 2)
+    columns.put("z", None, Quality.BAD, stamp, stamp)
+    builder = _builder(max_samples_per_batch=4)
+    packed = builder.pack(
+        "d",
+        columns,
+        device_type=DEVICE_TYPE,
+        point_table_id=POINT_TABLE,
+        task_id="t",
+        device_config_id=DEVICE_CONFIG,
+        sample_time=stamp,
+        expected_point_ids=columns.ids,
+    )[0]
+    columns.reset()
+    assert len(columns) == 0 and not any(columns.device_clock) and not any(columns.raw)
+    assert packed.payload == frame.encode_columns(
+        packed.route,
+        frame.binding("farm-a", "collector-1", DEVICE_CONFIG),
+        micros(stamp),
+        packed.published_us,
+        values=[-15, True, None, None],
+        qualities=["uncertain", "good", "not_collected", "bad"],
+        source=[stamp, old, None, stamp],
+        received=[stamp, stamp, None, stamp],
+        raw=[b"\x02\x03", b"\x01", None, None],
+        max_bytes=1048576,
         ttl=500,
     )

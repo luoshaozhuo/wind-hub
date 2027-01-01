@@ -32,6 +32,7 @@ from core.application.protocol_contract import (
     Quality,
     WriteOutcome,
 )
+from core.application.sample_columns import SampleColumns
 from core.domain import ConnectionEndpoint, PointAccess, PointTable, ProtocolOptions
 from core.infrastructure.protocol.dispatch import observe_dispatch
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
@@ -356,6 +357,16 @@ class ModbusDriver:
             return _sample(point, raw)
 
     async def read_many(self, point_ids: Sequence[str]) -> tuple[ProtocolSample, ...]:
+        return await self._read_batch(point_ids, None)
+
+    async def read_columns(self, columns: SampleColumns) -> None:
+        """同步采集与主动读取共用读权限和底层事务。"""
+        columns.reset()
+        await self._read_batch(columns.ids, columns)
+
+    async def _read_batch(
+        self, point_ids: Sequence[str], columns: SampleColumns | None
+    ) -> tuple[ProtocolSample, ...]:
         async with self._mapping_barrier.read():
             if not point_ids:
                 return ()
@@ -391,6 +402,9 @@ class ModbusDriver:
                     received = time.monotonic_ns()
                     for subgroup, raw, received_at in responses:
                         safe_groups.append(tuple(subgroup))
+                        if columns is not None:
+                            _fill_group(columns, subgroup, raw, received_at)
+                            continue
                         start = subgroup[0].address
                         for point in subgroup:
                             offset = point.address - start
@@ -428,7 +442,7 @@ class ModbusDriver:
             # response; do not trigger the same invalid merged read every cycle.
             if len(safe_groups) > len(groups) and key in self._read_plan_cache:
                 self._read_plan_cache[key] = tuple(safe_groups)
-            return tuple(samples[name] for name in key)
+            return () if columns is not None else tuple(samples[name] for name in key)
 
     async def write_one(self, write: ProtocolWrite) -> ProtocolWriteResult:
         async with self._mapping_barrier.read():
@@ -489,6 +503,107 @@ class ModbusDriver:
 
     async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
         raise ProtocolCapabilityError("Modbus TCP has no interrogation")
+
+
+_FORMATS = {
+    key: struct.Struct(">" + code)
+    for key, code in {
+        "int16": "h",
+        "uint16": "H",
+        "int32": "i",
+        "uint32": "I",
+        "int64": "q",
+        "uint64": "Q",
+        "float32": "f",
+        "float64": "d",
+    }.items()
+}
+
+
+def _fill_group(
+    columns: SampleColumns, group: Sequence[ModbusPoint], raw: Sequence[object], stamp: datetime
+) -> None:
+    """按响应块保留线序原文，低字在前时只交换字序，不交换字内字节。"""
+    base = group[0].address
+    if group[0].register_type in ("coil", "discrete_input"):
+        bits = raw.payload if isinstance(raw, _BitRead) else None
+        for point in group:
+            offset = point.address - base
+            bit = raw[offset] if offset < len(raw) else None
+            valid = type(bit) in (bool, int) and bit in (0, 1)
+            columns.put(
+                point.point_id,
+                bool(bit) if valid else None,
+                Quality.GOOD if valid else Quality.BAD,
+                stamp,
+                stamp,
+                bits,
+                offset // 8,
+                1 if bits else 0,
+            )
+        return
+    if not all(type(word) is int and 0 <= word <= 65535 for word in raw):
+        # 非法寄存器只污染所在点，仍保留其他点的线序字节。
+        for point in group:
+            sample = _sample(point, raw, stamp, offset=point.address - base)
+            columns.put(
+                point.point_id,
+                sample.value,
+                sample.quality,
+                stamp,
+                stamp,
+                sample.raw_payload,
+                0,
+                len(sample.raw_payload or b""),
+            )
+        return
+    data = struct.pack(f">{len(raw)}H", *raw)
+    if len(raw) == 2 * len(group) and all(
+        p.data_type == "float32"
+        and p.count == 2
+        and p.word_order == "big_endian"
+        and p.address == base + 2 * j
+        for j, p in enumerate(group)
+    ):
+        values = struct.unpack(f">{len(group)}f", data)
+        for j, p in enumerate(group):
+            i = columns.positions[p.point_id]
+            columns.values[i] = values[j]
+            columns.qualities[i] = "good"
+            columns.source[i] = columns.received[i] = stamp
+            columns.raw[i] = data
+            columns.starts[i] = j * 4
+            columns.sizes[i] = 4
+        columns.count += len(group)
+        return
+    reversed_words = None
+    for point in group:
+        start = (point.address - base) * 2
+        size = point.count * 2
+        if start + size > len(data):
+            columns.put(point.point_id, None, Quality.BAD, stamp, stamp)
+            continue
+        buf = data
+        pos = start
+        if size > 2 and point.word_order == "little_endian":
+            if reversed_words is None:
+                reversed_words = struct.pack(f">{len(raw)}H", *reversed(raw))
+            buf = reversed_words
+            pos = len(data) - start - size
+        decoder = _FORMATS.get(point.data_type)
+        if decoder is None or decoder.size != size:
+            columns.put(point.point_id, None, Quality.BAD, stamp, stamp, data, start, size)
+        else:
+            columns.put(
+                point.point_id,
+                decoder.unpack_from(buf, pos)[0],
+                Quality.GOOD,
+                stamp,
+                stamp,
+                data,
+                start,
+                size,
+            )
 
 
 def _sample(

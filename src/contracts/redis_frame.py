@@ -180,6 +180,10 @@ class Layout:
             offset += calcsize(">" + tag.replace("s", "x"))
         self.bools = tuple(self.offsets[i] for i, tag in enumerate(d.types) if tag == "?")
         self.values = Struct(">" + d.types.replace("s", "x"))
+        self.times = Struct(f">{self.n}q")
+        self.rows: list[list[Any]] = (
+            [] if self.fixed else [[i, None, 0, None, 0, 0, 0, 0, 0] for i in range(self.n)]
+        )
         self.start = len(self.prefix) + _CLOCK.size
         self.end = self.start + self.values.size
         if self.end + 8 * self.n + HEADER_SIZE > 1048576:
@@ -198,17 +202,29 @@ class Layout:
 
     def encode(self, f: Frame) -> bytes:
         b = f.block
+        if b and (
+            f.cells
+            or b.layout != self.schema
+            or len(b.values) != self.n
+            or (b.source is not None and len(b.source) != self.n)
+        ):
+            raise ValueError("整帧布局错误")
         if b and not self.fixed:
-            f = msgspec.structs.replace(f, cells=f.expanded(), block=None)
-            b = None
-        if b:
-            if (
-                f.cells
-                or b.layout != self.schema
-                or len(b.values) != self.n
-                or (b.source is not None and len(b.source) != self.n)
-            ):
-                raise ValueError("整帧布局错误")
+            # 可变长布局沿用 P 帧格式，复用行缓冲，不展开为逐点 Cell。
+            try:
+                for i, row in enumerate(self.rows):
+                    self.validate(i, b.values[i])
+                    row[1] = b.values[i]
+                    row[3] = b.source[i] if b.source else None
+                    row[4] = row[7] = b.at
+                    row[5] = b.published
+                    row[6] = row[8] = b.expiry
+                body = self.prefix + msgspec.msgpack.encode(self.rows)
+            finally:
+                for row in self.rows:
+                    row[1] = None
+            t, expiry, kind = b.at, b.expiry, b"P"
+        elif b:
             if tuple(map(type, b.values)) != self.types or not all(
                 map(math.isfinite, cast(tuple[float | int, ...], b.values))
             ):
@@ -221,9 +237,13 @@ class Layout:
                 raise ValueError("值域越界") from exc
             stop = self.end
             if b.source is not None:
-                for src in b.source:
-                    _TIME.pack_into(buf, stop, -1 if src is None else src)
-                    stop += 8
+                if None in b.source:
+                    for src in b.source:
+                        _TIME.pack_into(buf, stop, -1 if src is None else src)
+                        stop += 8
+                else:
+                    self.times.pack_into(buf, stop, *b.source)
+                    stop += self.times.size
             body = bytes(memoryview(buf)[:stop])
             t, expiry, kind = b.at, b.expiry, b"F"
         else:

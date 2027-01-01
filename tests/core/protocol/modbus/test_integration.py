@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
-from core.application.protocol_contract import ProtocolWrite, Quality, WriteOutcome
+from core.application.protocol_contract import ProtocolSample, ProtocolWrite, Quality, WriteOutcome
+from core.application.sample_columns import SampleColumns
 from tests.core.protocol.conftest import modbus_driver
 
 
@@ -19,6 +22,23 @@ async def test_modbus_read_one_and_native_grouped_read(modbus_server) -> None:
         samples = await driver.read_many(["power", "speed", "power"])
         assert [sample.point_id for sample in samples] == ["power", "speed", "power"]
         assert [sample.value for sample in samples] == pytest.approx([800.0, 1200.5, 800.0])
+        columns = SampleColumns(("speed", "power"))
+        with patch.object(
+            ProtocolSample,
+            "__post_init__",
+            side_effect=AssertionError("正常列采集不应创建单点样本"),
+        ):
+            await driver.read_columns(columns)
+        assert columns.names == ("power", "speed")
+        assert columns.values == [800.0, 1200.5]
+        for i, sample in enumerate(samples[:2]):
+            block = columns.raw[i]
+            assert (
+                block
+                and block[columns.starts[i] : columns.starts[i] + columns.sizes[i]]
+                == sample.raw_payload
+            )
+            assert columns.qualities[i] == sample.quality.value
     finally:
         await driver.close()
 

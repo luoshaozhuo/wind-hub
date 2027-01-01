@@ -33,6 +33,7 @@ from core.application.protocol_contract import (
     Quality,
     WriteOutcome,
 )
+from core.application.sample_columns import SampleColumns
 from core.application.settings import ADSLocalConfig
 from core.domain import ConnectionEndpoint, PointAccess, PointTable, ProtocolOptions
 from core.infrastructure.protocol.dispatch import observe_dispatch
@@ -85,6 +86,9 @@ class ADSDriver:
         self._pending_table_updates = 0
         self._configured_points: dict[str, ADSPoint] = {}
         self._points: dict[str, ADSPoint] = {}
+        self._sum_owner: dict[str, ADSPoint] | None = None
+        self._sum_ids: tuple[str, ...] = ()
+        self._sum_plan: list[tuple[tuple[ADSPoint, ...], Any, int]] = []
         self._readable: frozenset[str] = frozenset()
         self._writable: frozenset[str] = frozenset()
         self._install_point_table(point_table)
@@ -602,24 +606,39 @@ class ADSDriver:
             )
 
     async def read_many(self, point_ids: Sequence[str]) -> tuple[ProtocolSample, ...]:
+        return await self._read_batch(point_ids, None)
+
+    async def read_columns(self, columns: SampleColumns) -> None:
+        """同步采集与主动读取共用读权限和底层事务。"""
+        columns.reset()
+        await self._read_batch(columns.ids, columns)
+
+    async def _read_batch(
+        self, point_ids: Sequence[str], columns: SampleColumns | None
+    ) -> tuple[ProtocolSample, ...]:
         async with self._mapping_barrier.read():
             if not point_ids:
                 return ()
             session = self._require_session()
-            mapped = self._mapped(point_ids)
-            if any(point_id not in self._readable for point_id in point_ids):
-                raise ConfigError("ADS read_many contains a write-only point")
+            key = tuple(point_ids)
+            if columns is None or self._sum_owner is not self._points or key != self._sum_ids:
+                mapped = self._mapped(key)
+                if any(point_id not in self._readable for point_id in key):
+                    raise ConfigError("ADS read_many contains a write-only point")
+                plan = []
+                limit = self._config.max_subs_per_sum
+                for start in range(0, len(mapped), limit):
+                    chunk = mapped[start : start + limit]
+                    request = (_SumReadItem * len(chunk))(
+                        *(_SumReadItem(p.group, p.offset, p.size) for p in chunk)
+                    )
+                    plan.append((chunk, request, 4 * len(chunk) + sum(p.size for p in chunk)))
+                if columns is not None:
+                    self._sum_owner, self._sum_ids, self._sum_plan = self._points, key, plan
+            else:
+                plan = self._sum_plan
             values: list[tuple[Any, Quality, bytes | None]] = []
-            limit = self._config.max_subs_per_sum
-            for start in range(0, len(mapped), limit):
-                chunk = mapped[start : start + limit]
-                request = (_SumReadItem * len(chunk))(
-                    *(_SumReadItem(p.group, p.offset, p.size) for p in chunk)
-                )
-                # index_group: Sum Read 命令；index_offset: 子请求数。
-                # plc_read_datatype: 错误码与数据的响应缓冲区；
-                # value/plc_write_datatype: 各点地址描述符。
-                expected = 4 * len(chunk) + sum(point.size for point in chunk)
+            for chunk, request, expected in plan:
                 reply = await session.execute(
                     operation="read_write",
                     index_group=ADSIGRP_SUMUP_READ,
@@ -636,16 +655,32 @@ class ADSDriver:
                 errors = struct.unpack_from(f"<{len(chunk)}I", raw)
                 offset = 4 * len(chunk)
                 for point, error in zip(chunk, errors, strict=True):
-                    if error:
-                        values.append((None, Quality.BAD, None))
-                    else:
-                        payload = raw[offset : offset + point.size]
+                    scalar = None
+                    quality = Quality.BAD
+                    if not error:
                         try:
-                            values.append((point.decoder(raw, offset), Quality.GOOD, payload))
+                            scalar = point.decoder(raw, offset)
+                            quality = Quality.GOOD
                         except (ValueError, TypeError, UnicodeDecodeError, struct.error):
-                            values.append((None, Quality.BAD, payload))
+                            quality = Quality.BAD
+                    if columns is None:
+                        values.append(
+                            (scalar, quality, None if error else raw[offset : offset + point.size])
+                        )
+                    else:
+                        i = columns.positions[point.point_id]
+                        columns.values[i] = scalar
+                        columns.qualities[i] = quality.value
+                        if not error:
+                            columns.raw[i] = raw
+                            columns.starts[i] = offset
+                            columns.sizes[i] = point.size
                     offset += point.size
             received_at = datetime.now(UTC)
+            if columns is not None:
+                columns.count = len(key)
+                columns.source[:] = columns.received[:] = [received_at] * len(key)
+                return ()
             return tuple(
                 ProtocolSample(
                     point_id=point_id,

@@ -36,10 +36,20 @@ class HistoricalPointTable:
         business = self.business_points.get(point.business_point_id)
         if business is None:
             raise ValueError("missing pinned BusinessPoint")
+        return BusinessValue(
+            str(business.business_point_id),
+            business.standard_unit.unit_id,
+            self.project_value(point_id, value),
+        )
+
+    def project_value(
+        self, point_id: str, value: float | int | bool | str | None
+    ) -> float | int | bool | str | None:
+        """已绑定列直接返回标量，不生成重复的业务身份对象。"""
+        point = self.table.points[point_id]
+        business = self.business_points[point.business_point_id]
         if value is None:
-            return BusinessValue(
-                str(business.business_point_id), business.standard_unit.unit_id, None
-            )
+            return None
         try:
             if (
                 isinstance(value, int)
@@ -65,6 +75,4 @@ class HistoricalPointTable:
             result = business.coerce(converted)
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(f"business conversion failed for {point_id}: {exc}") from exc
-        return BusinessValue(
-            str(business.business_point_id), business.standard_unit.unit_id, result
-        )
+        return result
