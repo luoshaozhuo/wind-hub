@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 总体逻辑架构设计</h1>
 
-<p class="subtitle">20261231 · 总体逻辑架构设计</p>
+<p class="subtitle">20270101 · 总体逻辑架构设计</p>
 
 <style>
 body {
@@ -193,6 +193,8 @@ pre code {
 
 # 1. 设计定位与系统边界
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
+
 系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。运行服务禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
 
 每台设备每周期只采集一次。分组确定设备范围，型号确定协议及点表。采集任务限定组、型号、点集和周期。一个采集任务可关联多个分发任务。
@@ -233,11 +235,13 @@ Core 提供协议与基础技术能力。各运行模块独立进程、按统一
 
 # 2. 系统架构和角色
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
+
 **现场设备边界。** 现场配置以设备端点、协议参数和点表为准。Collector 与 Commander 以各自的会话直连，现场要核实设备支持的连接数及并发语义。
 
 EM 直接经 Commander 调节，DCEMS 通过 G1 接入，两者按控制权互斥。设备仿真仅在联调环境部署。换用 G2 时只切换端点及对应点表，严禁引入第二条业务写入通道。
 
-两场共用现场源模型。调试时由 Data Generator 经 G2 代替现场装置，Collector 采集后经 Sink 分发。DCEMS 经 G1 的 Modbus 读取，EM 读取同源实时分发。控制经 Commander 返回设备。执行截止覆盖安装，控制证据完整性独立裁决，禁止以直接注入业务目标代替现场链路。
+两场共用现场源模型。调试时由 Data Generator 经 G2 代替现场装置，Collector 将实时快照写入 Redis，将可靠帧发布至 JetStream。DCEMS 经 G1 的 Modbus 读取，EM 读取同源实时分发。控制经 Commander 返回设备。执行截止覆盖安装，控制证据完整性独立裁决，禁止以直接注入业务目标代替现场链路。
 
 **验收约定**
 
@@ -290,8 +294,8 @@ flowchart LR
 |---|---|---|
 | Configuration | 唯一正式运行配置源、受控 CRUD、类型化运行配置 | 业务控制与业务容器启停 |
 | CLI | 配置维护、业务容器启停与服务管理 | 直接修改业务内部状态、管理 Configuration 容器 |
-| Collector | 工业协议采样、质量标记、NATS 发布 | 现场控制决策、TDengine 直接写入 |
-| Sink | NATS 消费；支持 Redis、独立 Modbus Server、Gateway RPC、Kafka 四类目标；联合场景使用 Redis、G1 和 Kafka 三路交付 | 将 Kafka ACK 解释为 Storage 持久化 |
+| Collector | 工业协议采样、质量标记、Redis 直写、JetStream 可靠发布 | 现场控制决策、TDengine 直接写入 |
+| Sink | 按采集任务订阅并独立交付 Kafka，独立 Modbus Server 读取 Redis | 将 Kafka ACK 解释为 Storage 持久化 |
 | Storage | Kafka 消费、TDengine 宽表持久化、查询与导出 | 使用当前点表重解释历史数据 |
 | **Web Server** | 会话、项目、部署、监控、告警故障、录波、运营分析、治理与审计 | 替代运行配置权威、持有控制权、直接写现场 |
 | **EnergyEvaluator** | 单实例、可选。连续评价、试验评分、复算、考核与追溯证据 | 下发指令、改动控制参数、替代调度结算 |
@@ -307,6 +311,8 @@ flowchart LR
 
 # 3. 数据与控制通路
 
+**适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator。
+
 控制链使用现有计划槽、设备和通道核对分配及受理，协议回执与现场执行单独核对。历史链按出口确认责任转移，评价链按实际样本和事件观察窗判定。各链路独立验收。
 
 **标准场站的调度与控制边界。** 标准交付应尽量减少现场配置。两种场景均覆盖工业调度输入、软件设定、故障恢复、真实性及性能要求。下列通路同时约束配置、实现、发行与验收。
@@ -315,8 +321,8 @@ flowchart LR
 
 | 场景 | 上游与控制目标 | 下游控制及独立反馈 |
 |---|---|---|
-| 第三方 DCEMS | 设备 → Collector → JetStream → Sink → G1 → DCEMS。DCEMS 作为 Modbus TCP 客户端读取全部已配置输入 | DCEMS 写 G1 → Commander → 被控设备。实测状态经重新采集返回 G1 |
-| 自研 EM | 同一采集链经 Sink 的 Redis 业务数据进入 EM。软件设定与内部计算按模式独立选择 | EM → Commander → 被控设备。实测状态经重新采集返回 Redis |
+| 第三方 DCEMS | 设备 → Collector → Redis → G1 → DCEMS。DCEMS 作为 Modbus TCP 客户端读取全部已配置输入 | DCEMS 写 G1 → Commander → 被控设备。实测状态经重新采集返回 G1 |
+| 自研 EM | EM 从 Redis 读取采集帧并按冻结映射换算。软件设定与内部计算按模式独立选择 | EM → Commander → 被控设备。实测状态经重新采集返回 Redis |
 | 其他第三方 EMS | 按其协议角色与 G1 能力建立独立映射，逐型号验证读写方向 | 沿用 Commander 授权、幂等、围栏和未知结果处理 |
 
 联调时由 Data Generator 与 G2 同时提供上游装置和受控设备。现场替换为相应真实设备，控制系统不直接读取模拟器内部变量。
@@ -328,10 +334,10 @@ flowchart LR
 flowchart TB
     DG["Data Generator / 现场设备"] --> G2["源 G2 / 协议采集入口"]
     G2 --> COL["Collector"]
-    COL --> N["NATS Core / JetStream"]
+    COL --> N["JetStream"]
     N --> SI["Sink"]
-    SI --> R["Redis"]
-    SI --> G1["Gateway G1"]
+    COL --> R["Redis"]
+    R --> G1["Gateway G1"]
     SI --> K["Kafka"]
     K --> ST["Storage"] --> TD["TDengine"]
 ```
@@ -362,7 +368,6 @@ WEB["Web Server"]
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-N["NATS Core / JetStream"]
 R["Redis"]
 ST["Storage"]
 EM["EnergyManager"]
@@ -370,7 +375,6 @@ CM["Commander"]
     ST -->|"按时间范围读取业务测量"| EE["EnergyEvaluator"]
     EM -.->|"只读控制观测"| EE
     EE -->|"结果与证据"| WEB["Web Server"]
-    N -.->|"独立只读样本"| WEB
     R -.->|"实时只读"| WEB
     EM -.->|"输入、计算和输出"| ST
     CM -.->|"实际发送和反馈"| ST
@@ -384,7 +388,7 @@ CM["Commander"]
 | 通路 | 关键路径 | 完成证据 |
 |---|---|---|
 | 实时数据 | 设备/G2 → Collector → Redis | 独立读取实际值、源时间与质量 |
-| DCEMS 数据输入 | 共用采集链 → Sink → G1 → DCEMS | DCEMS 真实工业协议读取 |
+| DCEMS 数据输入 | 共用采集链 → Redis → G1 → DCEMS | DCEMS 真实工业协议读取 |
 | 可靠历史 | 共用采集链 → JetStream → Sink → Kafka → Storage → TDengine | Storage RPC／SQL 读回持久数据 |
 | DCEMS 控制 | DCEMS → G1 → Commander → G2 或现场设备 | 请求状态、执行结果、设备反馈分别验证 |
 | 在线评价 | Sink → Kafka → Storage → EE | 按实测时标核对完整性，缺证不判达标 |
@@ -402,7 +406,9 @@ Redis 最新值不能证明连续覆盖。控制归属按同版本控制归档�
 
 ## 3.1 连续控制和历史责任
 
-**采集双通道。** Collector 从同一采集帧独立提交 Redis 最新快照和 JetStream 可靠 FIFO。其他实时出口通过即时 Core 主题到 Sink。Redis 写入不依赖 Sink。可靠发送默认每秒启动一轮，缓存默认 15 分钟，配额、发送、确认和故障恢复相互隔离。
+**适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator。
+
+**采集双通道。** Collector 从同一采集帧独立提交 Redis 最新快照和 JetStream 可靠 FIFO。G1、EM、Web Server 与独立 Modbus 出口只读授权采集帧。Redis 写入不依赖 Sink。可靠发送默认每秒启动一轮，缓存默认 15 分钟，配额、发送、确认和故障恢复相互隔离。
 
 **连续控制和历史责任。** EM 维护最新候选，Commander 按授权与设备顺序接纳、派发并产生追溯时标，Core 按互操作约定关联真实协议应答。
 
@@ -412,7 +418,11 @@ Redis 最新值不能证明连续覆盖。控制归属按同版本控制归档�
 
 **周期控制分工。** EM 根据 Collector 的有效采样判断通信可用性，按控制权和设备约束分配。静态绑定随配置准备，运行期每批携带预期修订。Commander 对实际受理和写入负责。普通目标刷新下槽生效，安全撤权和快动作优先，禁止以旧在线状态掩盖已知失效。
 
+**时效责任。** 每个采集任务按协议配置选择周期读取、监听或订阅。可靠发布策略不得改变现场协议行为。Redis 断链不阻塞采集和可靠发布，JetStream 故障不阻塞实时更新。联合试验按同源设备、任务、采集时刻核对 Redis、DCEMS、TDengine 三端，缺失单列。Gateway 或 Web 重读不得重置有效期，控制末端复核独立反馈。
+
 ## 3.2 业务时标与交付边界
+
+**适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator。
 
 采集时刻和质量随原始数据传递。其余业务时标进入 `wh.records` 对应任务的有序载荷。控制证据、授权审计和试验样本保持各自的身份及确认条件。运行记录关闭、超时或丢失均不得改变控制结果。
 
@@ -421,6 +431,8 @@ Redis 最新值不能证明连续覆盖。控制归属按同版本控制归档�
 每次实际下游调用、控制周期、批量命令请求、模型步、完整评价和 Web 业务操作各形成一条可选记录。子项只存必要的定长字段或有界数组。内部阶段、设备、轴和测点不独立计条。
 
 ## 3.3 控制边界与证据责任
+
+**适用模块。** EnergyManager、Commander、Industrial Gateway、Collector、Data Generator、EnergyEvaluator、Core。
 
 Commander 执行现场控制，Industrial Gateway 转换协议和转发，Collector 采集、标记质量并按交付契约发布，Data Generator 仅提供调试和验收用模拟设备。
 
@@ -438,6 +450,8 @@ Commander 不维护事件流、发件箱和业务历史，DG 不承担控制历�
 
 ## 3.4 统一运行记录
 
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Contracts。
+
 <p class="table-caption">表 3-3 统一运行记录</p>
 
 | Input | Output |
@@ -447,6 +461,8 @@ Commander 不维护事件流、发件箱和业务历史，DG 不承担控制历�
 原始采集、安全保护和业务交付独立。记录默认关闭，任何异常仅影响记录自身。
 
 ### 3.4.1 记录契约和恢复
+
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Contracts。
 
 业务进程只提交不可变快照。Core 后台线程运行独立事件循环，向 JetStream 批量发布。Sink 独立转发到 Kafka，Storage 按模块建表并解码查询。Collector 保留原始数据链路，Gateway 和 Storage 不生成运行记录。时标随业务记录交付。
 
@@ -472,6 +488,8 @@ Commander 不维护事件流、发件箱和业务历史，DG 不承担控制历�
 主线程只交接数值、字节串和由它们构成的不可变元组。编码协程与两个发送协程共用后台事件循环。快照、编码中、待发、在途共用条数和内存预算，快照按布局最大元素数保守预留，编码完成改按实际长度加对象开销计费。编码失败仅计数。两个发送协程均退避时，编码协程继续压紧等待队列。停机按原身份在后台编码剩余快照，业务线程只做有界等待。
 
 ## 3.5 数据通路与失效影响
+
+**适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -503,6 +521,8 @@ A["Collector 采集帧"] --> B["Sink 分发"]
 ---
 
 # 4. 统一配置模型和数据访问
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -554,7 +574,7 @@ Configuration 不主动管理业务进程，不将 SQLite 直接暴露给业务�
 
 **数据所有权与可用性。** Web Server 采用模块化单体。交互请求、常驻监控和批处理共享授权与领域接口。分析在限额进程池执行，子进程只收不可变输入，无现场凭据。
 
-页面关闭不停止告警与录波，Web 停机不停止 EE、EM 或 Commander。Web 可通过独立只读账号订阅 Collector 的 NATS 样本，读取 Sink 的 Redis 业务值，历史只经 Storage 查询。
+页面关闭不停止告警与录波，Web 停机不停止 EE、EM 或 Commander。Web 通过独立只读账号读取 Collector 的 Redis 采集帧，历史只经 Storage 查询。
 
 禁止抢占 Sink 消费游标、从缓存反写生产或使控制周期等待页面、分析和历史归档。
 
@@ -598,6 +618,8 @@ Kafka 区分 Topic 与消费组，NATS 区分账号、Subject、Stream 和消费
 
 # 5. 通用业务进程生命周期与接口
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
+
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
@@ -626,7 +648,11 @@ sequenceDiagram
 
 等待配置属于内部启动阶段，对外映射 `RUNTIME_STARTING`。配置提交、Reload 结果、Docker Running、Common READY 与业务执行完成是不同事实。无法安全热切换时返回 `RESTART_REQUIRED`；失败保留旧生效配置，不自动重启。无可用配置时不得报告 READY。
 
+**切换与退出。** Configuration 和 Deployment 先冻结变更并校验新配置，Collector 停止旧代新准入，旧 FIFO、在途请求、JetStream 待确认消息与 Sink 未决交付逐项对账。未清零时保留原流、消费者及凭据，禁止重建同名消费者或切换解释规则。旧写者撤权后才启用新写者。回退重走同一流程，禁止同键双写、删除历史任务或复活已退役定义。
+
 ## 5.1 分层职责与状态所有权
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 **控制与恢复约束。** Commander 统一使用现场协议客户端。G1 接收外部调度，G2 以 PLC 协议接收受控写，只有模拟设备内部与 DG 交互。逐笔诊断在同地址新写前关闭前次观察。连续跟踪独立计时，同值刷新不重置异常计时。旧命令不得跨代重放。
 
@@ -644,6 +670,8 @@ sequenceDiagram
 | Bootstrap | 依赖装配、服务启动与退出 | 承载业务决策 |
 
 ## 5.2 Ports & Adapters 适用原则与依赖方向
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 按业务规则、外部依赖和状态所有权确定架构。Configuration Service、Commander、Sink Service、Storage Service、Industrial Gateway、EnergyManager、EnergyEvaluator 按端口与适配器组织。
 
@@ -670,9 +698,13 @@ flowchart TB
 
 ## 5.3 Ports & Adapters 目录规范
 
+**适用模块。** Configuration、Commander、Sink、Storage、Industrial Gateway、EnergyManager、EnergyEvaluator；Collector、Data Generator、Deployment 按第 5.2 节裁剪。
+
 采用 Port–Adapter 的模块以《软件设计模板.md》第 2.3 节为标准目录及裁剪依据，本章只负责架构适用范围和依赖方向。模块开发视图给出实际目录与源码责任，不制造空目录、兼容层或第二套目录规范。Core、CLI、Contracts 等不强制采用该架构。
 
 ## 5.4 公共组件复用与配置边界
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 <p class="table-caption">表 5-2 公共能力归属</p>
 
@@ -684,6 +716,8 @@ flowchart TB
 | 控制安全、功率算法及业务状态 | 对应业务模块 | 不上移为无业务语义的公共代码 |
 
 ## 5.5 统一接口契约与代码组织
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 <p class="table-caption">表 5-3 接口规范和实现责任</p>
 
@@ -714,7 +748,11 @@ flowchart TB
 
 业务模块实现适用接口；配置加载结果不代替 Configuration 数据权威。配置变更入口由具有权限的管理方调用，不向业务端开放配置 CRUD。
 
+**身份和职责。** Configuration 从采集任务取所属采集服务、设备组、型号和点表快照。采集任务标识在配置域内唯一，语义变更新建任务。下游按授权预装任务和设备集合。分发任务只引用来源任务，采集服务和设备组由来源派生。历史目录保留冻结的分发标识、设备序列、列和单位，严禁用当前配置重解释。不同配置域必须隔离 Redis 命名空间和消息账户。
+
 ## 5.6 模块设计书的落实要求
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 各模块设计规定模块业务能力、专用 RPC、Common 真实返回值来源及 UR–UC–TC 验收设计，不再逐项复制公共消息字段号。对于工业数据和控制交互，逐一关联 **DFD 数据流 → 用例 → Application Port → Adapter → 测试场景**；模块变更同步修改相关规范和调用方。
 
@@ -723,6 +761,8 @@ flowchart TB
 ---
 
 ## 5.7 运行状态、故障隔离与恢复边界
+
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Deployment、CLI。
 
 运行意图、进程存活、业务就绪和数据完整性分别判定。以下为行为分类，沿用现行状态接口，不新增平行状态枚举。故障优先隔离到设备、任务或物理目标。安全联锁和停机请求优先于重连、回放及配置切换。
 
@@ -737,11 +777,17 @@ flowchart TB
 
 # 6. 测试与验收
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 **周期与时效。** 轮询周期、通信超时和业务数据有效期独立。正常 5 Hz、10 Hz 采集分别按 Collector 的 COL-PR-01 逐台、逐主窗验证准时率至少 99.9%。全机同轮统计不能替代逐台裁决。容量试验的源覆盖率按对应工况另行核算。
 
 跨周期的有效读取保留实际时标，不追补已关闭时隙。实时出口、控制与评价依据各自的质量、新鲜度和连续性要求裁决。接纳后的可靠交付、控制安全及故障恢复不适用采集时限的容差。独立服务的启动对象冻结和自动回收遵循 Core 第 1.3 节。
 
+**落实记录。** 每个模块列明总体条款、适用路径、状态所有者、裁剪依据和验证用例。共享组件同时在宿主业务周期取证。无法观测的行为记为未验证。设计冻结和生产签署分别绑定提交与设计摘要。
+
 ## 6.1 设计与验收追溯
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
 
 **生产验收依据。** [系统集成与生产验收测试设计](wind-hub_系统集成与生产验收测试设计.md)定义全系统放行条件。所有独立运行进程、共享库、浏览器入口和部署拓扑须按实际职责分别举证。对同一能力，实现范围不得反向缩减正式设计。跨管理机互斥与单管理机多引擎独立裁决。软件设备模型与现场硬件分别授予资格。
 
@@ -774,6 +820,8 @@ flowchart TB
 
 ## 6.2 用例与验收条件
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 <p class="table-caption">表 6-2 模块设计书的用例验收矩阵</p>
 
 | 字段 | 填写规则 |
@@ -788,6 +836,8 @@ flowchart TB
 模块设计书须以双向矩阵证明 UR–UC–TC 对全部正常、异常、边界和恢复工况的覆盖；对于未能确定预期业务结果的场景，需求本身尚未闭合。**设计覆盖、测试实现、实际执行、测试通过四个状态分别统计**，不能用已有映射替代测试结果。
 
 ## 6.3 测试分类、目录与责任
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
 
 <p class="table-caption">表 6-3 二维 pytest Marker</p>
 
@@ -872,6 +922,8 @@ tests/
 
 ## 6.4 功能验收
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 <p class="table-caption">表 6-5 功能验收条件</p>
 
 | 类别 | 验收原则 |
@@ -889,6 +941,8 @@ tests/
 功能可定量时应直接给出数值、单位、允许误差、输入规模及测量口径；不可用“及时”“正确”“高效”等词代替可核查的判据。
 
 ## 6.5 性能与可靠性量化及能力探索
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
 
 符合 8.1 任一条件的路径，按 8.6 选择正常、过载、故障与恢复场景，核对模块资源预算及其对其他业务的影响。
 
@@ -931,6 +985,8 @@ flowchart TD
 
 ## 6.6 执行证据与验收裁决
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 <p class="table-caption">表 6-7 验收执行记录与判定</p>
 
 | 项目 | 内容 |
@@ -954,6 +1010,8 @@ Commander 异常恢复以旧命令零重发、旧写收敛前禁止冲突控制�
 
 ## 6.7 自动一致性门禁
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
@@ -975,6 +1033,8 @@ flowchart LR
 
 ## 6.8 审查依据与证据
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 <p class="table-caption">表 6-8 审查依据与证据</p>
 
 | 判定对象 | 规范来源 | 复核材料 |
@@ -989,6 +1049,8 @@ flowchart LR
 
 ## 6.9 模块独立裁决
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+
 **独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；
 
 本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；
@@ -997,13 +1059,19 @@ flowchart LR
 
 # 7. 命名规则
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、数据库及生成工具。
+
 **控制术语。** 自动发电控制 AGC、自动电压控制 AVC、一次调频 PFR、一次调压 PVR、惯量响应 INR、频率变化率 RoCoF。
 
 生产源码、接口、业务点、配置、页面、测试及运维文档共用这组概念。程序标识按语言约定表达同一缩写，Python 业务标识采用 `agc`、`avc`、`pfr`、`pvr`、`inr`、`rocof`。
 
 厂商原名仅存在于外部契约、映射和对应验证中。数值字段明确物理量、方向和单位。区分动作、投入、许可、选中、闭锁及实际执行，不把 FFR 等不同语义批量改名为 PFR。
 
+**命名。** 采集帧使用 task_id 和 device_id，分发定义引用 collector_task_id，历史任务使用 delivery_id。时间字段显式区分秒、毫秒和微秒。传输标识按 Common 契约编码，不得拼接未转义的 Redis 分隔符。
+
 ## 7.1 通用标识符与文件
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、数据库及生成工具。
 
 <p class="table-caption">表 7-1 标识符与文件命名</p>
 
@@ -1023,6 +1091,8 @@ flowchart LR
 Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_server`）；只有正式公开线协议包、Schema 或对外版本字段可以携带必要的版本身份。
 
 ## 7.2 函数、类与接口
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、数据库及生成工具。
 
 <p class="table-caption">表 7-2 函数动词与明确语义</p>
 
@@ -1055,6 +1125,8 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 7.3 字段、常量与计量单位
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、数据库及生成工具。
+
 <p class="table-caption">表 7-4 字段与单位命名</p>
 
 | 类型 | 规则 | 示例 |
@@ -1074,6 +1146,8 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 7.4 测试及契约命名
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、数据库及生成工具。
+
 <p class="table-caption">表 7-5 测试、接口和生成文件命名</p>
 
 | 对象 | 规则 | 示例 |
@@ -1092,9 +1166,13 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 # 8. 实时系统资源确定性保障方案
 
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
+
 控制和采集有明确的时间要求。即使平均负载较低，一次全量垃圾回收、一次慢应答或一批历史补写也可能使多台设备同时错过期限。本章规定如何限制资源占用、控制等待时间、隔离故障并验证恢复。设备安全、控制授权、数据质量和已接纳的交付责任优先于吞吐量。
 
 ## 8.1 适用性判定与使用指引
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
 **按业务路径逐项判定。** 设计负责人先列出周期任务、输入输出、外部连接、后台工作和共享资源。表 8-1 任一行成立，该路径及可能阻塞它的共享组件必须遵守本章。多行命中时合并要求。使用频率低、功能默认关闭或工作在后台，均不能单独作为豁免依据。
 
@@ -1126,6 +1204,8 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 8.2 资源预算与责任划分
 
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Deployment、CLI、Web App。
+
 模块设计书在相关技术专题中为每条适用路径填写表 8-3 所列内容，沿用第 5 章的状态所有权和第 6 章的需求、用例及测试编号。复用公共组件时引用其约束，并填写本模块的实际参数和共享范围。
 
 <p class="table-caption">表 8-3 模块设计书必填内容</p>
@@ -1144,7 +1224,11 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 8.3 内存、数据组织、计算与垃圾回收
 
-**Redis 设备帧。** 实时缓存以不可变分发任务为解释边界。风场可有多个分发任务，采集任务只描述来源。各进程在启动或配置代切换时按分发标识、设备及点表构建只读布局与订阅取点计划。旧代读者结束后释放引用。配置、名称、类型、单位和转换不进入动态帧。输出缓冲按设备预分配，跨协程只交接不可变快照。禁止以延长有效期或关闭自动回收换取吞吐。
+**适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator、Configuration。
+
+**采集与分发。** Collector、Gateway、EM、Web Server、Commander 联锁和独立 Modbus 读取路径按采集任务和设备解释 Redis。Sink、Storage、EE 对历史输出保留独立分发契约。启动或配置代切换时预加载授权范围内全部 Schema，预编译物理键、主题、布局、提取位置、类型、单位和质量转换器。正常周期禁止重复查配置库、配置 RPC、读配置文件或重建转换器。旧代最后一个读者退出后才释放资源。配置未命中须拒绝并报告，禁止临时猜测。
+
+**工作区所有权。** Collector 在一个采集周期内校验来源、顺序、类型、时标和质量。连续同型数值只打包一次，Redis 与 JetStream 复用编码结果。混合类型、局部缺测、独立时标和异常质量有明确处理路径。Gateway 按设备更新，校验所有权及版本，遥测写入不得覆盖控制变量。速率、分配、回收暂停及版本一致性由模块和联合测试共同验证。
 
 **启动与热更新。** 需要冻结启动对象的独立进程，在启动运行记录线程、事件循环和外部连接前执行一次。保持自动回收开启，禁止将后续配置代冻结为常驻对象。验证时同时覆盖启用和停用运行记录，观察线程退出和旧配置代释放。
 
@@ -1157,6 +1241,10 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 **垃圾回收。** 同时观察存活对象数量、引用层级、分配速率、回收暂停和事件循环调度间隔。积压时应尽早在后台将多层明细整理为紧凑表示，限制每次处理的条数或耗时。不得靠关闭垃圾回收、延长控制期限或清空未确认数据掩盖停顿。驻留内存稳定也须验证最长停顿。
 
 ## 8.4 任务调度、队列、通信与故障隔离
+
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Web App、CLI。
+
+**双通道隔离。** Collector 常驻设备任务直接提交实时快照，正常路径不逐帧建任务或等回执。仅通信层负责连接、健康检测和异常处理。可靠通道由常驻发布任务负责，发送与核销各自按数量或持续时间让行。队满显式拒收并记录缺口，已受理可靠消息仅在有效确认或可靠转移后释放。正常停机逾期不得签署成功。
 
 **任务调度。** 周期任务采用单调时钟安排执行，保留源时标供跨模块关联。高频工作优先使用常驻任务和受限并发。查询、编码、落盘和重试不得占住下一控制周期。跨设备并行须服从全局及物理目标配额，同一连接按协议事务能力排序。禁止通过交换有功和无功写入顺序转移超期风险。
 
@@ -1178,6 +1266,8 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 8.5 连接生命周期与安全复用
 
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、CLI、Deployment、Web App。
+
 **同一有效运行代次内可复用健康连接，模块重启或会话换代必须断开旧连接，禁止跨代复用。** 每个物理连接有明确持有者。设备身份、端点、协议、授权、点表映射和事务状态必须与当前任务一致。正常空闲按协议保活。复用前检查会话、未决事务和剩余期限，不能仅凭套接字仍打开判定可用。
 
 <p class="table-caption">表 8-5 会话失效与恢复顺序</p>
@@ -1196,7 +1286,11 @@ Industrial Gateway 的 G1、G2 是同一套代码的不同配置角色，共用�
 
 连接关闭无法撤回对端已接收的写入，也无法识别客户端在新连接上重新提交的旧业务意图。具备来源身份和签发时标时按原契约核验。工业协议未携带这些字段时，记录可验证边界，不推造远端期限。命令发帧、设备执行、独立反馈和并网响应分别取证。
 
+**连接故障。** Redis 读者按目标、凭据、逻辑库和配置代复用连接，串行配对请求与响应。超时、取消、协议错误和授权改变时废弃连接，禁止将迟到回复配给新请求。无应答写连接必须独立验证授权、脚本和写入能力。发送字节与实际可读分别统计。
+
 ## 8.6 运行监测与验收
+
+**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
 
 各模块按 6.5、6.6 保留计划分母、逐项差集、观测窗口和配置身份。按设备、控制轴、任务和物理目标统计中位数、P95、P99、最大值及最长连续异常。分别记录源采样、入队、出队、取得配额、实际发帧、应答、执行和可见时刻。端到端耗时由同一事件直接计算，禁止相加各段分位数。时钟不可比时标明不确定区间。
 
@@ -1215,6 +1309,8 @@ Industrial Gateway 的 G1、G2 是同一套代码的不同配置角色，共用�
 模块设计书须给出适用条款、资源预算、超限行为、恢复依据和对应测试编号。未达到已冻结目标按第 6 章裁决，未测量或未取得证据的项目不得宣称通过。具体批量、分片大小、线程数和缓存容量由模块依据实测确定，不把单场试验参数作为全系统默认值。
 
 ## 8.7 共载下的调度与责任边界
+
+**适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Deployment。
 
 高频服务按同一单调时钟度量周期唤醒、连续同步计算、队列驻留、驱动调用和确认。协程调用可能同步返回。消费循环按处理预算主动让出，恢复后复核代次和停止状态。分片不改变事务边界，已观察、已持久化和已提交分别记账。通过按分区连续位点合并确认来减少往返，任何合并都不得跨过未决责任。
 

@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 系统集成与生产验收测试设计</h1>
 
-<p class="subtitle">20261231</p>
+<p class="subtitle">20270101</p>
 
 <style>
 body {
@@ -308,6 +308,8 @@ $$
 
 # 2. 文档定位与使用方式
 
+**总体设计落实。** §6、§8.6。冻结来源、配置摘要、制品及全部既有节点。以任务、设备和采样时刻关联 Redis、G1 的 DCEMS 读回及 TDengine。每场按全部计划帧独立计算双准时率。补测混合类型、坏质量、同时间戳冲突、配置热切、旧流排空、断链撤权和多请求取消串帧。诊断场次不代替正式门禁。
+
 **验收分层。** 先在无 G2、无 DG、无仿真凭据的隔离环境独立启动 Collector 与 Commander，接入独立 Modbus、ADS、IEC104 对端，核查权限、过期零发送、断连、错误回显及重启隔离。
 
 再按场景进行 G2 联调和现场设备验收，三类结论分别记录。抓包按连接、事务、点、值、先后顺序与独立反馈核对，无法唯一关联时保留证据局限。
@@ -334,6 +336,8 @@ INT 的公共接口按角色准备，数据段只依赖本段的真实出口，�
 
 **采集双通道。** 在相同 CPU 总额、运行记录和下游共载下，以 100 台每台 75 点和 200 台每台 20 点，10 Hz 同步、均匀和随机错相，对照串行确认、无让行和 1、2、5 秒限时片发布。按全部计划帧分别统计计划时刻及实际采集至 Redis 可读严格小于 100 ms 的比例，目标均至少 99.9%。覆盖、未采、过期、不可证实均不得计入。独立对账 JetStream 身份、内容、积压和停机排空。验证双端中断、脚本丢失、撤权、乱序和丢失确认、满队列、额度耗尽、热切换、动态启停、跨去重窗口重发及内存稳定性。
 
+**升级及故障验收。** 改变键或主题前，以源端、流、持久消费者、Kafka 位点和历史回读建立守恒账。停止新准入后验证旧消息排空，未排空时切换须失败且旧责任可恢复。按同一采集时刻匹配首次可读、变量生效、控制采纳和归档。脚本返回、TCP 提交和 Redis 可读分列，不能相互替代。实际样本时间和计划时间均使用同一时钟基线并记录偏差。Gateway 重读不得延后原值到期，断流和跨代后必须独立核验拒用。
+
 **控制与恢复约束。** 对周期、手动同值及异值覆盖，超时边界、不同地址、配置切换、应答丢失、强杀和迟到样本逐项验证。确认率同时列出全量分母及有效观察窗口，单列 SUPERSEDED，末次稳定值须独立确认。协议抓帧、DG 安装与效果独立核查，确认缺失不得重标成功。
 
 本设计用于判定wind-hub 能否在指定规模、部署方式和运行条件下交付生产使用。开发人员据此核查实现，测试人员据此编排独立运行，审查人员依据原始记录签署结论。版本、运行环境、配置和资格范围须同时给出。
@@ -358,7 +362,7 @@ EE 消费实际业务值并开展评价、试验和归档，不承担设备控�
 
 | 场景 | 数据与控制主路径 | 两场景共同的评价与应用链 | 完整验收要求 |
 |---|---|---|---|
-| A：DCEMS + EE | 设备 → Collector → NATS/JetStream → Sink → G1 → DCEMS；DCEMS → G1 → Commander → 设备 → 再采集 | Sink → Kafka → Storage → TDengine，EE 查询 Storage；CLI / Web Server / Web App | 第三方 Vendor 真实许可、AGC/AVC/PFR 等冻结控制能力、授权与 Fencing、真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
+| A：DCEMS + EE | 设备 → Collector → Redis → G1 → DCEMS；DCEMS → G1 → Commander → 设备 → 再采集 | Sink → Kafka → Storage → TDengine，EE 查询 Storage；CLI / Web Server / Web App | 第三方 Vendor 真实许可、AGC/AVC/PFR 等冻结控制能力、授权与 Fencing、真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
 | B：EM + EE | 设备 → Collector → Redis → EM → Commander → 设备 → 再采集 | Sink → Kafka → Storage → TDengine，EE 查询 Storage；CLI / Web Server / Web App | EM 控制周期、逐机 P/Q、控制权限、限值、恢复和真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
 
 两个场景均应从独立部署、配置、设备采集、控制、评价、历史数据、CLI/Web 实际操作、权限、安全、容量、故障恢复直至生产准入完整验收。EE 不得仅因控制链已经通过而免验，控制链也不得以评价结果正确代替设备真实执行反馈。
@@ -425,7 +429,7 @@ A-SIM 和 B-SIM 各自运行，未选控制器可停用。另设强制联合试�
 
 **第三方边界**：DCEMS 的输入、输出均经**同一 Modbus Gateway G1**。Sink 通过 ClaimTargets 和 UpdateVariables RPC 向 G1 交付测量；
 
-Sink 自身 Modbus 服务属于独立目标，四类目标的模块验收与联合三出口分别核验；DCEMS 通过 Modbus 读 G1 测量并将控制目标写回 G1；
+独立 Modbus 继续由 Sink 提供，Redis、G1、Kafka、独立 Modbus 四类目标的模块验收与联合三出口分别核验；DCEMS 通过 Modbus 读 G1 测量并将控制目标写回 G1；
 
 G1 转换并经正式接口提交 Commander。不存在 DCEMS→Commander 直接调用。G1 的场站 Modbus 接口不随 PLC 的 Modbus/IEC 104/ADS 协议变化而改变。
 
@@ -720,7 +724,7 @@ CLI/Compose 切换配置时必须区分 Configuration 的全部业务 View Hash�
 | E2E-COMMON-02 | CLI → Configuration → 各业务服务 | 整库 Restore→全局 View Hash→显式 Reload→GetConfig→GetServiceStatus | 不自动 Reload；同一快照各 Service Hash 相同，失败保留旧 Hash；全局 Hash 与活动 Hash 比较正确 | 真实 GetConfig 应返回最后成功生效配置；接口缺失则记录 `NOT_IMPLEMENTED` 并阻断 |
 | E2E-COMMON-03 | 任一业务服务及 CLI | 错误身份、越权、超时、非法请求、不可热切换 | gRPC 状态及返回值符合 Common 统一错误语义；无越权副作用 | 设计验收要求；真实运行结果另行记录 |
 | E2E-COMMON-04 | 进程管理器与业务服务 | 启停、重启、在途操作、配置不合法、依赖失联 | 幂等生命周期、真实 READY、恢复无非法重复执行；服务状态与实际生效全局 `config_hash` 一致 | 设计验收要求；真实运行结果另行记录 |
-| E2E-COMMON-05 | Collector → NATS/JetStream → Sink，Collector → Redis，Sink → G1 和 Kafka，Kafka → Storage → TDengine，DCEMS ↔ G1 → Commander → G2 ↔ DG，Redis → EM → Commander，Storage → EE | 真实数据和控制路径执行 | 三出口、工业协议控制闭环和真实持久化均有独立物证；无 Mock/Fake/Stub 冒充 E2E | 依外部环境及真实执行证据裁定 |
+| E2E-COMMON-05 | Collector → NATS/JetStream → Sink，Collector → Redis，Redis → G1，Sink → Kafka，Kafka → Storage → TDengine，DCEMS ↔ G1 → Commander → G2 ↔ DG，Redis → EM → Commander，Storage → EE | 真实数据和控制路径执行 | 三出口、工业协议控制闭环和真实持久化均有独立物证；无 Mock/Fake/Stub 冒充 E2E | 依外部环境及真实执行证据裁定 |
 | E2E-COMMON-06 | 所有独立 CommonService，包括 Configuration、Commander、Collector、Sink、Storage、Gateway G1/G2、DG、EnergyManager、EnergyEvaluator（按部署实际范围） | Watch(service.status)：首次快照、状态变化、错误 Topic/Filter、未授权、慢消费、Gap、取消与进程重启 | `WatchFrame` 强类型 `GetServiceStatusResponse`、实例内单调序号、显式缺口、取消后连接/队列资源释放；不触发业务读写或提交控制 | 按真实RPC/Stream逐模块核验；未执行不得判PASS |
 | E2E-COMMON-07 | Configuration → CLI → 所有业务模块 | 仅修改无关 Service 的正式 View、同 Hash Reload、异 Hash Reload 失败、Restore 后逐服务 GetConfig/Status | 同一数据库快照计算全局 Hash；独立时点读取应记录各自读取时标及对应 Hash，不要求跨时点必然相等；未受影响 Service 可更新活动全局 Hash 摘要但不得重建无关业务资源；FAILED/RESTART_REQUIRED 保留旧生效 Hash；Restore 不自动通知 | 按正式契约检查真实服务；未执行不得判PASS |
 | E2E-COMMON-08 | Core、Collector、Commander、Gateway G1/G2、Sink、DG | ADS/Modbus TCP/IEC104 客户端驱动与 Gateway/Sink Server 能力互操作；在途旧 I/O 取消/超时及安全隔离 | Core 为宿主库不独立启进程；客户端固定 pyads/pymodbus/hat-drivers；Server 不用客户端库冒充服务端；超时不直接释放未收敛 I/O | 独立协议对端/容器逐能力核验，缺失时 BLOCKED/NOT_RUN |
@@ -1842,7 +1846,7 @@ Kafka ACK不等于TDengine 成功。Configuration DB 文件 Restore 不自动 Re
 
 ## 11.5 Storage 与 Redis 实际读回
 
-**Redis 设备帧。** 隔离对照保持同一采集时序、资源绑定、500 ms 有效期和运行记录。三相位各计划 30000 个设备帧。未确认帧计入不准时。按采样至完整确认复算尾延迟，同时报告源进度、各阶段排队、全部读端缺值、GC、CPU、流量、重连与旧会话。冷启动和运行期分别列出，均计入分母。短测不替代生产验收。
+**Redis 设备帧。** 隔离对照保持同一采集时序、资源绑定、500 ms 有效期和运行记录。三相位各计划 30000 个设备帧。无法独立证明可读的帧计入不准时。按采样至独立读回复算尾延迟，同时报告源进度、各阶段排队、全部读端缺值、GC、CPU、流量、重连与旧会话。冷启动和运行期分别列出，均计入分母。短测不替代生产验收。
 
 必须在 DG→Collector→Sink→Kafka→Storage→TDengine 的真实路径下验证 RAW/PROTOCOL/BUSINESS 三等级、PointTable 映射变更和采样时结构身份、GOOD/BAD/UNCERTAIN/NOT_COLLECTED、NULL、64 位 MIN/MAX、COUNT/AVG 精度约束、历史查询/聚合、去重、重放及 ACK 前物理持久化。
 

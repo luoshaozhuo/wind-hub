@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub Collector 软件设计</h1>
 
-<p class="subtitle">20261231 · Collector 软件设计</p>
+<p class="subtitle">20270101 · Collector 软件设计</p>
 
 <style>
 body {
@@ -527,9 +527,9 @@ flowchart TD
 
 #### 1.1.3.3 业务规则
 
-**业务边界：** 按照 `task_collector` 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 NATS Core Realtime 和 JetStream Reliable。
+**业务边界：** 按照 `task_collector` 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 Redis Realtime 和 JetStream Reliable。
 
-**模块业务约束（契约见第7、9章）：** 按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
+**模块业务约束（契约见第7、9章）：** 按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、Redis 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
 
 <p class="table-caption">表 1-11 UR-03 业务规则与功能要求</p>
 
@@ -593,8 +593,8 @@ flowchart TD
 flowchart TD
  A["接收标准化采样值"] --> B["按配置编码消息"]
  B --> C{"发布通道"}
- C -->|realtime| D["NATS Core Publish"]
- C -->|reliable| E["JetStream Publish 等待 PubAck"]
+ C -->|realtime| D["Redis 非阻塞提交"]
+ C -->|reliable| E["JetStream 异步发布与独立核销"]
  D --> F{"提交状态"}
  E --> F
  F -->|明确成功| G["记录对应确认边界"]
@@ -612,7 +612,7 @@ flowchart TD
 | 编号 | 要求 |
 | --- | --- |
 | R-01 | Collector 只发布原始测点样本，不承担 Delivery 选择、重采样、TDengine 写入或其他 Sink 业务。 |
-| R-02 | realtime 通过 NATS Core Publish；本机提交成功不代表订阅方已接收。 |
+| R-02 | realtime 通过 Redis 非阻塞提交；本机提交成功不代表订阅方已接收。 |
 | R-03 | reliable 通过 JetStream Publish 并以 PubAck 作为 Collector 可证实的交付边界；不代表 Sink 入库。 |
 | R-04 | 统一采集，内存排队，JetStream 持久确认后由可靠消费者承担交付责任 |
 | R-05 | 样本与独立 Metrics 采用各自 Subject；发布通道故障不得无限积压或阻塞 PLC 采集。 |
@@ -888,7 +888,7 @@ flowchart TD
 | COL-FR-01 | 使用 Core 公开 Driver 建立和安全收敛 ADS/Modbus/IEC104 会话，独立观测设备状态 | UR-01 |
 | COL-FR-02 | 在 Task/Service/Farm/Device 许可下实现唯一设备采集任务和真实状态管理 | UR-02 |
 | COL-FR-03 | 采集和标准化 POLL/SUBSCRIBE/LISTEN 输入，保留质量、采样时标和身份 | UR-03 |
-| COL-FR-04 | 通过正式 采集帧 向 NATS Core/JetStream 发布，区分 Ack 与下游交付 | UR-04 |
+| COL-FR-04 | 通过正式 采集帧 向 Redis/JetStream 发布，区分 Ack 与下游交付 | UR-04 |
 | COL-FR-05 | 实现 Common 九项和 Collector 专属 RPC，返回真实状态、指标、事件和诊断 | UR-05 |
 | COL-FR-06 | 启动和显式 Reload 使用 Configuration 强类型 DTO 和唯一全局 `config_hash`，并按四态报告实际生效 | UR-06 |
 | COL-FR-07 | 宿主管理 Core Session 和 Native I/O，保证退出、重连、更新的终态可判定 | UR-07 |
@@ -1020,6 +1020,8 @@ SUBSCRIBE、LISTEN、诊断查询及明确的故障注入不混入正常分母�
 | UR-07 | FR-07、PR-03、RR-01、04、CR-01 | UC-04 / TC-04 |
 
 # 2. 用例视图
+
+**总体设计落实。** §3.1、§8.3～8.7。按设备持续采集，协议模式由现场设置决定。每个任务的点表、设备、主题及两路目标在配置生效前编译。协议帧不依赖分发任务。正常浮点列采用连续布局，缺测及异常保留位置和独立时标。以同一输入逐字节核验优化路径，并分别核对可靠确认和 Redis 实际读到时间。
 
 **每设备采集时限。** 以单调时间维持槽边界。正常轮询近期已有成功协议读取且连接有效时，监督任务复用其健康证据。数据失效、超龄、停采、事件订阅和显式诊断仍须按各自语义检查。记录唤醒、锁等待、驱动准备、交付、响应、解码和入队的时间，区分整槽迟到与下游缺口。各设备保持独立会话；迟到不补旧槽。
 
@@ -1441,7 +1443,7 @@ COL-UC-01～04 各自覆盖完整业务目标的正常、边界、异常与恢�
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
 | 冷启动 | `SERVICE_ID`、`CONFIGURATION_ENDPOINT`；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 按照 `task_collector` 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 NATS Core Realtime 和 JetStream Reliable。 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 按照 `task_collector` 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 采集帧，分别投递至 Redis Realtime 和 JetStream Reliable。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
@@ -2175,9 +2177,9 @@ Collector gRPC 入站与 Publisher 出站统一通过 `infrastructure/adapters/i
 
 ------------------------------------------------------------------------
 
-**DFD 与 Adapter 对应关系**：设备/协议 Server → Core `ProtocolPort` 的 ADS、Modbus TCP、IEC104 Driver → Collector Application 采集和批次组织 → PublisherPort → Infrastructure NATS Core/JetStream Publisher → Sink。
+**DFD 与 Adapter 对应关系**：设备/协议 Server → Core `ProtocolPort` 的 ADS、Modbus TCP、IEC104 Driver → Collector Application 采集和批次组织 → PublisherPort → Infrastructure Redis / JetStream 发布器。
 
-采集业务调度属于 Collector，协议 Driver 不承担采集周期、发布确认或 Sink 交付责任。Realtime Publish 表示发往 NATS Core，Reliable Publish 表示 JetStream PubAck，均不等于 Sink 下游交付确认。
+采集业务调度属于 Collector，协议 Driver 不承担采集周期、发布确认或 Sink 交付责任。Realtime Publish 表示发往 Redis，Reliable Publish 表示 JetStream PubAck，均不等于 Sink 下游交付确认。
 
 Collector 不从本地模板目录读取配置；由 Configuration 返回有效关联数据。`assembly.py` 负责驱动装配，不得把协议 SDK 实现复制进 Collector Application，也不改变已可复用的 Core Driver。
 
@@ -2248,7 +2250,7 @@ Collector 为独立 Service，工业设备、Configuration 和 NATS/JetStream �
 | 专用入站 | CollectorService 十一项 Unary RPC | 本章7.2完整定义 |
 | 配置出站 | Configuration.GetServiceRuntimeConfig(`SERVICE_COLLECTOR`, `service_id`) | Configuration 正式设计；取得同事务 DTO/Hash，校验失败不应用 |
 | 工业协议出站 | Core ProtocolPort：READ、`READ_MANY`、SUBSCRIBE、LISTEN、INTERROGATE 等实际声明能力 | Core 正式设计；按配置选择能力，不模拟不支持的原生操作；异常及资源所有权见4.5、8 |
-| 数据出站 | NATS Core / JetStream；采集帧、指标和授权隔离诊断消息 | 7.2.9、8.4、8.8；区分客户端提交、PubAck 与下游业务结果 |
+| 数据出站 | Redis / JetStream 采集帧，独立指标和诊断消息 | 7.2.9、8.4、8.8；区分客户端提交、PubAck 与下游业务结果 |
 
 ## 7.2 专用接口契约
 
@@ -2375,7 +2377,7 @@ RPC 层按 Proto 参数和应用状态实施校验及标准 gRPC 状态（如`IN
 
 ### 7.2.5 对外接口与 Contracts
 
-Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Proto；数据输出仅经 NATS Core/JetStream 的正式 采集帧 线格式。业务 RPC 不提供配置源表 CRUD、历史快照或发布存储接口；StartTask/StopTask 提供运行期 Task 控制。
+Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Proto；数据输出仅经 Redis/JetStream 的正式 采集帧 线格式。业务 RPC 不提供配置源表 CRUD、历史快照或发布存储接口；StartTask/StopTask 提供运行期 Task 控制。
 
 通用 RPC 的冻结设计为 Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch，均由 CommonService 提供（8 Unary + 1 Server Streaming）；
 
@@ -2500,7 +2502,7 @@ Protobuf 非 optional 标量不携带显式 presence；不能把默认零值判�
 | `GetPublishingStatusRequest.channel` (1) | `string` | — | 空表示当前可见的发布通道；非空必须是受支持 NATS 通道 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.channel` (1) | `string` | — | 空表示当前可见的发布通道；非空必须是受支持 NATS 通道 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.nats_connected` (2) | `bool` | — | 根据实际连接健康判断；false 不可隐式提升为发布成功；无 optional 时 true/false 不区分字段是否曾设置 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
-| `PublishingStatus.published` (3) | `uint64` | 次 | 按照通道分别定义：realtime 为 NATS Core 客户端成功提交数，reliable 为 JetStream PubAck 完成数；两者均不表示 Sink/Storage 持久化 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
+| `PublishingStatus.published` (3) | `uint64` | 次 | 按照通道分别定义：realtime 为 Redis 客户端成功提交数，reliable 为 JetStream PubAck 完成数；两者均不表示 Sink/Storage 持久化 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.failed` (4) | `uint64` | 次 | 真实发布拒绝/故障计数，与 UNKNOWN 状态的口径必须明确区分 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.backpressure` (5) | `uint64` | 次 | 实际有界队列拥塞或拒绝计数，单位批/次按指标定义 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
 | `PublishingStatus.last_error` (6) | `string` | — | 最近真实故障的诊断信息，可空但不能泄漏敏感内容 | 真实 ACK 和 Sink 最终存储分别报告，查询无副作用 |
@@ -2516,7 +2518,7 @@ Protobuf 非 optional 标量不携带显式 presence；不能把默认零值判�
 
 ### 7.2.9 NATS 采集帧 公共传输契约
 
-风场、采集服务、任务和设备由主题 wh.hist.batch.<farm>.<collector>.<task>.<device> 确定。按设备型号冻结采集点表。点名按 UTF-8 字节序升序排列，值与质量同序，采集失败仍占原位。只发布一次，分发任务禁止触发额外读取。采集帧不携带逐点身份、批号、点表号、数据等级或分发方式。
+任务和设备由主题 `wh.hist.batch.{task_id}.{device_id}` 确定，风场和服务由授权布局还原。按设备型号冻结采集点表。点名按 UTF-8 字节序升序排列，值与质量同序，采集失败仍占原位。只发布一次，分发任务禁止触发额外读取。采集帧不携带逐点身份、批号、点表号、数据等级或分发方式。
 
 网络字节序。采集时刻和发布时间各用一个有符号 64 位 UTC 微秒数，有效期为正的 32 位毫秒数。两个时标向量分别记录源端和接收时间，标记 0、1、2 区分缺省、共用、逐点。
 
@@ -2773,7 +2775,7 @@ ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附�
 
 ## 8.4 NATS 投递及可靠性边界
 
-实时出口由 Collector 负责。每个 Redis 目标一个常驻发送协程与一个通信接收协程。冻结设备槽位，交换就绪集合，覆盖仅限待发数据。无合批等待，单次脚本至多 16 帧，提交后不等前批确认。已提交字节不可变。连接断开清除未知请求，脚本丢失重新加载，所有权丢失停止写入。异常质量按列合并，保留原值期限和质量水位。各路提交独立计数。
+采集任务直接向持久连接提交不可变设备帧，无独立业务发送任务，无逐帧等待。单次提交一个设备，发送缓冲有界。常驻连接管理负责脚本、会话、所有权和写入探测。断链跳过失效数据，重连不得抢回已撤销写权。异常质量走有界独立合并，保留原值期限及质量水位。两路独立提交与计数。
 
 可靠出口按单调时钟绝对秒边界截取 FIFO 末序号，跳过错过的时刻。额度恢复立即续发本轮，避免 512 帧成为每秒吞吐上限。统一回复订阅按连接代和请求号核销，校验目标流、正序号和错误标记。超时按原主题、身份、时标和载荷退避重试。超出去重窗口由下游幂等。停机立即排空，超时保留未决并拒绝报告成功。满队列拒收新可靠帧并告警，不淘汰旧帧。内存缓冲不承诺掉电恢复。
 
@@ -2805,7 +2807,7 @@ NATS realtime `publish()` 本地提交成功仅意味着客户端接受发送；
 |---|---|---|---|
 | PLC / 风机主控 / G2 | ADS、Modbus TCP、IEC104 | 按 Core 能力连接、读取、订阅、监听、恢复 | 设备写控制 |
 | Configuration | gRPC | 复用 Core 客户端获取同事务 DTO/Hash | 数据库管理、全局 Hash 计算 |
-| NATS Core | Realtime Subject | 发布最新采样、记录提交及未确认 | 保证订阅者接收 |
+| Redis | 实时设备键 | 发布最新采样、记录提交及未确认 | 保证订阅者接收 |
 | NATS JetStream | Reliable Subject | 发布并等待 PubAck | Sink 下游入库确认 |
 | Sink Service | NATS 消费 | 提供正式 采集帧 | Sink 业务派发、入库或重放 |
 | CLI/运维端 | gRPC | 20 RPC 与权限检查 | 私有调试入口 |
@@ -3116,7 +3118,7 @@ Task 只描述选择范围和周期，不承载 Service 配置。`task_collector
 | 关联场景 | 工况与输入 | 执行与观测 | 验收判据 |
 |---|---|---|---|
 | 场景 1：COL-SC-001 连接设备并保持会话可用 | 正常、边界：ADS/Modbus TCP/IEC104、非法端点、并发建连、断线与 Watchdog 恢复；异常：COL-UR01-E01、COL-UR01-E02、COL-UR02-E01、COL-UR02-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 分别用 ADS、Modbus TCP、IEC104 的独立协议端点发起连接并切断端点；观察 Core Driver 的原生连接确认、Session 状态、设备连接锁和 Watchdog 的恢复条件。旧操作未结束时不得打开冲突会话。 | 通过 Core Driver 真实握手与资源关闭；不重复建连、不与未收敛原生 I/O 竞争；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
-| 场景 3：COL-SC-003 动态采样、质量转换及 NATS 发布 | 正常、边界：POLL/SUBSCRIBE/LISTEN、ReadPoints/IEC104 总召、过期/乱序/坏质量、Realtime/JetStream、ACK 丢失及背压；异常：COL-UR03-E01、COL-UR03-E02、COL-UR04-E01、COL-UR04-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 从独立协议源生成带点 ID、质量和时间戳的样本，依次执行 POLL/SUBSCRIBE/LISTEN、ReadPoints 和 IEC104 总召；分别读取 NATS Core Realtime 与 JetStream Reliable，故障时注入丢包、延迟、拒绝和 PubAck 不确定性，逐点对账。 | 与协议源值、质量、时标、采集帧、NATS PubAck 对账；无效不伪 GOOD，PubAck不等于TDengine 已持久化；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
+| 场景 3：COL-SC-003 动态采样、质量转换及 NATS 发布 | 正常、边界：POLL/SUBSCRIBE/LISTEN、ReadPoints/IEC104 总召、过期/乱序/坏质量、Realtime/JetStream、ACK 丢失及背压；异常：COL-UR03-E01、COL-UR03-E02、COL-UR04-E01、COL-UR04-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 从独立协议源生成带点 ID、质量和时间戳的样本，依次执行 POLL/SUBSCRIBE/LISTEN、ReadPoints 和 IEC104 总召；分别读取 Redis Realtime 与 JetStream Reliable，故障时注入丢包、延迟、拒绝和 PubAck 不确定性，逐点对账。 | 与协议源值、质量、时标、采集帧、NATS PubAck 对账；无效不伪 GOOD，PubAck不等于TDengine 已持久化；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 
 ### 10.2.2 TC-02 采集任务与配置安全管理
 
