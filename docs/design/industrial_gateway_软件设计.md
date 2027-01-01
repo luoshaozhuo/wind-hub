@@ -2391,6 +2391,8 @@ Service/Task/Device 必须同 Farm。管理 gRPC 经 bridge，工业监听绑定
 
 ## 8.3 转发与失效边界
 
+执行总体设计 H01～H12。G1 使用预编译设备键及目标映射，共享同一帧的采集时刻及绝对期限，禁止逐点往返格式化时标。仅向授权目标写有效值，不因刷新重置有效期。转发复用常驻执行器，G2 不承担历史补传。
+
 控制转发使用有界进程内队列向 Commander 尽力交付，不设置持久化事件日志或恢复调度器。队列拥塞、ACK 后进程崩溃、Commander 失联都可能导致已经协议 ACK 的写入没有变成真实控制。
 
 已经发出但未收到权威结果的提交为 UNKNOWN，禁止盲目重试；由 Commander 明确在执行前拒绝（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`NOT_FOUND`、`OUT_OF_RANGE`、`UNIMPLEMENTED`）为 REJECTED。
