@@ -1888,8 +1888,10 @@ from core.application.protocol_contract import (
 from core.configuration.shared_snapshot import SharedDomainSnapshot
 from core.domain import PointTable
 
+from core.application.sample_columns import SampleColumns, DiagnosticRows
+
 ProtocolSampleCallback = Callable[
-    [tuple[ProtocolSample, ...]], Awaitable[None]
+    [Sequence[ProtocolSample]], Awaitable[None]
 ]
 TPoint = TypeVar(
     "TPoint", bound=ProtocolPoint, contravariant=True, default=Never
@@ -1908,10 +1910,10 @@ class ProtocolPort(Protocol[TPoint]):
     async def close(self) -> None: ...
     def is_open(self) -> bool: ...
     async def health(self) -> ConnectionHealth: ...
-    async def read_one(self, point_id: str) -> ProtocolSample: ...
+    async def read_one(self, point_id: str) -> SampleColumns: ...
     async def read_many(
         self, point_ids: Sequence[str]
-    ) -> tuple[ProtocolSample, ...]: ...
+    ) -> Sequence[ProtocolSample]: ...
     async def write_one(
         self, write: ProtocolWrite[TPoint]
     ) -> ProtocolWriteResult: ...
@@ -1933,7 +1935,7 @@ class ProtocolPort(Protocol[TPoint]):
     ) -> ListenHandle: ...
     async def interrogate(
         self, request: InterrogationRequest
-    ) -> tuple[ProtocolSample, ...]: ...
+    ) -> Sequence[ProtocolSample]: ...
 
 def build_runtime_domain(
     *, farm_id: str, revision: str,
@@ -1959,12 +1961,12 @@ def configure_default_thread_pool(
 |---|---|---|---|---|
 | `capabilities` | 无 | `frozenset[ProtocolCapability]` | 返回真实支持的 READ/WRITE/SUBSCRIBE/LISTEN 等能力 | 未声明能力必须拒绝调用，不以轮询冒充原生订阅 |
 | `connect/close/is_open/health` | 显式持有连接对象 | 无、bool 或 ConnectionHealth | health 实际执行一次协议级健康检查；`is_open` 仅本地连接状态 | 关闭必须收敛原生资源；health 不暗中重连和重发写入 |
-| `read_one/read_many` | 非空配置点标识、点 ID 有序序列 | 一条或逐位对应的 ProtocolSample 元组 | 同数量、同顺序、含重复 ID，不得静默丢样本 | 缺点或超时明确失败，不能返回旧缓存冒充读值 |
+| `read_one/read_many` | 非空配置点标识、点 ID 有序序列 | 单列或逐位对应的延迟诊断视图 | 同数量、同顺序、含重复 ID，不得静默丢样本 | 缺点或超时明确失败，不能返回旧缓存冒充读值 |
 | `write_one/write_many` | 类型化 ProtocolWrite、有序写集合 | ProtocolWriteResult 或元组 | CONFIRMED_SUCCESS/CONFIRMED_FAILURE/UNKNOWN 区分协议完成边界 | 取消不代表原生 I/O 已结束；UNKNOWN 不得自动重发 |
 | `update_point_table` | PointTable、整体 timeout 秒 | PointTableUpdateResult | 原子校验和切换完整点表，明确 applied/active_version | timeout 覆盖排队、验证、准备及提交；失败保留确定状态 |
 | `subscribe` | 点序列、异步批次 callback、可选 interval 秒 | SubscriptionHandle | 空点集表示全部配置点；只有 handle.start 才创建远程订阅 | handle.stop 释放远程句柄，停止后不得重启 |
 | `listen` | 点序列、异步批次 callback、可选 interval 秒 | ListenHandle | 仅本地注册设备主动上送，不主动轮询或总召 | handle.close 幂等，关闭后不能再投递 |
-| `interrogate` | InterrogationRequest（站/计数器及地址/组） | ProtocolSample 元组 | 显式召唤，仅适用声明支持能力的协议 | 不支持返回能力错误，不隐式重试 |
+| `interrogate` | InterrogationRequest（站/计数器及地址/组） | 列式诊断视图 | 显式召唤，仅适用声明支持能力的协议 | 不支持返回能力错误，不隐式重试 |
 | `build_runtime_domain` | `farm_id`、revision 字符串、设备/点表 DTO 与 `enabled_ids` | SharedDomainSnapshot | 完整引用和单位校验；`revision` 是快照字段名，不应成为另一套配置版本算法 | 纯函数，非法跨 Farm/重复身份直接异常，不写 SQLite |
 | `point_table_identity/device_config_identity` | 正式 DTO | 内容哈希身份字符串 | 内容确定性；点表/设备关联必须吻合 | 无效或不完整 DTO 拒绝，不与全局 `config_hash` 混用 |
 | `configure_default_thread_pool` | `max_workers` 正整数 | ThreadPoolExecutor | 当前 event loop 仅安装一次；相同参数幂等 | 不同参数触发 ConfigError 并要求重启；由事件循环管理关闭 |
@@ -2204,7 +2206,7 @@ Modbus FC16 的多寄存器数据仍是**一个逻辑测点**，不等于跨点�
 - `write_one()` / `write_many()` 的单点结果取 `CONFIRMED_SUCCESS`、`CONFIRMED_FAILURE`、`UNKNOWN`。成功仅表示规定的**协议确认条件**满足，不表示机械或电气设备已物理到位。底层写入可能已提交但未收到可靠确认时必须保留 `UNKNOWN`，不能盲目重试。
 - `validate_read_many_results()` 约束批量结果数量及逐位 `point_id` 对齐，包括重复点；返回样本不得因解码质量差而静默删点。
 
-**原生订阅与批量回调契约：**`read_many()` 是主动批读，`subscribe()` 是向设备注册原生通知，`listen()` 是本地被动接收上送，三者不得因回调都返回 `tuple[ProtocolSample, ...]` 就合并为同一种触发机制。
+**原生订阅与批量回调契约：**`read_many()` 是主动批读，`subscribe()` 是向设备注册原生通知，`listen()` 是本地被动接收上送，三者不得因回调都按批交付 就合并为同一种触发机制。
 
 每次原生 Notification/Listener 回调返回该次通知可解出的测点集合；多个通知块可能独立到达，Core 不等待完整点表、不跨事件缓存凑批，也不维护 Collector 下游定时发布器。
 
@@ -2250,7 +2252,7 @@ stateDiagram-v2
 
 三个层次具有不同的生命周期与资源责任，不能将 `Driver.connect()` 等同于仅打开 Socket：
 
-- **Driver** 是公开 `ProtocolPort` 的实现，持有配置、测点索引、能力声明、当前 Session，以及原生订阅或监听句柄；负责将协议原生结果转换为 `ProtocolSample` / `ProtocolWriteResult`。
+- **Driver** 是公开 `ProtocolPort` 的实现，持有配置、测点索引、能力声明、当前 Session，以及原生订阅或监听句柄；负责将协议原生结果转换为 `SampleColumns` / `ProtocolWriteResult`。
 - **Session** 是一个物理连接的独占资源所有者，负责协议库连接对象、执行互斥、在途任务或请求 Future、接收循环与关闭收敛。单个 Session 不得重新打开；新连接必须创建新 Session。Driver 在构造时保存待应用的初始 PointTable，但不创建 Session；`connect()` 建立新 Session、确认底层协议连接 Ready 后，调用初始化点表更新，只有 PointTable Ready 才向宿主报告 `connect()` 完成。运行中更新点表不关闭 Session。
 - **Connection/Client** 固定为 `pyads.Connection`、`pymodbus.client.AsyncModbusTcpClient` 或 `hat.drivers.iec104.Connection` 等原生对象，不向业务模块暴露其生命周期。
 - **Handle** 为订阅、监听资源。ADS `SubscriptionHandle` 远程注册；IEC104 `ListenHandle` 仅本地注册。句柄依附当前 Session，重连后不得沿用旧原生句柄。
@@ -2753,7 +2755,7 @@ sequenceDiagram
  loop PLC 周期通知
   P-->>S: Notification Block
   S-->>D: 原生线程回调转交事<br/>件循环
-  D-->>B: callback(tuple[<br/>ProtocolSample,...])
+  D-->>B: callback(列缓冲或诊断视图)
  end
  B->>D: handle.stop()
  D->>S: 删除全部通知<br/>Handle
@@ -2815,7 +2817,7 @@ sequenceDiagram
 | `connect()` | 是 | AMS 建链、PLC RUN、首次点表验证；重连仅重新核验 Symbol 地址；失败须收敛原生资源 |
 | `close()` | 是 | 注销全部通知句柄、等待在途 ADS 操作并关闭 Session；保留 Driver 静态缓存 |
 | `is_open()` / `health()` | 是 | 本地状态/`read_state`，结果区分 RUN 与通信失败；不自动重连 |
-| `read_one()` | 是 | 按解析后的 Symbol 地址读取，返回单个 `ProtocolSample` |
+| `read_one()` | 是 | 按解析后的 Symbol 地址读取，返回单点列缓冲 |
 | `read_many()` | 是 | Sum Read 按配置分块；结果严格对应输入位置，逐点错误为 `BAD` |
 | `write_one()` | 是 | 单点编码及协议确认，三态结果 |
 | `write_many()` | 是 | Sum Write 分块，逐点结果、非事务、未知与未发送区分 |
@@ -2979,7 +2981,7 @@ flowchart TD
     L --> J
     J --> M["对各组执行 FC01～FC04 并检验响应"]
     M --> N["按组内偏移解码，按输入原位置恢复重复点"]
-    N --> O["返回 ProtocolSample 有序元组"]
+    N --> O["返回按请求顺序索引的列视图"]
 ```
 
 <p class="figure-caption">图 8-14 Modbus 读计划编译、分组、执行与重排</p>
@@ -3146,7 +3148,7 @@ sequenceDiagram
     Peer-->>Session: 监视数据 APDU
     Session->>Driver: 唯一接收循环分发数据
     Driver->>Driver: 校验 CA/IOA/Type/COT，完成 Future
-    Driver-->>Host: ProtocolSample
+    Driver-->>Host: SampleColumns
     Note over Host,Driver: 超时/断连/取消时隔离旧 Session，不复用悬挂 Future
 ```
 
@@ -3207,7 +3209,7 @@ flowchart TD
 
 ### 8.1.5 三协议差异及扩展约束
 
-三种 Adapter 必须以列为采集边界，包括健康读取、主动读取、通知和总召。主动接口按请求顺序保留重复位置，诊断调用方按需取单点视图。诊断 DTO 由应用边界提供，禁止在适配器构造。观测层必须透传列入口和能力，记录失败不得改变采集语义。通知工作区按订阅隔离，仅消费结束、拒收、取消或代次失效时归还。列复用不得残留非法原文、陈旧时间或质量。
+单读返回 SampleColumns，主动批读和总召通过 DiagnosticRows 按请求顺序或响应顺序索引列，只在诊断消费者取点时投影 ProtocolSample。连续采集直接使用填列入口，通知期间列缓冲归订阅独占。三种 Adapter 必须以列为采集边界，包括健康读取、主动读取、通知和总召。主动接口按请求顺序保留重复位置，诊断调用方按需取单点视图。诊断 DTO 由应用边界提供，禁止在适配器构造。观测层必须透传列入口和能力，记录失败不得改变采集语义。通知工作区按订阅隔离，仅消费结束、拒收、取消或代次失效时归还。列复用不得残留非法原文、陈旧时间或质量。
 
 Collector 周期读取采用设备独占的列缓冲，预编译名称与列下标。Modbus 以接收块为单位保留原始寄存器字节及位点所在字节，遵守原字序、异常拆组和读权限。ADS 复用同一映射代的 Sum Read 请求描述，保留子请求错误、原始字节和通知块时标。IEC104 总召及自发监听分别写入本次事务或事件批独占的列，保持类型、原因、站址、设备时区与质量检查。总召同地址保留末值，缺采不得沿用上次结果。通知队列中的批次在消费前不得复用。适配器禁止构造逐点样本对象。诊断端保留完整协议元数据。
 
