@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections import deque
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from functools import lru_cache
+from typing import overload
 
 from core.application.protocol_contract import ProtocolSample
 from core.domain.sample_value import PointScalar, Quality
@@ -34,6 +36,11 @@ class SampleColumns:
         self.device_clock = bytearray(n)
         self.starts = [0] * n
         self.sizes = [0] * n
+        self.metadata: dict[str, tuple[tuple[str, int | str], ...]] = {}
+        self._empty = (None,) * n
+        self._uncaptured = ("not_collected",) * n
+        self._zeros = (0,) * n
+        self._clock_reset = bytes(n)
         self.count = 0
 
     def __len__(self) -> int:
@@ -42,11 +49,11 @@ class SampleColumns:
     def reset(self) -> None:
         """清除缺采位置，避免前一轮残值越过代际或采集槽。"""
         self.count = 0
-        for i in range(len(self.names)):
-            self.values[i] = self.raw[i] = self.source[i] = self.received[i] = None
-            self.qualities[i] = "not_collected"
-            self.device_clock[i] = 0
-            self.starts[i] = self.sizes[i] = 0
+        self.metadata.clear()
+        self.values[:] = self.raw[:] = self.source[:] = self.received[:] = self._empty
+        self.qualities[:] = self._uncaptured
+        self.device_clock[:] = self._clock_reset
+        self.starts[:] = self.sizes[:] = self._zeros
 
     def put(
         self,
@@ -81,8 +88,47 @@ class SampleColumns:
     def earliest(self, fallback: datetime) -> datetime:
         return min((t for t in self.received if t is not None), default=fallback)
 
+    def diagnostic(self, name: str) -> ProtocolSample:
+        """只由主动诊断或 RPC 消费者索引时生成不可变外部 DTO。"""
+        i = self.positions[name]
+        stamp, received = self.source[i], self.received[i]
+        if stamp is None or received is None:
+            raise ValueError("请求的诊断点没有有效时标")
+        block = self.raw[i]
+        start = self.starts[i]
+        return ProtocolSample(
+            point_id=name,
+            value=self.values[i],
+            quality=Quality(self.qualities[i]),
+            timestamp=stamp,
+            receive_time=received,
+            timestamp_source="device" if self.device_clock[i] else "local",
+            protocol_metadata=self.metadata.get(name, ()),
+            raw_payload=block[start : start + self.sizes[i]] if block is not None else None,
+        )
 
-SampleBatchInput = tuple[ProtocolSample, ...] | SampleColumns
+
+class DiagnosticRows(Sequence[ProtocolSample]):
+    """独占诊断列，按请求顺序、重复位置或总召响应顺序延迟取值。"""
+
+    def __init__(self, columns: SampleColumns, names: tuple[str, ...]):
+        self.columns = columns
+        self.names = names
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+    @overload
+    def __getitem__(self, i: int) -> ProtocolSample: ...
+    @overload
+    def __getitem__(self, i: slice) -> DiagnosticRows: ...
+    def __getitem__(self, i: int | slice) -> ProtocolSample | DiagnosticRows:
+        if isinstance(i, slice):
+            return DiagnosticRows(self.columns, self.names[i])
+        return self.columns.diagnostic(self.names[i])
+
+
+SampleBatchInput = Sequence[ProtocolSample] | SampleColumns
 
 
 class ColumnCallback:
@@ -93,6 +139,18 @@ class ColumnCallback:
     ):
         self.ids = ids
         self.callback = callback
+        self._free = deque((SampleColumns(ids), SampleColumns(ids)), maxlen=4)
+
+    def acquire(self) -> SampleColumns:
+        """独占至回调返回。线程只原子取还，突发由所属订阅的队列容量限制。"""
+        try:
+            return self._free.pop()
+        except IndexError:
+            return SampleColumns(self.ids)
+
+    def release(self, batch: SampleColumns) -> None:
+        batch.reset()
+        self._free.append(batch)
 
     async def __call__(self, batch: SampleBatchInput) -> None:
         await self.callback(batch)

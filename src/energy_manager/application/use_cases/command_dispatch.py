@@ -7,6 +7,8 @@ The Commander adapter alone owns the durable request journal.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
+from contextvars import Context
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
@@ -20,6 +22,58 @@ from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.services.control_engine import ControlEngine
 
 ResultT = TypeVar("ResultT")
+
+
+class _Stage[T]:
+    """常驻单槽。未决 RPC 脱离时原执行器只结算该 RPC，不承接下一槽。"""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.ready = asyncio.Event()
+        self.task: asyncio.Task[None] | None = None
+        self.job: (
+            tuple[Callable[[], Awaitable[T]], asyncio.Future[T], SubmissionTrace | None] | None
+        ) = None
+        self.retired = False
+
+    def submit(self, call: Callable[[], Awaitable[T]]) -> asyncio.Future[T]:
+        if self.job or self.retired:
+            raise RuntimeError("控制执行槽未释放")
+        result: asyncio.Future[T] = asyncio.get_running_loop().create_future()
+        self.job = (call, result, submission_trace.get())
+        self.ready.set()
+        if self.task is None or self.task.done():
+            self.task = asyncio.create_task(self._run(), name=self.name, context=Context())
+        return result
+
+    async def _run(self) -> None:
+        while not self.retired or self.job:
+            await self.ready.wait()
+            self.ready.clear()
+            if self.job is None:
+                return
+            call, result, trace = self.job
+            token = submission_trace.set(trace)
+            try:
+                if not result.cancelled():
+                    value = await call()
+                    if not result.done():
+                        result.set_result(value)
+                    del value
+            except asyncio.CancelledError:
+                result.cancel()
+                raise
+            except Exception as exc:
+                if not result.done():
+                    result.set_exception(exc)
+            finally:
+                self.job = None
+                submission_trace.reset(token)
+                del call, result, trace, token
+
+    def retire(self) -> None:
+        self.retired = True
+        self.ready.set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,9 +96,11 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._engine = engine
         self._commander = commander
         self._bindings = bindings
-        self._closing: set[asyncio.Task[TrackedRequest]] = set()
-        self._poll: asyncio.Task[tuple[tuple[TrackedRequest, ResultT], ...]] | None = None
-        self._submission: asyncio.Task[TrackedRequest] | None = None
+        self._closing: set[asyncio.Task[None]] = set()
+        self._send_stage = _Stage[TrackedRequest]("em-submit")
+        self._query_stage = _Stage[tuple[tuple[TrackedRequest, ResultT], ...]]("em-query")
+        self._poll: asyncio.Future[tuple[tuple[TrackedRequest, ResultT], ...]] | None = None
+        self._submission: asyncio.Future[TrackedRequest] | None = None
         self._submission_hash = ""
 
         self.reason = ""
@@ -81,6 +137,14 @@ class CommandDispatchUseCase(Generic[ResultT]):
             await asyncio.shield(self._poll)
         if self._submission is not None:
             await asyncio.shield(self._submission)
+        stages = self._send_stage, self._query_stage
+        for stage in stages:
+            stage.retire()
+        await asyncio.gather(
+            *(stage.task for stage in stages if stage.task is not None), return_exceptions=True
+        )
+        self._send_stage = _Stage("em-submit")
+        self._query_stage = _Stage("em-query")
         return self.collect_submission(), self._collect_query() if self._poll is not None else ()
 
     def discard_expired(self, trace: SubmissionTrace, now: float) -> bool:
@@ -89,21 +153,31 @@ class CommandDispatchUseCase(Generic[ResultT]):
         if task is None or task.done() or trace.rpc_started or now < trace.deadline:
             return False
         self._submission = None
-        self._closing.add(task)
-        task.add_done_callback(self._closed)
-        task.cancel()
+        worker = self._send_stage.task
+        assert worker is not None
+        self._send_stage.retire()
+        self._send_stage = _Stage("em-submit")
+        self._closing.add(worker)
+        worker.add_done_callback(self._closed)
+        worker.cancel()
         return True
 
-    def _closed(self, task: asyncio.Task[TrackedRequest]) -> None:
+    def _closed(self, task: asyncio.Task[None]) -> None:
         self._closing.discard(task)
         if not task.cancelled():
             task.result()
 
-    def detach_cycle(self) -> asyncio.Task[TrackedRequest]:
+    def detach_cycle(self) -> asyncio.Future[TrackedRequest]:
         """已发出的周期 RPC 由原槽继续收取，释放下一槽入口。"""
         task = self._submission
         if task is None:
             raise RuntimeError("no submission in flight")
+        worker = self._send_stage.task
+        assert worker is not None
+        self._closing.add(worker)
+        worker.add_done_callback(self._closed)
+        self._send_stage.retire()
+        self._send_stage = _Stage("em-submit")
         self._submission = None
         return task
 
@@ -150,8 +224,9 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._submitted += 1
         self.reason = "SUBMISSION_UNCONFIRMED"
         self._submission_hash = joint.config_hash
-        self._submission = asyncio.create_task(
-            self._commander.submit(joint, self._bindings, now_utc=now_utc)
+        bindings = self._bindings
+        self._submission = self._send_stage.submit(
+            lambda: self._commander.submit(joint, bindings, now_utc=now_utc)
         )
         self._submission.add_done_callback(self._notify)
         await asyncio.sleep(0)
@@ -178,7 +253,7 @@ class CommandDispatchUseCase(Generic[ResultT]):
         )
         completed = self._collect_query()
         if due is not None and self._poll is None and self._commander.unresolved:
-            self._poll = asyncio.create_task(self._commander.poll_unresolved())
+            self._poll = self._query_stage.submit(self._commander.poll_unresolved)
             self._poll.add_done_callback(self._notify)
             if not completed:
                 await asyncio.sleep(0)

@@ -45,14 +45,14 @@ async def test_real_ads_server_single_read_write_and_batch() -> None:
         await ADSDriver.initialize_local(ADSLocalConfig("127.0.0.1.1.1", "127.0.0.1"))
         try:
             await driver.connect()
-            sample = await driver.read_one("power")
+            sample = (await driver.read_one("power")).diagnostic("power")
             assert sample.point_id == "power"
             samples = await driver.read_many(["power", "power"])
             assert [item.point_id for item in samples] == ["power", "power"]
             result = await driver.write_one(ProtocolWrite("power", 15.0))
             assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
             assert result.dispatched_at is not None
-            updated = await driver.read_one("power")
+            updated = (await driver.read_one("power")).diagnostic("power")
             assert updated.value == pytest.approx(15.0)
             columns = SampleColumns(("power",))
             with patch.object(
@@ -70,7 +70,7 @@ async def test_real_ads_server_single_read_write_and_batch() -> None:
             assert len(batch) == 1
             assert batch[0].outcome is WriteOutcome.CONFIRMED_SUCCESS
             assert batch[0].dispatched_at is not None
-            assert (await driver.read_one("power")).value == pytest.approx(17.5)
+            assert (await driver.read_one("power")).diagnostic("power").value == pytest.approx(17.5)
             with patch.object(
                 ProtocolSample,
                 "__post_init__",

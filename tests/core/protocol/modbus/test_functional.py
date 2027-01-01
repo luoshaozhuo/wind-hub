@@ -361,10 +361,11 @@ async def test_unrelated_modbus_protocol_error_does_not_retry_gap() -> None:
     "dtype", ["int16", "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64"]
 )
 def test_group_columns_preserve_wire_order_and_values(dtype: str, order: str) -> None:
+    import struct
     from datetime import UTC, datetime
 
     from core.application.sample_columns import SampleColumns
-    from core.infrastructure.protocol.modbus.driver import _fill_group, _sample
+    from core.infrastructure.protocol.modbus.driver import _fill_group
     from core.infrastructure.protocol.modbus.mapping import ModbusPoint
 
     count = int(dtype[-2:]) // 16
@@ -379,10 +380,10 @@ def test_group_columns_preserve_wire_order_and_values(dtype: str, order: str) ->
     assert len(cols) == 2
     for p in group:
         i = cols.positions[p.point_id]
-        expected = _sample(p, raw, stamp, offset=p.address)
-        assert cols.values[i] == expected.value
-        assert cols.qualities[i] == expected.quality.value
+        words = raw[p.address : p.address + count]
+        assert cols.values[i] == decode(p, words)
+        assert cols.qualities[i] == "good"
         block = cols.raw[i]
-        assert (
-            block and block[cols.starts[i] : cols.starts[i] + cols.sizes[i]] == expected.raw_payload
+        assert block and block[cols.starts[i] : cols.starts[i] + cols.sizes[i]] == struct.pack(
+            f">{count}H", *words
         )

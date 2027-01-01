@@ -33,6 +33,8 @@ from ..protocol_contract import (
 if TYPE_CHECKING:
     from core.domain import PointTable
 
+    from ..sample_columns import SampleColumns
+
 
 class SubscriptionHandle(Protocol):
     """一次性协议原生远程订阅，创建不触发远程注册。"""
@@ -50,7 +52,7 @@ class ListenHandle(Protocol):
 
 # Push 的交付单元是不可变、非空的协议原生批次：ADS Notification Block
 # 或 IEC104 一次 APDU 解出的有效监视点，调用方不可假定每次只有一个点。
-ProtocolSampleCallback = Callable[[tuple[ProtocolSample, ...]], Awaitable[None]]
+ProtocolSampleCallback = Callable[[Sequence[ProtocolSample]], Awaitable[None]]
 
 TPoint = TypeVar("TPoint", bound=ProtocolPoint, contravariant=True, default=Never)
 
@@ -80,12 +82,12 @@ class ProtocolPort(Protocol[TPoint]):
         """
         ...
 
-    async def read_one(self, point_id: str) -> ProtocolSample: ...
+    async def read_one(self, point_id: str) -> SampleColumns: ...
 
     async def read_many(
         self,
         point_ids: Sequence[str],
-    ) -> tuple[ProtocolSample, ...]: ...
+    ) -> Sequence[ProtocolSample]: ...
 
     async def write_one(self, write: ProtocolWrite[TPoint]) -> ProtocolWriteResult:
         """Submit one write; cancellation does not prove native I/O has stopped.
@@ -142,6 +144,6 @@ class ProtocolPort(Protocol[TPoint]):
         """
         ...
 
-    async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
+    async def interrogate(self, request: InterrogationRequest) -> Sequence[ProtocolSample]:
         """执行显式种类的站/组/计数器召唤。不支持时明确拒绝。"""
         ...

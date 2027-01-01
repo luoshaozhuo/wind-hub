@@ -6,6 +6,7 @@ import math
 import struct
 import time
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from functools import lru_cache
 from hashlib import blake2b
 from struct import Struct, calcsize
@@ -16,7 +17,7 @@ from urllib.parse import quote, unquote
 import msgspec
 
 from contracts.acquisition_frame import origin, subject
-from contracts.ordered_values import instant
+from contracts.ordered_values import instant, micros
 
 type Scalar = int | float | bool | str | None
 
@@ -280,6 +281,41 @@ class Layout:
             t = max(c.watermark for c in f.cells)
             expiry = max(c.until for c in f.cells)
             kind = b"P"
+        return self._finish(kind, t, expiry, body)
+
+    def encode_numeric(
+        self,
+        at: int,
+        published: int,
+        source: list[datetime | None],
+        sampled: datetime,
+        numeric: memoryview,
+    ) -> bytes:
+        """将同序、已验证全好浮点区复制到同一设备的预分配缓冲中。"""
+        if (
+            len(numeric) != self.values.size
+            or self.d.types.count("d") != self.n
+            or len(source) != self.n
+        ):
+            raise ValueError("数值区布局错误")
+        buf = self.buffer
+        _CLOCK.pack_into(buf, len(self.prefix), published, 1)
+        buf[self.start : self.end] = numeric
+        if source.count(sampled) == self.n:
+            buf[self.end :] = _TIME.pack(at) * self.n
+        else:
+            pos = self.end
+            last = None
+            encoded = -1
+            for stamp in source:
+                if stamp is not last:
+                    encoded = micros(stamp) if stamp is not None else -1
+                    last = stamp
+                _TIME.pack_into(buf, pos, encoded)
+                pos += 8
+        return self._finish(b"F", at, at // 1000 + 500, bytes(buf))
+
+    def _finish(self, kind: bytes, t: int, expiry: int, body: bytes) -> bytes:
         if not 0 < t < 10**20 or not 0 < expiry < 10**16 or len(body) + HEADER_SIZE > 1048576:
             raise ValueError("设备帧越界")
         return (
@@ -443,11 +479,24 @@ class PointView(msgspec.Struct, frozen=True):
     meta: Mapping[str, Any]
     value: Scalar
     at: int
-    sample_time: str
-    publish_time: str
+    stamp: datetime
+    published_us: int
     batch_id: str
     sample_id: str
-    source_time: str | None
+    source_us: int | None
+    expiry_ms: int
+
+    @property
+    def sample_time(self) -> str:
+        return self.stamp.isoformat()
+
+    @property
+    def publish_time(self) -> str:
+        return instant(self.published_us).isoformat()
+
+    @property
+    def source_time(self) -> str | None:
+        return instant(self.source_us).isoformat() if self.source_us is not None else None
 
     def __getitem__(self, key: str) -> Any:
         if key in self.meta:
@@ -537,21 +586,21 @@ def project(
             pub, has = _CLOCK.unpack_from(raw, 69 + len(layout.prefix))
             vs = sel.decoder.unpack_from(raw, 69 + layout.start)
             bid = origin(route, at)
-            ts = instant(at).isoformat()
-            published = ts if pub == at else instant(pub).isoformat()
+            stamp = instant(at)
             for (i, target), v, meta in zip(sel.items, vs, sel.meta, strict=True):
                 if isinstance(v, float) and not math.isfinite(v):
                     raise ValueError("无效设备列")
                 src = layout.source(raw, i) if has else None
                 out[target] = PointView(
                     meta,
-                    sel.convert(layout.fields.names[i], v).value if sel.convert else v,
+                    sel.convert(layout.fields.names[i], v) if sel.convert else v,
                     at,
-                    ts,
-                    published,
+                    stamp,
+                    pub,
                     bid,
                     f"{bid}.{layout.fields.indexes[i]}",
-                    instant(src).isoformat() if src is not None else None,
+                    src,
+                    expiry,
                 )
             continue
         f = layout.frame(raw)
@@ -596,7 +645,7 @@ def project(
             for field in ("data_level", "business_point_id", "unit", "delivery_id"):
                 row[field] = meta[field]
             if sel.convert:
-                row["value"] = sel.convert(c.point, c.value).value
+                row["value"] = sel.convert(c.point, c.value)
             if c.watermark != c.at:
                 row["quality_time"] = instant(c.watermark).isoformat()
                 row["quality_sample_id"] = f"{origin(route, c.watermark)}.{c.index}"

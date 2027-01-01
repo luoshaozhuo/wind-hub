@@ -21,11 +21,12 @@ from typing import Any
 
 import pytest
 
+from core.application import Quality
 from core.application.protocol_contract import (
     ConnectionHealth,
     ProtocolCapability,
-    ProtocolSample,
 )
+from core.application.sample_columns import SampleColumns
 from core.infrastructure.crosscutting.async_log import BoundedAsyncHandler
 from core.infrastructure.crosscutting.observability import (
     CorrelationSettings,
@@ -56,9 +57,12 @@ class _FakeDriver:
         self.calls.append("health")
         return ConnectionHealth(True, "ok")
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    async def read_one(self, point_id: str) -> SampleColumns:
         self.calls.append(f"read:{point_id}")
-        return ProtocolSample(point_id=point_id, value=42, timestamp=datetime.now(UTC))
+        result = SampleColumns((point_id,))
+        now = datetime.now(UTC)
+        result.put(point_id, 42, Quality.GOOD, now, now)
+        return result
 
     def capabilities(self) -> frozenset[ProtocolCapability]:
         return frozenset({ProtocolCapability.READ})
@@ -93,8 +97,8 @@ async def test_st_30_toggle_changes_wrapper_not_business_behavior() -> None:
     await wrapped.connect()
     sample_a = await handle_off.observe_protocol(driver_off, protocol="modbus").read_one("p1")
     sample_b = await wrapped.read_one("p1")
-    assert sample_a.point_id == sample_b.point_id == "p1"
-    assert sample_a.value == sample_b.value == 42
+    assert sample_a.names == sample_b.names == ("p1",)
+    assert sample_a.values == sample_b.values == [42]
     assert driver_off.calls == driver_on.calls
 
     await handle_off.close()
@@ -113,7 +117,7 @@ async def test_st_30_exporter_failure_does_not_mutate_protocol_outcome() -> None
     handle._recorder.record_protocol = explode  # type: ignore[method-assign]
     await wrapped.connect()
     sample = await wrapped.read_one("p2")
-    assert sample.point_id == "p2" and sample.value == 42
+    assert sample.names == ("p2",) and sample.values == [42]
 
     async def boom() -> None:
         raise ValueError("business failure")

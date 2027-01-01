@@ -25,6 +25,7 @@ from core.application import (
     ProtocolSample,
     Quality,
 )
+from core.application.sample_columns import SampleBatchInput, SampleColumns
 from core.domain import Device, DeviceId, PointTable
 from core.domain.point import Point
 from core.domain.value_objects import ConnectionEndpoint, PointAccess, Protocol
@@ -108,7 +109,7 @@ class FakePublisher:
     async def publish(
         self,
         device_id: str,
-        samples: tuple[ProtocolSample, ...],
+        samples: SampleBatchInput,
         *,
         device_type: str,
         point_table_id: str,
@@ -120,7 +121,9 @@ class FakePublisher:
         self.expected_point_ids = expected_point_ids
         self.last_task_id = task_id
         self.stamps.append(sample_time)
-        self.received.append((device_id, samples))
+        if isinstance(samples, SampleColumns):
+            samples = tuple(samples.diagnostic(name) for name in samples.ids)
+        self.received.append((device_id, tuple(samples)))
         self.last_device_type = device_type
         self.last_point_table_id = point_table_id
 
@@ -481,9 +484,12 @@ class FakeReadOneDriver(FakeDriver):
     def capabilities(self) -> frozenset[ProtocolCapability]:
         return frozenset({ProtocolCapability.READ})
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    async def read_one(self, point_id: str) -> SampleColumns:
         self.read_one_count += 1
-        return ProtocolSample(point_id=point_id, value=3, timestamp=datetime.now(UTC))
+        result = SampleColumns((point_id,))
+        now = datetime.now(UTC)
+        result.put(point_id, 3, Quality.GOOD, now, now)
+        return result
 
 
 class FakeInterrogationDriver(FakeDriver):
@@ -969,7 +975,9 @@ async def test_connection_failure_publishes_bad_cycle_without_crashing_superviso
             await asyncio.sleep(0.01)
         assert sink.publish.await_count >= 1
         call = sink.publish.await_args
-        samples = call.args[1]
+        columns = call.args[1]
+        assert isinstance(columns, SampleColumns)
+        samples = tuple(columns.diagnostic(name) for name in columns.ids)
         assert samples
         assert all(sample.value is None and sample.quality is Quality.BAD for sample in samples)
         assert all(sample.timestamp == call.kwargs["sample_time"] for sample in samples)

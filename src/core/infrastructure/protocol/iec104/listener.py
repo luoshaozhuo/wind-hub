@@ -7,7 +7,12 @@ import logging
 from typing import TYPE_CHECKING
 
 from core.application.port.protocol import ListenHandle, ProtocolSampleCallback
-from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
+from core.application.sample_columns import (
+    ColumnCallback,
+    DiagnosticRows,
+    SampleBatchInput,
+    SampleColumns,
+)
 
 if TYPE_CHECKING:
     from .driver import IEC104Driver
@@ -35,8 +40,17 @@ class _Listener(ListenHandle):
         self.task = asyncio.create_task(self._run(), name="iec104-listener")
         self.failed = False
 
+    def _release(self, batch: SampleBatchInput) -> None:
+        if isinstance(batch, SampleColumns) and isinstance(self.callback, ColumnCallback):
+            self.callback.release(batch)
+
+    def _clear(self) -> None:
+        while not self.queue.empty():
+            self._release(self.queue.get_nowait()[1])
+
     def offer(self, samples: SampleBatchInput) -> None:
         if self.failed or self.task.done():
+            self._release(samples)
             return
         filtered = (
             samples
@@ -44,10 +58,13 @@ class _Listener(ListenHandle):
             else tuple(x for x in samples if x.point_id in self.point_ids)
         )
         if not filtered:
+            self._release(samples)
             return
         try:
             self.queue.put_nowait((self.generation, filtered))
         except asyncio.QueueFull:
+            self._release(filtered)
+            self._clear()
             self.failed = True
             self.owner._listener_fault = True
             self.task.cancel()
@@ -55,19 +72,24 @@ class _Listener(ListenHandle):
 
     async def _run(self) -> None:
         while True:
+            generation, batch = await self.queue.get()
             try:
-                generation, batch = await self.queue.get()
                 async with self.delivery_lock:
                     if generation == self.generation:
-                        if isinstance(batch, SampleColumns):
-                            assert isinstance(self.callback, ColumnCallback)
-                            with self.owner._mapping_barrier.callback_scope():
-                                await self.callback(batch)
-                            continue
-                        fresh = tuple(x for x in batch if x.point_id in self.point_ids)
-                        if fresh:
-                            with self.owner._mapping_barrier.callback_scope():
-                                await self.callback(fresh)
+                        with self.owner._mapping_barrier.callback_scope():
+                            if isinstance(batch, SampleColumns):
+                                if isinstance(self.callback, ColumnCallback):
+                                    await self.callback(batch)
+                                else:
+                                    names = tuple(
+                                        name for name in batch.metadata if name in self.point_ids
+                                    )
+                                    if names:
+                                        await self.callback(DiagnosticRows(batch, names))
+                            else:
+                                fresh = tuple(x for x in batch if x.point_id in self.point_ids)
+                                if fresh:
+                                    await self.callback(fresh)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -76,8 +98,14 @@ class _Listener(ListenHandle):
                 logger.exception("IEC104 listener callback failed; listener invalidated")
                 return
 
+            finally:
+                self._release(batch)
+                if self.failed:
+                    self._clear()
+
     async def close(self) -> None:
         self.failed = True
+        self._clear()
         if asyncio.current_task() is self.task:
             # Listener 回调内关闭自身，不能 await 自己；延后取消并移除路由。
             self.owner._listeners.discard(self)

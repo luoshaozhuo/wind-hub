@@ -23,7 +23,7 @@ async def test_iec104_active_read_and_interrogation(iec104_server) -> None:
     driver = iec104_driver(iec104_server.port)
     await driver.connect()
     try:
-        sample = await driver.read_one("power")
+        sample = (await driver.read_one("power")).diagnostic("power")
         assert sample.point_id == "power"
         assert sample.value == pytest.approx(1500.5)
         assert sample.quality is Quality.GOOD

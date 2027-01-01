@@ -33,7 +33,7 @@ from core.application.protocol_contract import (
     Quality,
     WriteOutcome,
 )
-from core.application.sample_columns import SampleColumns
+from core.application.sample_columns import DiagnosticRows, SampleColumns
 from core.application.settings import ADSLocalConfig
 from core.domain import ConnectionEndpoint, PointAccess, PointTable, ProtocolOptions
 from core.infrastructure.protocol.dispatch import observe_dispatch
@@ -88,7 +88,7 @@ class ADSDriver:
         self._points: dict[str, ADSPoint] = {}
         self._sum_owner: dict[str, ADSPoint] | None = None
         self._sum_ids: tuple[str, ...] = ()
-        self._sum_plan: list[tuple[tuple[ADSPoint, ...], Any, int]] = []
+        self._sum_plan: list[tuple[tuple[ADSPoint, ...], Any, int, struct.Struct | None, int]] = []
         self._readable: frozenset[str] = frozenset()
         self._writable: frozenset[str] = frozenset()
         self._install_point_table(point_table)
@@ -569,7 +569,7 @@ class ADSDriver:
         except KeyError as exc:
             raise ProtocolError(f"Unknown ADS point: {exc}") from exc
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    async def read_one(self, point_id: str) -> SampleColumns:
         async with self._mapping_barrier.read():
             session = self._require_session()
             point = self._mapped((point_id,))[0]
@@ -596,32 +596,28 @@ class ADSDriver:
             except (ValueError, TypeError, UnicodeDecodeError, struct.error):
                 value = None
                 quality = Quality.BAD
-            return ProtocolSample(
-                point_id=point_id,
-                value=value,
-                quality=quality,
-                timestamp=received_at,
-                receive_time=received_at,
-                raw_payload=payload,
+            columns = SampleColumns((point_id,))
+            columns.put(
+                point_id, value, quality, received_at, received_at, payload, 0, len(payload or b"")
             )
+            return columns
 
-    async def read_many(self, point_ids: Sequence[str]) -> tuple[ProtocolSample, ...]:
-        return await self._read_batch(point_ids, None)
+    async def read_many(self, point_ids: Sequence[str]) -> Sequence[ProtocolSample]:
+        if not point_ids:
+            return ()
+        requested = tuple(point_ids)
+        columns = SampleColumns(tuple(dict.fromkeys(requested)))
+        await self.read_columns(columns)
+        return DiagnosticRows(columns, requested)
 
     async def read_columns(self, columns: SampleColumns) -> None:
-        """同步采集与主动读取共用读权限和底层事务。"""
+        """批量结果填入本次读取独占的工作区。"""
         columns.reset()
-        await self._read_batch(columns.ids, columns)
-
-    async def _read_batch(
-        self, point_ids: Sequence[str], columns: SampleColumns | None
-    ) -> tuple[ProtocolSample, ...]:
+        point_ids = columns.ids
         async with self._mapping_barrier.read():
-            if not point_ids:
-                return ()
             session = self._require_session()
             key = tuple(point_ids)
-            if columns is None or self._sum_owner is not self._points or key != self._sum_ids:
+            if self._sum_owner is not self._points or key != self._sum_ids:
                 mapped = self._mapped(key)
                 if any(point_id not in self._readable for point_id in key):
                     raise ConfigError("ADS read_many contains a write-only point")
@@ -632,13 +628,24 @@ class ADSDriver:
                     request = (_SumReadItem * len(chunk))(
                         *(_SumReadItem(p.group, p.offset, p.size) for p in chunk)
                     )
-                    plan.append((chunk, request, 4 * len(chunk) + sum(p.size for p in chunk)))
-                if columns is not None:
-                    self._sum_owner, self._sum_ids, self._sum_plan = self._points, key, plan
+                    # 只有整块 REAL 且冻结列序一致才允许连续写入。
+                    bulk = (
+                        struct.Struct(f"<{len(chunk)}f")
+                        if all(
+                            p.data_type == "REAL"
+                            and p.size == 4
+                            and columns.positions[p.point_id] == start + i
+                            for i, p in enumerate(chunk)
+                        )
+                        else None
+                    )
+                    plan.append(
+                        (chunk, request, 4 * len(chunk) + sum(p.size for p in chunk), bulk, start)
+                    )
+                self._sum_owner, self._sum_ids, self._sum_plan = self._points, key, plan
             else:
                 plan = self._sum_plan
-            values: list[tuple[Any, Quality, bytes | None]] = []
-            for chunk, request, expected in plan:
+            for chunk, request, expected, bulk, start in plan:
                 reply = await session.execute(
                     operation="read_write",
                     index_group=ADSIGRP_SUMUP_READ,
@@ -654,6 +661,15 @@ class ADSDriver:
                     raise ProtocolError("ADS Sum Read response length mismatch")
                 errors = struct.unpack_from(f"<{len(chunk)}I", raw)
                 offset = 4 * len(chunk)
+                if bulk is not None and not any(errors):
+                    count = len(chunk)
+                    span = slice(start, start + count)
+                    columns.values[span] = bulk.unpack_from(raw, offset)
+                    columns.qualities[span] = ["good"] * count
+                    columns.raw[span] = [raw] * count
+                    columns.starts[span] = range(offset, expected, 4)
+                    columns.sizes[span] = [4] * count
+                    continue
                 for point, error in zip(chunk, errors, strict=True):
                     scalar = None
                     quality = Quality.BAD
@@ -663,35 +679,17 @@ class ADSDriver:
                             quality = Quality.GOOD
                         except (ValueError, TypeError, UnicodeDecodeError, struct.error):
                             quality = Quality.BAD
-                    if columns is None:
-                        values.append(
-                            (scalar, quality, None if error else raw[offset : offset + point.size])
-                        )
-                    else:
-                        i = columns.positions[point.point_id]
-                        columns.values[i] = scalar
-                        columns.qualities[i] = quality.value
-                        if not error:
-                            columns.raw[i] = raw
-                            columns.starts[i] = offset
-                            columns.sizes[i] = point.size
+                    i = columns.positions[point.point_id]
+                    columns.values[i] = scalar
+                    columns.qualities[i] = quality.value
+                    if not error:
+                        columns.raw[i] = raw
+                        columns.starts[i] = offset
+                        columns.sizes[i] = point.size
                     offset += point.size
             received_at = datetime.now(UTC)
-            if columns is not None:
-                columns.count = len(key)
-                columns.source[:] = columns.received[:] = [received_at] * len(key)
-                return ()
-            return tuple(
-                ProtocolSample(
-                    point_id=point_id,
-                    value=value,
-                    quality=quality,
-                    timestamp=received_at,
-                    receive_time=received_at,
-                    raw_payload=payload,
-                )
-                for point_id, (value, quality, payload) in zip(point_ids, values, strict=True)
-            )
+            columns.count = len(key)
+            columns.source[:] = columns.received[:] = [received_at] * len(key)
 
     async def write_one(self, write: ProtocolWrite[Any]) -> ProtocolWriteResult:
         async with self._mapping_barrier.read():
@@ -842,6 +840,6 @@ class ADSDriver:
         del point_ids, callback, interval
         raise ProtocolCapabilityError("ADS does not support local listen")
 
-    async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
+    async def interrogate(self, request: InterrogationRequest) -> Sequence[ProtocolSample]:
         del request
         raise ProtocolCapabilityError("ADS does not support interrogation")

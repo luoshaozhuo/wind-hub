@@ -114,6 +114,7 @@ class RedisStateReader(RedisReader):
     _bindings: tuple[RedisPoint, ...] = ()
     _keys: tuple[str, ...] = ()
     _reported: tuple[str, ...] = ()
+    _destinations: tuple[tuple[str, str], ...] = ()
 
     async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
         self.nil_count = None
@@ -121,6 +122,7 @@ class RedisStateReader(RedisReader):
             return {}
         if bindings is not self._bindings:
             self._keys = tuple(item.redis_key for item in bindings)
+            self._destinations = tuple((item.device_id, item.role) for item in bindings)
             self._bindings = bindings
             self._reported = tuple(
                 b.device_id for b in bindings if b.device_id and b.role == "comm_state_rep"
@@ -129,7 +131,7 @@ class RedisStateReader(RedisReader):
         blobs = await self.read_points(keys)
         self.nil_count = blobs.count(None)
         result: dict[tuple[str, str], Sample] = {}
-        for binding, blob in zip(bindings, blobs, strict=True):
+        for binding, blob, key in zip(bindings, blobs, self._destinations, strict=True):
             if blob is None:
                 continue
             try:
@@ -156,7 +158,7 @@ class RedisStateReader(RedisReader):
                     if original.tzinfo is None:
                         raise RedisStateError("source timestamp must be timezone-aware")
                     source_timestamp = original.timestamp()
-                result[(binding.device_id, binding.role)] = Sample(
+                result[key] = Sample(
                     value=raw,
                     source_timestamp=source_timestamp,
                     quality=quality,

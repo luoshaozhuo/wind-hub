@@ -210,7 +210,9 @@ def test_timestamp_valid_device_clock() -> None:
 
 
 def test_decode_sample_metadata() -> None:
-    sample = decode_sample("wind_speed", _msg(iec101.SingleData(iec101.SingleValue.ON, _IND)))
+    sample = decode_sample(
+        "wind_speed", _msg(iec101.SingleData(iec101.SingleValue.ON, _IND))
+    ).diagnostic("wind_speed")
     assert sample.point_id == "wind_speed"
     assert sample.value is True
     metadata = dict(sample.protocol_metadata)

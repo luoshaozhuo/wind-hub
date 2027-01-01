@@ -187,24 +187,43 @@ def encode_columns(
             total = 4 * len(raw) + sum(raw_sizes)
             if total < 0 or pos + total + 16 > max_bytes:
                 raise ValueError("采集帧超过字节预算")
-            output.extend(bytes(total))
-            for i, block in enumerate(raw):
-                length = raw_sizes[i]
-                start = raw_starts[i]
-                if (block is None and length != 0) or (
-                    block is not None
-                    and (not 0 < length <= 2048 or start < 0 or start + length > len(block))
-                ):
-                    raise ValueError("原始采集字节范围错误")
-                _SIZE.pack_into(output, pos, length)
-                pos += 4
-                if block is not None:
-                    # 原始字节直接落入目标位置，无逐点 bytes 切片。
-                    end = start + length
-                    while start < end:
-                        output[pos] = block[start]
-                        pos += 1
-                        start += 1
+            if count and raw_sizes.count(4) == count and raw.count(None) == 0:
+                # 将连续的四字节原文整块交错复制，长度头仍为网络序。只搬运字节，不做数值转换。
+                output.extend(b"\x00\x00\x00\x04\x00\x00\x00\x00" * count)
+                dest = memoryview(output)[pos:].cast("I")
+                i = 0
+                while i < count:
+                    block = raw[i]
+                    start = raw_starts[i]
+                    j = i + 1
+                    end = start + 4
+                    while j < count and raw[j] is block and raw_starts[j] == end:
+                        j += 1
+                        end += 4
+                    if block is None or start < 0 or end > len(block):
+                        raise ValueError("原始采集字节范围错误")
+                    dest[2 * i + 1 : 2 * j : 2] = memoryview(block)[start:end].cast("I")
+                    i = j
+                dest.release()
+            else:
+                output.extend(bytes(total))
+                for i, block in enumerate(raw):
+                    length = raw_sizes[i]
+                    start = raw_starts[i]
+                    if (block is None and length != 0) or (
+                        block is not None
+                        and (not 0 < length <= 2048 or start < 0 or start + length > len(block))
+                    ):
+                        raise ValueError("原始采集字节范围错误")
+                    _SIZE.pack_into(output, pos, length)
+                    pos += 4
+                    if block is not None:
+                        # 原始字节直接落入目标位置，无逐点 bytes 切片。
+                        end = start + length
+                        while start < end:
+                            output[pos] = block[start]
+                            pos += 1
+                            start += 1
         else:
             for data in raw:
                 output.extend(_SIZE.pack(len(data) if data else 0))

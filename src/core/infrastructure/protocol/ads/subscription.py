@@ -7,6 +7,8 @@ import contextlib
 import logging
 import math
 import struct
+import threading
+from collections import deque
 from collections.abc import Callable, Sequence
 from ctypes import c_ubyte
 from dataclasses import dataclass
@@ -16,8 +18,13 @@ from typing import Any, Literal
 import pyads  # type: ignore[import-untyped]
 
 from core.application.port.protocol import ProtocolSampleCallback
-from core.application.protocol_contract import ProtocolSample, Quality
-from core.application.sample_columns import ColumnCallback, SampleBatchInput, SampleColumns
+from core.application.protocol_contract import Quality
+from core.application.sample_columns import (
+    ColumnCallback,
+    DiagnosticRows,
+    SampleBatchInput,
+    SampleColumns,
+)
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
 from .codec import NotificationBlock, compile_notification_blocks
@@ -74,6 +81,9 @@ class ADSSubscription:
         self._trigger = trigger
         self._max_delay = max_delay
         self._loop = asyncio.get_running_loop()
+        self._lock = threading.Lock()
+        self._incoming: deque[tuple[int, SampleBatchInput]] = deque(maxlen=queue_capacity)
+
         self._handles: list[tuple[Any, Any]] = []
         self._callbacks: list[Callable[..., None]] = []
         self._queue: asyncio.Queue[tuple[int, SampleBatchInput]] = asyncio.Queue(
@@ -146,6 +156,8 @@ class ADSSubscription:
     def _notification_callback(
         self, block: NotificationBlock, generation: int
     ) -> Callable[..., None]:
+        names = tuple(p.point_id for p, _, _ in block.fields)
+
         def receive(_handle: Any, _address: Any, timestamp: Any, value: Any) -> None:
             if self._stopping:
                 return
@@ -169,11 +181,11 @@ class ADSSubscription:
             except (TypeError, ValueError):
                 raw = b""
                 valid = False
-            samples: list[ProtocolSample] = []
+            direct = isinstance(self._callback, ColumnCallback)
             columns = (
-                SampleColumns(self._callback.ids)
+                self._callback.acquire()
                 if isinstance(self._callback, ColumnCallback)
-                else None
+                else SampleColumns(names)
             )
             for point, offset, decoder in block.fields:
                 try:
@@ -181,45 +193,56 @@ class ADSSubscription:
                     quality = Quality.GOOD if valid else Quality.BAD
                 except (TypeError, ValueError, struct.error, UnicodeDecodeError):
                     scalar, quality = None, Quality.BAD
-                if columns is not None:
-                    columns.put(
-                        point.point_id,
-                        scalar,
-                        quality,
-                        stamp,
-                        received_at,
-                        raw if valid else None,
-                        offset,
-                        point.size if valid else 0,
-                        device_clock=source == "device",
-                    )
-                    continue
-                samples.append(
-                    ProtocolSample(
-                        point_id=point.point_id,
-                        value=scalar,
-                        quality=quality,
-                        timestamp=stamp,
-                        timestamp_source=source,
-                        receive_time=received_at,
-                        raw_payload=raw[offset : offset + point.size] if valid else None,
-                    )
+                columns.put(
+                    point.point_id,
+                    scalar,
+                    quality,
+                    stamp,
+                    received_at,
+                    raw if valid else None,
+                    offset,
+                    point.size if valid else 0,
+                    device_clock=source == "device",
                 )
-            try:
-                self._loop.call_soon_threadsafe(
-                    self._enqueue, generation, columns if columns is not None else tuple(samples)
-                )
-            except RuntimeError:
-                # 事件循环结束时的迟到原生回调：不可跨线程再次提交。
-                return
+            self._handoff(generation, columns if direct else DiagnosticRows(columns, names))
 
         return receive
 
+    def _handoff(self, generation: int, batch: SampleBatchInput) -> None:
+        """原生线程到事件循环之间也有界。只有空转非空时才通知循环。"""
+        with self._lock:
+            if self._stopping or generation != self._generation:
+                self._release(batch)
+                return
+            wake = not self._incoming
+            if len(self._incoming) == self._incoming.maxlen:
+                self._release(self._incoming.popleft()[1])
+                self.dropped_notifications += 1
+            self._incoming.append((generation, batch))
+            if wake:
+                try:
+                    self._loop.call_soon_threadsafe(self._transfer)
+                except RuntimeError:
+                    self._release(self._incoming.popleft()[1])
+
+    def _transfer(self) -> None:
+        with self._lock:
+            count = len(self._incoming)
+        for _ in range(count):
+            with self._lock:
+                generation, batch = self._incoming.popleft()
+            self._enqueue(generation, batch)
+
+    def _release(self, batch: SampleBatchInput) -> None:
+        if isinstance(batch, SampleColumns) and isinstance(self._callback, ColumnCallback):
+            self._callback.release(batch)
+
     def _enqueue(self, generation: int, samples: SampleBatchInput) -> None:
         if self._stopping or generation != self._generation:
+            self._release(samples)
             return
         if self._queue.full():
-            self._queue.get_nowait()
+            self._release(self._queue.get_nowait()[1])
             self.dropped_notifications += 1
             count = self.dropped_notifications
             if count & (count - 1) == 0:
@@ -244,6 +267,8 @@ class ADSSubscription:
             except Exception:
                 self.callback_failures += 1
                 logger.exception("ADS notification delivery callback failed")
+            finally:
+                self._release(batch)
 
     async def prepare_update(self, points: Sequence[ADSPoint]) -> _PreparedSubscription:
         """暂存新原生句柄；当前交付代次保持不变。"""
@@ -299,7 +324,7 @@ class ADSSubscription:
         self.point_ids = frozenset(point.point_id for point in candidate.points)
         self._generation = candidate.generation
         while not self._queue.empty():
-            self._queue.get_nowait()
+            self._release(self._queue.get_nowait()[1])
 
     async def cleanup_retired(self) -> tuple[str, ...]:
         """清理旧代次 Native Handles，失败者保留给 stop/close 再处理。"""
@@ -369,6 +394,8 @@ class ADSSubscription:
             self._worker.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._worker
+        while not self._queue.empty():
+            self._release(self._queue.get_nowait()[1])
         if self._registration_uncertain:
             self._cleanup_retryable = False
             errors.append(RuntimeError("ADS notification registration result unconfirmed"))

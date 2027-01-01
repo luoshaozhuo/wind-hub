@@ -321,3 +321,31 @@ def test_mixed_column_spans_match_payload_and_reset() -> None:
         max_bytes=1048576,
         ttl=500,
     )
+
+
+def test_four_byte_raw_spans_match_separate_wire_values() -> None:
+    """同块、异块、非对齐起点和非连续列均保留原始字节序。"""
+    stamp = datetime.now(UTC)
+    args = ("wh.hist.batch.t.d", DEVICE_CONFIG, micros(stamp), micros(stamp))
+    block = b"x0123456789ab"
+    parts = [b"0123", b"4567", b"0123", b"ABCD"]
+
+    def encode(raw: list[bytes], starts: list[int] | None = None) -> bytes:
+        return frame.encode_columns(
+            *args,
+            values=[1.0, 2.0, 3.0, 4.0],
+            qualities=["good"] * 4,
+            source=[stamp] * 4,
+            received=[stamp] * 4,
+            raw=list(raw),
+            raw_starts=starts,
+            raw_sizes=[4] * 4 if starts is not None else None,
+            max_bytes=4096,
+            ttl=500,
+        )
+
+    blocks = [block, block, block, b"ABCD"]
+    assert encode(blocks, [1, 5, 1, 0]) == encode(parts)
+    for invalid in (-1, 10):
+        with pytest.raises(ValueError, match="原始采集字节范围错误"):
+            encode(blocks, [1, 5, invalid, 0])

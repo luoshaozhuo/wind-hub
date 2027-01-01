@@ -130,7 +130,7 @@ async def test_st_20_hot_update_keeps_session_and_converges_handles() -> None:
             # Session 未重建：同一原生连接对象承载新映射。
             assert driver._session is session_before
             # 新增符号经真实 get_symbol 增量核对后可读。
-            sample = await driver.read_one("speed")
+            sample = (await driver.read_one("speed")).diagnostic("speed")
             assert sample.point_id == "speed"
             # 订阅受影响并完成代次切换：新句柄生效，旧句柄注销清理无残留。
             assert subscription._handles

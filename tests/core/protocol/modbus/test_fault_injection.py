@@ -16,7 +16,7 @@ async def test_server_disconnect_invalidates_inflight_session(modbus_server) -> 
     driver = modbus_driver(modbus_server.port)
     await driver.connect()
     try:
-        assert (await driver.read_one("speed")).value == pytest.approx(1200.5)
+        assert (await driver.read_one("speed")).diagnostic("speed").value == pytest.approx(1200.5)
         await modbus_server.stop()
         with pytest.raises(ProtocolConnectionError):
             await driver.read_one("speed")
@@ -35,7 +35,7 @@ async def test_restart_requires_explicit_reconnect(modbus_server) -> None:
         await driver.close()
         await modbus_server.start()
         await driver.connect()
-        assert (await driver.read_one("speed")).value == pytest.approx(1200.5)
+        assert (await driver.read_one("speed")).diagnostic("speed").value == pytest.approx(1200.5)
     finally:
         await driver.close()
 

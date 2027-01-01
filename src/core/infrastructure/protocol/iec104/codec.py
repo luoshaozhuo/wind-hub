@@ -1,6 +1,6 @@
 """hat.drivers.iec104 报文与 wind-hub 协议契约之间的转换。
 
-- 监测方向：hat 的 ``DataMsg`` → ``ProtocolSample``（值、质量、CP56Time2a）；
+- 监测方向：hat 的 ``DataMsg`` → ``SampleColumns``（值、质量、CP56Time2a）；
 - 控制方向：按点表 type_id 把写值构造为 hat 命令对象，严格对应协议类型，
   本地类型/范围校验失败抛 TypeError/ValueError，由 Driver 归为确定失败。
 """
@@ -15,10 +15,10 @@ from hat.drivers.iec101 import common as iec101
 
 from core.application.errors import ConfigError
 from core.application.protocol_contract import (
-    ProtocolSample,
     Quality,
     TimestampSource,
 )
+from core.application.sample_columns import SampleColumns
 from core.domain.sample_value import PointScalar
 
 from .mapping import IEC104Point
@@ -31,7 +31,9 @@ def matches_monitoring_type(type_id: str | None, msg: iec101.DataMsg) -> bool:
     data = msg.data
     timed = msg.time is not None
     names: tuple[str, str] | None = None
-    if isinstance(data, iec101.SingleData):
+    if isinstance(data, iec101.FloatingData):
+        names = ("M_ME_NC_1", "M_ME_TF_1")
+    elif isinstance(data, iec101.SingleData):
         names = ("M_SP_NA_1", "M_SP_TB_1")
     elif isinstance(data, iec101.DoubleData):
         names = ("M_DP_NA_1", "M_DP_TB_1")
@@ -45,8 +47,6 @@ def matches_monitoring_type(type_id: str | None, msg: iec101.DataMsg) -> bool:
         names = ("M_ME_NA_1", "M_ME_TD_1")
     elif isinstance(data, iec101.ScaledData):
         names = ("M_ME_NB_1", "M_ME_TE_1")
-    elif isinstance(data, iec101.FloatingData):
-        names = ("M_ME_NC_1", "M_ME_TF_1")
     elif isinstance(data, iec101.BinaryCounterData):
         names = ("M_IT_NA_1", "M_IT_TB_1")
     elif isinstance(data, iec101.StatusData):
@@ -62,8 +62,8 @@ def decode_sample(
     *,
     receive_time: datetime | None = None,
     device_tz: ZoneInfo | None = None,
-) -> ProtocolSample:
-    """把一条监测 ASDU（一个 IO 元素）解码为 ProtocolSample。
+) -> SampleColumns:
+    """把一条监测 ASDU（一个 IO 元素）解码为 SampleColumns。
 
     合法数据携带 Invalid 等品质位时正常返回 quality=BAD 的真实样本，
     不在这里抛错；只有协议数据本身畸形/类型不受支持才抛异常。
@@ -77,20 +77,14 @@ def decode_sample(
         receive_time = datetime.now(UTC)
     timestamp, source = decode_timestamp(msg, receive_time=receive_time, device_tz=device_tz)
     value, quality = decode_data(cast(iec101.Data, msg.data))
-    return ProtocolSample(
-        point_id=point_id,
-        value=value,
-        timestamp=timestamp,
-        quality=quality,
-        timestamp_source=source,
-        receive_time=receive_time,
-        device_time=timestamp if source == "device" else None,
-        protocol_metadata=(
-            ("ca", msg.asdu_address),
-            ("ioa", msg.io_address),
-            ("cot", int(msg.cause.value)),
-        ),
+    columns = SampleColumns((point_id,))
+    columns.put(point_id, value, quality, timestamp, receive_time, device_clock=source == "device")
+    columns.metadata[point_id] = (
+        ("ca", msg.asdu_address),
+        ("ioa", msg.io_address),
+        ("cot", int(getattr(msg.cause, "value", msg.cause))),
     )
+    return columns
 
 
 def decode_timestamp(
@@ -153,6 +147,8 @@ def decode_data(data: iec101.Data) -> tuple[PointScalar, Quality]:
     """把 hat 数据 IO 元素转换为 (标量值, 统一质量)。"""
     quality = decode_quality(getattr(data, "quality", None))
 
+    if isinstance(data, iec101.FloatingData):
+        return float(data.value.value), quality
     if isinstance(data, iec101.SingleData):
         return data.value is iec101.SingleValue.ON, quality
     if isinstance(data, iec101.DoubleData):
@@ -168,8 +164,6 @@ def decode_data(data: iec101.Data) -> tuple[PointScalar, Quality]:
         return float(data.value.value), quality
     if isinstance(data, iec101.ScaledData):
         return int(data.value.value), quality
-    if isinstance(data, iec101.FloatingData):
-        return float(data.value.value), quality
     if isinstance(data, iec101.BinaryCounterData):
         return int(data.value.value), quality
     if isinstance(data, iec101.StatusData):
@@ -192,6 +186,12 @@ def decode_quality(quality: object) -> Quality:
     """
     if quality is None:
         return Quality.UNCERTAIN
+    if isinstance(quality, iec101.MeasurementQuality):
+        if quality.invalid:
+            return Quality.BAD
+        if quality.not_topical or quality.substituted or quality.blocked or quality.overflow:
+            return Quality.UNCERTAIN
+        return Quality.GOOD
     if bool(getattr(quality, "invalid", False)):
         return Quality.BAD
     if (

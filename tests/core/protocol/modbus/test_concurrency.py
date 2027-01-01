@@ -21,7 +21,8 @@ async def test_concurrent_reads_do_not_cross_assign_points(modbus_server) -> Non
         points = ["speed", "power", "temperature"] * 12
         result = await asyncio.gather(*(driver.read_one(point) for point in points))
         expected = {"speed": 1200.5, "power": 800.0, "temperature": 25}
-        for point, sample in zip(points, result, strict=True):
+        for point, columns in zip(points, result, strict=True):
+            sample = columns.diagnostic(point)
             assert sample.point_id == point
             assert sample.value == pytest.approx(expected[point])
     finally:
@@ -103,7 +104,7 @@ async def test_ready_transport_can_read_while_connect_returns_late(
         await asyncio.wait_for(entered.wait(), 2)
         assert opening.done()
         await opening
-        assert (await driver.read_one("speed")).value == pytest.approx(1200.5)
+        assert (await driver.read_one("speed")).diagnostic("speed").value == pytest.approx(1200.5)
         closing = asyncio.create_task(driver.close())
         await asyncio.sleep(0)
         assert not closing.done()
@@ -183,7 +184,7 @@ async def test_read_only_connection_waits_for_complete_handshake(
         assert not opening.done()
         release.set()
         await opening
-        assert (await driver.read_one("speed")).value == pytest.approx(1200.5)
+        assert (await driver.read_one("speed")).diagnostic("speed").value == pytest.approx(1200.5)
     finally:
         release.set()
         await opening

@@ -221,10 +221,12 @@ async def test_completed_query_does_not_consume_next_poll():
 async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
     remote = Mock(unresolved=frozenset(), pending_setpoints=())
     gate = asyncio.Event()
+    workers = []
     ids = iter(("old", "current"))
 
     async def submit(*args, **kwargs):
         trace = submission_trace.get()
+        workers.append(asyncio.current_task())
         trace.request_id = next(ids)
         trace.rpc_started = True
         await gate.wait()
@@ -258,6 +260,7 @@ async def test_prior_receipt_and_current_dispatch_retain_distinct_slots():
     ]
     receipt, _ = await usecase.drain()
     assert receipt.request.request_id == "current"
+    assert len(workers) == 2 and workers[0] is workers[1] and workers[0].done()
 
 
 async def test_late_cycle_receipt_does_not_consume_next_slot():

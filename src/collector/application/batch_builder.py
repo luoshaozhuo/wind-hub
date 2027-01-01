@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -105,7 +106,7 @@ class BatchBuilder:
             return task_id in self._confirmed_tasks
         return self._delivery == "reliable"
 
-    def columns(self, ids: tuple[str, ...], samples: tuple[ProtocolSample, ...]) -> SampleColumns:
+    def columns(self, ids: tuple[str, ...], samples: Sequence[ProtocolSample]) -> SampleColumns:
         """主动读取和通用驱动的样本在同步编码期间借用线程内工作区。"""
         buf: SampleColumns | None = getattr(self._scratch, "columns", None)
         if buf is None or buf.ids != ids:

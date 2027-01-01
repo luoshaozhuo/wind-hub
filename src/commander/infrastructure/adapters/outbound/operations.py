@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from commander.domain.command import CommandSpec
@@ -48,26 +48,27 @@ class Source:
     point: str
     table: str
 
-    @property
-    def key(self) -> str:
-        return reference(
-            ":".join(
-                (
-                    self.resource.resource_spec.key_prefix,
-                    self.signal.farm_id,
-                    self.collector,
-                    self.signal.signal_spec.device_id,
-                    self.point,
-                )
-            ),
-            self.resource.resource_spec.delivery_id,
-        )
+    key: str = field(init=False)
+    expected: tuple[tuple[str, str], ...] = field(init=False)
 
-    def parse(self, blob: Result, now: datetime) -> Reading:
-        if not blob or not all(_active(p, now) for p in (self.binding, self.resource, self.signal)):
-            raise ValueError("missing or expired read authority")
-        row = blob
+    def __post_init__(self) -> None:
         signal = self.signal.signal_spec
+        object.__setattr__(
+            self,
+            "key",
+            reference(
+                ":".join(
+                    (
+                        self.resource.resource_spec.key_prefix,
+                        self.signal.farm_id,
+                        self.collector,
+                        self.signal.signal_spec.device_id,
+                        self.point,
+                    )
+                ),
+                self.resource.resource_spec.delivery_id,
+            ),
+        )
         expected = {
             "wind_farm_id": self.signal.farm_id,
             "collector_id": self.collector,
@@ -79,13 +80,20 @@ class Source:
             "data_level": "business",
             "quality": "good",
         }
+        object.__setattr__(self, "expected", tuple(expected.items()))
+
+    def parse(self, blob: Result, now: datetime) -> Reading:
+        if not blob or not all(_active(p, now) for p in (self.binding, self.resource, self.signal)):
+            raise ValueError("missing or expired read authority")
+        row = blob
+        signal = self.signal.signal_spec
         if (
             not isinstance(row, dict | PointView)
             or not row.get("sample_id")
-            or any(row.get(k) != v for k, v in expected.items())
+            or any(row.get(k) != v for k, v in self.expected)
         ):
             raise ValueError("invalid business sample")
-        ts = datetime.fromisoformat(row["sample_time"])
+        ts = row.stamp if isinstance(row, PointView) else datetime.fromisoformat(row["sample_time"])
         if ts.tzinfo is None or not 0 <= (now - ts).total_seconds() * 1000 <= signal.max_skew_ms:
             raise ValueError("stale or future sample")
         value = row["value"]

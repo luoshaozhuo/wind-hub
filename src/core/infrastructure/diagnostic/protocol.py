@@ -95,7 +95,8 @@ async def check_protocol(
                         _finding("READ_UNSUPPORTED", status, "Driver does not support active reads")
                     )
                 else:
-                    sample = await driver.read_one(point_id)
+                    reading = await driver.read_one(point_id)
+                    sample = reading.diagnostic(point_id)
                     evidence["point"] = {
                         "point_id": sample.point_id,
                         "quality": sample.quality.value,

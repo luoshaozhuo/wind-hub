@@ -17,7 +17,7 @@ async def test_modbus_repeated_reads_keep_values_and_connection(modbus_server) -
     await driver.connect()
     try:
         for _ in range(rounds):
-            sample = await driver.read_one("speed")
+            sample = (await driver.read_one("speed")).diagnostic("speed")
             assert sample.value == pytest.approx(1200.5)
             assert driver.is_open()
     finally:

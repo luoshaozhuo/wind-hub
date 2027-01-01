@@ -16,7 +16,7 @@ async def test_modbus_read_one_and_native_grouped_read(modbus_server) -> None:
     driver = modbus_driver(modbus_server.port)
     await driver.connect()
     try:
-        single = await driver.read_one("speed")
+        single = (await driver.read_one("speed")).diagnostic("speed")
         assert single.value == pytest.approx(1200.5)
         assert single.quality is Quality.GOOD
         samples = await driver.read_many(["power", "speed", "power"])
@@ -52,7 +52,7 @@ async def test_modbus_one_logical_point_fc16(modbus_server) -> None:
         assert reply.outcome is WriteOutcome.CONFIRMED_SUCCESS
         assert reply.dispatched_at is not None
         assert modbus_server.write_count == 1
-        sample = await driver.read_one("command")
+        sample = (await driver.read_one("command")).diagnostic("command")
         assert sample.value == pytest.approx(25.5)
         result = await driver.write_one(ProtocolWrite("temperature", 31))
         assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
@@ -90,7 +90,7 @@ async def test_modbus_fc04_reads_input_registers() -> None:
     await server.start()
     try:
         await driver.connect()
-        sample = await driver.read_one("input")
+        sample = (await driver.read_one("input")).diagnostic("input")
         assert sample.value == 321
         assert sample.quality is Quality.GOOD
         # FC04 returns the two-byte register data field, never a fabricated ADU.
@@ -149,8 +149,8 @@ async def test_modbus_fc01_fc02_and_fc05_on_real_server() -> None:
     await server.start()
     try:
         await driver.connect()
-        assert (await driver.read_one("coil")).value is True
-        discrete = await driver.read_one("discrete")
+        assert (await driver.read_one("coil")).diagnostic("coil").value is True
+        discrete = (await driver.read_one("discrete")).diagnostic("discrete")
         assert discrete.value is True and discrete.raw_payload == b"\x01"
         group = await driver.read_many(("coil", "middle", "last"))
         assert [item.value for item in group] == [True, False, True]
@@ -158,7 +158,7 @@ async def test_modbus_fc01_fc02_and_fc05_on_real_server() -> None:
         outcome = await driver.write_one(ProtocolWrite("coil", False))
         assert outcome.outcome is WriteOutcome.CONFIRMED_SUCCESS
         assert server.write_count == 1
-        assert (await driver.read_one("coil")).value is False
+        assert (await driver.read_one("coil")).diagnostic("coil").value is False
     finally:
         await driver.close()
         await server.stop()
@@ -234,7 +234,7 @@ async def test_modbus_little_endian_word_order_over_real_tcp() -> None:
     await server.start()
     try:
         await driver.connect()
-        assert (await driver.read_one("value")).value == pytest.approx(42.25)
+        assert (await driver.read_one("value")).diagnostic("value").value == pytest.approx(42.25)
     finally:
         await driver.close()
         await server.stop()

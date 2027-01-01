@@ -84,7 +84,7 @@ class TestIEC104NativeTimestamp:
         cp56 = _cp56(26, 1, 1, 12, 0)
         device_time = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
-        sample = decode_sample("p", _floating_msg(cp56), device_tz=ZoneInfo("UTC"))
+        sample = decode_sample("p", _floating_msg(cp56), device_tz=ZoneInfo("UTC")).diagnostic("p")
 
         assert sample.timestamp == device_time
         assert sample.timestamp.tzinfo is not None
@@ -99,7 +99,7 @@ class TestIEC104NativeTimestamp:
             "p",
             _floating_msg(cp56),
             device_tz=ZoneInfo("Asia/Shanghai"),
-        )
+        ).diagnostic("p")
 
         assert sample.timestamp == datetime(2026, 1, 1, 4, 0, 0, tzinfo=UTC)
         assert sample.timestamp.tzinfo is not None
@@ -107,7 +107,7 @@ class TestIEC104NativeTimestamp:
 
     def test_missing_timestamp_falls_back_to_local_receive_time(self) -> None:
         before = datetime.now(UTC)
-        sample = decode_sample("p", _floating_msg(None))
+        sample = decode_sample("p", _floating_msg(None)).diagnostic("p")
         after = datetime.now(UTC)
 
         assert before <= sample.timestamp <= after
@@ -118,7 +118,7 @@ class TestIEC104NativeTimestamp:
         invalid_cp56 = iec101.time_from_datetime(wall_clock, invalid=True)
 
         before = datetime.now(UTC)
-        sample = decode_sample("p", _floating_msg(invalid_cp56))
+        sample = decode_sample("p", _floating_msg(invalid_cp56)).diagnostic("p")
         after = datetime.now(UTC)
 
         assert before <= sample.timestamp <= after

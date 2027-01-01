@@ -13,14 +13,14 @@ async def test_iec104_disconnect_and_session_recovery(iec104_server) -> None:
     driver = iec104_driver(iec104_server.port)
     await driver.connect()
     try:
-        assert (await driver.read_one("power")).value == pytest.approx(1500.5)
+        assert (await driver.read_one("power")).diagnostic("power").value == pytest.approx(1500.5)
         await iec104_server.stop()
         with pytest.raises(ProtocolConnectionError):
             await driver.read_one("power")
         await driver.close()
         await iec104_server.start()
         await driver.connect()
-        assert (await driver.read_one("power")).value == pytest.approx(1500.5)
+        assert (await driver.read_one("power")).diagnostic("power").value == pytest.approx(1500.5)
     finally:
         await driver.close()
 
@@ -74,4 +74,4 @@ async def test_wrong_cot_and_wrong_ca_cannot_complete_active_read() -> None:
         [floating_data_msg(1, 100, 22.0, cause=iec101.DataResCause.REQUEST)],
     )
     assert future.done()
-    assert future.result().value == pytest.approx(22.0)
+    assert future.result().diagnostic("power").value == pytest.approx(22.0)

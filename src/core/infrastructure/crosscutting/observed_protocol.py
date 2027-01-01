@@ -23,6 +23,7 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from core.application.sample_columns import SampleColumns
 from core.domain import PointTable
 
 _T = TypeVar("_T")
@@ -105,10 +106,26 @@ class ObservedProtocolPort:
             lambda value: "success" if value.healthy else "failure",
         )
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    def _column_reader(self, name: str) -> Callable[[SampleColumns], Awaitable[None]]:
+        reader: Callable[[SampleColumns], Awaitable[None]] = getattr(self._driver, name)
+        return reader
+
+    async def read_columns(self, columns: SampleColumns) -> None:
+        """保持生产批读路径，观测层不拆列。"""
+        read: Callable[[SampleColumns], Awaitable[None]] = self._column_reader("read_columns")
+        await self._observe("read_many", lambda: read(columns))
+
+    async def interrogate_columns(self, columns: SampleColumns) -> None:
+        """保持生产总召路径。"""
+        read: Callable[[SampleColumns], Awaitable[None]] = self._column_reader(
+            "interrogate_columns"
+        )
+        await self._observe("interrogate", lambda: read(columns))
+
+    async def read_one(self, point_id: str) -> SampleColumns:
         return await self._observe("read_one", lambda: self._driver.read_one(point_id))
 
-    async def read_many(self, point_ids: Sequence[str]) -> tuple[ProtocolSample, ...]:
+    async def read_many(self, point_ids: Sequence[str]) -> Sequence[ProtocolSample]:
         return await self._observe("read_many", lambda: self._driver.read_many(point_ids))
 
     @staticmethod
@@ -171,5 +188,5 @@ class ObservedProtocolPort:
         )
         return _ObservedListener(handle, self._observe)
 
-    async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
+    async def interrogate(self, request: InterrogationRequest) -> Sequence[ProtocolSample]:
         return await self._observe("interrogate", lambda: self._driver.interrogate(request))

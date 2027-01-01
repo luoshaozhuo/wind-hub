@@ -104,6 +104,18 @@ end
 if now<tonumber(ARGV[2]) or now>=tonumber(ARGV[3]) or #KEYS-start+1>16 then
     return redis.error_reply('GRANT_OR_LIMIT')
 end
+if #KEYS==2 then
+    if not redis.acl_check_cmd('SET',KEYS[1],ARGV[1]) or
+       not redis.acl_check_cmd('CLIENT','REPLY','SKIP') then
+        return redis.error_reply('WRITE_REVOKED')
+    end
+    for i=5,#ARGV do
+        if not redis.acl_check_cmd('SET',ARGV[i],ARGV[1]) then
+            return redis.error_reply('WRITE_REVOKED')
+        end
+    end
+    return redis.status_reply('READY')
+end
 local out={}
 for i=start,#KEYS do
     local p=(i-start)*3+5

@@ -166,7 +166,7 @@ class ReadLayouts:
                     selected = Selection(source, dest, wanted)
                     by_point = {m["point_id"]: m for m in view.meta}
                     selected.meta = tuple(by_point[m["point_id"]] for m in selected.meta)
-                    selected.convert = table.project if table else None
+                    selected.convert = table.project_value if table else None
                     key = device_key(prefix, d.farm, d.collector, d.device, d.task)
                     view = selected
                 view.source_index = physical.setdefault(key, len(physical))

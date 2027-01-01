@@ -282,7 +282,9 @@ async def test_column_notifications_own_raw_data_and_clock() -> None:
 
     async def consume(batch: SampleBatchInput) -> None:
         assert isinstance(batch, SampleColumns)
-        queue.put_nowait(batch)
+        from copy import deepcopy
+
+        queue.put_nowait(deepcopy(batch))
 
     sub = ADSSubscription(
         session,  # type: ignore[arg-type]
@@ -304,5 +306,11 @@ async def test_column_notifications_own_raw_data_and_clock() -> None:
         assert first is not second and first.values == [1] and second.values == [2]
         assert first.raw == [b"\x01\x00"] and first.sizes == [2]
         assert first.source == [_AWARE] and first.device_clock[0] == 1
+        # 事件循环尚未让行，原生回调突发时也只保留最新两个独立块。
+        for v in range(3, 13):
+            sub._callbacks[0](1, ("ig", 100), _AWARE, (c_ubyte * 2)(v, 0))
+        assert sub.dropped_notifications == 8
+        assert (await asyncio.wait_for(queue.get(), 5)).values == [11]
+        assert (await asyncio.wait_for(queue.get(), 5)).values == [12]
     finally:
         await sub.stop()

@@ -17,7 +17,7 @@ async def test_iec104_repeated_reads_keep_correlated_values(iec104_server) -> No
     await driver.connect()
     try:
         for _ in range(rounds):
-            sample = await driver.read_one("power")
+            sample = (await driver.read_one("power")).diagnostic("power")
             assert sample.value == pytest.approx(1500.5)
             assert driver.is_open()
     finally:
@@ -39,7 +39,7 @@ async def test_iec104_long_soak_with_session_replacement(iec104_server) -> None:
         await driver.connect()
         try:
             samples = await asyncio.gather(*(driver.read_one("power") for _ in range(4)))
-            assert all(sample.value == pytest.approx(1500.5) for sample in samples)
+            assert all(sample.values == [pytest.approx(1500.5)] for sample in samples)
         finally:
             await driver.close()
         assert not driver.is_open()

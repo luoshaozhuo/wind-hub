@@ -206,7 +206,7 @@ async def test_native_write_order_and_request_replay(control, protocol):
                 if protocol == "iec104":
                     assert driver.is_open()
                 else:
-                    assert (await driver.read_one(point)).value == value
+                    assert (await driver.read_one(point)).diagnostic(point).value == value
         finally:
             try:
                 assert not await executor.close()
@@ -403,7 +403,7 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
                     observer = modbus_driver(port)
                     await observer.connect()
                     try:
-                        observed = (await observer.read_one("command")).value
+                        observed = (await observer.read_one("command")).diagnostic("command").value
                         if cut == "before_write":
                             assert observed != 19.5
                         else:
@@ -541,7 +541,7 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
             assert result and result.state is CommandState.SUCCEEDED
             assert result.command.spec.config_reference == revision
             assert (await forwarder.get_command_result(record.command_id)).state == "SUCCEEDED"
-            assert (await driver.read_one("command")).value == 23
+            assert (await driver.read_one("command")).diagnostic("command").value == 23
             assert await read() == [23.0]
         finally:
             client.close()

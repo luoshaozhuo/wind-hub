@@ -94,7 +94,7 @@ async def test_real_ads_session_soak() -> None:
             deadline = time.monotonic() + duration
             count = 0
             while time.monotonic() < deadline:
-                one = await driver.read_one("power")
+                one = (await driver.read_one("power")).diagnostic("power")
                 many = await driver.read_many(["power", "power"])
                 assert one.point_id == "power"
                 assert len(many) == 2

@@ -37,7 +37,7 @@ async def test_twincat_read_real_symbol() -> None:
     )
     try:
         await driver.connect()
-        sample = await driver.read_one("measured")
+        sample = (await driver.read_one("measured")).diagnostic("measured")
         assert sample.point_id == "measured"
         assert sample.quality is Quality.GOOD
         assert isinstance(sample.value, float) and math.isfinite(sample.value)

@@ -110,7 +110,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         self._commander = commander
         self._dispatcher = CommandDispatchUseCase(engine, commander, commands, wake)
         self._late: dict[
-            asyncio.Task[TrackedRequest], tuple[Mapping[str, int | float | str], str]
+            asyncio.Future[TrackedRequest], tuple[Mapping[str, int | float | str], str]
         ] = {}
         self._pending: tuple[SubmissionTrace, Mapping[str, int | float | str]] | None = None
         self._record = record

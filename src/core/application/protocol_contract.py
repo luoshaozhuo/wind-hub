@@ -174,7 +174,7 @@ TimestampSource = Literal["device", "local"]
 
 @dataclass(frozen=True, slots=True)
 class ProtocolSample:
-    """协议 Adapter 返回的一条原始点值。
+    """诊断和 RPC 调用方按需获取的单点快照。
 
     ``timestamp`` 为必填且必须带时区（统一 UTC）：协议具备有效原生
     时间戳时优先使用（``timestamp_source="device"``），否则由 Driver

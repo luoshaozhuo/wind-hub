@@ -1,4 +1,4 @@
-"""按设备静态绑定目标持久连接，直接写入，异步核销应答。"""
+"""按设备静态绑定目标持久连接，直接写入，正常定长帧抑制应答，独立校验写权。"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import math
 import time
 from collections import deque
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, cast
 from uuid import uuid4
@@ -29,6 +29,8 @@ from core.infrastructure.secrets import resolve_secret
 
 from .dispatch import Limits
 
+_SKIP = cmd("CLIENT", "REPLY", "SKIP")
+
 
 @dataclass(slots=True)
 class Slot:
@@ -39,9 +41,14 @@ class Slot:
     interval: int
     direct: tuple[type[float] | type[bool] | None, ...] = ()
     stamp: int = 0
+    prefix: bytes = b""
+    shared_numeric: bool = False
 
     def __post_init__(self) -> None:
         """仅对等比例、同单位且类型完全一致的列省略逐点业务转换。"""
+        self.shared_numeric = (
+            self.layout.d.level == "protocol" and self.layout.d.types.count("d") == self.layout.n
+        )
         if self.table:
             ops: list[type[float] | type[bool] | None] = []
             for name in self.layout.fields.names:
@@ -68,7 +75,7 @@ class Slot:
                 )
             self.direct = tuple(ops)
 
-    def project(self, b: PackedFrame, columns: SampleColumns) -> Frame:
+    def validate(self, b: PackedFrame, columns: SampleColumns) -> None:
         d = self.layout.d
         if (
             b.layout.point_table_id != d.table
@@ -80,11 +87,15 @@ class Slot:
             or b.route != self.layout.route
         ):
             raise ValueError("设备帧来源不符")
+        if b.layout.names != columns.names:
+            raise ValueError("采集列不匹配")
+
+    def project(self, b: PackedFrame, columns: SampleColumns) -> Frame:
+        self.validate(b, columns)
+        d = self.layout.d
         at = micros(b.sample_time)
         c = d.fields
         expiry = at // 1000 + 500
-        if b.layout.names != columns.names:
-            raise ValueError("采集列不匹配")
         pub = b.published_us
         if (
             d.level == "protocol"
@@ -172,6 +183,11 @@ class Link:
     wake: asyncio.Event
     writer: asyncio.StreamWriter | None = None
     used: int = 0
+    keys: tuple[str, ...] = ()
+    submitted: int = 0
+    checked: int = 0
+    requested: int = 0
+    barrier: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class RedisSender:
@@ -255,6 +271,19 @@ class RedisSender:
                         origin.interval_ms,
                     )
                 )
+        for slot in self.slots:
+            # 预编译 RESP 参数，脚本摘要在重连时由 Redis 提供。
+            fields = cmd(
+                "3",
+                self.session,
+                self.owner,
+                slot.key,
+                self.token,
+                str(self.first),
+                str(self.last),
+                "",
+            )
+            slot.prefix = fields[fields.index(b"\r\n") :]
         self.devices = sorted({device for _, device in self.routes})
         self.links: list[Link] = []
         self.bound: list[Link] = []
@@ -280,8 +309,12 @@ class RedisSender:
         self.bound = [assigned[slot.layout.d.device] for slot in self.slots]
         for link in self.links:
             link.capacity = extra // count + int(link.index < extra % count)
-        for link in self.bound:
+        groups: list[list[str]] = [[] for _ in self.links]
+        for link, slot in zip(self.bound, self.slots, strict=True):
             link.capacity += 1
+            groups[link.index].append(slot.key)
+        for link, keys in zip(self.links, groups, strict=True):
+            link.keys = tuple(keys)
 
     async def resize(self, ratio: float) -> None:
         """由配置控制方在设备暂停、无在途帧的切换点串行调用。"""
@@ -319,11 +352,35 @@ class RedisSender:
                 continue
             slot.stamp = stamp
             try:
-                self._submit(self.bound[i], slot, slot.project(b, columns), stamp)
+                layout = slot.layout
+                if (
+                    slot.shared_numeric
+                    and b.layout.names == layout.fields.names
+                    and columns.qualities.count("good") == layout.n
+                    and tuple(map(type, columns.values)) == layout.types
+                ):
+                    slot.validate(b, columns)
+                    data = layout.encode_numeric(
+                        stamp,
+                        b.published_us,
+                        columns.source,
+                        b.sample_time,
+                        memoryview(b.payload)[-layout.values.size :],
+                    )
+                    self._submit(self.bound[i], slot, data, stamp)
+                else:
+                    self._submit(self.bound[i], slot, slot.project(b, columns), stamp)
             except (ValueError, TypeError, KeyError, IndexError, OverflowError):
                 self._count("invalid")
 
-    def _submit(self, link: Link, slot: Slot, value: Frame, stamp: int, old: bytes = b"") -> None:
+    def _submit(
+        self,
+        link: Link,
+        slot: Slot,
+        value: Frame | bytes,
+        stamp: int,
+        old: bytes = b"",
+    ) -> None:
         w = link.writer
         if w is not None and w.is_closing():
             link.wake.set()
@@ -334,31 +391,61 @@ class RedisSender:
         if expiry <= time.time_ns() // 1000000:
             self._count("expired")
             return
-        data = slot.layout.encode(value)
-        packet = cmd(
-            "EVALSHA",
-            self.sha,
-            "3",
-            self.session,
-            self.owner,
-            slot.key,
-            self.token,
-            str(self.first),
-            str(self.last),
-            "",
-            data,
-            old[:HEADER_SIZE],
-            str(expiry),
+        data = value if isinstance(value, bytes) else slot.layout.encode(value)
+        direct = isinstance(value, bytes) or (
+            value.block is not None and slot.layout.fixed and not old
         )
+        if direct:
+            deadline = str(expiry).encode()
+            packet = b"".join(
+                (
+                    _SKIP,
+                    b"*13\r\n$7\r\nEVALSHA\r\n$40\r\n",
+                    self.sha,
+                    slot.prefix,
+                    b"$",
+                    str(len(data)).encode(),
+                    b"\r\n",
+                    data,
+                    b"\r\n$0\r\n\r\n$",
+                    str(len(deadline)).encode(),
+                    b"\r\n",
+                    deadline,
+                    b"\r\n",
+                )
+            )
+        else:
+            packet = cmd(
+                "EVALSHA",
+                self.sha,
+                "3",
+                self.session,
+                self.owner,
+                slot.key,
+                self.token,
+                str(self.first),
+                str(self.last),
+                "",
+                data,
+                old[:HEADER_SIZE],
+                str(expiry),
+            )
         n = len(packet)
         if n > self.limits.redis_inflight_bytes:
             self._count("oversize")
             return
+        buffered = w.transport.get_write_buffer_size()
         if (
-            self.inflight >= self.limits.redis_inflight_requests
-            or len(link.pending) >= link.capacity
-            or self.used + n > self.limits.redis_inflight_bytes
-            or w.transport.get_write_buffer_size() >= w.transport.get_write_buffer_limits()[1]
+            buffered >= w.transport.get_write_buffer_limits()[1]
+            or (buffered + n > self.limits.redis_inflight_bytes // len(self.links))
+            or (
+                not direct
+                and (
+                    self.inflight >= self.limits.redis_inflight_requests
+                    or len(link.pending) >= link.capacity
+                    or self.used + n > self.limits.redis_inflight_bytes
+                )
+            )
         ):
             self._count("backpressure")
             return
@@ -369,6 +456,11 @@ class RedisSender:
             w.transport.abort()
             link.wake.set()
             return
+        if direct:
+            link.submitted += 1
+            self._count("submitted")
+            return
+        assert isinstance(value, Frame)
         link.pending.append((n, slot, value, stamp, bool(old)))
         self.used += n
         link.used += n
@@ -379,6 +471,20 @@ class RedisSender:
 
     async def drain(self) -> None:
         await self.idle.wait()
+        # 仅用于显式排空。常规提交不等待屏障，屏障不产生成功计数。
+        for link in self.links:
+            link.requested = link.submitted
+            if link.checked < link.requested:
+                link.wake.set()
+        for link in self.links:
+            target = link.requested
+            while link.checked < target:
+                if self.revoked or link.writer is None:
+                    # 撤权或断连后没有可继续排空的实时流，不能妨碍可靠停机。
+                    self._count("barrier_unavailable")
+                    break
+                link.barrier.clear()
+                await link.barrier.wait()
 
     async def _open(self, reader: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
         """首次激活取得目标所有权，断线后只能确认同一持有人。"""
@@ -417,13 +523,64 @@ class RedisSender:
         if len(self.sha) != 40:
             raise ConnectionError
 
+    async def _probe(self, link: Link, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+        """同一字节流上验证会话、脚本及每个设备键的写权限，不续期也不补发。"""
+        serial = link.submitted
+        w.write(
+            cmd(
+                "EVALSHA",
+                self.sha,
+                "2",
+                self.session,
+                self.owner,
+                self.token,
+                str(self.first),
+                str(self.last),
+                "",
+                *link.keys,
+            )
+        )
+        async with asyncio.timeout(self.timeout):
+            line = await r.readline()
+        if line.startswith(b"-NOSCRIPT"):
+            self._count("noscript")
+            raise ConnectionError
+        if line.startswith(
+            (
+                b"-STALE_",
+                b"-GRANT_",
+                b"-WRITE_REVOKED",
+                b"-NOPERM",
+                b"-ERR STALE_",
+                b"-ERR GRANT_",
+                b"-ERR WRITE_REVOKED",
+            )
+        ):
+            raise PermissionError
+        if line != b"+READY\r\n":
+            raise ConnectionError("Redis 写探测失败")
+        link.checked = serial
+        link.barrier.set()
+        self._count("probes")
+
     async def _receive(self, link: Link, r: asyncio.StreamReader) -> None:
+        loop = asyncio.get_running_loop()
+        due = loop.time() + 0.4
         while not self.revoked:
             if not link.pending:
                 link.wake.clear()
-                await link.wake.wait()
+                if link.checked >= link.requested and loop.time() < due:
+                    try:
+                        async with asyncio.timeout_at(due):
+                            await link.wake.wait()
+                    except TimeoutError:
+                        pass
                 if not link.pending:
-                    raise ConnectionError
+                    if link.writer is None or link.writer.is_closing():
+                        raise ConnectionError
+                    await self._probe(link, r, link.writer)
+                    due = loop.time() + 0.4
+                    continue
             n, slot, value, stamp, merged = link.pending[0]
             raw = None
             async with asyncio.timeout(self.timeout):
@@ -479,6 +636,7 @@ class RedisSender:
                 async with asyncio.timeout(self.timeout):
                     r, w = await asyncio.open_connection(self.host, self.port)
                     await self._open(r, w)
+                    await self._probe(link, r, w)
                 self.initialized.set()
                 link.writer = w
                 self.live += 1
@@ -496,6 +654,7 @@ class RedisSender:
                     link.writer = None
                     self.live -= 1
                 self.connected = False
+                link.barrier.set()
                 if w:
                     w.transport.abort()
                 if link.pending:

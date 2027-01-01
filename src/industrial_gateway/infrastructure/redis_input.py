@@ -7,7 +7,8 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from contracts import configuration_pb2 as pb
-from contracts.redis_frame import reference
+from contracts.ordered_values import instant
+from contracts.redis_frame import PointView, reference
 from contracts.scalar_codec import decode_scalar
 from core.configuration.redis_layout import ReadLayouts
 from core.domain.target_conversion import target_value
@@ -79,14 +80,23 @@ class GatewayInput:
         now = datetime.now(UTC)
         updated = 0
         invalid = False
+        previous = -1
+        expiry = now
         for i, name, op, unit in self.targets:
             row = rows[i]
             if row is None or row["quality"] != "good" or row["value"] is None:
                 continue
-            stamp = datetime.fromisoformat(row["sample_time"])
-            expiry = stamp.replace(microsecond=stamp.microsecond // 1000 * 1000) + timedelta(
-                milliseconds=500
-            )
+            if isinstance(row, PointView):
+                stamp = row.stamp
+                if previous != row.expiry_ms:
+                    expiry = instant(row.expiry_ms * 1000)
+                    previous = row.expiry_ms
+            else:
+                stamp = datetime.fromisoformat(row["sample_time"])
+                previous = -1
+                expiry = stamp.replace(microsecond=stamp.microsecond // 1000 * 1000) + timedelta(
+                    milliseconds=500
+                )
             try:
                 updated += self.store.accept_source(
                     name, target_value(row["value"], op, unit), stamp, expiry, now

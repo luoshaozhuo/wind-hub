@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable
 
 from commander.application.device_queue import QueueEntry
@@ -11,55 +11,54 @@ from commander.application.ports.write import SessionFactory, SettlementSession,
 
 class Permits:
     def __init__(self, capacity: int) -> None:
-        self._gate = asyncio.BoundedSemaphore(capacity)
+        if capacity < 0:
+            raise ValueError("许可容量不能为负数")
+        self._available = self._capacity = capacity
+        self._waiting: OrderedDict[asyncio.Event, None] = OrderedDict()
+        self._granted: set[asyncio.Event] = set()
         self.retained: dict[str, int] = defaultdict(int)
 
     def release(self) -> None:
-        self._gate.release()
+        """直接向队首交接一次，终止请求不接收许可。"""
+        while self._waiting:
+            event, _ = self._waiting.popitem(last=False)
+            if not event.is_set():
+                self._granted.add(event)
+                event.set()
+                return
+        if self._available >= self._capacity:
+            raise ValueError("重复归还执行许可")
+        self._available += 1
 
     async def acquire(self, entry: QueueEntry) -> bool:
         if entry.terminal_in_queue or entry.deadline <= time.monotonic():
             return False
-        # 无排队者且有空位时，Semaphore.acquire 直接返回，不另建竞争任务。
-        if not self._gate.locked():
-            await self._gate.acquire()
-            if entry.terminal_in_queue or entry.deadline <= time.monotonic():
-                self._gate.release()
-                return False
+        if self._available:
+            self._available -= 1
             return True
-        entry.wakeup = asyncio.Event()
-        acquire = asyncio.create_task(self._gate.acquire())
-        wakeup = asyncio.create_task(entry.wakeup.wait())
-        interrupted = False
+        event = asyncio.Event()
+        entry.wakeup = event
+        self._waiting[event] = None
+        taken = False
         try:
-            await asyncio.wait(
-                {acquire, wakeup},
-                timeout=max(entry.deadline - time.monotonic(), 0.0),
-                return_when=asyncio.FIRST_COMPLETED,
+            async with asyncio.timeout(max(0.0, entry.deadline - time.monotonic())):
+                await event.wait()
+            taken = (
+                event in self._granted
+                and not entry.terminal_in_queue
+                and entry.deadline > time.monotonic()
             )
-        except asyncio.CancelledError:
-            interrupted = True
-        finally:
-            wakeup.cancel()
-            await asyncio.gather(wakeup, return_exceptions=True)
-            if not acquire.done():
-                acquire.cancel()
-                await asyncio.gather(acquire, return_exceptions=True)
-        acquired = (
-            acquire.done()
-            and not acquire.cancelled()
-            and acquire.exception() is None
-            and acquire.result()
-        )
-        if interrupted:
-            if acquired:
-                self._gate.release()
-            raise asyncio.CancelledError
-        if not acquired or entry.terminal_in_queue or entry.deadline <= time.monotonic():
-            if acquired:
-                self._gate.release()
+            return taken
+        except TimeoutError:
             return False
-        return True
+        finally:
+            entry.wakeup = None
+            if event in self._waiting:
+                del self._waiting[event]
+            if event in self._granted:
+                self._granted.remove(event)
+                if not taken:
+                    self.release()
 
     def retain(self, device_id: str) -> None:
         """Transfer the current permit into retained ownership until isolation."""
@@ -67,7 +66,7 @@ class Permits:
 
     def release_retained(self, device_id: str) -> None:
         for _ in range(self.retained.pop(device_id, 0)):
-            self._gate.release()
+            self.release()
 
 
 class Sessions:

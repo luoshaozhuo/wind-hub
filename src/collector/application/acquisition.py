@@ -265,13 +265,9 @@ class DeviceWorker:
         if self.desired_state != "START" or self._closed:
             return
         stamp = datetime.now(UTC)
-        failed = tuple(
-            ProtocolSample(
-                point_id=point.point_id, value=None, timestamp=stamp, quality=Quality.BAD
-            )
-            for point in self.plan.point_table.points.values()
-            if point.access in (PointAccess.READ, PointAccess.READ_WRITE)
-        )
+        failed = SampleColumns(self.plan.point_ids)
+        for name in failed.ids:
+            failed.put(name, None, Quality.BAD, stamp, stamp)
         try:
             await self._publish_samples(failed, stamp)
         except Exception:
@@ -765,7 +761,8 @@ class DeviceWorker:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError("active read deadline expired")
-                values.append(await self._bounded(self.driver.read_one(point_id), remaining))
+                single = await self._bounded(self.driver.read_one(point_id), remaining)
+                values.append(single.diagnostic(point_id))
             samples = tuple(values)
         else:
             raise ValueError("device does not support active reading")

@@ -24,6 +24,7 @@ from core.application.protocol_contract import (
     ProtocolCapability,
     ProtocolSample,
 )
+from core.application.sample_columns import SampleColumns
 from core.domain.sample_value import Quality
 from core.infrastructure.diagnostic import protocol
 
@@ -73,16 +74,14 @@ class FakeDriver:
         self.calls.append("health")
         return ConnectionHealth(healthy=self._healthy, message=self._health_message)
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    async def read_one(self, point_id: str) -> SampleColumns:
         self.calls.append(f"read_one:{point_id}")
         if self._delay:
             await asyncio.sleep(self._delay)
-        return ProtocolSample(
-            point_id=point_id,
-            value=self._read_value,
-            quality=Quality.GOOD,
-            timestamp=datetime.now(UTC),
-        )
+        result = SampleColumns((point_id,))
+        now = datetime.now(UTC)
+        result.put(point_id, self._read_value, Quality.GOOD, now, now)
+        return result
 
     async def read_many(self, point_ids: list[str]):
         self.calls.append("read_many:" + ",".join(point_ids))
@@ -248,7 +247,7 @@ async def test_benchmark_read_failure_yields_warning_not_retried() -> None:
             super().__init__()
             self.n = 0
 
-        async def read_one(self, point_id: str) -> ProtocolSample:
+        async def read_one(self, point_id: str) -> SampleColumns:
             self.calls.append("read_one")
             self.n += 1
             if self.n == 2:

@@ -24,6 +24,15 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _isolate_layouts():
+    install(())
+    try:
+        yield
+    finally:
+        install(())
+
+
 @pytest.mark.parametrize(
     ("level", "expected"), [("protocol", 42.0), ("business", 0.1), ("raw", "4045000000000000")]
 )
@@ -35,7 +44,6 @@ async def test_device_direct_and_history(
 
     prefix = "test-" + uuid4().hex
     stream = "WH_" + uuid4().hex
-    install(())
     response = direct_config(original, prefix, level)
     target = response.collector.redis_targets[0]
     limits = Limits(max_inflight_messages=2)
@@ -88,6 +96,10 @@ async def test_device_direct_and_history(
             assert len(frames) == 7
             await asyncio.wait_for(sender.drain(), 0.45)
             assert publisher.pubacked == 0
+            if level == "protocol":
+                assert sender.counts["submitted"] == 7
+                assert sender.counts.get("confirmed", 0) == 0
+                assert not any(link.pending for link in sender.links)
             key = sender.slots[0].key
             raw = await redis.get_bytes(key)
             assert raw and 0 < await redis.pttl(key) <= 500
@@ -140,7 +152,6 @@ async def test_device_direct_and_history(
         finally:
             await js.delete_stream(stream)
             await client.close()
-            install(())
 
 
 async def test_pool_and_write_scope() -> None:
@@ -169,3 +180,42 @@ async def test_pool_and_write_scope() -> None:
     del response.policies[:]
     with pytest.raises(ValueError, match="授权"):
         RedisSender(response, target, Limits(), CollectorTelemetry())
+
+
+async def test_slow_link_never_occupies_other_device_windows() -> None:
+    """前十六台连续提交，阻塞一条连接时第十七台仍独立写出，不缓存旧帧。"""
+    from unittest.mock import Mock
+
+    from tests.support.direct_delivery import direct_config
+
+    response = direct_config(_config("127.0.0.1:6379", "nats://127.0.0.1:4222"), "pool", "protocol")
+    origin = response.collector.redis_sources[0]
+    for i in range(2, 18):
+        device = origin.devices.add()
+        device.CopyFrom(origin.devices[0])
+        device.device_id = f"device-{i}"
+    sender = RedisSender(
+        response,
+        response.collector.redis_targets[0],
+        Limits(redis_connection_ratio=0.5),
+        CollectorTelemetry(),
+    )
+    sender.sha = b"0" * 40
+    blocked = sender.bound[1]
+    assert sender.bound[16] is not blocked
+    for link in sender.links:
+        writer = Mock()
+        writer.is_closing.return_value = False
+        writer.transport.get_write_buffer_limits.return_value = (16384, 65536)
+        writer.transport.get_write_buffer_size.return_value = 65536 if link is blocked else 0
+        link.writer = writer
+    import time
+
+    for _ in range(10):
+        for slot, link in zip(sender.slots, sender.bound, strict=True):
+            sender._submit(link, slot, b"payload", time.time_ns() // 1000)
+    last = sender.slots[16].key.encode()
+    assert sum(last in call.args[0] for call in sender.bound[16].writer.write.call_args_list) == 10
+    assert sender.counts["backpressure"] == 10 * sender.bound.count(blocked)
+    assert all(not link.pending for link in sender.links)
+    assert blocked.writer.write.call_count == 0

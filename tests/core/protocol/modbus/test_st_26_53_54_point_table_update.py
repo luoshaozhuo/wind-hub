@@ -282,12 +282,13 @@ async def test_cached_read_plan_is_invalidated_when_only_access_changes() -> Non
     driver = _driver(_table("t1", {"p0": _point("p0", 0)}))
     driver._session = _OkSession()
     key = ("p0", "p0")
+    plan_key = ("p0",)
     await driver.read_many(key)
     assert [sample.point_id for sample in await driver.read_many(key)] == list(key)
-    assert key in driver._read_plan_cache
+    assert plan_key in driver._read_plan_cache
     changed = _table("t2", {"p0": _point("p0", 0, access=PointAccess.WRITE)})
     result = await driver.update_point_table(changed, timeout=5.0)
     assert result.applied
-    assert key not in driver._read_plan_cache
+    assert plan_key not in driver._read_plan_cache
     with pytest.raises(ConfigError, match="write-only"):
         await driver.read_many(key)

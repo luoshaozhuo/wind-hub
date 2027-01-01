@@ -9,6 +9,7 @@ import struct
 import time
 from collections import OrderedDict
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import pairwise
 
@@ -32,12 +33,12 @@ from core.application.protocol_contract import (
     Quality,
     WriteOutcome,
 )
-from core.application.sample_columns import SampleColumns
+from core.application.sample_columns import DiagnosticRows, SampleColumns
 from core.domain import ConnectionEndpoint, PointAccess, PointTable, ProtocolOptions
 from core.infrastructure.protocol.dispatch import observe_dispatch
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
-from .codec import _encode_coil, _encode_registers, decode
+from .codec import _encode_coil, _encode_registers
 from .config import parse_modbus_config
 from .mapping import ModbusPoint, group_consecutive_reads, parse_modbus_point
 from .session import _BitRead, _ModbusIllegalDataAddressError, _ModbusSession
@@ -45,8 +46,46 @@ from .session import _BitRead, _ModbusIllegalDataAddressError, _ModbusSession
 _READ_ONLY = frozenset({"discrete_input", "input"})
 
 
+@dataclass(frozen=True, slots=True)
+class _FloatBlock:
+    """已验证连续地址、字序和目标列序，可整块解码。"""
+
+    span: slice
+    words: struct.Struct
+    values: struct.Struct
+    offsets: tuple[int, ...]
+    sizes: tuple[int, ...]
+    qualities: tuple[str, ...]
+
+
+def _compile_block(group: Sequence[ModbusPoint], positions: dict[str, int]) -> _FloatBlock | None:
+    base = group[0].address
+    start = positions[group[0].point_id]
+    if not all(
+        p.data_type == "float32"
+        and p.count == 2
+        and p.word_order == "big_endian"
+        and p.address == base + 2 * j
+        and positions[p.point_id] == start + j
+        for j, p in enumerate(group)
+    ):
+        return None
+    n = len(group)
+    return _FloatBlock(
+        slice(start, start + n),
+        struct.Struct(f">{2*n}H"),
+        struct.Struct(f">{n}f"),
+        tuple(range(0, 4 * n, 4)),
+        (4,) * n,
+        ("good",) * n,
+    )
+
+
 class ModbusDriver:
     """一个 endpoint 对应一个当前 Session；不持有第三方请求锁。"""
+
+    _block_owner: tuple[tuple[ModbusPoint, ...], ...] | None = None
+    _blocks: tuple[_FloatBlock | None, ...] = ()
 
     def __init__(
         self,
@@ -311,7 +350,7 @@ class ModbusDriver:
             )
         return ConnectionHealth(
             healthy=True,
-            message=f"Modbus probe quality={sample.quality.value}",
+            message=f"Modbus probe quality={sample.qualities[0]}",
         )
 
     async def _read_group(
@@ -345,7 +384,7 @@ class ModbusDriver:
             return results
         return [(group, raw, datetime.now(UTC))]
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    async def read_one(self, point_id: str) -> SampleColumns:
         async with self._mapping_barrier.read():
             point = self._point(point_id)
             if point_id not in self._readable:
@@ -354,22 +393,23 @@ class ModbusDriver:
             raw = await session.read(
                 point.register_type, point.address, point.count, point.slave_id
             )
-            return _sample(point, raw)
+            columns = SampleColumns((point_id,))
+            _fill_group(columns, (point,), raw, datetime.now(UTC))
+            return columns
 
-    async def read_many(self, point_ids: Sequence[str]) -> tuple[ProtocolSample, ...]:
-        return await self._read_batch(point_ids, None)
+    async def read_many(self, point_ids: Sequence[str]) -> Sequence[ProtocolSample]:
+        if not point_ids:
+            return ()
+        requested = tuple(point_ids)
+        columns = SampleColumns(tuple(dict.fromkeys(requested)))
+        await self.read_columns(columns)
+        return DiagnosticRows(columns, requested)
 
     async def read_columns(self, columns: SampleColumns) -> None:
-        """同步采集与主动读取共用读权限和底层事务。"""
+        """批量结果填入本次读取独占的工作区。"""
         columns.reset()
-        await self._read_batch(columns.ids, columns)
-
-    async def _read_batch(
-        self, point_ids: Sequence[str], columns: SampleColumns | None
-    ) -> tuple[ProtocolSample, ...]:
+        point_ids = columns.ids
         async with self._mapping_barrier.read():
-            if not point_ids:
-                return ()
             key = tuple(point_ids)
             groups = self._read_plan_cache.get(key)
             if groups is None:
@@ -393,24 +433,25 @@ class ModbusDriver:
             else:
                 self._read_plan_cache.move_to_end(key)
             # 映射或读权限变更时，update_point_table 已在写屏障内清除相关计划。
-            samples: dict[str, ProtocolSample] = {}
+            if self._block_owner is not groups:
+                self._blocks = tuple(_compile_block(group, columns.positions) for group in groups)
+                self._block_owner = groups
+            blocks = self._blocks
             safe_groups: list[tuple[ModbusPoint, ...]] = []
             try:
-                for group in groups:
+                for group, block in zip(groups, blocks, strict=True):
                     started = time.monotonic_ns()
                     responses = await self._read_group(session, group)
                     received = time.monotonic_ns()
                     for subgroup, raw, received_at in responses:
                         safe_groups.append(tuple(subgroup))
-                        if columns is not None:
-                            _fill_group(columns, subgroup, raw, received_at)
-                            continue
-                        start = subgroup[0].address
-                        for point in subgroup:
-                            offset = point.address - start
-                            samples[point.point_id] = _sample(
-                                point, raw, received_at, offset=offset
-                            )
+                        _fill_group(
+                            columns,
+                            subgroup,
+                            raw,
+                            received_at,
+                            block if subgroup is group else None,
+                        )
                     logging.getLogger(__name__).debug(
                         "Modbus read slave=%d first=%d points=%d groups=%d io_ns=%d decode_ns=%d",
                         group[0].slave_id,
@@ -442,7 +483,6 @@ class ModbusDriver:
             # response; do not trigger the same invalid merged read every cycle.
             if len(safe_groups) > len(groups) and key in self._read_plan_cache:
                 self._read_plan_cache[key] = tuple(safe_groups)
-            return () if columns is not None else tuple(samples[name] for name in key)
 
     async def write_one(self, write: ProtocolWrite) -> ProtocolWriteResult:
         async with self._mapping_barrier.read():
@@ -501,7 +541,7 @@ class ModbusDriver:
     ) -> ListenHandle:
         raise ProtocolCapabilityError("Modbus TCP has no unsolicited listen")
 
-    async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
+    async def interrogate(self, request: InterrogationRequest) -> Sequence[ProtocolSample]:
         raise ProtocolCapabilityError("Modbus TCP has no interrogation")
 
 
@@ -521,7 +561,11 @@ _FORMATS = {
 
 
 def _fill_group(
-    columns: SampleColumns, group: Sequence[ModbusPoint], raw: Sequence[object], stamp: datetime
+    columns: SampleColumns,
+    group: Sequence[ModbusPoint],
+    raw: Sequence[object],
+    stamp: datetime,
+    block: _FloatBlock | None = None,
 ) -> None:
     """按响应块保留线序原文，低字在前时只交换字序，不交换字内字节。"""
     base = group[0].address
@@ -545,37 +589,27 @@ def _fill_group(
     if not all(type(word) is int and 0 <= word <= 65535 for word in raw):
         # 非法寄存器只污染所在点，仍保留其他点的线序字节。
         for point in group:
-            sample = _sample(point, raw, stamp, offset=point.address - base)
-            columns.put(
-                point.point_id,
-                sample.value,
-                sample.quality,
-                stamp,
-                stamp,
-                sample.raw_payload,
-                0,
-                len(sample.raw_payload or b""),
-            )
+            offset = point.address - base
+            words = raw[offset : offset + point.count]
+            if len(words) != point.count or not all(
+                type(w) is int and 0 <= w <= 65535 for w in words
+            ):
+                columns.put(point.point_id, None, Quality.BAD, stamp, stamp)
+            else:
+                _fill_group(columns, (point,), words, stamp)
         return
-    data = struct.pack(f">{len(raw)}H", *raw)
-    if len(raw) == 2 * len(group) and all(
-        p.data_type == "float32"
-        and p.count == 2
-        and p.word_order == "big_endian"
-        and p.address == base + 2 * j
-        for j, p in enumerate(group)
-    ):
-        values = struct.unpack(f">{len(group)}f", data)
-        for j, p in enumerate(group):
-            i = columns.positions[p.point_id]
-            columns.values[i] = values[j]
-            columns.qualities[i] = "good"
-            columns.source[i] = columns.received[i] = stamp
-            columns.raw[i] = data
-            columns.starts[i] = j * 4
-            columns.sizes[i] = 4
+    if block is not None and len(raw) == 2 * len(group):
+        data = block.words.pack(*raw)
+        span = block.span
+        columns.values[span] = block.values.unpack(data)
+        columns.qualities[span] = block.qualities
+        columns.source[span] = columns.received[span] = [stamp] * len(group)
+        columns.raw[span] = [data] * len(group)
+        columns.starts[span] = block.offsets
+        columns.sizes[span] = block.sizes
         columns.count += len(group)
         return
+    data = struct.pack(f">{len(raw)}H", *raw)
     reversed_words = None
     for point in group:
         start = (point.address - base) * 2
@@ -604,45 +638,6 @@ def _fill_group(
                 start,
                 size,
             )
-
-
-def _sample(
-    point: ModbusPoint,
-    raw: Sequence[object],
-    received_at: datetime | None = None,
-    *,
-    offset: int = 0,
-) -> ProtocolSample:
-    """统一将单个测点原始数据解码为带质量和本地时标的协议样本。"""
-    now = received_at or datetime.now(UTC)
-    # FC03/04 register words are the actual received data field in wire order.
-    # 位点取当前响应中实际承载该点的八位组，保留相邻位和填充位。
-    payload = raw.payload[offset // 8 : offset // 8 + 1] if isinstance(raw, _BitRead) else None
-    raw = raw[offset : offset + point.count]
-    if (
-        point.register_type in ("holding", "input")
-        and len(raw) == point.count
-        and all(
-            isinstance(word, int) and not isinstance(word, bool) and 0 <= word <= 65535
-            for word in raw
-        )
-    ):
-        words = [word for word in raw if isinstance(word, int)]
-        payload = struct.pack(f">{len(words)}H", *words)
-    try:
-        value = decode(point, raw)
-        quality = Quality.GOOD
-    except (IndexError, TypeError, ValueError, struct.error):
-        value = None
-        quality = Quality.BAD
-    return ProtocolSample(
-        point_id=point.point_id,
-        value=value,
-        quality=quality,
-        timestamp=now,
-        receive_time=now,
-        raw_payload=payload,
-    )
 
 
 def _result(

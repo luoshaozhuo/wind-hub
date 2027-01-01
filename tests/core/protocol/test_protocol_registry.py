@@ -18,6 +18,7 @@ from core.application import (
     ProtocolWriteResult,
     SubscriptionHandle,
 )
+from core.application.sample_columns import SampleColumns
 from core.domain import (
     BusinessPoint,
     BusinessPointId,
@@ -63,7 +64,7 @@ class _Protocol:
     async def health(self) -> ConnectionHealth:
         return ConnectionHealth(healthy=True)
 
-    async def read_one(self, point_id: str) -> ProtocolSample:
+    async def read_one(self, point_id: str) -> SampleColumns:
         del point_id
         raise ProtocolCapabilityError("not supported")
 

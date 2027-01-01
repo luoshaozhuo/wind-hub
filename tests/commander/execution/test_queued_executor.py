@@ -653,7 +653,18 @@ async def test_uncontended_permit_and_cancelled_waiter() -> None:
     assert not await task
     permits.release()
     assert await permits.acquire(entry())
+    # 许可已唤醒队首而协程尚未恢复，此时取消必须交还给下一位。
+    head = asyncio.create_task(permits.acquire(entry()))
+    next_waiter = asyncio.create_task(permits.acquire(entry()))
+    await asyncio.sleep(0)
     permits.release()
+    head.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await head
+    assert await asyncio.wait_for(next_waiter, 1)
+    permits.release()
+    with pytest.raises(ValueError, match="重复归还"):
+        permits.release()
 
 
 async def test_continuous_batch_reuses_worker_during_sqlite_stall(control, repository, monkeypatch):
