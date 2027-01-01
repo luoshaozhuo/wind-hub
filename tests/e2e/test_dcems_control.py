@@ -375,7 +375,7 @@ def _settled(
         ) from failure
 
 
-def _power_feedback(dcems: dict[str, Any]) -> list[dict[str, Any]]:
+def _power_feedback(dcems: dict[str, Any], *, since: datetime) -> list[dict[str, Any]]:
     """以 SQL 结果单位为准。已在 SQL 转成 W 的回采值不得二次放大。"""
     unit = dcems.get("feedback_sql_unit", "W")
     if unit not in ("W", "kW"):
@@ -385,7 +385,8 @@ def _power_feedback(dcems: dict[str, Any]) -> list[dict[str, Any]]:
             **dcems,
             "sql": _sql(dcems["feedback_sql"]),
             "measurement_point_id": dcems.get("feedback_point") or dcems["measurement_point_id"],
-        }
+        },
+        since=since,
     )
     return [{**item, "value": item["value"] * (1000 if unit == "kW" else 1)} for item in rows]
 
@@ -413,7 +414,7 @@ def _verified_feedback(
         if hits:
             assert len(hits) == 1 and hits[0]["value"] == command_kw * 1000
             readings = _truth(source, generation, issued, with_sequence=True)
-            feedback = _power_feedback(dcems)
+            feedback = _power_feedback(dcems, since=issued)
             if any(
                 sample["sequence"] >= step
                 and row["time"] >= max(issued, hits[0]["time"])

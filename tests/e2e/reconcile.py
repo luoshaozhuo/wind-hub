@@ -166,6 +166,43 @@ def poll_acceptance(
 SLOT_PERIOD = timedelta(milliseconds=100)
 
 
+def acquisition_window(
+    anchor: datetime, start: datetime, end: datetime, max_time_error_seconds: float
+) -> tuple[set[datetime], float]:
+    """固定相位、窗口与容差，采集取证和历史核对共用。"""
+    period = SLOT_PERIOD
+    first = anchor + ((start - anchor) // period) * period
+    if first < start:
+        first += period
+    expected = set()
+    while first < end:
+        expected.add(first)
+        first += period
+    if not expected:
+        raise ValueError("empty acquisition window")
+    if not 0 <= max_time_error_seconds <= 1:
+        raise ValueError("invalid storage tolerance")
+    tolerance = min(max_time_error_seconds, 0.020)
+    return expected, tolerance
+
+
+def align_acquired(
+    acquired: Sequence[dict[str, Any]], anchor: datetime, expected: set[datetime], tolerance: float
+) -> dict[datetime, dict[str, Any]]:
+    """只允许同一窗口内的合格帧逐槽出现一次。"""
+    period = SLOT_PERIOD
+    captured: dict[datetime, dict[str, Any]] = {}
+    for sample in acquired:
+        stamp = sample["time"]
+        slot = anchor + ((stamp - anchor + period / 2) // period) * period
+        if slot not in expected:
+            continue
+        assert abs((stamp - slot).total_seconds()) <= tolerance, "采集时标越界"
+        assert slot not in captured and sample["quality"] == "GOOD", "重复采集或坏质量"
+        captured[slot] = sample
+    return captured
+
+
 def reconcile_fault_slots(
     source: Sequence[dict[str, Any]],
     persisted: Sequence[dict[str, Any]],
@@ -181,18 +218,7 @@ def reconcile_fault_slots(
     period = SLOT_PERIOD
     if not anchor < start < end or not source:
         raise ValueError("invalid fault window or empty recording")
-    first = anchor + ((start - anchor) // period) * period
-    if first < start:
-        first += period
-    expected = set()
-    while first < end:
-        expected.add(first)
-        first += period
-    if not expected:
-        raise ValueError("empty acquisition window")
-    if not 0 <= max_time_error_seconds <= 1:
-        raise ValueError("invalid storage tolerance")
-    tolerance = min(max_time_error_seconds, 0.020)
+    expected, tolerance = acquisition_window(anchor, start, end, max_time_error_seconds)
     # 先按固定相位归槽。相邻周期即使漂入墙钟窗口也不能冒充正式槽。
     aligned = []
     off_grid = []
@@ -208,16 +234,9 @@ def reconcile_fault_slots(
     unique = [row for slot, row in aligned if counts[slot] == 1 and row["quality"] == "GOOD"]
     # 有独立采集帧时，容差只用于计划归槽。模型相位不参与实际行键核对。
     if acquired is not None:
-        captured: dict[datetime, dict[str, Any]] = {}
-        for sample in acquired:
-            stamp = sample["time"]
-            slot = anchor + ((stamp - anchor + period / 2) // period) * period
-            if slot not in expected:
-                continue
-            assert abs((stamp - slot).total_seconds()) <= tolerance, "采集时标越界"
-            assert slot not in captured and sample["quality"] == "GOOD", "重复采集或坏质量"
-            captured[slot] = sample
-        assert captured.keys() == expected, "采集槽缺失"
+        captured = align_acquired(acquired, anchor, expected, tolerance)
+        missing = expected - captured.keys()
+        assert not missing, f"采集槽缺失 {len(missing)}，首缺 {min(missing).isoformat()}"
         reference = list(captured.values())
     else:
         reference = list(source)

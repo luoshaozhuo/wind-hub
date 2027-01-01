@@ -19,7 +19,12 @@ from contracts import acquisition_frame as frame
 from contracts import storage_service_pb2 as storage
 from contracts.ordered_values import micros
 from tests.e2e.capacity_coverage import watermark
-from tests.e2e.reconcile import SLOT_PERIOD, reconcile_fault_slots
+from tests.e2e.reconcile import (
+    SLOT_PERIOD,
+    acquisition_window,
+    align_acquired,
+    reconcile_fault_slots,
+)
 from tests.e2e.test_storage_operations import physical_history
 from tests.e2e.test_three_exit import _modbus_float, _storage, _tdengine, _truth
 from tests.support.functional_capture import read_layouts
@@ -102,7 +107,7 @@ async def _capture(
     point: str,
     left: datetime,
     right: datetime,
-) -> list[dict[str, Any]]:
+) -> tuple[int, list[dict[str, Any]]]:
     """独立读取固定水位后的可靠流。以实际返回的 Modbus 寄存器复核协议值。"""
     client = await nats.connect(os.environ[config["url_env"]], allow_reconnect=False)
     rows: list[dict[str, Any]] = []
@@ -110,7 +115,7 @@ async def _capture(
         js = client.jetstream()
         stream = config["stream"]
         state = (await js.stream_info(stream)).state
-        assert state.first_seq <= after + 1 and state.last_seq > after, "源流缺页或重置"
+        assert state.first_seq <= after + 1 and state.last_seq >= after, "源流缺页或重置"
         for start in range(after + 1, state.last_seq + 1, 32):
             ids = range(start, min(start + 32, state.last_seq + 1))
             messages = await asyncio.gather(*(js.get_msg(stream, seq=i) for i in ids))
@@ -150,7 +155,51 @@ async def _capture(
                 )
     finally:
         await client.close()
-    return rows
+    return state.last_seq, rows
+
+
+async def _collect_window(
+    route: dict[str, Any],
+    layout: frame.Layout,
+    after: int,
+    point: str,
+    anchor: datetime,
+    start: datetime,
+    end: datetime,
+    tolerance: float,
+    deadline: float,
+    evidence: Path,
+) -> list[dict[str, Any]]:
+    """只补读新增序号，迟到不能替换已收样本，永久缺失保留明细。"""
+    expected, limit = acquisition_window(anchor, start, end, tolerance)
+    rows: list[dict[str, Any]] = []
+    cursor = after
+    while True:
+        cursor, delta = await _capture(
+            route, layout, cursor, point, start - 2 * SLOT_PERIOD, end + 2 * SLOT_PERIOD
+        )
+        rows.extend(delta)
+        if delta or cursor == after:
+            evidence.write_text(json.dumps(rows, default=str), encoding="utf-8")
+        observed = align_acquired(rows, anchor, expected, limit)
+        missing = expected - observed.keys()
+        if not missing:
+            return rows
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            evidence.with_suffix(".missing.json").write_text(
+                json.dumps(
+                    {
+                        "initial_seq": after,
+                        "last_seq": cursor,
+                        "subject": route["subject"],
+                        "missing_slots": [t.isoformat() for t in sorted(missing)],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            raise AssertionError(f"采集槽缺失 {len(missing)}，首缺 {min(missing).isoformat()}")
+        await asyncio.sleep(min(1.0, remaining))
 
 
 def _observe_levels(
@@ -198,9 +247,19 @@ def _observe_levels(
         )
     timeout = time.monotonic() + 90
     time.sleep(max(0, (right - datetime.now(UTC)).total_seconds()))
-    captured = asyncio.run(_capture(route, layout, after, source["point_id"], left, right))
-    (evidence_dir / f"acquired-{levels[0].lower()}.json").write_text(
-        json.dumps(captured, default=str), encoding="utf-8"
+    captured = asyncio.run(
+        _collect_window(
+            route,
+            layout,
+            after,
+            source["point_id"],
+            anchor,
+            start,
+            end,
+            float(live_e2e["tolerance"]["storage_seconds"]),
+            timeout,
+            evidence_dir / f"acquired-{levels[0].lower()}.json",
+        )
     )
     attempt = 0
     results: dict[str, Any] = {}

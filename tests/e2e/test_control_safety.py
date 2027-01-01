@@ -183,7 +183,7 @@ def _concurrent_requests(
 def _actual_feedback(
     dcems: dict[str, Any], spec: dict[str, Any], since: datetime
 ) -> list[dict[str, Any]]:
-    rows = _dcems(
+    return _dcems(
         {
             **dcems,
             "sql": _sql(spec["sql"]),
@@ -191,9 +191,9 @@ def _actual_feedback(
             "measurement_point_id": spec["dcems_point_id"],
             "source_device_id": spec["source_device_id"],
             "source_point_id": spec["source_point_id"],
-        }
+        },
+        since=since,
     )
-    return [row for row in rows if row["time"] >= since]
 
 
 def _physical_writes(

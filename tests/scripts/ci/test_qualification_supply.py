@@ -35,6 +35,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
         "energy_manager_loop",
         "storage_quality",
         "capacity",
+        "soak",
+        "business_fault",
+        "full_chain_fault",
+        "scenario_matrix",
         "control",
         "three_exit",
     ],
@@ -92,7 +96,13 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
         assert len({v["tdengine_sql"] for v in data["storage_levels"].values()}) == 3
         for name, entry in data["storage_levels"].items():
             assert (" AS DOUBLE)" in entry["tdengine_sql"]) == (name != "RAW")
-    if profile in {"control", "three_exit"}:
+    if profile in {
+        "control",
+        "three_exit",
+        "business_fault",
+        "full_chain_fault",
+        "scenario_matrix",
+    }:
         with closing(sqlite3.connect(source)) as db:
             controls = {
                 gateway: json.loads(raw)
@@ -104,7 +114,7 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
         assert controls["gateway-g1"]["target"]["kind"] == "commander"
         assert controls["gateway-g1"].get("simulation") is None
         assert controls["gateway-g2"]["simulation"]["scenario_id"]
-    if profile == "capacity":
+    if profile in {"capacity", "soak"}:
         assert data["generator"]["device_id"] == "WTG_CAP001"
         with closing(sqlite3.connect(source)) as db:
             assert db.execute(
@@ -112,13 +122,13 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
             ).fetchone() == (30,)
     if profile == "energy_manager_loop":
         with closing(sqlite3.connect(source)) as db:
-            routes = set(
+            delivery_routes = set(
                 db.execute(
                     "SELECT sink_id,delivery_mode FROM task_delivery WHERE enabled=1 AND retired=0"
                 )
             )
-            assert ("ems_redis", "realtime") in routes
-            assert ("history_kafka", "reliable") in routes
+            assert ("ems_redis", "realtime") in delivery_routes
+            assert ("history_kafka", "reliable") in delivery_routes
             assert not db.execute(
                 "SELECT 1 FROM task_delivery WHERE enabled=1 AND retired=0 "
                 "AND sink_id IN (SELECT sink_id FROM inst_sink_ext_gateway)"
@@ -194,7 +204,9 @@ def test_feedback_verifies_setpoint_and_observed_power_independently(
         ]
 
     monkeypatch.setattr(control, "_truth", truth)
-    monkeypatch.setattr(control, "_power_feedback", lambda _: [{"value": 412000, "time": now}])
+    monkeypatch.setattr(
+        control, "_power_feedback", lambda _, *, since: [{"value": 412000, "time": now}]
+    )
     source = {"device_id": "WTG_SIM01", "point_id": "power"}
     dcems = {"source_device_id": "WTG_SIM01", "source_point_id": "power"}
     assert control._verified_feedback(dcems, source, "g", ("WTG_SIM01", "set"), 8, now, 450, 1)
@@ -255,3 +267,68 @@ def test_isolated_network_rebind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
             values = {r[0] for r in db.execute(f"SELECT {col} FROM {table}")}
             assert field + ".10" in values and "192.168.56.10" in values
             assert not values.intersection({"192.168.40.10", "192.168.50.10"})
+
+
+@pytest.mark.asyncio
+async def test_storage_periods_match_enabled_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同设备组多型号不能互相遮蔽，重复的同型号任务仍不推断周期。"""
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
+    from storage_service.infrastructure.adapters.outbound import trace_periods
+
+    reader = ConfigurationReader(world_for(tmp_path, "common") / "configuration.sqlite3")
+
+    def fetch(role: cfg.ServiceType.ValueType, service: str) -> CurrentRuntimeConfig:
+        dto = reader.get_runtime_config(role, service)
+        return CurrentRuntimeConfig(config_hash=dto.config_hash, config=dto)
+
+    origin = RuntimeBootstrap("storage-main", "127.0.0.1:50051")
+    source = fetch(cfg.SERVICE_STORAGE, "storage-main")
+    collector = fetch(cfg.SERVICE_COLLECTOR, "collector")
+
+    async def lookup(
+        endpoint: RuntimeBootstrap, role: cfg.ServiceType.ValueType
+    ) -> CurrentRuntimeConfig:
+        if role == cfg.SERVICE_COLLECTOR:
+            assert endpoint.service_id == "collector"
+            return collector
+        return fetch(role, endpoint.service_id)
+
+    monkeypatch.setattr(trace_periods, "get_runtime_config", lookup)
+    with pytest.raises(ValueError, match="farm not provisioned"):
+        await trace_periods.resolve_periods(origin, source, "energy-manager-main", "")
+    assert not await trace_periods.resolve_periods(origin, source, "", "")
+    values = await trace_periods.resolve_periods(
+        origin, source, "energy-manager-main", "simulation"
+    )
+    key = ("simulation", "simulation", "p_meas", source.config_hash)
+    assert values[key] == 100_000_000
+    tasks = collector.config.collector.tasks
+    tasks.append(next(t for t in tasks if t.model_id == "grid_sim_physical"))
+    more = await trace_periods.resolve_periods(origin, source, "energy-manager-main", "simulation")
+    assert key not in more and more
+
+
+def test_preflight_rejects_missing_farm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import qualification_stack as stack
+
+    settings = {"WIND_HUB_CONTROL_EM_ID": "manager"}
+    spec = {"services": {"storage": {"environment": settings}}}
+    monkeypatch.setattr(stack, "docker", lambda *a, **kw: json.dumps(spec))
+    with pytest.raises(ValueError, match="WIND_HUB_CONTROL_FARM_ID"):
+        stack.model({"AR45_RUN": "unit"}, tmp_path, {"storage"})
+    settings["WIND_HUB_CONTROL_EM_ID"] = ""
+    assert stack.model({"AR45_RUN": "unit"}, tmp_path, {"storage"})
+
+
+def test_channel_timeout_identifies_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import qualification_stack as stack
+
+    monkeypatch.setattr(stack, "docker", lambda *_: "exited exit=1 oom=false")
+    with pytest.raises(TimeoutError, match=r"role=storage .*state=exited exit=1 oom=false"):
+        stack.wait_channel("storage", {"container": "lab", "endpoint": "127.0.0.1:0"}, timeout=0.05)

@@ -245,7 +245,10 @@ def test_capacity_scenario_against_independent_persisted_points(
             outlets = {"redis": _redis, "tdengine": _tdengine, "dcems": _dcems}
             report: dict[str, Any] = {}
             with ThreadPoolExecutor(max_workers=3) as pool:
-                futures = {k: pool.submit(reader, config[k]) for k, reader in outlets.items()}
+                futures = {
+                    k: pool.submit(reader, config[k], since=window_start)
+                    for k, reader in outlets.items()
+                }
                 for key, future in futures.items():
                     try:
                         rows = future.result()
@@ -317,6 +320,7 @@ def test_capacity_scenario_against_independent_persisted_points(
         },
         "note": "RPC observation latency, not control or source-to-sink latency",
         "resource_observations": resources,
+        "resource_limits_supplied": bool(scenario["resource_bounds"]),
         "progress": progress,
     }
     (evidence_dir / f"capacity-{device_count}.json").write_text(
@@ -335,6 +339,18 @@ def test_capacity_scenario_against_independent_persisted_points(
         # 300-device workload is boundary characterization, not an invented
         # production-capacity PASS requirement.
         assert delta_points > 0 and not after.replay_in_progress
+    # 单独报告覆盖和排空，资源参数缺失不得覆盖已经完成的业务测量。
+    measurements["coverage_and_drain"] = "PASS" if device_count <= 100 else "EXPLORATORY"
+    measurements["resource_qualification"] = (
+        "EXPLORATORY"
+        if device_count > 100
+        else "PASS"
+        if scenario["resource_bounds"]
+        else "BLOCKED"
+    )
+    (evidence_dir / f"capacity-{device_count}.json").write_text(
+        json.dumps(measurements, indent=2), encoding="utf-8"
+    )
     if device_count <= 100 and not scenario["resource_bounds"]:
         pytest.fail(
             "BLOCKED: capacity measured, resource limits pending qualification", pytrace=False

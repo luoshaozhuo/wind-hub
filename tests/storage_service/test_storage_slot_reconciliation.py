@@ -105,3 +105,54 @@ def test_adjacent_model_steps_cannot_bypass_twenty_milliseconds():
     )
     assert result["matched"] == 0 and result["missing"] == 1
     assert [v[1] for v in result["adjacent_source_steps"][0]["steps"]] == [27, -23]
+
+
+@pytest.mark.parametrize("kind", ["late", "gap", "duplicate", "offgrid", "bad"])
+def test_fixed_window_incremental_capture(kind, monkeypatch, tmp_path):
+    import asyncio
+    import json
+    import time
+    from unittest.mock import AsyncMock
+
+    from contracts.acquisition_frame import Layout
+    from tests.e2e import test_storage_levels as levels
+
+    first = [sample(START + i * PERIOD, i) for i in range(99)]
+    tail = sample(START + 99 * PERIOD, 99)
+    if kind == "duplicate":
+        first.append(first[0])
+    if kind == "offgrid":
+        first[0]["time"] += timedelta(microseconds=20001)
+    if kind == "bad":
+        first[0]["quality"] = "BAD"
+    batches = AsyncMock(side_effect=[(139, first), (140, [tail])])
+    monkeypatch.setattr(levels, "_capture", batches)
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    duration = 0 if kind == "gap" else 2
+    data = levels._collect_window(
+        {"subject": "test"},
+        Layout("wtg", "config", "table", ("power",), "farm", "collector"),
+        40,
+        "power",
+        START - PERIOD,
+        START,
+        START + 100 * PERIOD,
+        0.02,
+        time.monotonic() + duration,
+        tmp_path / "acquired.json",
+    )
+    if kind == "late":
+        assert len(asyncio.run(data)) == 100
+        assert [a.args[2] for a in batches.await_args_list] == [40, 139]
+    else:
+        message = {
+            "gap": "采集槽缺失",
+            "offgrid": "采集时标越界",
+            "duplicate": "重复采集",
+            "bad": "坏质量",
+        }[kind]
+        with pytest.raises(AssertionError, match=message):
+            asyncio.run(data)
+        if kind == "gap":
+            detail = json.loads((tmp_path / "acquired.missing.json").read_bytes())
+            assert detail["missing_slots"] == [tail["time"].isoformat()]

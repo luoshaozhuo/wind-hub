@@ -19,6 +19,7 @@ from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
+from contracts.ordered_values import micros
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.resources import docker_resources
 from tests.e2e.test_capacity import (
@@ -26,11 +27,8 @@ from tests.e2e.test_capacity import (
     _stats,
     _verify_actual_fleet,
 )
-from tests.e2e.test_full_chain_fault import (
-    _one_source_at_every_exit,
-    _outlets,
-)
-from tests.e2e.test_three_exit import _RedisWindow, _truth
+from tests.e2e.test_full_chain_fault import _one_source_at_every_exit
+from tests.e2e.test_three_exit import _dcems, _matching, _RedisWindow, _storage, _tdengine, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -52,6 +50,49 @@ def _metrics(service: dict[str, Any]) -> dict[str, float]:
     return {metric.name: metric.value for metric in response.metrics}
 
 
+def _history_progress(
+    manifest: dict[str, Any],
+    pending: list[tuple[dict[str, Any], dict[str, Any]]],
+    beginning: datetime,
+) -> None:
+    """对固定的实时源逐出口核实。已经命中的证据不随滚动查询淘汰。"""
+    if not pending:
+        return
+    tolerance = manifest["tolerance"]
+    seconds = float(tolerance["seconds"])
+    margin = timedelta(seconds=seconds)
+    left = max(beginning, min(source["time"] for source, _ in pending) - margin)
+    right = max(source["time"] for source, _ in pending) + margin + timedelta(microseconds=1)
+    td = manifest["tdengine"]
+    # 自动供给的滚动 2048 行可能淘汰尚在等待的旧锚点。
+    sql = td["sql"]
+    suffix = " ORDER BY ts DESC LIMIT 2048"
+    if sql.endswith(suffix) and " WHERE " in sql:
+        td = {
+            **td,
+            "sql": sql.removesuffix(suffix)
+            + f" AND ts >= {micros(left)} AND ts < {micros(right)} ORDER BY ts",
+        }
+    rows = {
+        "tdengine": _tdengine(td, since=left),
+        "storage_rpc": _storage(manifest["storage"], left, right),
+    }
+    unresolved = []
+    for source, record in pending:
+        for name, samples in rows.items():
+            if name in record["history"]:
+                continue
+            for row in samples:
+                if _matching(
+                    [source], [row], seconds=seconds, relative=float(tolerance["value_relative"])
+                ):
+                    record["history"][name] = row["time"].isoformat()
+                    break
+        if len(record["history"]) != 2:
+            unresolved.append((source, record))
+    pending[:] = unresolved
+
+
 def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
     live_e2e: dict[str, Any], evidence_dir: Path
 ) -> None:
@@ -64,6 +105,7 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
     interval = int(settings["observe_interval_s"])
     assert duration >= 600 and 5 <= interval <= 60
     assert duration >= 4 * interval
+    assert 0 < settings["drain_timeout_s"] <= 120
     source = manifest["generator"]
     monitored = settings["monitored_services"]
     assert isinstance(monitored, list) and {
@@ -72,6 +114,9 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
         "storage",
         "gateway_g2",
     } <= set(monitored)
+
+    if settings["resource_bounds"]:
+        assert set(settings["resource_bounds"]) == set(monitored)
 
     containers: dict[str, tuple[str, str, dict[str, Any]]] = {}
     for name in monitored:
@@ -94,6 +139,7 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
     assert not before.replay_in_progress
     metadata = (("authorization", f"Bearer {require_token(source['token_env'])}"),)
     measurements: list[dict[str, Any]] = []
+    pending: list[tuple[dict[str, Any], dict[str, Any]]] = []
     beginning = datetime.now(UTC)
     with grpc.insecure_channel(source["endpoint"]) as channel:
         generator = dg_rpc.DataGeneratorServiceStub(channel)
@@ -103,41 +149,39 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
             timeout=20,
         )
         assert started.accepted and started.generation_id
-        actual_devices = _verify_actual_fleet(
-            generator,
-            settings["scenario_id"],
-            30,
-            500,
-            metadata,
-            started.generation_id,
-        )
-        start = time.monotonic()
         try:
+            actual_devices = _verify_actual_fleet(
+                generator,
+                settings["scenario_id"],
+                30,
+                500,
+                metadata,
+                started.generation_id,
+            )
+            start = time.monotonic()
             next_read = start + interval
             while time.monotonic() - start < duration:
                 time.sleep(max(0, next_read - time.monotonic()))
                 next_read += interval
                 observed_at = datetime.now(UTC)
-                previous_time = observed_at - timedelta(seconds=interval + 2)
+                previous_time = max(beginning, observed_at - timedelta(seconds=interval + 2))
+                # 先固定短 TTL 实时读数，再读取同代源记录，避免用旧快照配新读数。
+                realtime = _RedisWindow(previous_time).observe(manifest["redis"])
                 truth = [
                     item
                     for item in _truth(source, started.generation_id, beginning)
                     if item["time"] >= previous_time
                 ]
-                outlets = _outlets(
-                    manifest,
-                    previous_time,
-                    observed_at + timedelta(seconds=10),
-                    _RedisWindow(previous_time),
-                )
-                matched = _one_source_at_every_exit(
-                    truth,
-                    outlets,
-                    manifest["tolerance"],
-                )
+                outlets = {
+                    "redis": realtime,
+                    "dcems": _dcems(manifest["dcems"], since=previous_time),
+                }
+                matched = _one_source_at_every_exit(truth, outlets, manifest["tolerance"])
                 assert matched is not None, (
-                    "three-exit soak lost fresh simultaneous DCEMS Redis TDengine "
-                    "and formal Storage RPC evidence"
+                    "no common DG source for fresh DCEMS and Redis observations",
+                    observed_at,
+                    len(truth),
+                    {k: len(v) for k, v in outlets.items()},
                 )
                 counters = _stats(manifest["storage"])
                 assert not counters.replay_in_progress
@@ -158,6 +202,7 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                     {
                         "elapsed_s": time.monotonic() - start,
                         "observed_at": observed_at.isoformat(),
+                        "history": {},
                         "source_time": matched["time"].isoformat(),
                         "source_device": matched["device_id"],
                         "source_point": matched["point_id"],
@@ -169,6 +214,8 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                         "resources": resources,
                     }
                 )
+                pending.append((matched, measurements[-1]))
+                _history_progress(manifest, pending, beginning)
         finally:
             stopped = generator.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
@@ -177,6 +224,12 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
             )
             assert stopped.accepted
 
+    # 使用当前场景既有排空预算，保留未闭合的窗口供逐项复核。
+    deadline = time.monotonic() + settings["drain_timeout_s"]
+    while pending and time.monotonic() < deadline:
+        _history_progress(manifest, pending, beginning)
+        if pending:
+            time.sleep(1)
     after = _stats(manifest["storage"])
     assert len(measurements) >= duration // interval - 1
     persisted = after.persisted_points_total - before.persisted_points_total
@@ -195,12 +248,22 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                 "lag_p95": _latency(lag, 0.95),
                 "lag_p99": _latency(lag, 0.99),
                 "samples": measurements,
+                "history_pending": len(pending),
+                "resource_limits_supplied": bool(settings["resource_bounds"]),
                 "kafka_ack_as_persistence": False,
             },
             indent=2,
         ),
         encoding="utf-8",
     )
+    assert not pending, "unresolved historical evidence for fixed DG sources"
+    assert not after.replay_in_progress
+    if settings["min_persisted_fraction"] is not None:
+        assert persisted >= float(settings["min_persisted_fraction"]) * (30 * 500 * 10 * duration)
+    if settings["max_partition_lag"] is not None:
+        assert all(
+            item["storage_partitions_lag"] <= settings["max_partition_lag"] for item in measurements
+        )
     if (
         not settings["resource_bounds"]
         or settings["min_persisted_fraction"] is None
@@ -209,8 +272,3 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
         pytest.fail(
             "BLOCKED: soak measured, acceptance limits pending qualification", pytrace=False
         )
-    assert persisted >= float(settings["min_persisted_fraction"]) * (30 * 500 * 10 * duration)
-    assert not after.replay_in_progress
-    assert all(
-        item["storage_partitions_lag"] <= settings["max_partition_lag"] for item in measurements
-    )

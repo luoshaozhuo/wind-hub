@@ -134,6 +134,10 @@ class ReliableSender:
                         pending_bytes_limit=self.limits.max_inflight_messages * 4096,
                     )
                     self.client = client
+                    # 新订阅不再接收旧代确认。保留主题占用和原帧，立即重试旧代未决项。
+                    for pending in self.pending.values():
+                        if pending is not item:
+                            pending.due = 0
                 self.seq += 1
                 item.reply = self.prefix + str(self.seq)
                 self.replies[item.reply] = item

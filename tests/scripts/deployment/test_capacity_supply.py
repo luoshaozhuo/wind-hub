@@ -54,6 +54,9 @@ def test_capacity_power_sources(tmp_path: Path, count: int) -> None:
 
     response = ConfigurationReader(output).get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g1")
     runtime = build_gateway_runtime(ConfigSource(response.config_hash, response))
+    assert all(not server.settings.control.enabled for server in runtime.servers.values())
+    assert all(server.settings.control.simulation is None for server in runtime.servers.values())
+    assert not any(c.caller_id == "generator" for c in runtime.service.security.callers)
     (source,) = [
         s for s in response.gateway.inputs if s.mapping.delivery_id == "gateway_meter_capacity"
     ]

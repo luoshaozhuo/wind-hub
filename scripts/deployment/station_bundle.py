@@ -19,6 +19,7 @@ from configuration_service.infrastructure.persistence.task_revision import (
     validate_bindings,
 )
 from configuration_service.offline import check_database
+from scripts.deployment.station_controls import check_seed
 from scripts.deployment.station_plan import POWER_WRITES, REMOTE_WRITES
 from scripts.deployment.station_plan import wiring as station_wiring
 from scripts.deployment.station_services import (
@@ -822,6 +823,8 @@ def _vendor(root: Path, count: int, *, simulate_remote: bool) -> Json:
             item["initVal"] = item["val"] = values.pop(name)
     if values:
         raise ValueError("missing vendor options " + str(sorted(values)))
+    if count == 10:
+        check_seed(seed)
     return seed
 
 
@@ -881,16 +884,26 @@ def _validate_g1(db: sqlite3.Connection, vendor: Json) -> list[str]:
             expected.remove(entry["variable_id"])
         if expected:
             raise ValueError("incomplete G1 poll coverage")
-        for entry in json.loads(control)["mappings"]:
+        route = json.loads(control)
+        if i and (not route["enabled"] or route["target"]["kind"] != "commander"):
+            raise ValueError("G1 双轴未交给 Commander " + source)
+        axes = {"ctrlActPow": "active", "ctrlReActPow": "reactive"}
+        for entry in route["mappings"]:
+            axis = axes.pop(entry["variable_id"], None)
+            if axis and (
+                entry["value_scale"] != 1000
+                or entry["target_point_id"] != f"sim_{axis}_power_setpoint__wtg_sim"
+            ):
+                raise ValueError("G1 控制轴或单位错误 " + source)
             if entry["target_device_id"] != source or entry["variable_id"] not in writable:
                 raise ValueError("invalid G1 command")
             writable.remove(entry["variable_id"])
-        if writable:
+        if writable or (i and axes):
             raise ValueError("vendor writable point without a G1 command")
         if i:
             missing.update(
                 (POWER_WRITES | REMOTE_WRITES | {"ctrlReset", "emsActPowerChangeRate"})
-                - {m["variable_id"] for m in json.loads(control)["mappings"]}
+                - {m["variable_id"] for m in route["mappings"]}
             )
     return sorted(missing)
 

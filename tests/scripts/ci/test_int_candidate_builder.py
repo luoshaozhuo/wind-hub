@@ -23,16 +23,17 @@ def test_int_builder_binds_source_revision_and_image_identity(
             return ""
         if args[:2] == ("docker", "build"):
             return ""
-        if args[-2:] == ("{{.Id}}", "windhub-int:" + sha[:12]):
+        if args[-2] == "{{.Id}}" and args[-1].startswith("windhub-int:" + sha[:12] + "-"):
             return "sha256:" + "b" * 64
         return sha
 
     monkeypatch.setattr(build_candidate, "_run", invoke)
-    image, source = build_candidate.build()
+    image, source, tag = build_candidate.build()
     assert (image, source) == ("sha256:" + "b" * 64, sha)
     build = next(cmd for cmd in commands if cmd[:2] == ("docker", "build"))
     assert f"WIND_HUB_SOURCE_SHA={sha}" in build
-    assert "windhub-int:" + sha[:12] in build
+    assert tag in build
+    assert build_candidate.build()[2] != tag
     assert "windhub-business" not in " ".join(build)
 
 
@@ -75,7 +76,7 @@ def test_builder_rejects_invalid_image_identity_or_revision(
             return ""
         if args[:2] == ("docker", "build"):
             return ""
-        if args[-2:] == ("{{.Id}}", "windhub-int:" + sha[:12]):
+        if args[-2] == "{{.Id}}" and args[-1].startswith("windhub-int:" + sha[:12] + "-"):
             return image_id
         return revision
 

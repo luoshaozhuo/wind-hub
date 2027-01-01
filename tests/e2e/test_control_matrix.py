@@ -224,10 +224,8 @@ def _feedback(
                 "source_device_id": measurement["source_device_id"],
                 "source_point_id": measurement["source_point_id"],
             }
-            for row in _dcems(query):
+            for row in _dcems(query, since=issued_at):
                 stamp = row["time"]
-                if stamp < issued_at:
-                    continue
                 prior = by_time.setdefault(stamp, row)
                 assert prior["value"] == row["value"], "conflicting feedback"
             rows = [by_time[stamp] for stamp in sorted(by_time)]

@@ -7,7 +7,7 @@ import faulthandler
 import logging
 import os
 import signal
-from contextlib import suppress
+from contextlib import AsyncExitStack, suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -203,6 +203,7 @@ async def serve() -> None:
             stopping.cancel()
             if not opened:
                 await backend.close()
+        startup = AsyncExitStack()
         try:
 
             async def refresh_semantics() -> bool:
@@ -232,6 +233,12 @@ async def serve() -> None:
             secret = os.getenv("WIND_HUB_STORAGE_CURSOR_SECRET", "").encode()
             if len(secret) < 32:
                 raise RuntimeError("Storage pagination cursor requires 32+ secret bytes")
+            periods = await resolve_periods(
+                bootstrap,
+                initial,
+                os.getenv("WIND_HUB_CONTROL_EM_ID", ""),
+                os.getenv("WIND_HUB_CONTROL_FARM_ID", ""),
+            )
             consumer = KafkaStorageConsumer(
                 configuration=config,
                 bootstrap_servers=config.kafka.bootstrap_servers,
@@ -239,6 +246,7 @@ async def serve() -> None:
                 metadata=metadata,
                 metrics=metrics,
             )
+            startup.push_async_callback(consumer.stop)
             query = WideHistoryQueryService(
                 backend=backend,
                 codec=WideCursorCodec(secret),
@@ -272,12 +280,7 @@ async def serve() -> None:
                 ),
             )
 
-            periods = await resolve_periods(
-                bootstrap,
-                initial,
-                os.getenv("WIND_HUB_CONTROL_EM_ID", ""),
-                os.getenv("WIND_HUB_CONTROL_FARM_ID", ""),
-            )
+            startup.push_async_callback(tasks.close)
             manager = _reload_manager(
                 bootstrap, initial, config, plan, data_root, resolver, periods
             )
@@ -325,6 +328,8 @@ async def serve() -> None:
             server_started = False
             ingestion_task: asyncio.Task[None] | None = None
             waiter: asyncio.Task[bool] | None = None
+            # 从这里开始由运行期排空逻辑负责释放，避免重复关闭。
+            startup.pop_all()
             try:
                 await server.start()
                 server_started = True
@@ -370,7 +375,10 @@ async def serve() -> None:
                 await tasks.close()
         finally:
             try:
-                await backend.close()
+                try:
+                    await startup.aclose()
+                finally:
+                    await backend.close()
                 _LOG.info("Storage backend closed")
             finally:
                 if faulthandler.is_enabled():

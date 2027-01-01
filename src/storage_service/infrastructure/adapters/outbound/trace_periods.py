@@ -71,6 +71,7 @@ async def resolve_periods(
             for t in collector.tasks
             if t.effective_enabled
             and t.device_group == device.group
+            and t.model_id == device.model_id
             and (t.point_group in ("all", "") or t.point_group in points[0].point_groups)
         ]
         if len(tasks) == 1 and tasks[0].interval_ms:

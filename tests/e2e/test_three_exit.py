@@ -128,7 +128,11 @@ def _tdengine_rows(config: dict[str, Any], *, capture: Path | None = None) -> li
 
 
 def _tdengine(
-    config: dict[str, Any], *, capture: Path | None = None, include_invalid: bool = False
+    config: dict[str, Any],
+    *,
+    capture: Path | None = None,
+    include_invalid: bool = False,
+    since: datetime | None = None,
 ) -> list[dict[str, Any]]:
     rows = _tdengine_rows(config, capture=capture)
     assert all(
@@ -137,6 +141,8 @@ def _tdengine(
     index = int(config["quality_point_index"])
     out = []
     for row in rows:
+        if since is not None and _timestamp(row[2]) < since:
+            continue
         bitmap = _binary(row[4])
         quality = (bitmap[index // 4] >> (2 * (index % 4))) & 0b11
         if include_invalid and quality != PointQuality.GOOD:
@@ -159,7 +165,7 @@ def _tdengine(
     return out
 
 
-def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
+def _dcems(config: dict[str, Any], *, since: datetime) -> list[dict[str, Any]]:
     docker_inspect(config["db_container"], config["compose_project"])
     password_env = config["db_password_env"]
     assert password_env.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_"))
@@ -202,6 +208,8 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert all(
         len(row) == 5 for row in rows
     ), "DCEMS SQL must return device/point/time/value/quality"
+    # 厂商查询可能包含上一代或启动前的空值。先按源时标划界，再校验本场数据。
+    rows = [row for row in rows if _timestamp(row[2]) >= since]
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
@@ -301,9 +309,9 @@ def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:
     return value
 
 
-def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
+def _redis(config: dict[str, Any], *, since: datetime | None = None) -> list[dict[str, Any]]:
     value = _redis_payload(config)
-    if value is None:
+    if value is None or (since is not None and _timestamp(value["sample_time"]) < since):
         return []
     return [
         {
@@ -333,7 +341,7 @@ class _RedisWindow:
         for index in range(6):
             if index:
                 time.sleep(0.1)
-            for row in _redis(config):
+            for row in _redis(config, since=self.since):
                 if row["time"] >= self.since:
                     previous = self.samples.setdefault(row["sample_id"], row)
                     assert previous == row, "Redis sample identity changed within generation"
@@ -543,17 +551,17 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
             else:
                 pytest.fail("FAIL: actual Data Generator recording not observed")
 
-            since_query = since - timedelta(seconds=5)
+            since_query = max(since, min(row["time"] for row in truth))
             until_query = since + timedelta(minutes=5)
-            window = _RedisWindow(since)
+            window = _RedisWindow(since_query)
             final: dict[str, list[dict[str, Any]]] = {}
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 final = {
                     "redis": window.observe(settings["redis"]),
-                    "tdengine": _tdengine(settings["tdengine"]),
+                    "tdengine": _tdengine(settings["tdengine"], since=since_query),
                     "storage_rpc": _storage(settings["storage"], since_query, until_query),
-                    "dcems": _dcems(settings["dcems"]),
+                    "dcems": _dcems(settings["dcems"], since=since_query),
                 }
                 truth = _truth(generator, generation_id, since)
                 # Every outlet must match one and the SAME immutable DG
@@ -563,7 +571,7 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
                     (
                         sample
                         for sample in reversed(truth)
-                        if sample["time"] >= since
+                        if sample["time"] >= since_query
                         and all(
                             _matching(
                                 [sample],

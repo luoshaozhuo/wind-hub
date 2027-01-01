@@ -52,6 +52,7 @@ services:
     environment:
       WIND_HUB_STORAGE_EE_FARM_ID: simulation
       WIND_HUB_STORAGE_EE_TOKEN: ${WIND_HUB_STORAGE_EE_TOKEN:?}
+      WIND_HUB_CONTROL_FARM_ID: simulation
       WIND_HUB_CONTROL_EM_ID: ${AR45_EM_ID-}
   commander:
     stop_grace_period: 30s

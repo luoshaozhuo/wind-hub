@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import sqlite3
+import subprocess
 import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -115,7 +116,7 @@ def test_redis_window_preserves_identity_and_phase(monkeypatch: pytest.MonkeyPat
     now = datetime.now(UTC)
     sample = {"sample_id": "a", "time": now, "value": 1}
     monkeypatch.setattr(time, "sleep", lambda _: None)
-    monkeypatch.setattr(exits, "_redis", lambda _: [sample.copy()])
+    monkeypatch.setattr(exits, "_redis", lambda _, *, since: [sample.copy()])
     window = exits._RedisWindow(now)
     assert window.observe({}) == [sample]
     assert exits._RedisWindow(now + timedelta(seconds=1)).observe({}) == []
@@ -244,7 +245,7 @@ def test_feedback_requires_distinct_latest_samples(monkeypatch: pytest.MonkeyPat
         rows[::-1],
     ):
         ticks = iter([0, 0, 2])
-        monkeypatch.setattr(matrix, "_dcems", lambda _, data=samples: data)
+        monkeypatch.setattr(matrix, "_dcems", lambda _, *, since, data=samples: data)
         monkeypatch.setattr(time, "monotonic", lambda t=ticks: next(t))
         monkeypatch.setattr(time, "sleep", lambda _: None)
         if samples[0] == rows[2]:
@@ -545,7 +546,10 @@ def test_recovery_rejects_pre_recovery_sample(
 def test_control_feedback_units_and_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.e2e import test_dcems_control as control
 
-    def query(config: dict[str, Any]) -> list[dict[str, Any]]:
+    start = datetime.now(UTC)
+
+    def query(config: dict[str, Any], *, since: datetime) -> list[dict[str, Any]]:
+        assert since == start
         assert config["measurement_point_id"] == "emsPowAct"
         return [{"value": 450.0}]
 
@@ -555,10 +559,16 @@ def test_control_feedback_units_and_identity(monkeypatch: pytest.MonkeyPatch) ->
         "feedback_point": "emsPowAct",
         "measurement_point_id": "other",
     }
-    assert control._power_feedback({**config, "feedback_sql_unit": "kW"})[0]["value"] == 450000
-    assert control._power_feedback({**config, "feedback_sql_unit": "W"})[0]["value"] == 450
+    assert (
+        control._power_feedback({**config, "feedback_sql_unit": "kW"}, since=start)[0]["value"]
+        == 450000
+    )
+    assert (
+        control._power_feedback({**config, "feedback_sql_unit": "W"}, since=start)[0]["value"]
+        == 450
+    )
     with pytest.raises(ValueError, match="feedback_sql_unit"):
-        control._power_feedback({**config, "feedback_sql_unit": "kvar"})
+        control._power_feedback({**config, "feedback_sql_unit": "kvar"}, since=start)
 
 
 def test_rejected_ingress_reports_only_matching_request(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1103,7 +1113,7 @@ def test_ctrl07_final_setpoint_feedback(
 ) -> None:
     from tests.e2e import test_control_safety as safety
 
-    case = {
+    case: dict[str, Any] = {
         "commands": [{"value": 250}, {"value": 450}],
         "expected_lower": 247500,
         "expected_upper": 252500,
@@ -1157,7 +1167,13 @@ def test_ctrl07_final_setpoint_feedback(
     for value in ((700 - last) * 1000, high + 1, low - 1, low, high):
         sample = {"time": final["time"] + timedelta(seconds=1), "value": value}
         monkeypatch.setattr(safety, "_actual_feedback", lambda *_, s=sample: [s])
-        args = ({}, active, final["time"], clock[0] + 1, tmp_path / "feedback.json")
+        args: tuple[dict[str, Any], dict[str, Any], datetime, float, Path] = (
+            {},
+            active,
+            final["time"],
+            clock[0] + 1,
+            tmp_path / "feedback.json",
+        )
         if low <= value <= high:
             assert safety._wait_feedback(*args) == [sample]
         else:
@@ -1168,3 +1184,206 @@ def test_ctrl07_final_setpoint_feedback(
             safety._final_feedback_bounds(
                 {**case, "expected_lower": a, "expected_upper": b}, last * 1000
             )
+
+
+def test_readers_exclude_only_pre_window_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    old = (start - timedelta(seconds=5.15)).isoformat()
+    stamp = start.isoformat()
+    config = {
+        "db_container": "db",
+        "compose_project": "test",
+        "db_password_env": "WIND_HUB_D12_PASSWORD",
+        "user_env": "WIND_HUB_D12_USER",
+        "database": "lab",
+        "sql": "SELECT 1",
+        "device_id": "d",
+        "measurement_point_id": "p",
+        "source_device_id": "wind",
+        "source_point_id": "power",
+    }
+    monkeypatch.setenv(config["db_password_env"], "isolated")
+    monkeypatch.setenv(config["user_env"], "test")
+    monkeypatch.setattr(exits, "docker_inspect", lambda *_: None)
+    result = SimpleNamespace(stdout=f"d\tp\t{old}\t\tBAD\nd\tp\t{stamp}\t12\tGOOD\n")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: result)
+    assert [r["value"] for r in exits._dcems(config, since=start)] == [12]
+    with pytest.raises(ValueError):
+        exits._dcems(config, since=start - timedelta(seconds=6))
+    result.stdout = f"d\tp\t{stamp}\t12\tBAD\n"
+    with pytest.raises(AssertionError):
+        exits._dcems(config, since=start)
+    row = {"sample_time": old, "value": 1, "quality": "BAD", "device_id": "d", "point_id": "p"}
+    monkeypatch.setattr(exits, "_redis_payload", lambda _: row)
+    assert exits._redis({}, since=start) == []
+    row["sample_time"] = stamp
+    with pytest.raises(AssertionError):
+        exits._redis({}, since=start)
+
+
+def test_soak_delayed_history_cannot_replace_the_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.e2e import test_soak as soak
+
+    now = datetime.now(UTC)
+    source = exits._sample(17, now, "GOOD", device_id="d", point_id="p")
+    wrong = {**source, "device_id": "other"}
+    cfg = {
+        "tolerance": {"seconds": 1, "value_relative": 0.005},
+        "storage": {},
+        "tdengine": {"sql": "SELECT ts FROM lab WHERE device_id=1 ORDER BY ts DESC LIMIT 2048"},
+    }
+    td = [source]
+    storage = [wrong]
+    monkeypatch.setattr(soak, "_tdengine", lambda *a, **kw: td)
+    monkeypatch.setattr(soak, "_storage", lambda *a: storage)
+    record: dict[str, Any] = {"history": {}}
+    pending = [(source, record)]
+    soak._history_progress(cfg, pending, now)
+    assert pending and set(record["history"]) == {"tdengine"}
+    td.clear()
+    storage[:] = [{**source, "time": now + timedelta(seconds=5)}]
+    soak._history_progress(cfg, pending, now)
+    assert pending
+    storage[:] = [source]
+    soak._history_progress(cfg, pending, now)
+    assert not pending and set(record["history"]) == {"tdengine", "storage_rpc"}
+
+
+@pytest.mark.parametrize("channel", ["power", "matrix", "safety"])
+def test_control_query_uses_fixed_lower_bound(
+    channel: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.e2e import test_control_matrix as matrix
+    from tests.e2e import test_control_safety as safety
+    from tests.e2e import test_dcems_control as control
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    config = {
+        "db_container": "db",
+        "compose_project": "lab",
+        "db_password_env": "WIND_HUB_D12_PASSWORD",
+        "user_env": "WIND_HUB_D12_USER",
+        "database": "db",
+        "device_id": "d",
+        "measurement_point_id": "p",
+        "feedback_sql": "SELECT 1",
+        "source_device_id": "a",
+        "source_point_id": "q",
+    }
+    measurement = {
+        "dcems_device_id": "d",
+        "dcems_point_id": "p",
+        "source_device_id": "a",
+        "source_point_id": "q",
+        "sql": "SELECT 1",
+        "lower": 1,
+        "upper": 15,
+        "min_samples": 3,
+    }
+    monkeypatch.setenv(config["db_password_env"], "isolated")
+    monkeypatch.setenv(config["user_env"], "user")
+    monkeypatch.setattr(exits, "docker_inspect", lambda *_: None)
+    valid = "".join(
+        f"d\tp\t{(start+timedelta(seconds=i)).isoformat()}\t12\tGOOD\n" for i in range(3)
+    )
+    result = SimpleNamespace(stdout="")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: result)
+
+    def read() -> None:
+        if channel == "power":
+            assert control._power_feedback(config, since=start)[0]["time"] == start
+        elif channel == "safety":
+            assert safety._actual_feedback(config, measurement, start)[0]["time"] == start
+        else:
+            phase = {"measurements": [measurement], "feedback_timeout_s": 1}
+            assert (
+                matrix._feedback({"id": "test"}, phase, start, config)["measurements"][0]["count"]
+                == 3
+            )
+
+    result.stdout = f"d\tp\t{(start-timedelta(microseconds=1)).isoformat()}\t\tBAD\n" + valid
+    read()
+    result.stdout = f"d\tp\t{start.isoformat()}\t\tGOOD\n" + valid
+    with pytest.raises(ValueError):
+        read()
+    result.stdout = f"d\tp\t{start.isoformat()}\t12\tBAD\n" + valid
+    with pytest.raises(AssertionError):
+        read()
+
+
+@pytest.mark.parametrize("baseline", [True, False])
+@pytest.mark.parametrize("offset", [-5.15, 0, 0.1])
+def test_fault_quality_boundaries(
+    baseline: bool, offset: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """预热阶段早于本代的坏点不参评，恢复后至首样的坏点仍须报告。"""
+    from tests.e2e import test_full_chain_fault as fault
+
+    start = datetime.now(UTC)
+    first = start + timedelta(seconds=6)
+    bad = first + timedelta(seconds=offset)
+    config = {
+        "device_id": "d",
+        "measurement_point_id": "p",
+        "source_device_id": "a",
+        "source_point_id": "x",
+        "db_container": "db",
+        "compose_project": "lab",
+        "db_password_env": "WIND_HUB_D12_PASSWORD",
+        "user_env": "WIND_HUB_D12_USER",
+        "database": "lab",
+        "sql": "SELECT 1",
+    }
+    manifest = {
+        "generator": {},
+        "dcems": config,
+        "redis": {},
+        "tdengine": {},
+        "storage": {},
+        "tolerance": {"seconds": 1, "value_relative": 0.01},
+    }
+    sample = {"device_id": "a", "point_id": "x", "time": first, "value": 1.0, "quality": "GOOD"}
+    monkeypatch.setenv(config["db_password_env"], "fixture")
+    monkeypatch.setenv(config["user_env"], "user")
+    monkeypatch.setattr(exits, "docker_inspect", lambda *_: None)
+    rows = f"d\tp\t{first.isoformat()}\t1\tGOOD\nd\tp\t{bad.isoformat()}\t0\tBAD\n"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=rows))
+    monkeypatch.setattr(fault, "_truth", lambda *_: [sample])
+    monkeypatch.setattr(exits._RedisWindow, "observe", lambda *_: [sample])
+    monkeypatch.setattr(fault, "_tdengine", lambda *a, **kw: [sample])
+    monkeypatch.setattr(fault, "_storage", lambda *_: [sample])
+    path = tmp_path / "quality.json"
+    if baseline and offset < 0:
+        proof, _ = fault._wait_common(manifest, "current", start, 2, path, baseline=True)
+        assert proof == sample
+    else:
+        with pytest.raises(AssertionError, match="BAD"):
+            fault._wait_common(manifest, "current", start, 2, path, baseline=baseline)
+        details = json.loads(path.read_bytes())
+        assert details["outlet"] == "dcems"
+        assert details["since"] == (first if baseline else start).isoformat()
+
+
+def test_fault_window_does_not_slide(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.e2e import test_full_chain_fault as fault
+
+    start = datetime.now(UTC)
+    first = start + timedelta(seconds=1)
+    sample = {"device_id": "d", "point_id": "p", "quality": "GOOD", "time": first, "value": 1.0}
+    later = {**sample, "time": first + timedelta(seconds=1)}
+    recordings = iter([[later, sample], [later]])
+    monkeypatch.setattr(fault, "_truth", lambda *_: next(recordings))
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    starts = []
+
+    def outlets(config, since, end, window):
+        starts.append((since, window.since))
+        return {
+            k: [later] if len(starts) == 2 else []
+            for k in ("dcems", "redis", "tdengine", "storage_rpc")
+        }
+
+    monkeypatch.setattr(fault, "_outlets", outlets)
+    manifest = {"generator": {}, "tolerance": {"seconds": 1, "value_relative": 0.01}}
+    proof, _ = fault._wait_common(manifest, "g", start, 2, tmp_path / "fault.json", baseline=True)
+    assert proof == later and starts == [(first, first)] * 2

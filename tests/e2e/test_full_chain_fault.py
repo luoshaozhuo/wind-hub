@@ -153,15 +153,30 @@ def _drained(stats: storage.GetStorageStatsResponse) -> bool:
     )
 
 
+class _OutletError(AssertionError):
+    """定位失败出口，诊断只保留样本标识和异常类型。"""
+
+    def __init__(self, outlet: str, cause: AssertionError | ValueError) -> None:
+        self.outlet = outlet
+        super().__init__(f"{outlet}: {cause}")
+
+
 def _outlets(
     config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow
 ) -> dict[str, list[dict[str, Any]]]:
-    return {
-        "dcems": _dcems(config["dcems"]),
-        "redis": window.observe(config["redis"]),
-        "tdengine": _tdengine(config["tdengine"]),
-        "storage_rpc": _storage(config["storage"], start, end),
-    }
+    rows: dict[str, list[dict[str, Any]]] = {}
+    try:
+        outlet = "dcems"
+        rows[outlet] = _dcems(config[outlet], since=start)
+        outlet = "redis"
+        rows[outlet] = window.observe(config[outlet])
+        outlet = "tdengine"
+        rows[outlet] = _tdengine(config[outlet], since=start)
+        outlet = "storage_rpc"
+        rows[outlet] = _storage(config["storage"], start, end)
+    except (AssertionError, ValueError) as exc:
+        raise _OutletError(outlet, exc) from exc
+    return rows
 
 
 def _one_source_at_every_exit(
@@ -190,9 +205,12 @@ def _wait_common(
     since: datetime,
     timeout: float,
     diagnostic: Path,
+    *,
+    baseline: bool = False,
 ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
     """同一阶段内等待四条读回路径，保留各出口的新鲜样本数和匹配情况。"""
-    window = _RedisWindow(since)
+    requested_at = since
+    window: _RedisWindow | None = None
     deadline = time.monotonic() + timeout
     tolerance = config["tolerance"]
     truth: list[dict[str, Any]] = []
@@ -202,10 +220,32 @@ def _wait_common(
         if not truth:
             time.sleep(0.2)
             continue
-        observed = {
-            key: [r for r in rows if r["time"] >= since]
-            for key, rows in _outlets(config, since, since + timedelta(minutes=5), window).items()
-        }
+        if window is None:
+            # 启动请求可能早于首个实际发布的模型点。恢复和扰动必须从事件本身验收。
+            if baseline:
+                since = min(row["time"] for row in truth)
+            window = _RedisWindow(since)
+        try:
+            outlets = _outlets(config, since, requested_at + timedelta(minutes=5), window)
+        except _OutletError as exc:
+            diagnostic.write_text(
+                json.dumps(
+                    {
+                        "generation_id": generation_id,
+                        "requested_at": requested_at.isoformat(),
+                        "since": since.isoformat(),
+                        "baseline": baseline,
+                        "outlet": exc.outlet,
+                        "error_type": type(exc.__cause__).__name__,
+                        "device_id": truth[0]["device_id"],
+                        "point_id": truth[0]["point_id"],
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            raise
+        observed = {key: [r for r in rows if r["time"] >= since] for key, rows in outlets.items()}
         assert observed.keys() == {"dcems", "redis", "tdengine", "storage_rpc"}
         matched = _one_source_at_every_exit(truth, observed, tolerance)
         if matched:
@@ -214,6 +254,8 @@ def _wait_common(
     details = {
         "generation_id": generation_id,
         "since": since.isoformat(),
+        "requested_at": requested_at.isoformat(),
+        "baseline": baseline,
         "source_count": len(truth),
         "outlets": {
             name: {
@@ -268,6 +310,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 beginning,
                 90,
                 evidence_dir / f"{fault}-baseline.json",
+                baseline=True,
             )
 
             phase = max(r["time"] for r in pre_fault["redis"])

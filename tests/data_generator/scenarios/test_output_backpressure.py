@@ -480,3 +480,58 @@ async def test_same_gateway_wait_is_bounded_and_does_not_leak_permits() -> None:
         await writer.release(scenario, "gen-1")
         await server.stop(grace=0)
         await writer.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reject", [False, True])
+async def test_catalog_workers_are_bounded_and_drained(reject: bool) -> None:
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from data_generator.application.output_coordinator import GatewayOutputCoordinator
+    from data_generator.application.ports.gateway_rpc import (
+        GatewayCallError,
+        GatewayVariable,
+        VariablePage,
+    )
+    from data_generator.domain.model import GeneratorError, OutputMapping
+
+    active = peak = 0
+    seen: set[str] = set()
+
+    async def listing(endpoint: str, gateway: str, token: str, timeout: float) -> VariablePage:
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        try:
+            if reject:
+                if gateway == "g0":
+                    await asyncio.sleep(0)
+                    raise GatewayCallError("PERMISSION_DENIED")
+                await asyncio.Event().wait()
+            await asyncio.sleep(0)
+            if not token:
+                return VariablePage((), "p2")
+            assert token == "p2" and gateway not in seen
+            seen.add(gateway)
+            return VariablePage((GatewayVariable("a", "float32", True),), "")
+        finally:
+            active -= 1
+
+    rpc = Mock(list_variables=listing)
+    gateways = {f"g{i}": "localhost:50001" for i in range(300)}
+    scenario = replace(
+        _scenario("localhost:50001"),
+        gateways=gateways,
+        mappings=tuple(OutputMapping("GW01", "a", OutputTarget(g, "a")) for g in gateways),
+    )
+    writer = GatewayOutputCoordinator(rpc)
+    if reject:
+        with pytest.raises(GeneratorError, match="PERMISSION_DENIED"):
+            await writer.validate(scenario)
+    else:
+        await writer.validate(scenario)
+        assert seen == set(gateways)
+    assert 0 < peak <= 8
+    assert not active
+    rpc.claim.assert_not_called()

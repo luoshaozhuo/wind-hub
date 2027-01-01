@@ -308,6 +308,16 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
             f"E2E {count} WTG ×500×10Hz",
         ),
     )
+    # 容量场只有 G1 读出口。原模板的控制对象指向另一个仿真场景。
+    if (
+        db.execute(
+            "UPDATE task_gateway SET control=? WHERE gateway_id='gateway-g1' "
+            "AND id='gateway:gw-g1-wtg'",
+            (json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),),
+        ).rowcount
+        != 1
+    ):
+        raise ValueError("missing capacity readback gateway")
     # Only the capacity source is used for the DCEMS power readback. Do not
     # substitute a value in DCEMS or fake physical feedback.
     mapping = _row(

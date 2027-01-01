@@ -192,6 +192,10 @@ def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, A
         if role != "kafka":
             spec["ports"] = [{"target": port, "host_ip": "127.0.0.1", "protocol": "tcp"}]
         services[role] = (name, spec)
+    if "storage" in services:
+        settings = services["storage"][1]["environment"]
+        if settings.get("WIND_HUB_CONTROL_EM_ID") and not settings.get("WIND_HUB_CONTROL_FARM_ID"):
+            raise ValueError("Storage 配置了 EM，缺少 WIND_HUB_CONTROL_FARM_ID")
     return services
 
 
@@ -258,7 +262,16 @@ def world_for(
             "backup_root='/app/data/configuration/backups',max_workers=16,"
             "max_concurrent_queries=64 WHERE id='configuration'"
         )
-        if profile in {"common", "control", "control_safety", "dcems_control", "three_exit"}:
+        if profile in {
+            "common",
+            "control",
+            "control_safety",
+            "dcems_control",
+            "three_exit",
+            "scenario_matrix",
+            "business_fault",
+            "full_chain_fault",
+        }:
             # 和 station_bundle 一致。G1 必须交给 Commander，只有 G2 可安装到模型。
             task = "gateway:gw-g1-wtg"
             (raw,) = conn.execute("SELECT control FROM task_gateway WHERE id=?", (task,)).fetchone()
@@ -376,6 +389,27 @@ def prepare_broker(container: str, database: Path) -> None:
         )
 
 
+def wait_channel(role: str, entry: dict[str, Any], *, timeout: float = 65) -> None:
+    """保留失败角色和进程状态，避免向测试报告复制容器环境和凭据。"""
+    endpoint = entry["endpoint"]
+    with grpc.insecure_channel(endpoint) as channel:
+        try:
+            grpc.channel_ready_future(channel).result(timeout=timeout)
+        except grpc.FutureTimeoutError as exc:
+            try:
+                state = docker(
+                    "inspect",
+                    "--format",
+                    "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}",
+                    entry["container"],
+                )
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                state = "unknown"
+            raise TimeoutError(
+                f"gRPC timeout {timeout}s role={role} endpoint={endpoint} state={state}"
+            ) from exc
+
+
 def wait_config(entry: dict[str, Any], expected: str) -> None:
     with grpc.insecure_channel(entry["endpoint"]) as channel:
         api = rpc.ConfigurationServiceStub(channel)
@@ -451,7 +485,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
 
     vendor_name = vendor_project(suite, profile) if profile in PROFILES else ""
     ensure_engine()
-    image, sha = candidate()
+    image, sha, tag = candidate()
     suffix = vendor_name.rsplit("-", 1)[1] if vendor_name else secrets.token_hex(10)
     run = f"{suite}-{suffix}"
     prefix = f"WIND_HUB_{suite.upper()}_"
@@ -487,7 +521,6 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         cleanup.callback(
             preserve, recordings, Path(os.environ[prefix + "EVIDENCE_DIR"]) / "recordings"
         )
-        tag = f"windhub-int:{sha[:12]}"
         env = environment(world, "windhub-" + run, tag)
         # 厂商场景没有 EM 运行配置，Storage 只解析实际参与者的周期。
         if vendor_name:
@@ -576,8 +609,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                 prepare_broker(entries["kafka"]["container"], world / "configuration.sqlite3")
                 asyncio.run(prepare_streams(os.environ[prefix + "NATS_URL"]))
         for role in roles - set(INFRA) - {"quality_source"}:
-            with grpc.insecure_channel(entries[role]["endpoint"]) as channel:
-                grpc.channel_ready_future(channel).result(timeout=65)
+            wait_channel(role, entries[role])
         # 建立 gRPC 通道不代表 Kafka 位点已经恢复，等待同一实例报告可读。
         from contracts import common_pb2_grpc as common_rpc
 

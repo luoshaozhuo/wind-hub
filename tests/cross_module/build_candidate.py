@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import secrets
 import subprocess
 import tempfile
 from pathlib import Path
@@ -26,14 +27,14 @@ def _run(*args: str) -> str:
     ).stdout.strip()
 
 
-def build() -> tuple[str, str]:
-    """Return the immutable image ID and source SHA after a real Docker build."""
+def build() -> tuple[str, str, str]:
+    """Return the immutable image ID, source SHA and isolated build tag."""
     sha = _run("git", "rev-parse", "HEAD")
     assert re.fullmatch(r"[0-9a-f]{40}", sha)
     assert not _run(
         "git", "status", "--porcelain"
     ), "BLOCKED: INT image must be built from a clean committed tree"
-    tag = f"windhub-int:{sha[:12]}"
+    tag = f"windhub-int:{sha[:12]}-{secrets.token_hex(6)}"
     with tempfile.TemporaryDirectory(prefix="windhub-build-") as tmp:
         recipe = "deploy/Dockerfile"
         extra: list[str] = []
@@ -84,12 +85,13 @@ def build() -> tuple[str, str]:
     )
     assert re.fullmatch(r"sha256:[0-9a-f]{64}", image_id)
     assert revision == sha, "BLOCKED: image provenance label differs from Git HEAD"
-    return image_id, sha
+    return image_id, sha, tag
 
 
 def main() -> int:
     argparse.ArgumentParser(description=__doc__).parse_args()
-    image_id, sha = build()
+    image_id, sha, tag = build()
+    print(f"INT_IMAGE_TAG={tag}")
     print(f"INT_SOURCE_SHA={sha}")
     print(f"INT_IMAGE_ID={image_id}")
     return 0

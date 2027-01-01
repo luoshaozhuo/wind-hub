@@ -1721,6 +1721,7 @@
     "scenario_id": "REPLACE_REAL_30_DEVICE_SCENARIO",
     "duration_s": 600,
     "observe_interval_s": 30,
+    "drain_timeout_s": 120,
     "min_persisted_fraction": "REPLACE_APPROVED_PERSISTENCE_FRACTION",
     "max_partition_lag": "REPLACE_APPROVED_MAX_PARTITION_LAG",
     "monitored_services": [

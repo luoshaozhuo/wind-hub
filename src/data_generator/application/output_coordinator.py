@@ -19,6 +19,7 @@ from data_generator.domain.model import (
 )
 from data_generator.domain.scenario import Scenario
 
+_CATALOG_WORKERS = 8
 _CLEAR_REJECTION_CODES = frozenset(
     {"INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "UNAUTHENTICATED", "FAILED_PRECONDITION"}
 )
@@ -111,7 +112,8 @@ class GatewayOutputCoordinator:
                     )
                 except (GatewayCallError, TimeoutError) as exc:
                     raise GeneratorError(
-                        f"Gateway {gateway_id} variable preflight failed: {exc}"
+                        f"Gateway {gateway_id} variable preflight failed: "
+                        f"{str(exc) or type(exc).__name__}"
                     ) from exc
                 for item in response.variables:
                     required = expected_types.get(item.variable_id)
@@ -136,7 +138,22 @@ class GatewayOutputCoordinator:
             if missing:
                 raise GeneratorError(f"Gateway {gateway_id} missing targets: {sorted(missing)}")
 
-        await asyncio.gather(*(check(name, points) for name, points in expected.items()))
+        # 多个逻辑网关共用同一 RPC 服务。只在工作协程领取目录后启动单页计时。
+        pending = iter(expected.items())
+
+        async def worker() -> None:
+            for name, points in pending:
+                await check(name, points)
+
+        workers = [
+            asyncio.create_task(worker()) for _ in range(min(len(expected), _CATALOG_WORKERS))
+        ]
+        try:
+            await asyncio.gather(*workers)
+        finally:
+            for task in workers:
+                task.cancel()
+            await asyncio.gather(*workers, return_exceptions=True)
 
     def has_claims(self, owner_id: str) -> bool:
         """Never release in-process ownership while a Gateway still holds our claim."""

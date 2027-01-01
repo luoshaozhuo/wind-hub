@@ -64,7 +64,7 @@ def test_bad_contract(index: int, field: str, value: object) -> None:
         db.close()
 
 
-@pytest.mark.parametrize("count", [1, 3, 30])
+@pytest.mark.parametrize("count", [1, 3, 10, 30])
 def test_isolated_bundle(count: int, tmp_path: Path) -> None:
     import hashlib
     from contextlib import closing

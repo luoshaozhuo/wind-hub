@@ -77,7 +77,12 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
         assert started.accepted and started.generation_id
         try:
             _wait_common(
-                manifest, started.generation_id, begun, 100, evidence_dir / f"{role}-baseline.json"
+                manifest,
+                started.generation_id,
+                begun,
+                100,
+                evidence_dir / f"{role}-baseline.json",
+                baseline=True,
             )
             baseline = _watermarks(_storage_stats(manifest["storage"]))
             held_seconds = int(manifest["recovery"]["fault_hold_seconds"])
