@@ -1585,6 +1585,8 @@ sequenceDiagram
 
 # 4. 进程视图
 
+**目录预检。** 最多八个工作协程领取逻辑网关，单网关顺序分页，领取后按页计时。逐项核对标识、类型和完整性，首错取消并回收同批任务。记录失败网关及异常原因，不放宽单页时限，不以部分成功投入。
+
 ## 4.1 模块生命周期状态机
 
 Data Generator **服务进程**与每次 `Generation` 的生命周期严格分离。Common 的 `RuntimeState` 不包含 RUNNING 或 STOPPED：业务 Generation 的 RUNNING 只通过专用 `GetGeneration.actual_state` 报告，不能修改公共服务运行枚举。

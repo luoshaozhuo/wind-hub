@@ -2151,6 +2151,8 @@ flowchart TB
 
 # 4. 进程视图
 
+**恢复对账。** 以故障注入前确定的源身份和质量为准，区分启动前样本、窗内异常和恢复后补交。核对积压、提交水位与最终持久化，跨去重窗口单独验证幂等性。
+
 ## 4.1 模块生命周期状态机
 
 Sink Service Main 的 Common `RuntimeState` 严格独立于各 Delivery/Worker 的运行态。

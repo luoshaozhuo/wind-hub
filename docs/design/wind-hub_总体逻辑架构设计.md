@@ -1226,7 +1226,7 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 **周期负载分散。** Collector 对同一计划中等周期的主动轮询按稳定身份均匀分相。Core 提供首槽对齐，Collector 维持单调时钟绝对槽，启动、重连和配置切换均不得形成集中追补。多进程对同一计划分工时先定全局相位，再按相位序号交错分配。Redis 连接探测也应分相。Gateway、Commander 和 EnergyManager 的控制窗口、安全联锁和独立反馈时限不随采集相位顺延。
 
-**时效关键路径的强制约束。** Collector、EnergyManager、Industrial Gateway、Commander 以及被调用的 Core、Contracts 共同执行。控制周期 200 ms，采集可达 10 Hz，实时有效期自采样起 500 ms，独立反馈仍须严格小于 100 ms。以下要求适用于正常高频路径，协议事务、诊断、故障隔离、可靠核销和跨线程所有权转移分别验证。
+**时效关键路径的强制约束。** Collector、EnergyManager、Industrial Gateway、Commander 以及被调用的 Core、Contracts 共同执行。控制周期 200 ms，采集可达 10 Hz，实时有效期自采样起 500 ms，Commander 受理至协议实际发出须严格小于 100 ms 并满足更早的命令截止时间，独立回采仅用于观测反馈延迟。以下要求适用于正常高频路径，协议事务、诊断、故障隔离、可靠核销和跨线程所有权转移分别验证。
 
 | 编号 | 设计与检查要求 |
 |---|---|
