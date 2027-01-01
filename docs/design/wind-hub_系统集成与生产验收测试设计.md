@@ -336,6 +336,8 @@ INT 的公共接口按角色准备，数据段只依赖本段的真实出口，�
 
 **采集双通道。** 在相同 CPU 总额、运行记录和下游共载下，以 100 台每台 75 点和 200 台每台 20 点，10 Hz 同步、均匀和随机错相，对照串行确认、无让行和 1、2、5 秒限时片发布。按全部计划帧分别统计计划时刻及实际采集至 Redis 可读严格小于 100 ms 的比例，目标均至少 99.9%。覆盖、未采、过期、不可证实均不得计入。独立对账 JetStream 身份、内容、积压和停机排空。验证双端中断、脚本丢失、撤权、乱序和丢失确认、满队列、额度耗尽、热切换、动态启停、跨去重窗口重发及内存稳定性。
 
+**授权与排空。** 对每个实时目标验证空策略、缺项、跨域、过期、撤权和脚本失效。覆盖共用、比例 0.5 与独占连接，按设备核查饥饿、连接复用及错误计数。可靠缓存以配置容量为准，核对计划、受理、明确拒收、确认及独立回读。15 分钟是默认容量参考，满额拒收必须可见，禁止淘汰已受理帧。逐任务设备验证首次入流顺序和跨去重窗口幂等。受控停机超过告警时限后恢复通信，须核对全部已受理帧再退出。强杀与崩溃分开报告。
+
 **升级及故障验收。** 改变键或主题前，以源端、流、持久消费者、Kafka 位点和历史回读建立守恒账。停止新准入后验证旧消息排空，未排空时切换须失败且旧责任可恢复。按同一采集时刻匹配首次可读、变量生效、控制采纳和归档。脚本返回、TCP 提交和 Redis 可读分列，不能相互替代。实际样本时间和计划时间均使用同一时钟基线并记录偏差。Gateway 重读不得延后原值到期，断流和跨代后必须独立核验拒用。
 
 **控制与恢复约束。** 对周期、手动同值及异值覆盖，超时边界、不同地址、配置切换、应答丢失、强杀和迟到样本逐项验证。确认率同时列出全量分母及有效观察窗口，单列 SUPERSEDED，末次稳定值须独立确认。协议抓帧、DG 安装与效果独立核查，确认缺失不得重标成功。
@@ -427,7 +429,7 @@ A-SIM 和 B-SIM 各自运行，未选控制器可停用。另设强制联合试�
 
 **开发测试边界**：**G2 + DG 共同构成模拟 PLC**，G2 承担工业协议服务端/映射，DG 承担设备动力学模型、状态更新和执行反馈。G2 或 DG 单独成功、协议 ACK 成功，不等于 PLC 已执行；必须将控制请求发送至 G2，经 DG 状态变化，并通过 G2→Collector 再次采样证明闭环。
 
-**第三方边界**：DCEMS 的输入、输出均经**同一 Modbus Gateway G1**。Sink 通过 ClaimTargets 和 UpdateVariables RPC 向 G1 交付测量；
+**第三方边界**：DCEMS 的输入、输出均经**同一 Modbus Gateway G1**。G1 按授权布局读取 Collector 直写的 Redis 设备帧。
 
 独立 Modbus 继续由 Sink 提供，Redis、G1、Kafka、独立 Modbus 四类目标的模块验收与联合三出口分别核验；DCEMS 通过 Modbus 读 G1 测量并将控制目标写回 G1；
 
@@ -506,7 +508,7 @@ DCEMS 和 EM 均受同一 Commander 授权、幂等、Fencing 和 UNKNOWN 约束
 |---|---|---|
 | Module | 各模块设计书内 TC | 本模块独立逻辑和规定真实 Adapter 通过；外部模块可使用契约替身 |
 | INT | INT-01～26 及必要协议参数 | 全部参与本段的真实服务、真实协议与异常/恢复证据；不替代完整 E2E |
-| E2E-DCEMS | 模拟 PLC→Collector→Sink→同一 G1↔DCEMS→G1→Commander→模拟 PLC | Vendor 实际算法/Modbus 控制写入、G1 正式转发、Commander 终局、DG 真实状态及再采集 |
+| E2E-DCEMS | 模拟 PLC→Collector→Redis→同一 G1↔DCEMS→G1→Commander→模拟 PLC | Vendor 实际算法/Modbus 控制写入、G1 正式转发、Commander 终局、DG 真实状态及再采集 |
 | E2E-EM | 模拟 PLC→Collector→Redis→EM→Commander→模拟 PLC | Redis 真实源输入、EM 实际周期/目标、Commander 终局、DG 执行及再采集 |
 | E2E-STORAGE | 模拟 PLC→Collector→Sink→Kafka→Storage→TDengine | Kafka 身份/位点、TDengine 独立 SQL、Storage 正式查询及质量/时间完整性 |
 | E2E-EE | 实测业务值、DCEMS 或 EM 的真实目标与反馈、EE 与 Web | FL-EE 的真实链路、无 Storage 分支及独立证据齐全 |
@@ -805,7 +807,7 @@ CLI 按正式语法验证指定目标部署（`deploy up <services>`）、`deplo
 |---|---|---|---|
 | INT-01 | G2+DG 模拟 PLC→Collector | Modbus/IEC104/ADS 真采集、身份、质量、时间 | XMOD-TC-001-01 |
 | INT-02 | Collector→NATS/JetStream→Sink | 采集帧、实时/可靠交付、异常与恢复 | XMOD-TC-001-01 |
-| INT-03 | Sink→同一 Modbus G1↔DCEMS | Vendor 实际 Modbus 测量读取和寄存器映射 | XMOD-TC-004-01、E2E-TC-002 组 |
+| INT-03 | Collector→Redis→同一 Modbus G1↔DCEMS | Vendor 实际 Modbus 测量读取和寄存器映射 | XMOD-TC-004-01、E2E-TC-002 组 |
 | INT-04 | Collector→Redis→EM | 真实输入、质量、时标、周期状态 | E2E-TC-006 组 |
 | INT-05 | Sink→Kafka→Storage→TDengine | 记录身份、Offset、持久化和历史查询 | XMOD-TC-003-01 |
 | INT-06 | DCEMS→同一 G1→Commander | Modbus 控制写入、G1 转换、Commander 受理与拒绝 | XMOD-TC-004-01 |
@@ -1024,7 +1026,7 @@ flowchart TB
 
 <p class="figure-caption">图 8-3 DCEMS 与 EnergyManager 两条替代控制方案</p>
 
-EnergyManager 的真实输入必须来自公共采集链经 Sink 写入的 Redis，指令通过正式内部接口进入 Commander。
+EnergyManager 的真实输入必须来自Collector 直写的 Redis，指令通过正式内部接口进入 Commander。
 
 DCEMS 的真实输入和输出均是同一个 G1 的 Modbus 接口，G1 负责转换转发。对相同 PLC 工况分别执行两套控制闭环，保留各自能力、输入、命令及物理反馈；
 
@@ -1712,9 +1714,9 @@ flowchart TD
 
 <p class="figure-caption">图 11-1 跨模块测试系统Level 0上下文图</p>
 
-E2E-JOINT 同源联合试验采用 `NO_MOCK_FULL_CHAIN` 门禁：真实 DG→G2→Collector→NATS/JetStream→Sink 产生同源刺激；
+E2E-JOINT 同源联合试验采用 `NO_MOCK_FULL_CHAIN` 门禁：真实 DG→G2→Collector 产生同源刺激。
 
-Sink 同时写入 Redis、经 G1 Modbus 到 DCEMS、经 Kafka/Storage 到 TDengine；
+Collector 直写 Redis，G1 从 Redis 读取后向 DCEMS 提供 Modbus 测量。可靠帧经 JetStream、Sink、Kafka 和 Storage 进入 TDengine。
 
 DCEMS 真实 Vendor 控制经 G1→Commander→G2 到 DG；EnergyManager 读取同一真实采集链到 Redis 的状态，生成独立逐机 P/Q 经 Commander→G2 到 DG。
 
@@ -1728,8 +1730,8 @@ EE 在同一窗口查询 Storage 业务记录，核对两路实际控制的评�
 
 | 末端 | 必须贯通的整条实际链路 | 最终证明 |
 |---|---|---|
-| FL-DCEMS | Data Generator → 源 Gateway Task → Collector → NATS → Sink → Gateway1 → **DCEMS** | DCEMS 真实工业协议消费、实际设备/场站值与源真值一致；控制场景返回 DG 物理反馈 |
-| FL-REDIS | Data Generator → 源 Gateway Task → Collector → NATS → Sink → **Redis** | Redis 独立客户端读回正确设备/点、值、时间与覆盖规则 |
+| FL-DCEMS | Data Generator → 源 Gateway Task → Collector → Redis → Gateway1 → **DCEMS** | DCEMS 真实工业协议消费、实际设备/场站值与源真值一致；控制场景返回 DG 物理反馈 |
+| FL-REDIS | Data Generator → 源 Gateway Task → Collector → **Redis** | Redis 独立客户端读回正确设备/点、值、时间与覆盖规则 |
 | FL-TD | Data Generator → 源 Gateway Task → Collector → NATS/JetStream → Sink → Kafka → Storage → **TDengine** | TDengine 独立 SQL + Storage 正式查询读回物理持久化数据，含等级、质量、时间、身份和可靠确认 |
 
 这三项不是三个只测尾端的局部 Integration 测试，**都必须包含同一个真实源以及完整公共上游**。三条数据末端均须纳入联合 E2E 的实际 Compose 选择集，配置缺项记阻塞，不能用 DCEMS 实测结果代替 Redis/TDengine，也不能用 Kafka ACK 代替最终 TDengine 持久化。
@@ -1768,7 +1770,7 @@ Storage 历史重映射、Gateway Sink 目标身份冲突、部署环境与质�
 
 **工业场景时序与责任冻结。** 场景 A 和 B 使用同一份现场点表和相同扰动计划，分别启动 DCEMS 和 EnergyManager。
 
-以实际投入的控制器为唯一写入方。调试用 DG 经 G2 提供工业信号，Collector 真实读取，Sink 分别向 G1 或 EM 分发。
+以实际投入的控制器为唯一写入方。调试用 DG 经 G2 提供工业信号，Collector 真实读取，Collector 直写 Redis，G1 和 EM 按各自授权读取。
 
 禁止用厂商 Web、API、直写 Redis 或直接调用控制器替代调度输入。须观察控制器接收、Commander 下发、工业写入、模型执行和独立回采。记录 EE 在线评价、原始归档和同窗口复算结果。
 
@@ -2268,10 +2270,10 @@ CTRL-02 至 CTRL-06 及 E2E-02、03、05 由开发者按冻结工况、真实点
 
 | 裁决项 | 完整通过条件 |
 |---|---|
-| `COMMON_PATH` | DG→工业源→Collector→NATS/JetStream→Sink 的真实公共链 PASS |
-| FL-DCEMS | **公共链+Sink→Gateway1→DCEMS**，实际消费、工业读写和启用的控制闭环 PASS |
+| `COMMON_PATH` | DG→工业源→Collector 的真实公共链 PASS |
+| FL-DCEMS | **公共链+Redis→Gateway1→DCEMS**，实际消费、工业读写和启用的控制闭环 PASS |
 | FL-REDIS | **设备→Collector→Redis**，独立 Redis Client 全量读回 PASS |
-| FL-TD | **公共链+Sink→Kafka→Storage→TDengine**，独立 SQL/Storage 查询、物理数据和可靠确认 PASS |
+| FL-TD | **公共链+JetStream→Sink→Kafka→Storage→TDengine**，独立 SQL/Storage 查询、物理数据和可靠确认 PASS |
 | FL-EM-CTRL | **公共链+Redis→EnergyManager→Commander→G2→DG→再次采集**，逐机 P/Q、执行及物理反馈实际 PASS |
 | FL-EM-COEXIST | 正式权限下两路控制通路隔离、无权/旧 Fencing 请求拒绝并有独立证据；未确认并行授权不得同设备双主站 |
 | FL-EE | INT-12、INT-13 与 E2E-TC-008-01 分支齐全，线上、重算、审计与隔离证据相符 |

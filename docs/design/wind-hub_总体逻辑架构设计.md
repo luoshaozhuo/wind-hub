@@ -408,7 +408,7 @@ Redis 最新值不能证明连续覆盖。控制归属按同版本控制归档�
 
 **适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator。
 
-**采集双通道。** Collector 从同一采集帧独立提交 Redis 最新快照和 JetStream 可靠 FIFO。G1、EM、Web Server 与独立 Modbus 出口只读授权采集帧。Redis 写入不依赖 Sink。可靠发送默认每秒启动一轮，缓存默认 15 分钟，配额、发送、确认和故障恢复相互隔离。
+**采集双通道。** Collector 从同一采集帧独立提交 Redis 最新快照和 JetStream 可靠 FIFO。G1、EM、Web Server 与独立 Modbus 出口只读授权采集帧。Redis 写入不依赖 Sink。可靠发送默认每秒启动一轮，缓存默认 15 分钟，配额、发送、确认和故障恢复相互隔离。15 分钟是可配置容量估算基准，满额拒收单列告警，所有已受理数据须守恒。Collector 按目标建立持久连接池，按设备稳定分配，默认比例 0.5。Configuration 分别验证物理采集源写权和各分发视图读权。EM、Commander 安全联锁按实际设备和列编译获准视图，缺失或歧义时拒绝启用。重试不得让同源后帧越过未确认前帧。受控停机期间，持有未决数据的进程须保持排空能力。
 
 **连续控制和历史责任。** EM 维护最新候选，Commander 按授权与设备顺序接纳、派发并产生追溯时标，Core 按互操作约定关联真实协议应答。
 

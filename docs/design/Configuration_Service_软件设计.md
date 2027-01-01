@@ -704,6 +704,8 @@ flowchart TD
 
 **定义供给。** 配置事务从 delivery_catalog 按当前实例的读取授权选择定义，通过 ServiceRuntimeConfigResponse.redis_layouts（字段 19，重复 FrozenDelivery）下发。Web Server 从已核验同版业务快照读取相同定义。校验分发身份与来源、编译后绑定读取计划。持有旧计划的读取须按原布局完成。变更布局必须使用新任务身份，禁止以旧载荷回退。
 
+**实时访问范围。** 采集服务的每个实时来源须有显式写授权，空策略不得放行。相同场站、同一 Redis 目标、逻辑库与前缀下，仅允许不同采集任务使用互不相交的设备键域。独立缓存与其他实例仍检查前缀重叠。读取按分发身份逐项授权，校验资源、主体、有效期、场站、任务、设备及列。跨任务读取必须由同端点、同凭据的显式绑定组成。连接比例和请求、字节上限随服务参数下发。
+
 **控制与恢复约束。** 反馈观察默认 500 ms，在 Commander 启动时读取 `WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS`，非法值拒绝启动。点表新鲜度和操作授权独立校验。可写目标要求物理地址唯一。监视开关由有效的独立反馈绑定决定。
 
 ```mermaid
@@ -3979,7 +3981,8 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "send_slice_frames" INTEGER NOT NULL DEFAULT 32 CHECK(send_slice_frames>0),
 "ack_slice_count" INTEGER NOT NULL DEFAULT 64 CHECK(ack_slice_count>0),
 "slice_us" INTEGER NOT NULL DEFAULT 1000 CHECK(slice_us>0),
-"redis_inflight_requests" INTEGER NOT NULL DEFAULT 32 CHECK(redis_inflight_requests>0),
+"redis_connection_ratio" REAL NOT NULL DEFAULT 0.5 CHECK(redis_connection_ratio BETWEEN 0 AND 1),
+"redis_inflight_requests" INTEGER NOT NULL DEFAULT 256 CHECK(redis_inflight_requests>0),
 "redis_inflight_bytes" INTEGER NOT NULL DEFAULT 8388608 CHECK(redis_inflight_bytes>0),
 "enqueue_timeout_s" REAL NOT NULL CHECK(enqueue_timeout_s>0),
 "shutdown_timeout_s" REAL NOT NULL CHECK(shutdown_timeout_s>0),
