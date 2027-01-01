@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 from dataclasses import dataclass
@@ -29,10 +30,11 @@ class PackedFrame:
     received: datetime
     max_staleness_ms: int | None
     payload: bytes
+    published_us: int = 0
 
 
 def _columns(
-    device_type: str, revision: str, table: str, names: tuple[str, ...]
+    device_type: str, revision: str, table: str, names: tuple[str, ...], farm: str, collector: str
 ) -> tuple[frame.Layout, dict[str, int]]:
     validate_subject_token(device_type)
     if not re.fullmatch(r"pt_[0-9a-f]{64}", table) or not re.fullmatch(
@@ -41,7 +43,9 @@ def _columns(
         raise ValueError("immutable point_table_id and device_config_id required")
     if any(not key.strip() or any(ord(c) < 32 or ord(c) == 127 for c in key) for key in names):
         raise ValueError("invalid point_id")
-    layout = frame.Layout(device_type, revision, table, tuple(sorted(names, key=str.encode)))
+    layout = frame.Layout(
+        device_type, revision, table, tuple(sorted(names, key=str.encode)), farm, collector
+    )
     return layout, {key: i for i, key in enumerate(layout.names)}
 
 
@@ -137,10 +141,50 @@ class BatchBuilder:
         if n > self._max_samples:
             raise ValueError("reliable full device sample exceeds max_samples")
         layout, positions = self._columns(
-            device_type, device_config_id, point_table_id, expected_point_ids
+            device_type,
+            device_config_id,
+            point_table_id,
+            expected_point_ids,
+            self._site_id,
+            self.collector_id,
         )
         route = frame.subject(self._site_id, self.collector_id, task_id, device_id)
         at = micros(sample_time)
+        identity = frame.binding(self._site_id, self.collector_id, device_config_id)
+        if (
+            len(samples) == n
+            and n
+            and all(
+                v.point_id == name
+                and v.quality.value == "good"
+                and v.timestamp == sample_time
+                and v.receive_time == sample_time
+                and v.raw_payload is None
+                and type(v.value) is float
+                and math.isfinite(v.value)
+                for v, name in zip(samples, layout.names, strict=True)
+            )
+        ):
+            published = micros(datetime.now(UTC))
+            floats = tuple(v.value for v in samples if type(v.value) is float)
+            payload = frame.encode_good_floats(
+                route, identity, at, published, self._staleness, floats, self._max_bytes
+            )
+            return [
+                PackedFrame(
+                    route,
+                    layout,
+                    frame.origin(route, at),
+                    self._site_id,
+                    task_id,
+                    device_id,
+                    sample_time,
+                    sample_time,
+                    None if self.requires_ack(task_id) else self._staleness,
+                    payload,
+                    published,
+                )
+            ]
         buf: _Columns | None = getattr(self._scratch, "columns", None)
         if buf is None or len(buf.values) != n:
             buf = _Columns(n)
@@ -163,7 +207,7 @@ class BatchBuilder:
                 raw[pos] = sample.raw_payload
             payload = frame.encode_columns(
                 route,
-                device_config_id,
+                identity,
                 at,
                 micros(datetime.now(UTC)),
                 values=values,

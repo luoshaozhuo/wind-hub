@@ -145,6 +145,7 @@ message ResourceSpec {
   uint64 ttl_ms = 8;
   uint64 quota_bytes = 9;
   uint32 rate_limit = 10;
+  string redis_task_id = 11;
 }
 message BindingSpec {
   string resource_id = 1;
@@ -457,6 +458,17 @@ message RuntimeGeneratorTask {
   bool enabled = 5;
   bool effective_enabled = 6;
 }
+message RedisSource {
+  string task_id = 1;
+  string farm_id = 2;
+  string collector_id = 3;
+  uint32 interval_ms = 4;
+  repeated RuntimeDevice devices = 5;
+  RuntimePointTable point_table = 6;
+  string source_point_group = 7;
+  string sink_id = 8;
+  string data_level = 9;
+}
 message CollectorRuntimeConfig {
   RuntimeServiceBase service = 1;
   RuntimeFarm farm = 2;
@@ -465,9 +477,10 @@ message CollectorRuntimeConfig {
   repeated RuntimeCollectorTask tasks = 5;
   repeated RuntimeDevice devices = 6;
   repeated RuntimePointTable point_tables = 7;
-  repeated FrozenDelivery redis_deliveries = 8;
+  reserved 8;
+  repeated RedisSource redis_sources = 12;
   repeated RuntimeSinkTarget redis_targets = 9;
-  repeated string live_tasks = 10;
+  reserved 10;
   string reliable_stream = 11;
 }
 message SinkRuntimeConfig {
@@ -515,7 +528,14 @@ message CommanderRuntimeConfig {
   repeated RuntimeDevice devices = 6;
   repeated RuntimePointTable point_tables = 7;
 }
+message GatewayInput {
+  string server_id = 1;
+  FrozenDelivery mapping = 2;
+  RuntimeSinkTarget redis = 3;
+  string target_mappings = 4;
+}
 message GatewayRuntimeConfig {
+  repeated GatewayInput inputs = 7;
   RuntimeServiceBase service = 1;
   RuntimeFarm farm = 2;
   ResourceRecord service_parameters = 3;

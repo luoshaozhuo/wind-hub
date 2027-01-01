@@ -392,7 +392,7 @@ async def test_real_modbus_registers_match_nats_sample_batch(
     runtime = CollectorAcquisition(factory, publisher)
     client = await nats.connect(servers=[nats_service])
     try:
-        subject = "wh.hist.batch.farm-proof.collector-proof.task-proof.device-proof"
+        subject = "wh.hist.batch.task-proof.device-proof"
         subscription = await client.subscribe(subject.replace("wh.hist.", "wh.live."))
         await client.flush()
         await runtime.start(collector_plan(response), revision="r1")
@@ -406,6 +406,8 @@ async def test_real_modbus_registers_match_nats_sample_batch(
                     device_config_identity(device, table),
                     point_table_identity(table),
                     ("power", "speed"),
+                    farm="farm-proof",
+                    collector="collector-proof",
                 ),
                 mode="realtime",
                 max_samples=500,
@@ -586,7 +588,7 @@ async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service)
     args = (modbus_server.port, nats_service, child)
     proc = context.Process(target=_collector_process, args=args)
     client = await nats.connect(servers=[nats_service])
-    subject = "wh.hist.batch.farm-proof.collector-proof.task-proof.device-proof"
+    subject = "wh.hist.batch.task-proof.device-proof"
     try:
         subscription = await client.subscribe(subject.replace("wh.hist.", "wh.live."))
         await client.flush()
@@ -606,6 +608,8 @@ async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service)
                 device_config_identity(device, table),
                 point_table_identity(table),
                 ("power", "speed"),
+                farm="farm-proof",
+                collector="collector-proof",
             ),
             mode="realtime",
             max_samples=500,

@@ -13,7 +13,7 @@ from commander.infrastructure.runtime_config import CommanderPlan
 from contracts import configuration_pb2 as pb
 from contracts.redis_frame import PointView, Result, reference
 from contracts.scalar_codec import decode_scalar
-from core.configuration.redis_layout import ReadLayouts, definitions
+from core.configuration.redis_layout import ReadLayouts
 from core.configuration.semantic_identity import point_table_identity
 from core.infrastructure.redis_reader import RedisReader
 from core.infrastructure.runtime_config import (
@@ -116,6 +116,11 @@ class OperationGuard:
                         self._pairs[keys] = keys
                         if left.reader.layouts is not None:
                             left.reader.layouts.bind(keys)
+
+    def close(self) -> None:
+        for group in self.sources.values():
+            for source in group:
+                source.reader.close()
 
     def source(self, key: str, now: datetime) -> Source:
         (source,) = [
@@ -284,7 +289,9 @@ async def load_operations(
                         password=password,
                         timeout_s=1,
                     )
-                    reader.layouts = ReadLayouts(definitions(current.config.redis_layouts))
+                    reader.layouts = ReadLayouts.from_frozen(
+                        current.config.redis_layouts, current.config_hash
+                    )
                     readers[reader_id] = reader
                 else:
                     reader = readers[reader_id]

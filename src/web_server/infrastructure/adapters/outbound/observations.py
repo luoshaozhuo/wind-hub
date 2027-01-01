@@ -79,6 +79,8 @@ def subscriptions(
                     device_identity(db, row, table),
                     point_table_identity(table),
                     tuple(sorted(points, key=str.encode)),
+                    farm,
+                    task["collector_id"],
                 )
     return routes
 

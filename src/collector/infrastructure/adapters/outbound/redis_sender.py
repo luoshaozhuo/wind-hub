@@ -1,4 +1,4 @@
-"""实时设备槽与 Redis 流水。发送、读回各自常驻，接收失败只影响本连接。"""
+"""正常帧同步提交到非阻塞连接，常驻协程处理背压、异常质量及会话探测。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from contracts.ordered_values import micros
 from contracts.redis_frame import HEADER_SIZE, Block, Cell, Frame, Layout, device_key
 from contracts.scalar_codec import decode_scalar
 from core.configuration.projection import bind_projection
-from core.configuration.redis_layout import definitions
+from core.configuration.redis_layout import definition
 from core.domain import DataType
 from core.domain.business_projection import HistoricalPointTable
 from core.infrastructure.redis_wire import _GATE, _read, merge
@@ -69,6 +69,35 @@ class Slot:
 
     def project(self, b: PackedFrame) -> Frame:
         d = self.layout.d
+        if (
+            b.published_us > 0
+            and b.route == self.layout.route
+            and b.layout.point_table_id == d.table
+            and b.layout.names == d.fields.names
+            and d.level == "protocol"
+            and b.layout.farm == d.farm
+            and b.layout.collector == d.collector
+            and d.types == "d" * len(b.layout.names)
+        ):
+            stamp = micros(b.sample_time)
+            return Frame(
+                d.task,
+                d.farm,
+                d.collector,
+                d.task,
+                d.device,
+                d.table,
+                d.level,
+                (),
+                Block(
+                    self.layout.schema,
+                    self.layout.values.unpack_from(b.payload, -self.layout.values.size),
+                    stamp,
+                    b.published_us,
+                    stamp // 1000 + 500,
+                    (stamp,) * len(b.layout.names),
+                ),
+            )
         x = decode_columns(
             b.route,
             b.payload,
@@ -139,7 +168,8 @@ class Slot:
 
 
 type Entry = tuple[int, PackedFrame, Frame]
-type Window = tuple[int, list[Entry]]
+type Window = tuple[int, int, list[Entry]]
+_SKIP = cmd("CLIENT", "REPLY", "SKIP")
 
 
 class RedisSender:
@@ -180,36 +210,49 @@ class RedisSender:
         self.sha = b""
         self.routes: dict[tuple[str, str], list[int]] = {}
         self.slots: list[Slot] = []
-        deliveries = tuple(d for d in cfg.redis_deliveries if d.sink_id == target.id)
-        by_id = {d.delivery_id: d for d in deliveries}
+        deliveries = tuple(d for d in cfg.redis_sources if d.sink_id == target.id)
+        by_id = {d.task_id: d for d in deliveries}
         if not deliveries or len(by_id) != len(deliveries):
             raise ValueError("分发身份冲突")
         self.first, self.last, credential = _grant(response, target.id, set(by_id), self.db, prefix)
         self.credential = resolve_secret(credential)
         tables: dict[str, HistoricalPointTable] = {}
-        for d in definitions(deliveries):
-            origin = by_id[d.delivery]
+        for origin in deliveries:
             if (
-                d.collector != cfg.service.service_id
-                or d.farm != cfg.farm.farm_id
+                origin.collector_id != cfg.service.service_id
+                or origin.farm_id != cfg.farm.farm_id
                 or not origin.interval_ms
-                or not origin.sampling_multiplier
+                or not origin.devices
             ):
                 raise ValueError("非法采集来源")
-            if d.level == "business" and d.table not in tables:
-                tables[d.table] = bind_projection(
-                    origin.devices[0], origin.point_table, response.config_hash, d.table
+            for device in origin.devices:
+                d = definition(
+                    origin.task_id,
+                    origin.farm_id,
+                    origin.collector_id,
+                    origin.task_id,
+                    device.device_id,
+                    origin.point_table,
+                    origin.source_point_group,
+                    "all",
+                    origin.data_level,
                 )
-            self.routes.setdefault((d.task, d.device), []).append(len(self.slots))
-            self.slots.append(
-                Slot(
-                    Layout(d),
-                    device_key(prefix, d.farm, d.collector, d.device, d.delivery),
-                    tables[d.table] if d.level == "business" else None,
-                    origin.sampling_multiplier,
-                    origin.interval_ms,
+                if d.level == "business" and d.table not in tables:
+                    tables[d.table] = bind_projection(
+                        device, origin.point_table, response.config_hash, d.table
+                    )
+                if (d.task, d.device) in self.routes:
+                    raise ValueError("重复实时设备槽")
+                self.routes[(d.task, d.device)] = [len(self.slots)]
+                self.slots.append(
+                    Slot(
+                        Layout(d),
+                        device_key(prefix, d.farm, d.collector, d.device, d.task),
+                        tables.get(d.table) if d.level == "business" else None,
+                        1,
+                        origin.interval_ms,
+                    )
                 )
-            )
         self.ready = 0
         self.event = asyncio.Event()
         self.idle = asyncio.Event()
@@ -221,10 +264,68 @@ class RedisSender:
         self.credit.set()
         self.failed = False
         self.connected = False
+        self.writer: asyncio.StreamWriter | None = None
+        self.unprobed = 0
+        self.unprobed_bytes = 0
 
     def _count(self, key: str, n: int = 1) -> None:
         self.counts[key] = self.counts.get(key, 0) + n
         self.telemetry.increment("collector.redis." + key, n)
+
+    def _direct(self, slot: Slot, b: PackedFrame, stamp: int) -> bool:
+        """仅提交全好帧，不等待网络。会话探测负责释放传输预算，不确认单帧。"""
+        w = self.writer
+        if (
+            w is None
+            or self.failed
+            or self.inflight >= self.limits.redis_inflight_requests
+            or w.is_closing()
+        ):
+            return False
+        expiry = stamp // 1000 + 500
+        if expiry <= time.time_ns() // 1000000:
+            self._count("expired")
+            return True
+        try:
+            frame = slot.project(b)
+            if frame.block is None or not slot.layout.fixed:
+                return False
+            data = slot.layout.encode(frame)
+            packet = _SKIP + cmd(
+                "EVALSHA",
+                self.sha,
+                "3",
+                self.session,
+                self.owner,
+                slot.key,
+                self.token,
+                str(self.first),
+                str(self.last),
+                "",
+                data,
+                b"",
+                str(expiry),
+            )
+            size = len(packet)
+            if self.used + size > self.limits.redis_inflight_bytes:
+                return False
+            w.write(packet)
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError):
+            self._count("invalid")
+            return True
+        except (OSError, RuntimeError):
+            self.failed = True
+            self.event.set()
+            return False
+        self.unprobed += 1
+        self.unprobed_bytes += size
+        self.inflight += 1
+        self.used += size
+        self._count("submitted")
+        self._count("unacknowledged")
+        self.idle.clear()
+        self.event.set()
+        return True
 
     def offer(self, b: PackedFrame) -> None:
         if self.revoked:
@@ -240,8 +341,13 @@ class RedisSender:
                 continue
             if slot.latest:
                 self._count("overwritten")
-            slot.latest = b
             slot.stamp = stamp
+            if self._direct(slot, b, stamp):
+                slot.latest = None
+                slot.previous = None
+                self.ready &= ~(1 << i)
+                return
+            slot.latest = b
             slot.previous = None
             self.ready |= 1 << i
             self.idle.clear()
@@ -335,6 +441,26 @@ class RedisSender:
 
     async def _send(self, w: asyncio.StreamWriter) -> None:
         while not self.failed:
+            if self.unprobed:
+                # 同一连接上的空窗口只核验脚本、写权和授权时效。
+                w.write(
+                    cmd(
+                        "EVALSHA",
+                        self.sha,
+                        "2",
+                        self.session,
+                        self.owner,
+                        self.token,
+                        str(self.first),
+                        str(self.last),
+                        "",
+                    )
+                )
+                self.pending.put_nowait((self.unprobed_bytes, self.unprobed, []))
+                self.unprobed = self.unprobed_bytes = 0
+                async with asyncio.timeout(self.timeout):
+                    await w.drain()
+                continue
             if not self.ready:
                 self.event.clear()
                 if not self.inflight:
@@ -363,7 +489,7 @@ class RedisSender:
                 continue
             self.used += n
             self.inflight += 1
-            self.pending.put_nowait((n, items))
+            self.pending.put_nowait((n, 1, items))
             w.write(packet)
             self._count("submitted", len(items))
             async with asyncio.timeout(self.timeout):
@@ -374,7 +500,7 @@ class RedisSender:
     async def _receive(self, r: asyncio.StreamReader) -> None:
         try:
             while True:
-                n, items = await self.pending.get()
+                n, count, items = await self.pending.get()
                 self.pending.task_done()
                 async with asyncio.timeout(self.timeout):
                     head = await r.readline()
@@ -412,7 +538,7 @@ class RedisSender:
                         else:
                             raise ConnectionError
                 self.used -= n
-                self.inflight -= 1
+                self.inflight -= count
                 self.credit.set()
                 if not self.ready and not self.inflight:
                     self.idle.set()
@@ -433,6 +559,7 @@ class RedisSender:
                     await self._open(r, w)
                 self.failed = False
                 self.connected = True
+                self.writer = w
                 receiver = asyncio.create_task(self._receive(r))
                 await self._send(w)
             except PermissionError:
@@ -440,6 +567,8 @@ class RedisSender:
             except (OSError, ValueError, asyncio.IncompleteReadError):
                 self._count("connection_errors")
             finally:
+                self.writer = None
+                self.unprobed = self.unprobed_bytes = 0
                 self.connected = False
                 if w:
                     w.transport.abort()
@@ -494,8 +623,8 @@ def _grant(
         if not (p.enabled and resource.enabled and first <= now < last):
             continue
         if (
-            spec.delivery_id not in ids
-            or spec.delivery_id in found
+            spec.redis_task_id not in ids
+            or spec.redis_task_id in found
             or not spec.HasField("db_index")
             or spec.db_index != db
             or spec.key_prefix != prefix
@@ -504,7 +633,7 @@ def _grant(
         ):
             raise ValueError("Redis 写授权不一致")
         grants.add((first, last, p.binding_spec.credential_ref))
-        found.add(spec.delivery_id)
+        found.add(spec.redis_task_id)
     if not policies:
         return 0, 2**63, ""
     if len(grants) != 1 or found != ids:

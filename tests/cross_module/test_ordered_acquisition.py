@@ -89,6 +89,7 @@ async def test_single_publish_dual_consumers(
     nonempty: bool,
     subset: bool,
     nats_service: str,
+    redis_service: str,
     config: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -124,21 +125,34 @@ async def test_single_publish_dual_consumers(
     plan = collector_plan(c)
     source = CurrentRuntimeConfig(config_hash=s.config_hash, config=s)
     history = SinkDataWorker(source, "reliable")
-    live = SinkDataWorker(source, "realtime")._realtime
-    assert live
+    from collector.application.telemetry import CollectorTelemetry
+    from collector.infrastructure.adapters.outbound.dispatch import Limits
+    from collector.infrastructure.adapters.outbound.redis_sender import RedisSender
+    from tests.support.redis_client import RedisTestClient, parse_address
+
+    target = c.collector.redis_targets[0]
+    target.hostname, target.port = parse_address(redis_service)
+    for param in target.target_parameters:
+        if param.column == "key_prefix":
+            param.value.string_value = uuid4().hex
+    sender = RedisSender(c, target, Limits(), CollectorTelemetry())
     selected = next(p for p in plan.devices if str(p.device.device_id) == "WTG_SIM01")
     device = str(selected.device.device_id)
     farm = c.collector.farm.farm_id
     route = frame.subject(farm, c.service_id, selected.task_id, device)
     runtime = next(r for r in history._reliable.values() if route in r._selector["layouts"])
     layout = runtime._selector["layouts"][route]
-    assert layout == live._ingress._layouts[route]
+    slot = next(s for s in sender.slots if s.layout.route == route)
+    assert layout.names == slot.layout.d.fields.names
     client = await nats.connect(nats_service)
     js = client.jetstream()
     stream = "AR161_" + uuid4().hex
     await js.add_stream(name=stream, subjects=[route])
     pub = CollectorPublisher(
         servers=[nats_service],
+        stream=stream,
+        redis_senders=(sender,),
+        live_tasks=frozenset(),
         site_id=farm,
         collector_id=c.service_id,
         delivery="reliable",
@@ -153,7 +167,8 @@ async def test_single_publish_dual_consumers(
             interval = runtime._selector["source_interval_ms"]
             assert runtime._selector["sampling_multiplier"] == 3
             while not selected_slot(stamp, interval, 3):
-                stamp -= timedelta(milliseconds=interval)
+                await asyncio.sleep(0.01)
+                stamp = datetime.now(UTC)
         name = "sim_active_power__wtg_sim"
         sample = ProtocolSample(name, 23.0, stamp, receive_time=stamp, raw_payload=b"abc")
         await pub.publish(
@@ -166,24 +181,23 @@ async def test_single_publish_dual_consumers(
             sample_time=stamp,
             expected_point_ids=tuple(selected.point_table.points),
         )
+        await asyncio.wait_for(sender.drain(), 0.45)
+        async with RedisTestClient(redis_service) as redis:
+            raw = await redis.get_bytes(slot.key)
+            assert raw and 0 < await redis.pttl(slot.key) <= 500
+            snapshot = slot.layout.frame(raw)
+            assert snapshot.task == selected.task_id and snapshot.device == device
+            assert snapshot.width == len(layout.names)
+            assert sum(c.quality == "not_collected" for c in snapshot.expanded()) == len(
+                layout.names
+            ) - int(nonempty)
         await pub.stop()
         msg = await sub.next_msg(timeout=2)
         assert pub.pubacked == 1 and (await js.stream_info(stream)).state.messages == 1
         stored = await js.get_msg(stream, seq=1)
         assert stored.data == msg.data
         assert b"sample_id" not in msg.data and layout.names[0].encode() not in msg.data
-        from sink_service.infrastructure.adapters.inbound.nats_consumer import Inbox
-
-        inbox = Inbox(live._ingress, 2, 2097152)
-        try:
-            await inbox.receive(msg)
-            await inbox.receive(msg)
-            async with asyncio.timeout(2):
-                while inbox.queue:
-                    await asyncio.sleep(0)
-        finally:
-            await inbox.close()
-        assert live._ingress.received_batches_total == 1
+        assert sender.counts["submitted"] == 1
         batch = frame.decode(
             route, msg.data, layout, mode="reliable", max_samples=500, max_bytes=1048576
         )

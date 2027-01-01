@@ -129,9 +129,9 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
 
     source_config = source(pb.SERVICE_COLLECTOR, "collector")
     pub = build_publisher(source_config, acquisition, CollectorTelemetry())
-    realtime_routes = list(source_config.config.collector.redis_deliveries)
-    assert {d.delivery_id for d in realtime_routes} == {
-        d.id
+    realtime_routes = list(source_config.config.collector.redis_sources)
+    assert {d.task_id for d in realtime_routes} == {
+        d.collector_task_id
         for d in sink.sink.deliveries
         if d.effective_enabled
         and d.id.startswith("ems_power_sim-")
@@ -144,10 +144,18 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     assert all(d.data_level == "protocol" for d in history_routes)
     assert all((d.mode, d.data_level) == ("reliable", "business") for d in business_routes)
     assert all(
-        d.data_level == "business" and d.collector_id == "collector" for d in realtime_routes
+        d.data_level == "protocol" and d.collector_id == "collector" for d in realtime_routes
     )
     assert len({d.sink_id for d in history_routes + business_routes}) == 1
-    assert sum(d.target_type == "gateway" for d in active.values()) == (0 if manager else 3)
+    assert not any(d.target_type == "gateway" for d in active.values())
+    if not manager:
+        inputs = source(pb.SERVICE_GATEWAY, "gateway-g1").config.gateway.inputs
+        assert len(inputs) == 3
+        assert all(
+            item.redis.target_type == "redis"
+            and item.mapping.collector_task_id in {r.task_id for r in realtime_routes}
+            for item in inputs
+        )
     evaluator = reader.get_runtime_config(pb.SERVICE_ENERGY_EVALUATOR, "ee-main").energy_evaluator
     assert len(evaluator.tasks) == len(evaluator.sources) == 3
     devices = {}

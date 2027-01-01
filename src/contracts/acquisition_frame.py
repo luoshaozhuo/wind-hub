@@ -1,4 +1,4 @@
-"""按任务点序编码 NATS 帧，主题承载风场、采集服务、任务与设备。"""
+"""按任务点序编码 NATS 帧，主题限定任务与设备，配置提供风场与采集服务。"""
 
 from __future__ import annotations
 
@@ -26,20 +26,31 @@ class Layout:
     device_config_id: str
     point_table_id: str
     names: tuple[str, ...]
+    farm: str
+    collector: str
 
     def __post_init__(self) -> None:
+        validate_subject_token(self.farm)
+        validate_subject_token(self.collector)
         if not self.names or self.names != tuple(sorted(set(self.names), key=str.encode)):
             raise ValueError("点序不唯一或未按物理列排序")
 
 
+@lru_cache(maxsize=8192)
 def subject(farm: str, collector: str, task: str, device: str) -> str:
-    return "wh.hist.batch." + ".".join(
-        validate_subject_token(x) for x in (farm, collector, task, device)
-    )
+    validate_subject_token(farm)
+    validate_subject_token(collector)
+    return f"wh.hist.batch.{validate_subject_token(task)}.{validate_subject_token(device)}"
 
 
 def origin(route: str, at: int) -> str:
     return hashlib.sha256(route.encode() + _TIME.pack(at)).hexdigest()
+
+
+@lru_cache(maxsize=8192)
+def binding(farm: str, collector: str, revision: str) -> str:
+    """短主题省去的来源仍参与帧校验，拒绝交叉配置。"""
+    return "\0".join((farm, collector, revision))
 
 
 def _seal(route: str, revision: str, payload: bytes) -> bytes:
@@ -59,7 +70,7 @@ def encode(batch: SampleBatch, *, max_samples: int, max_bytes: int, ttl: int) ->
     route = subject(batch.wind_farm_id, batch.collector_id, batch.task_id, batch.device_id)
     return encode_columns(
         route,
-        batch.device_config_id,
+        binding(batch.wind_farm_id, batch.collector_id, batch.device_config_id),
         micros(batch.sample_time),
         micros(batch.publish_time),
         values=[i.value for i in items],
@@ -70,6 +81,35 @@ def encode(batch: SampleBatch, *, max_samples: int, max_bytes: int, ttl: int) ->
         max_bytes=max_bytes,
         ttl=ttl,
     )
+
+
+@lru_cache(maxsize=256)
+def _float_plan(size: int) -> tuple[bytes, struct.Struct]:
+    return struct.pack(">IB", size, 0) + b"\x05" * size, struct.Struct(f">{size}d")
+
+
+def encode_good_floats(
+    route: str,
+    revision: str,
+    at: int,
+    published: int,
+    ttl: int,
+    values: tuple[float, ...],
+    max_bytes: int,
+) -> bytes:
+    """同步同源、无原始字节的全好浮点列，与通用编码逐字节一致。"""
+    if not 0 < len(values) <= 100000 or not 0 < ttl <= 2**31 - 1:
+        raise ValueError("采集帧列数或有效期无效")
+    tags, codec = _float_plan(len(values))
+    body = (
+        _HEADER.pack(at, published, ttl)
+        + struct.pack(">BqBqB", 1, at, 1, at, 0)
+        + tags
+        + codec.pack(*values)
+    )
+    if len(body) + 16 > max_bytes:
+        raise ValueError("采集帧超过字节预算")
+    return _seal(route, revision, body) + body
 
 
 def encode_columns(
@@ -199,14 +239,15 @@ def decode_columns(
     if n > max_samples or not 16 + _HEADER.size < len(payload) <= max_bytes:
         raise ValueError("帧长度或点数越界")
     parts = route.split(".")
-    if len(parts) != 7 or parts[:3] != ["wh", "hist", "batch"]:
+    if len(parts) != 5 or parts[:3] != ["wh", "hist", "batch"]:
         raise ValueError("采集主题无效")
-    farm, collector, task, device = parts[3:]
+    farm, collector = layout.farm, layout.collector
+    task, device = parts[3:]
     _validate_layout(layout)
     for token in parts[3:]:
         validate_subject_token(token)
     data = payload[16:]
-    if _seal(route, layout.device_config_id, data) != payload[:16]:
+    if _seal(route, binding(farm, collector, layout.device_config_id), data) != payload[:16]:
         raise ValueError("设备配置或帧校验失败")
     at, published, ttl = _HEADER.unpack_from(data)
     if not 0 < ttl <= 2**31 - 1:

@@ -115,7 +115,9 @@ for i=start,#KEYS do
         return redis.error_reply('FRAME_HEADER')
     elseif tonumber(string.sub(h,2,18))>now or tonumber(ARGV[p+2])<=now then
         code=0
-    elseif #old>0 and string.sub(old,1,1)=='F' and string.sub(h,1,1)=='F' then
+    elseif #old>0 and string.sub(h,1,1)=='F' and
+           (string.sub(old,1,1)=='F' or
+            (string.sub(old,1,1)=='P' and string.sub(old,2,21)<string.sub(h,2,21))) then
         local a,b=string.sub(old,2,21),string.sub(h,2,21)
         if string.sub(old,38,53)~=string.sub(h,38,53) then code=-1
         elseif a>b then code=0

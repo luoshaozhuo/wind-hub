@@ -47,7 +47,7 @@ async def test_fault_window_scans_every_sequence_and_retains_sample_identity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = datetime.now(UTC)
-    subject = "wh.hist.batch.farm.collector.task.device"
+    subject = "wh.hist.batch.task.device"
     messages = {
         2: SimpleNamespace(subject="another.subject", data=b"2"),
         3: SimpleNamespace(subject=subject, data=b"3"),
@@ -106,7 +106,7 @@ async def test_pruned_fault_window_fails_closed(monkeypatch: pytest.MonkeyPatch)
             {
                 "url_env": "TEST_NATS_URL",
                 "stream": "WH_HISTORY",
-                "subject": "wh.hist.batch.farm.collector.task.device",
+                "subject": "wh.hist.batch.task.device",
             },
             after_sequence=1,
             since=now,

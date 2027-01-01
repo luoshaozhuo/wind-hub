@@ -6,7 +6,9 @@ from typing import Any, cast
 from contracts import configuration_pb2 as pb
 from contracts.redis_frame import Columns, Definition, Layout, Selection, device_key, plan
 from core.configuration.iec104_history import historical_point_readable
+from core.configuration.projection import bind_projection
 from core.configuration.semantic_identity import point_table_identity
+from core.domain.business_projection import HistoricalPointTable
 
 
 def column_type(name: str) -> str:
@@ -98,6 +100,7 @@ class ReadLayouts:
     """同一读取实例可跨任务选点，配置替换后旧读者仍持有原计划。"""
 
     def __init__(self, items: tuple[Definition, ...]):
+        self.sources: dict[tuple[str, str], tuple[Layout, HistoricalPointTable | None]] = {}
         self.by_delivery: dict[str, dict[str, Layout]] = {}
         self.requests: dict[tuple[str, ...], ReadPlan] = {}
         for d in items:
@@ -107,6 +110,40 @@ class ReadLayouts:
                 raise ValueError("重复设备授权")
             group[ident] = Layout(d)
 
+    @classmethod
+    def from_frozen(cls, items: Iterable[pb.FrozenDelivery], revision: str) -> "ReadLayouts":
+        """仅准入授权列，解码位置与物理键均从采集源编译。"""
+        frozen = tuple(items)
+        result = cls(definitions(frozen))
+        sources: dict[tuple[str, str], Layout] = {}
+        for d in frozen:
+            if d.data_level == "raw":
+                raise ValueError("协议值不能重建原始字节")
+            for v in d.devices:
+                ident = (d.collector_task_id, v.device_id)
+                source = definition(
+                    d.collector_task_id,
+                    d.farm_id,
+                    d.collector_id,
+                    d.collector_task_id,
+                    v.device_id,
+                    d.point_table,
+                    d.source_point_group,
+                    "all",
+                    "protocol",
+                )
+                if ident not in sources:
+                    sources[ident] = Layout(source)
+                elif sources[ident].d != source:
+                    raise ValueError("同一采集源的布局冲突")
+                table = (
+                    bind_projection(v, d.point_table, revision, source.table)
+                    if d.data_level == "business"
+                    else None
+                )
+                result.sources[d.delivery_id, v.device_id] = (sources[ident], table)
+        return result
+
     def bind(self, refs: tuple[str, ...]) -> ReadPlan:
         from urllib.parse import unquote
 
@@ -114,15 +151,28 @@ class ReadLayouts:
             return self.requests[refs]
         keys, groups = plan(refs)
         selections = []
+        physical: dict[str, int] = {}
         try:
             for key, (dest, wanted) in zip(keys, groups, strict=True):
-                prefix, sep, suffix = key.rpartition(":__device__:")
+                prefix, ident, device = key.rsplit(":", 2)
+                sep, suffix = ":", ident + ":" + device
                 if not prefix:
                     raise ValueError("缺少命名空间")
                 layout = self.by_delivery[unquote(suffix.split(":", 1)[0])][sep + suffix]
-                selections.append(Selection(layout, dest, wanted))
+                view = Selection(layout, dest, wanted)
+                if self.sources:
+                    d = layout.d
+                    source, table = self.sources[d.delivery, d.device]
+                    selected = Selection(source, dest, wanted)
+                    by_point = {m["point_id"]: m for m in view.meta}
+                    selected.meta = tuple(by_point[m["point_id"]] for m in selected.meta)
+                    selected.convert = table.project if table else None
+                    key = device_key(prefix, d.farm, d.collector, d.device, d.task)
+                    view = selected
+                view.source_index = physical.setdefault(key, len(physical))
+                selections.append(view)
         except KeyError as exc:
             raise ValueError("未授权的设备或列") from exc
-        result = keys, tuple(selections)
+        result = tuple(physical), tuple(selections)
         self.requests[refs] = result
         return result

@@ -2,7 +2,7 @@
 
 from contracts import configuration_pb2 as pb
 from contracts.redis_frame import install
-from core.configuration.redis_layout import definitions
+from core.configuration.redis_layout import definition
 
 
 def direct_config(
@@ -18,19 +18,31 @@ def direct_config(
     for f in target.target_parameters:
         if f.column == "key_prefix":
             f.value.string_value = prefix
-    d = dto.redis_deliveries.add(
-        delivery_id="delivery-rt",
+    d = dto.redis_sources.add(
         collector_id="collector-rt",
-        collector_task_id="task-1",
+        task_id="task-1",
         sink_id=target.id,
         farm_id="farm-a",
         source_point_group="acquisition",
-        point_group="all",
         data_level=level,
-        sampling_multiplier=1,
         interval_ms=100,
     )
     d.devices.extend(source.devices)
     d.point_table.CopyFrom(source.point_tables[0])
-    install(definitions((d,)))
+    install(
+        tuple(
+            definition(
+                d.task_id,
+                d.farm_id,
+                d.collector_id,
+                d.task_id,
+                v.device_id,
+                d.point_table,
+                d.source_point_group,
+                "all",
+                d.data_level,
+            )
+            for v in d.devices
+        )
+    )
     return response

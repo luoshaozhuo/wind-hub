@@ -101,8 +101,7 @@ async def test_configuration_recovery_serves_pinned_hash_until_sigterm(
         # 不连接种子中的任何设备，单独验证配置恢复和服务启动。
         dto.ClearField("tasks")
         dto.ClearField("redis_targets")
-        dto.ClearField("redis_deliveries")
-        dto.ClearField("live_tasks")
+        dto.ClearField("redis_sources")
         dto.ClearField("devices")
         dto.broker.hostname = "127.0.0.1"
         dto.broker.port = int(nats_service.rsplit(":", 1)[1])

@@ -139,8 +139,8 @@ def _verify_dependencies(
             if response.HasField("collector") and (
                 b.access != "write"
                 or not any(
-                    d.sink_id == resource.sink_id and d.delivery_id == resource.delivery_id
-                    for d in response.collector.redis_deliveries
+                    d.sink_id == resource.sink_id and d.task_id == resource.redis_task_id
+                    for d in response.collector.redis_sources
                 )
             ):
                 raise ValueError("Collector Redis 授权越界")

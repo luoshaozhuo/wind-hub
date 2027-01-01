@@ -1,4 +1,4 @@
-"""Bounded RESP2 reader for exact Sink Redis keys."""
+"""Bounded RESP2 reader for exact collection keys."""
 
 from __future__ import annotations
 
@@ -40,6 +40,8 @@ class RedisReader:
         self._password = password
         self._last_keys: tuple[str, ...] = ()
         self._request = b""
+        self._lock = asyncio.Lock()
+        self._connection: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
         self.layouts: ReadLayouts | None = None
 
     async def _line(self, reader: asyncio.StreamReader) -> bytes:
@@ -104,7 +106,18 @@ class RedisReader:
 
     async def mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
         async with asyncio.timeout(self._timeout):
-            return await self._mget(keys)
+            async with self._lock:
+                try:
+                    return await self._mget(keys)
+                except BaseException:
+                    self.close()
+                    raise
+
+    def close(self) -> None:
+        """超时或取消后丢弃该字节流，防止迟到回复被下一轮误读。"""
+        if self._connection is not None:
+            self._connection[1].close()
+            self._connection = None
 
     async def _mget(self, keys: tuple[str, ...]) -> list[bytes | None]:
         """只读精确键，不扫描，也不从其他逻辑库回退。"""
@@ -117,17 +130,18 @@ class RedisReader:
             self._last_keys = tuple(keys)
         # 只复用请求字节，不能跨并发读取借用后一次调用的键或数据。
         request = self._request
-        reader, writer = await asyncio.open_connection(self._host, self._port)
-        try:
-            await self._select(reader, writer)
-            writer.write(request)
-            await writer.drain()
-            header = await self._line(reader)
-            if not header.startswith(b"*") or int(header[1:]) != len(keys):
-                raise RedisStateError("Redis MGET length mismatch")
-            return [await self._bulk(reader) for _ in keys]
-        finally:
-            writer.close()
-            owner = asyncio.current_task()
-            if owner is None or not owner.cancelling():
-                await writer.wait_closed()
+        if (
+            self._connection is None
+            or self._connection[0].at_eof()
+            or self._connection[1].is_closing()
+        ):
+            self.close()
+            self._connection = await asyncio.open_connection(self._host, self._port)
+            await self._select(*self._connection)
+        reader, writer = self._connection
+        writer.write(request)
+        await writer.drain()
+        header = await self._line(reader)
+        if not header.startswith(b"*") or int(header[1:]) != len(keys):
+            raise RedisStateError("Redis MGET length mismatch")
+        return [await self._bulk(reader) for _ in keys]

@@ -194,17 +194,12 @@ class NatsRealtimeIngress:
                 self._compile_routes()
                 if source in self.inboxes:
                     return
-                prefix = f"{self._subject_prefix}.{source[0]}.{source[1]}."
-                subjects = (
-                    [prefix + ">"]
-                    if self.shard.count == 1
-                    else [
-                        topic
-                        for topic in self._layouts
-                        if topic.startswith(prefix)
-                        and self.shard.owns(source[0], topic.rsplit(".", 1)[1])
-                    ]
-                )
+                subjects = [
+                    topic
+                    for topic, layout in self._layouts.items()
+                    if (layout.farm, layout.collector) == source
+                    and self.shard.owns(source[0], topic.rsplit(".", 1)[1])
+                ]
                 if not subjects:
                     raise ValueError("空分片不得启动")
                 limit = max(1, 8192 // self.shard.count)
@@ -244,7 +239,8 @@ class NatsRealtimeIngress:
         self._target_cache.clear()
         self._plans.clear()
         for route, layout in self._layouts.items():
-            farm, col, task, device = route.rsplit(".", 4)[1:]
+            farm, col = layout.farm, layout.collector
+            task, device = route.rsplit(".", 2)[1:]
             active = self._routes.get((farm, col), {})
             if not active or not all(e.whole_device for e in active.values()):
                 continue

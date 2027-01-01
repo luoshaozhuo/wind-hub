@@ -40,7 +40,7 @@ def prepare(
 ) -> dict[str, Any]:
     from configuration_service.offline import delivery_catalog, validate_policies
     from contracts.redis_frame import reference
-    from core.configuration.redis_layout import ReadLayouts, definitions
+    from core.configuration.redis_layout import ReadLayouts
     from core.configuration.semantic_identity import point_table_identity
     from core.infrastructure.redis_reader import RedisReader
 
@@ -120,7 +120,7 @@ def prepare(
             reader = RedisReader(
                 endpoint["endpoint"], timeout_s=1, password=secret, db_index=resource.db_index
             )
-            reader.layouts = ReadLayouts(definitions((frozen[resource.delivery_id],)))
+            reader.layouts = ReadLayouts.from_frozen((frozen[resource.delivery_id],), version)
             for ident, signal in active.items():
                 if signal.kind != "signal":
                     continue
@@ -376,52 +376,70 @@ async def observe_pending(
 
 async def monitor(state: State, farm: str, config: dict[str, Any]) -> None:
     plan = None
-    while True:
-        try:
-            targets = [b for b in state.config["bindings"][farm] if b["service"] == "configuration"]
-            require(len(targets) == 1, Reason.PRECONDITION)
-            info = await asyncio.to_thread(call, targets[0], "GetDatabaseInfo")
-            require(info.ready and info.config_hash, Reason.PRECONDITION)
-            version = info.config_hash
-            if not plan or version != plan["version"] or now() >= plan["expires"]:
-                plan = await asyncio.to_thread(prepare, state, farm, config, version, targets[0])
-            observations = await collect(plan)
-            if farm not in state.monitors:
-                await recover(state, farm, plan, observations, config)
-                if now() >= plan["expires"]:
-                    continue
+    try:
+        while True:
+            try:
+                targets = [
+                    b for b in state.config["bindings"][farm] if b["service"] == "configuration"
+                ]
+                require(len(targets) == 1, Reason.PRECONDITION)
+                info = await asyncio.to_thread(call, targets[0], "GetDatabaseInfo")
+                require(info.ready and info.config_hash, Reason.PRECONDITION)
+                version = info.config_hash
+                if not plan or version != plan["version"] or now() >= plan["expires"]:
+                    replacement = await asyncio.to_thread(
+                        prepare, state, farm, config, version, targets[0]
+                    )
+                    if plan:
+                        for reader, _ in plan["batches"]:
+                            reader.close()
+                    plan = replacement
                 observations = await collect(plan)
-            feed = state.energy_feeds.get(farm)
-            station = config.get("station_device")
-            if feed and feed[0] == version and station is not None and station in plan["devices"]:
-                for role, binding in config["farm_statistics"].items():
-                    field = feed[2].get(binding["field"])
-                    if (
-                        field
-                        and field[2] == binding["unit"]
-                        and 0 <= now() - field[1] <= binding["max_age_ms"]
-                    ):
-                        require(
-                            role not in {item[0] for item in observations[station].values()},
-                            Reason.PRECONDITION,
-                            "场级角色来源冲突",
-                        )
-                        observations[station]["watch:" + role] = (role, field[0], field[1])
-            derive(plan, observations)
-            async with state.lock:
-                at = persist(
-                    state.business,
-                    Path(state.config["artifact_dir"]),
-                    farm,
-                    plan,
-                    observations,
-                    config,
-                )
-                with state.business:
-                    observe_checks(state.business, farm, version, observations, at)
-                state.monitors[farm] = plan, observations, at
-            await observe_pending(state, farm, plan, targets[0])
-        except Exception as exc:
-            state.monitors.pop(farm, None)
-            LOG.warning("monitor farm=%s error=%s", farm, type(exc).__name__)
-            await asyncio.sleep(4)
+                if farm not in state.monitors:
+                    await recover(state, farm, plan, observations, config)
+                    if now() >= plan["expires"]:
+                        continue
+                    observations = await collect(plan)
+                feed = state.energy_feeds.get(farm)
+                station = config.get("station_device")
+                if (
+                    feed
+                    and feed[0] == version
+                    and station is not None
+                    and station in plan["devices"]
+                ):
+                    for role, binding in config["farm_statistics"].items():
+                        field = feed[2].get(binding["field"])
+                        if (
+                            field
+                            and field[2] == binding["unit"]
+                            and 0 <= now() - field[1] <= binding["max_age_ms"]
+                        ):
+                            require(
+                                role not in {item[0] for item in observations[station].values()},
+                                Reason.PRECONDITION,
+                                "场级角色来源冲突",
+                            )
+                            observations[station]["watch:" + role] = (role, field[0], field[1])
+                derive(plan, observations)
+                async with state.lock:
+                    at = persist(
+                        state.business,
+                        Path(state.config["artifact_dir"]),
+                        farm,
+                        plan,
+                        observations,
+                        config,
+                    )
+                    with state.business:
+                        observe_checks(state.business, farm, version, observations, at)
+                    state.monitors[farm] = plan, observations, at
+                await observe_pending(state, farm, plan, targets[0])
+            except Exception as exc:
+                state.monitors.pop(farm, None)
+                LOG.warning("monitor farm=%s error=%s", farm, type(exc).__name__)
+                await asyncio.sleep(4)
+    finally:
+        if plan:
+            for reader, _ in plan["batches"]:
+                reader.close()

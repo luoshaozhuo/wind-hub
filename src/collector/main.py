@@ -106,10 +106,9 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
         base.farm_id,
         dto.broker.SerializeToString(deterministic=True),
         dto.reliable_stream,
-        tuple(dto.live_tasks),
         tuple(
             x.SerializeToString(deterministic=True)
-            for x in (*dto.redis_targets, *dto.redis_deliveries, *source.config.policies)
+            for x in (*dto.redis_targets, *dto.redis_sources, *source.config.policies)
         ),
         tuple((t.id, t.interval_ms) for t in dto.tasks if t.requires_ack),
         tuple(
@@ -138,12 +137,12 @@ def build_publisher(
     )
     if intervals and not config.reliable_stream:
         raise ValueError("缺少可靠流")
-    if config.redis_deliveries and int(settings.get("max_staleness_ms") or 500) != 500:
+    if config.redis_sources and int(settings.get("max_staleness_ms") or 500) != 500:
         raise ValueError("实时输入有效期必须为500ms")
     return CollectorPublisher(
         limits=limits,
         stream=config.reliable_stream,
-        live_tasks=frozenset(config.live_tasks),
+        live_tasks=frozenset(),
         reliable_capacity=max(1, capacity),
         shutdown_timeout_s=plan.shutdown_timeout,
         redis_senders=tuple(

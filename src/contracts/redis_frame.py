@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import struct
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 from hashlib import blake2b
 from struct import Struct, calcsize
@@ -115,11 +115,9 @@ class Frame(msgspec.Struct, frozen=True, array_like=True, forbid_unknown_fields=
 
 @lru_cache(maxsize=8192)
 def device_key(prefix: str, farm: str, collector: str, device: str, delivery: str) -> str:
-    if not all((prefix, farm, collector, device, delivery)) or any(
-        ":" in v for v in (farm, collector, device)
-    ):
+    if not all((prefix, farm, collector, device, delivery)):
         raise ValueError("无效 Redis 设备绑定")
-    return f"{prefix}:__device__:{quote(delivery, safe='')}:{farm}:{collector}:{device}"
+    return f"{prefix}:{quote(delivery, safe='')}:{quote(device, safe='')}"
 
 
 def reference(point_key: str, delivery: str) -> str:
@@ -378,7 +376,8 @@ def install(definitions: tuple[Definition, ...]) -> None:
 
 
 def lookup(key: str) -> Layout:
-    pre, sep, suffix = key.rpartition(":__device__:")
+    pre, ident, device = key.rsplit(":", 2)
+    sep, suffix = ":", ident + ":" + device
     if not pre or not sep:
         raise ValueError("无效物理键")
     try:
@@ -452,6 +451,8 @@ class Selection:
 
     def __init__(self, layout: Layout, dest: tuple[int, ...], wanted: tuple[str, ...]):
         self.layout = layout
+        self.source_index: int | None = None
+        self.convert: Callable[[str, Any], Any] | None = None
         items = sorted((layout.positions[w], t) for t, w in zip(dest, wanted, strict=True))
         self.items = items
         used = 0
@@ -503,7 +504,8 @@ def project(
         _, selections = prepare(refs)
     out: list[Result] = [None] * len(refs)
     now = time.time_ns() // 1000000
-    for sel, raw in zip(selections, blobs, strict=True):
+    for position, sel in enumerate(selections):
+        raw = blobs[position if sel.source_index is None else sel.source_index]
         if raw is None:
             continue
         layout = sel.layout
@@ -523,7 +525,7 @@ def project(
                 src = layout.source(raw, i) if has else None
                 out[target] = PointView(
                     meta,
-                    v,
+                    sel.convert(layout.fields.names[i], v).value if sel.convert else v,
                     at,
                     ts,
                     published,
@@ -535,7 +537,7 @@ def project(
         f = layout.frame(raw)
         by_name = {c.point: c for c in f.cells}
         stamps: dict[int, tuple[str, str]] = {}
-        for i, target in sel.items:
+        for (i, target), meta in zip(sel.items, sel.meta, strict=True):
             c = by_name.get(layout.fields.names[i])
             if c is None:
                 continue
@@ -571,6 +573,10 @@ def project(
                 "delivery_id": f.delivery,
                 "task_id": f.task,
             }
+            for field in ("data_level", "business_point_id", "unit", "delivery_id"):
+                row[field] = meta[field]
+            if sel.convert:
+                row["value"] = sel.convert(c.point, c.value).value
             if c.watermark != c.at:
                 row["quality_time"] = instant(c.watermark).isoformat()
                 row["quality_sample_id"] = f"{origin(route, c.watermark)}.{c.index}"

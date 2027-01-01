@@ -16,7 +16,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
-from core.configuration.redis_layout import ReadLayouts, definitions
+from core.configuration.redis_layout import ReadLayouts
 from core.infrastructure.common_runtime import timestamp
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
@@ -68,7 +68,7 @@ async def load(
         c,
         prepare(c, sources, domain),
         source.config_hash,
-        ReadLayouts(definitions(source.config.redis_layouts)),
+        ReadLayouts.from_frozen(source.config.redis_layouts, source.config_hash),
     )
 
 

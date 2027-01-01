@@ -9,7 +9,6 @@ import pytest
 from pymodbus.client import AsyncModbusTcpClient
 
 from core.configuration.semantic_identity import point_table_identity
-from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import ModbusOutput
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from tests.industrial_gateway.protocol_helpers import free_port
@@ -149,7 +148,7 @@ def test_redis_target_cannot_start_a_sink_writer() -> None:
         runtime._target_writer("modbus-view")
 
 
-def test_gateway_realtime_dispatch_is_unchanged() -> None:
+def test_gateway_realtime_is_owned_by_gateway() -> None:
     source = modbus_sink_source(
         port=5020,
         target_type="gateway",
@@ -174,8 +173,9 @@ def test_gateway_realtime_dispatch_is_unchanged() -> None:
         ]
     )
     runtime = CurrentSinkRealtime(source)
-    writer = runtime._target_writer("modbus-view")._writer
-    assert isinstance(writer, GatewayOutput)
+    assert not runtime._engines and not runtime._writers
+    with pytest.raises(ValueError, match="unsupported realtime target"):
+        runtime._target_writer("modbus-view")
 
 
 def test_reliable_kafka_delivery_parses_unchanged_and_realtime_kafka_is_refused() -> None:

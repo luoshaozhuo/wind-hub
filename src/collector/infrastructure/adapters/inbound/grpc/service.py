@@ -112,11 +112,7 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         source = effective.source.config.collector
         workers = self._acquisition.workers.values()
         enabled = source.service.enabled and source.farm.enabled
-        need_nats = bool(
-            source.live_tasks
-            or any(t.requires_ack for t in source.tasks)
-            or not source.redis_deliveries
-        )
+        need_nats = bool(any(t.requires_ack for t in source.tasks) or not source.redis_sources)
         redis_health = self._publisher.redis_health
         if not enabled:
             state = common.RUNTIME_DISABLED

@@ -41,6 +41,52 @@ logger = logging.getLogger(__name__)
 DriverFactory = Callable[[Device, PointTable], ProtocolPort]
 
 
+class _Resident:
+    """一个设备阶段只承接一件工作。退出时允许已交付的原生读取自行结算。"""
+
+    def __init__(self, name: str) -> None:
+        self._wake = asyncio.Event()
+        self._work: tuple[Awaitable[Any], asyncio.Future[Any]] | None = None
+        self._closing = False
+        self.task = asyncio.create_task(self._run(), name=name)
+
+    def submit(self, work: Awaitable[T]) -> asyncio.Future[T]:
+        if self._closing or self.task.done() or self._work is not None:
+            if inspect.iscoroutine(work):
+                work.close()
+            raise RuntimeError("设备阶段未释放")
+        result: asyncio.Future[T] = asyncio.get_running_loop().create_future()
+        self._work = work, result
+        self._wake.set()
+        return result
+
+    def close(self) -> None:
+        self._closing = True
+        self._wake.set()
+
+    async def _run(self) -> None:
+        while True:
+            await self._wake.wait()
+            self._wake.clear()
+            if self._work is not None:
+                work, result = self._work
+                try:
+                    value = await work
+                except asyncio.CancelledError:
+                    result.cancel()
+                    raise
+                except Exception as exc:
+                    result.set_exception(exc)
+                else:
+                    result.set_result(value)
+                    del value
+                finally:
+                    self._work = None
+                    del result, work
+            if self._closing:
+                return
+
+
 @dataclass(slots=True)
 class DeviceWorker:
     plan: DevicePlan
@@ -74,16 +120,19 @@ class DeviceWorker:
         self.permitted = self.plan.desired_state == "START"
         self.desired_state = self.plan.desired_state
 
-    async def _bounded(self, work: Awaitable[T], timeout: float) -> T:
+    async def _bounded(
+        self, work: Awaitable[T], timeout: float, resident: _Resident | None = None
+    ) -> T:
         """Do not relinquish I/O ownership on a timeout."""
         if self._inflight is not None and not self._inflight.done():
             if inspect.iscoroutine(work):
                 work.close()
             raise TimeoutError("device I/O is still unsettled")
-        task = asyncio.ensure_future(work)
+        task = resident.submit(work) if resident else asyncio.ensure_future(work)
         self._inflight = task
         try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+            async with asyncio.timeout(timeout):
+                return await asyncio.shield(task)
         finally:
             if task.done():
                 self._inflight = None
@@ -206,7 +255,8 @@ class DeviceWorker:
                     except Exception:
                         logger.exception("failed to release damaged acquisition handle")
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._wake.wait(), timeout=self.watchdog_interval)
+                async with asyncio.timeout(self.watchdog_interval):
+                    await self._wake.wait()
             self._wake.clear()
 
     async def _report_failure(self) -> None:
@@ -367,8 +417,7 @@ class DeviceWorker:
             or self.actual_state in {"RECOVERING", "STOPPING"}
         ):
             return
-        # Preserve protocol-decoded scalars. Scale/offset and BusinessPoint
-        # conversion belong to Sink, using the immutable PointTable closure.
+        # 保留协议值。实时消费者和可靠分发分别使用冻结点表投影。
         points = self.plan.point_table.points
         if not all(sample.point_id in points for sample in samples):
             samples = tuple(sample for sample in samples if sample.point_id in points)
@@ -409,12 +458,17 @@ class DeviceWorker:
     async def _poll_loop(self, point_ids: tuple[str, ...]) -> None:
         # 每台设备至多一个未结算事件。下次协议读取可与前次接纳重叠，
         # 但先结算前次再交付本次，禁止乱序、无限预读和停机遗留。
-        pending: asyncio.Task[None] | None = None
+        pending: asyncio.Future[None] | None = None
         prefix = f"collector.device.{self.plan.device.device_id}.poll."
+
+        reads = _Resident(prefix + "read")
+        admissions = _Resident(prefix + "admit")
+        read_many = ProtocolCapability.READ_MANY in self.driver.capabilities()
+        allowed = frozenset(point_ids)
 
         async def read_slot() -> tuple[tuple[ProtocolSample, ...], int, int, float]:
             # 读取和校验都在受保护的 I/O 任务中完成。外层恢复可能晚于槽截止。
-            if ProtocolCapability.READ_MANY in self.driver.capabilities():
+            if read_many:
                 received = await self.driver.read_many(point_ids)
                 read_end = time.time_ns()
                 returned = time.monotonic_ns()
@@ -426,7 +480,7 @@ class DeviceWorker:
                 read_end = time.time_ns()
                 returned = time.monotonic_ns()
                 by_point = {sample.point_id: sample for sample in received}
-                if len(by_point) != len(received) or not by_point.keys() <= set(point_ids):
+                if len(by_point) != len(received) or not by_point.keys() <= allowed:
                     raise ValueError("IEC104 interrogation returned duplicate or foreign points")
                 samples = tuple(by_point[key] for key in point_ids if key in by_point)
             return samples, read_end, returned, time.monotonic()
@@ -508,7 +562,7 @@ class DeviceWorker:
                         read_start_ns = time.time_ns()
                         read_mono = time.monotonic_ns()
                         samples, read_end_ns, returned, read_finished = await self._bounded(
-                            read_slot(), self.timeout
+                            read_slot(), self.timeout, reads
                         )
                         duration_ns = returned - read_mono
                     self._good_until = (
@@ -555,7 +609,7 @@ class DeviceWorker:
                             self.telemetry.increment(prefix + "late_reads")
                     if pending is not None:
                         await asyncio.shield(pending)
-                    pending = asyncio.create_task(
+                    pending = admissions.submit(
                         admit(
                             samples,
                             sample_time,
@@ -571,8 +625,14 @@ class DeviceWorker:
                     )
                     await asyncio.sleep(max(0.0, next_slot - time.monotonic()))
             finally:
+                reads.close()
+                admissions.close()
                 if pending is not None:
                     await asyncio.shield(pending)
+                await admissions.task
+                # 未结算的原生读取仍由 _inflight 隔离，禁止强制取消或提前重连。
+                if self._inflight is None or self._inflight.done():
+                    await reads.task
         except asyncio.CancelledError:
             raise
         except Exception as exc:

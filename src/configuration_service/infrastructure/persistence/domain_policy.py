@@ -412,7 +412,15 @@ def runtime_policies(
     )
     if kind == pb.SERVICE_COLLECTOR:
         # 声明过的写授权即使被停用，也不能退回无绑定的默认路径。
-        routes = {(d.sink_id, d.delivery_id) for d in response.collector.redis_deliveries}
+        sources = {(d.sink_id, d.task_id) for d in response.collector.redis_sources}
+        routes = {
+            (sink, ident): task
+            for sink, ident, task in db.execute(
+                "SELECT sink_id,id,collector_task_id FROM task_delivery_view "
+                "WHERE effective_enabled AND NOT retired"
+            )
+            if (sink, task) in sources
+        }
         declared = set()
         allowed = set()
         for ident, policy in policies.items():
@@ -427,6 +435,12 @@ def runtime_policies(
                     allowed.add(route)
         if declared - allowed:
             raise ValueError("Collector 未取得 Redis 分发写授权")
+        for key in selected:
+            record = policies[key]
+            if record.HasField("resource_spec") and record.resource_spec.kind == "redis":
+                spec = record.resource_spec
+                spec.redis_task_id = routes[(spec.sink_id, spec.delivery_id)]
+                spec.ClearField("delivery_id")
     return [policies[key] for key in selected]
 
 

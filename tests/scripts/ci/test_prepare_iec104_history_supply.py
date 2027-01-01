@@ -43,7 +43,7 @@ def _draft() -> dict[str, Any]:
         "source_device_id": "WTG_I104_SIM",
         "nats": {
             "stream": "WH_HISTORY",
-            "subject": "wh.hist.batch.simulation.collector.unassigned.WTG_I104_SIM",
+            "subject": "wh.hist.batch.unassigned.WTG_I104_SIM",
         },
     }
     return {
@@ -75,7 +75,7 @@ def test_history_supply_adds_reliable_path_without_disabling_realtime() -> None:
     updated = rewrite_draft(draft, farm, collector, task)
     for tc in ("XMOD-TC-001-01", "XMOD-TC-003-01"):
         assert updated["segments"][tc]["protocols"]["iec104"]["nats"]["subject"] == (
-            "wh.hist.batch.simulation.collector.simulation:wtg_i104_twin.WTG_I104_SIM"
+            "wh.hist.batch.simulation:wtg_i104_twin.WTG_I104_SIM"
         )
     assert (
         draft["segments"]["XMOD-TC-001-01"]["protocols"]["iec104"]["nats"]["subject"]
@@ -140,7 +140,7 @@ def test_history_supply_main_writes_valid_roundtrip_json(
     updated = json.loads(output_draft.read_text(encoding="utf-8"))
     assert (
         updated["segments"]["XMOD-TC-003-01"]["protocols"]["iec104"]["nats"]["subject"]
-        == "wh.hist.batch.simulation.collector.simulation:wtg_i104_twin.WTG_I104_SIM"
+        == "wh.hist.batch.simulation:wtg_i104_twin.WTG_I104_SIM"
     )
     with sqlite3.connect(output_db) as db:
         assert db.execute("SELECT COUNT(*) FROM task_collector").fetchone()[0] == count

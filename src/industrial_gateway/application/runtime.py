@@ -84,6 +84,7 @@ class GatewayApplicationRuntime:
         self._build_forwarder = build_forwarder
         self._process_service = config.service
         self.instances: dict[str, GatewayInstance] = {}
+        self.redis_targets: dict[str, frozenset[str]] = {}
         # A failed replacement must be retried even if its desired config matches.
         self._failed_reconfigurations: set[str] = set()
         self.observability = observability
@@ -511,7 +512,8 @@ class GatewayApplicationRuntime:
             instance = self.instances[request.gateway_id]
         return await self.variable_leases.claim(
             request,
-            frozenset(instance.config.variables),
+            frozenset(instance.config.variables)
+            - self.redis_targets.get(request.gateway_id, frozenset()),
         )
 
     async def update_variables(

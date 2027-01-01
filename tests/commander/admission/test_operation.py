@@ -84,6 +84,10 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
         farm_id="farm",
         group="g",
         point_table_name="t",
+        device_type="turbine",
+        model_id="model",
+        ip="127.0.0.1",
+        port=851,
         protocol="ads",
         enabled=True,
     )
@@ -108,6 +112,15 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
             point_groups=["g", "acquisition"] if name in ("ready", "remote") else ["g"],
             dtype="bool",
             raw_dtype="bool",
+            protocol="ads",
+            scale=1,
+            raw_unit="1",
+            raw_quantity="state",
+            business_quantity="state",
+            raw_unit_symbol="1",
+            business_unit_symbol="1",
+            raw_scale_to_base=1,
+            business_scale_to_base=1,
         )
 
     data.redis_layouts.add(
@@ -137,9 +150,9 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
     command = CommandSpec("wt", "cmd", True, "v1", now + timedelta(seconds=30), "on")
     reader, writer = await asyncio.open_connection(host, int(port))
 
-    fields = Columns(("ready", "remote"), (0, 1), ("ready", "remote"), ("1", "1"))
+    fields = Columns(("ready", "remote"), (0, 1), (None, None), (None, None))
     trusted = Definition(
-        "del", "farm", "c", "test", "wt", point_table_identity(table), "business", fields, "??"
+        "test", "farm", "c", "test", "wt", point_table_identity(table), "protocol", fields, "??"
     )
     install((trusted,))
     cells: dict[str, Cell] = {}
@@ -154,7 +167,7 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
             "point_table_id": point_table_identity(table),
             "business_point_id": name,
             "unit": "1",
-            "data_level": "business",
+            "data_level": "protocol",
             "quality": "good",
             "sample_time": datetime.now(UTC).isoformat(),
             "value": True,
@@ -165,8 +178,8 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
         cells[name] = Cell(
             name,
             0 if name == "ready" else 1,
-            name,
-            "1",
+            None,
+            None,
             payload["value"],
             payload["quality"],
             None,
@@ -177,7 +190,7 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
             expiry,
         )
         frame = Frame(
-            "del",
+            "test",
             "farm",
             "c",
             "test",
@@ -188,7 +201,7 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
         )
         # 用不受信的生产者构造非法身份和数据类型，不能修改接收方定义。
         foreign = Definition(
-            "del",
+            "test",
             "farm",
             "c",
             "test",

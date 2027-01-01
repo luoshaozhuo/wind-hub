@@ -31,6 +31,7 @@ from industrial_gateway.infrastructure.adapters.inbound.grpc.service import (
     GatewayCommonService,
 )
 from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
+from industrial_gateway.infrastructure.redis_input import GatewayInput
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 
@@ -59,6 +60,9 @@ async def serve() -> None:
     configuration = build_gateway_runtime(initial)
     runtime = GatewayRuntime(configuration)
     _validate_tokens(runtime)
+    inputs = [
+        GatewayInput(runtime, item, initial.config_hash) for item in initial.config.gateway.inputs
+    ]
 
     async def fetch() -> CurrentRuntimeConfig:
         return await get_runtime_config(bootstrap, config_pb.SERVICE_GATEWAY)
@@ -123,7 +127,14 @@ async def serve() -> None:
         await server.start()
         grpc_started = True
         _LOG.info("Gateway started: %s", bootstrap.service_id)
-        await stopped.wait()
+        async with asyncio.TaskGroup() as group:
+            tasks = [
+                group.create_task(item.run(), name=f"gateway:redis:{item.server}")
+                for item in inputs
+            ]
+            await stopped.wait()
+            for task in tasks:
+                task.cancel()
     finally:
         try:
             try:

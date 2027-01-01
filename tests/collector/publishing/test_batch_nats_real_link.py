@@ -104,7 +104,7 @@ async def test_realtime_preserves_one_message_per_source_cycle(
     nats_url: str,
 ) -> None:
     client = await nats.connect(servers=[nats_url])
-    subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-01"
+    subject = "wh.hist.batch.task-wtg.wtg-01"
     subscription = await client.subscribe(subject.replace("wh.hist.", "wh.live."))
     publisher = CollectorPublisher(
         servers=[nats_url],
@@ -128,6 +128,8 @@ async def test_realtime_preserves_one_message_per_source_cycle(
                     synthetic_device_config_id("device-wtg-01"),
                     synthetic_point_table_id("point-table-wtg"),
                     (f"p{i}",),
+                    farm="farm-a",
+                    collector="collector-1",
                 ),
                 mode="realtime",
                 max_samples=500,
@@ -148,8 +150,8 @@ async def test_reliable_source_puback_is_observed_in_real_jetstream(
     client = await nats.connect(servers=[nats_url])
     stream = f"WH_{uuid.uuid4().hex[:10].upper()}"
     js = client.jetstream()
-    await js.add_stream(name=stream, subjects=["wh.hist.batch.farm-a.collector-1.task-wtg.wtg-02"])
-    subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-02"
+    await js.add_stream(name=stream, subjects=["wh.hist.batch.task-wtg.wtg-02"])
+    subject = "wh.hist.batch.task-wtg.wtg-02"
     publisher = CollectorPublisher(
         servers=[nats_url],
         site_id="farm-a",
@@ -175,6 +177,8 @@ async def test_reliable_source_puback_is_observed_in_real_jetstream(
                 synthetic_device_config_id("device-wtg-02"),
                 synthetic_point_table_id("point-table-wtg"),
                 ("p1",),
+                farm="farm-a",
+                collector="collector-1",
             ),
             mode="reliable",
             max_samples=500,
@@ -196,8 +200,8 @@ async def test_jetstream_message_identity_deduplicates_real_publication(
     client = await nats.connect(servers=[nats_url])
     js = client.jetstream()
     stream = f"WH_{uuid.uuid4().hex[:10].upper()}"
-    await js.add_stream(name=stream, subjects=["wh.hist.batch.farm-a.collector-1.task-wtg.wtg-03"])
-    subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-03"
+    await js.add_stream(name=stream, subjects=["wh.hist.batch.task-wtg.wtg-03"])
+    subject = "wh.hist.batch.task-wtg.wtg-03"
     try:
         first = await js.publish(
             subject,

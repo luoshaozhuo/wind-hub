@@ -231,11 +231,11 @@ class DeviceModbusServer:
         updated = current_registers[offset : offset + count]
         bits = SimUtils.registersToBits(updated) if is_bit else None
         # G2 的输入寄存器按请求从快照编码。写应答、回显和未完整编码的块不算读取。
-        read_at = datetime.now(UTC) if self._read_stale_after_ms is not None else None
+        read_at = datetime.now(UTC)
         for mapping in relevant:
             snapshot = self._store.read(mapping.point_id)
             # 未接收、时间倒退或过期不能用数值零冒充实测。
-            if read_at is not None and snapshot.stale(read_at, self._read_stale_after_ms):
+            if snapshot.stale(read_at, self._read_stale_after_ms):
                 return ExcCodes.DEVICE_FAILURE
             stored: bool | int | float | str | bytes | None = snapshot.value
             if stored is None:

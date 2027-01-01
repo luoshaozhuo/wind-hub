@@ -1,5 +1,6 @@
 """用独立数据库验证实时出口的源范围、目标租约及异名映射。"""
 
+import asyncio
 import json
 import secrets
 import socket
@@ -7,25 +8,26 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-import grpc
 import pytest
 from pymodbus.client import AsyncModbusTcpClient
 
+from collector.application.telemetry import CollectorTelemetry
+from collector.infrastructure.adapters.outbound.dispatch import Limits
+from collector.infrastructure.adapters.outbound.redis_sender import RedisSender
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import configuration_pb2 as pb
-from contracts import industrial_gateway_pb2_grpc as rpc
-from contracts.scalar_codec import decode_scalar, encode_scalar
+from contracts.redis_frame import Block, Frame
 from core.application.runtime_config_model import ConfigSource
+from core.domain.target_conversion import target_value
+from core.infrastructure.redis_wire import _redis_command
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.settings import generator_settings
 from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
-from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import GatewayGrpcService
 from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import decode_registers
+from industrial_gateway.infrastructure.redis_input import GatewayInput
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from scripts.deployment.station_bundle import build
-from sink_service.application.delivery_point import DeliveryPoint
-from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 
 pytestmark = [
     pytest.mark.cross_module,
@@ -36,7 +38,9 @@ pytestmark = [
 
 
 @pytest.mark.asyncio
-async def test_gateway_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_gateway_delivery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, redis_service: str
+) -> None:
     monkeypatch.setenv("WIND_HUB_GATEWAY_SINK_TOKEN", secrets.token_hex(32))
     build(tmp_path / "out", count=30, simulate_remote=True)
     reader = ConfigurationReader(tmp_path / "out/candidate/dcems/configuration.sqlite3")
@@ -65,73 +69,72 @@ async def test_gateway_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
             {"active_power_setpoint": i * 10000, "reactive_power_setpoint": -i * 1000},
         )
     values = model.advance(0.05, 1360)
-    server = grpc.aio.server()
-    rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(gateway), server)
-    port = server.add_insecure_port("127.0.0.1:0")
-    sd = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
-    for target in sd.sink.targets:
-        if target.target_type == "gateway":
-            target.hostname = "127.0.0.1"
-            target.port = port
-    runtime = CurrentSinkRealtime(ConfigSource(sd.config_hash, sd))
+    collector = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
+    sender = RedisSender(
+        collector, collector.collector.redis_targets[0], Limits(), CollectorTelemetry()
+    )
+    slots = {(slot.layout.d.task, slot.layout.d.device): slot.layout for slot in sender.slots}
+    host, port = redis_service.rsplit(":", 1)
+    prefix = secrets.token_hex(12)
+    r, w = await asyncio.open_connection(host, int(port))
     listener = gateway.instances["g1-GRID_SIM01"].protocol_server
     assert listener is not None
-    await server.start()
+
     try:
         await listener.start()
         try:
             count = 0
-            for delivery, engine in sorted(runtime._engines.items(), reverse=True):
-                if not delivery.startswith("g1-"):
-                    continue
-                task = runtime._tasks[delivery]
-                sink = task.sink_id
-                expected_device = sink.removeprefix("g1-")
+            for item in sorted(
+                gd.gateway.inputs, key=lambda v: v.mapping.delivery_id, reverse=True
+            ):
+                expected_device = item.mapping.delivery_id.removeprefix("g1-")
                 turbine = expected_device.startswith("WTG")
+                item.redis.hostname = host
+                item.redis.port = int(port)
+                for param in item.redis.target_parameters:
+                    if param.column == "key_prefix":
+                        param.value.string_value = prefix
+                source = GatewayInput(gateway, item, gd.config_hash)
+                routes = json.loads(item.target_mappings)
                 if turbine:
-                    assert len(engine._mappings) == 43
-                    assert sum(map(len, engine._mappings.values())) == 49
-                now = datetime.now(UTC).replace(microsecond=0)
-                for (device, key), value in values.items():
-                    if not engine.accepts(device, key):
-                        continue
-                    if turbine:
-                        assert device == expected_device
-                    assert not isinstance(value, bytes)
-                    sample = DeliveryPoint(
-                        "simulation",
-                        "collector",
-                        task.collector_task_id,
-                        "device",
-                        device,
-                        "table",
-                        "batch",
-                        key,
-                        f"{device}-{key}",
-                        value,
-                        "good",
-                        now,
-                        now,
-                        None,
-                        3000,
-                    )
-                    assert engine.offer(sample, now=now), engine.last_error
-                assert set(engine._latest) == set(engine._mappings)
-                batch = tuple(pair[0] for pair in engine._latest.values())
-                writer = runtime._writers[sink]
-                await writer.open()
+                    assert len(source.keys) == 43
+                    assert len(source.targets) == 49
+                    assert {v["source_device_id"] for v in routes} == {expected_device}
                 try:
-                    outcome = await writer.write_batch(batch)
-                    assert len(outcome.delivered) == len(batch), outcome.error
+                    for device in {v["source_device_id"] for v in routes}:
+                        layout = slots[item.mapping.collector_task_id, device]
+                        d = layout.d
+                        at = int(datetime.now(UTC).timestamp() * 1e6)
+                        raw = tuple(values[device, key] for key in d.fields.names)
+                        frame = Frame(
+                            d.task,
+                            d.farm,
+                            d.collector,
+                            d.task,
+                            device,
+                            d.table,
+                            d.level,
+                            (),
+                            Block(layout.schema, raw, at, at, at // 1000 + 500, None),
+                        )
+                        w.write(
+                            _redis_command(
+                                "SET",
+                                frame.key(prefix),
+                                layout.encode(frame),
+                                "PXAT",
+                                str(at // 1000 + 500),
+                            )
+                        )
+                        assert await r.readline() == b"+OK\r\n"
+                    await source.poll()
                 finally:
-                    await writer.close()
-                store = gateway.instances[
-                    "gateway:gw-g1-wtg" if sink == "g1-WTG_SIM01" else sink
-                ].store
-                for item in batch:
-                    for variable, converted in item.target_values:
-                        assert store.read(variable).value == pytest.approx(converted)
-                        count += 1
+                    source.reader.close()
+                store = source.store
+                for route, (_, name, op, unit) in zip(routes, source.targets, strict=True):
+                    value = values[route["source_device_id"], route["source_point_id"]]
+                    assert store.read(name).value == pytest.approx(target_value(value, op, unit))
+                    count += 1
                 if turbine:
                     index = int(expected_device[-2:])
                     assert store.read("emsActPowerMaxSetFeedback").value == index * 10
@@ -149,7 +152,8 @@ async def test_gateway_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         finally:
             await listener.stop()
     finally:
-        await server.stop(0)
+        w.close()
+        await w.wait_closed()
 
 
 @pytest.mark.parametrize(
@@ -158,13 +162,11 @@ async def test_gateway_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def test_invalid_source(tmp_path: Path, field: str, bad: str) -> None:
     build(tmp_path / "out", count=1)
     reader = ConfigurationReader(tmp_path / "out/candidate/dcems/configuration.sqlite3")
-    sd = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
-    task = next(t for t in sd.sink.deliveries if t.id == "g1-WTG_SIM01")
-    param = next(p for p in task.delivery_parameters if p.column == "target_mappings")
-    raw = decode_scalar(param.value)
-    assert isinstance(raw, str)
-    routes = json.loads(raw)
+    gd = reader.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g1")
+    gateway = GatewayRuntime(build_gateway_runtime(ConfigSource(gd.config_hash, gd)))
+    task = next(t for t in gd.gateway.inputs if t.mapping.delivery_id == "g1-WTG_SIM01")
+    routes = json.loads(task.target_mappings)
     routes[0][field] = bad
-    param.value.CopyFrom(encode_scalar(json.dumps(routes)))
-    with pytest.raises(ValueError, match="outside delivery source scope"):
-        CurrentSinkRealtime(ConfigSource(sd.config_hash, sd))
+    task.target_mappings = json.dumps(routes)
+    with pytest.raises(ValueError, match="未授权"):
+        GatewayInput(gateway, task, gd.config_hash)

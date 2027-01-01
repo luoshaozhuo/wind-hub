@@ -52,7 +52,7 @@ async def test_device_direct_and_history(
     )
     client = await nats.connect(servers=[nats_service])
     js = client.jetstream()
-    subject = "wh.hist.batch.farm-a.collector-rt.task-1.device-1"
+    subject = "wh.hist.batch.task-1.device-1"
     await js.add_stream(name=stream, subjects=[subject])
     sample = _batch(original)
 
@@ -88,7 +88,7 @@ async def test_device_direct_and_history(
             key = sender.slots[0].key
             raw = await redis.get_bytes(key)
             assert raw and 0 < await redis.pttl(key) <= 500
-            ref = reference(f"{prefix}:farm-a:collector-rt:device-1:p1", "delivery-rt")
+            ref = reference(f"{prefix}:farm-a:collector-rt:device-1:p1", "task-1")
             payload = project((ref,), [raw])[0]
             assert payload and payload["value"] == expected and payload["data_level"] == level
             assert payload["point_id"] == "p1"

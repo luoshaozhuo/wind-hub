@@ -192,33 +192,37 @@ def test_sink_excludes_redis_from_execution():
 
 @pytest.mark.asyncio
 async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
-    nats_service: str, tmp_path, monkeypatch: pytest.MonkeyPatch
+    nats_service: str, redis_service: str, tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """在真实子进程与 Modbus 出口验证启停、诊断和代次切换。"""
     import asyncio
     import struct
 
-    import nats
     from pymodbus.client import AsyncModbusTcpClient
 
+    from contracts.redis_frame import Block, Frame, Layout
+    from core.configuration.redis_layout import definition
+    from core.infrastructure.redis_wire import _redis_command
     from sink_service.infrastructure.runtime import SinkRuntime
     from tests.sink_service.modbus.modbus_dto import UNIT, modbus_sink_source
-    from tests.support.frame import wire
     from tests.support.process import free_port
 
     monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path))
     delivery = "delivery-rt"
 
     def source(version: str):
-        cfg = _config("127.0.0.1:6379", nats_service)
+        cfg = _config(redis_service, nats_service)
         cfg.config_hash = version * 64
         target = modbus_sink_source(port=free_port()).config.sink.targets[0]
+        cfg.sink.targets.add().CopyFrom(cfg.sink.targets[0])
+        cfg.sink.deliveries.add().CopyFrom(cfg.sink.deliveries[0])
+        cfg.sink.deliveries[-1].id = "source-redis"
         cfg.sink.targets[0].CopyFrom(target)
         cfg.sink.deliveries[0].sink_id = target.id
         return ConfigSource(config_hash=cfg.config_hash, config=cfg)
 
     runtime = SinkRuntime(source("a"))
-    nc = await nats.connect(servers=[nats_service])
+    reader, writer = await asyncio.open_connection(*parse_address(redis_service))
 
     async def wait_state(state: str) -> None:
         async with asyncio.timeout(15):
@@ -227,12 +231,44 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
 
     async def publish(value: float) -> None:
         batch = _batch(runtime.source.config)
-        item = batch.samples[0].model_copy(update={"value": value})
-        await nc.publish(
-            "wh.live.batch.farm-a.collector-rt.task-1.device-1",
-            wire(batch.model_copy(update={"samples": (item,)})),
+        from contracts.scalar_codec import decode_scalar
+
+        source = runtime.source.config.sink
+        prefix = next(
+            str(decode_scalar(p.value))
+            for p in source.targets[1].target_parameters
+            if p.column == "key_prefix"
         )
-        await nc.flush()
+        d = definition(
+            "task-1",
+            "farm-a",
+            "collector-rt",
+            "task-1",
+            "device-1",
+            source.point_tables[0],
+            "acquisition",
+            "all",
+            "protocol",
+        )
+        layout = Layout(d)
+        at = int(batch.sample_time.timestamp() * 1000000)
+        frame = Frame(
+            d.task,
+            d.farm,
+            d.collector,
+            d.task,
+            d.device,
+            d.table,
+            d.level,
+            (),
+            Block(layout.schema, (value,), at, at, at // 1000 + 500, None),
+        )
+        writer.write(
+            _redis_command(
+                "SET", frame.key(prefix), layout.encode(frame), "PXAT", str(at // 1000 + 500)
+            )
+        )
+        assert await reader.readline() == b"+OK\r\n"
 
     async def verify(value: float) -> None:
         port = runtime.source.config.sink.targets[0].port
@@ -260,7 +296,7 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
         await publish(41.0)
         await verify(41.0)
         report = await runtime.diagnose(delivery)
-        assert report["source_nats"]["status"] == "PASS"
+        assert report["source_redis"]["status"] == "PASS"
         assert report[f"delivery.{delivery}"]["status"] == "NOT_RUN"
         await verify(41.0)
         assert await runtime.set_delivery(delivery, start=False) == "STOPPED"
@@ -288,4 +324,5 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
         await verify(61.0)
     finally:
         await runtime.stop()
-        await nc.close()
+        writer.close()
+        await writer.wait_closed()

@@ -195,7 +195,7 @@ async def test_existing_durable_preserves_cursor_and_rejects_wrong_discard(engin
     name = f"RQ_{uuid4().hex}"
     dlq = f"DLQ_{name}"
     durable = engine._durable_id(engine._definition.delivery_id)
-    prefix = f"{name}.simulation.collector.{engine._selector['collector_task_id']}"
+    prefix = f"{name}.{engine._selector['collector_task_id']}"
     subject = f"{prefix}.WTG_I104_SIM"
     async with AsyncExitStack() as stack:
         client = await nats.connect(nats_service, max_reconnect_attempts=0)
@@ -311,6 +311,8 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
         source.device_config_id,
         source.point_table_id,
         tuple(sorted(x.point_id for x in source.samples)),
+        farm=source.wind_farm_id,
+        collector=source.collector_id,
     )
     engine._selector["layouts"] = {route: layout}
     engine._selector["collector_task_id"] = source.task_id

@@ -93,10 +93,67 @@ _READINGS = {
 }
 
 
+def _measurement_layout() -> config.FrozenDelivery:
+    """为回环测量源冻结独立列，与真实风场的点表隔离。"""
+    d = config.FrozenDelivery(
+        delivery_id="ems_power_sim-wtg_sim_physical-acq",
+        collector_task_id="em-fixture",
+        farm_id=FARM_ID,
+        collector_id="collector",
+        sink_id="ems_redis",
+        data_level="business",
+        source_point_group="acquisition",
+        point_group="all",
+        interval_ms=100,
+        sampling_multiplier=1,
+    )
+    t = d.point_table
+    t.table_name = "observations"
+    t.protocol = "ads"
+    for owner in (DEVICE_ID, "GRID_SIM01"):
+        d.devices.add(
+            device_id=owner,
+            farm_id=FARM_ID,
+            group="test",
+            device_type="turbine",
+            model_id="fixture",
+            ip="127.0.0.1",
+            port=851,
+            protocol=t.protocol,
+            point_table_name=t.table_name,
+            enabled=True,
+        )
+    for role, (value, unit) in _READINGS.items():
+        kind = {bool: "bool", str: "str", float: "float64"}[type(value)]
+        canonical = "watt" if unit == "kW" else unit
+        t.points.add(
+            point_name=role,
+            protocol=t.protocol,
+            business_point_name=role,
+            dtype=kind,
+            raw_dtype=kind,
+            raw_unit=canonical,
+            business_unit=canonical,
+            raw_unit_symbol=canonical,
+            business_unit_symbol=canonical,
+            raw_quantity=canonical,
+            business_quantity=canonical,
+            scale=1,
+            raw_scale_to_base=1,
+            business_scale_to_base=1,
+            point_groups=["acquisition"],
+        )
+    return d
+
+
 class _RespDouble:
     """按绑定键提供当前时刻的 RESP 测量。"""
 
     def __init__(self) -> None:
+        from core.configuration.redis_layout import ReadLayouts
+
+        frozen = _measurement_layout()
+        self.layouts = ReadLayouts.from_frozen((frozen,), "b" * 64).sources
         self.serving = False
         self._server: asyncio.AbstractServer | None = None
         self.port = _free_port()
@@ -150,25 +207,32 @@ class _RespDouble:
                 await writer.wait_closed()
 
     def sample(self, key: str) -> bytes:
-        _, _, _, owner, role = key.split(":")
-        device_id = owner
-        value, unit = _READINGS[role]
-        if unit == "kW":
-            assert isinstance(value, float)
-            value, unit = value * 1000, "watt"
-        return json.dumps(
-            {
-                "wind_farm_id": FARM_ID,
-                "device_id": device_id,
-                "point_id": role,
-                "data_level": "business",
-                "business_point_id": role,
-                "unit": unit,
-                "value": value,
-                "quality": "GOOD",
-                "sample_time": datetime.now(UTC).isoformat(),
-            }
-        ).encode()
+        from time import time_ns
+
+        from contracts.redis_frame import Block, Frame
+
+        prefix, task, owner = key.rsplit(":", 2)
+        assert prefix == "windhub" and task == "em-fixture"
+        layout, _ = self.layouts["ems_power_sim-wtg_sim_physical-acq", owner]
+        d = layout.d
+        at = time_ns() // 1000
+        values = tuple(
+            value * 1000 if unit == "kW" else value
+            for value, unit in (_READINGS[role] for role in d.fields.names)
+        )
+        return layout.encode(
+            Frame(
+                task,
+                d.farm,
+                d.collector,
+                task,
+                owner,
+                d.table,
+                d.level,
+                (),
+                Block(layout.schema, values, at, at, at // 1000 + 500, None),
+            )
+        )
 
 
 class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
@@ -289,7 +353,12 @@ class _ConfigurationDouble(RuntimeConfigurationPeer):
         request: config.GetServiceRuntimeConfigRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> config.ServiceRuntimeConfigResponse:
-        return self._reader.get_runtime_config(request.service_type, request.service_id)
+        response = self._reader.get_runtime_config(request.service_type, request.service_id)
+        if request.service_type == config.SERVICE_ENERGY_MANAGER:
+            (active,) = response.redis_layouts
+            assert active.delivery_id == _measurement_layout().delivery_id
+            active.CopyFrom(_measurement_layout())
+        return response
 
 
 class _BrokenConfigurationDouble(RuntimeConfigurationPeer):
@@ -651,9 +720,9 @@ async def test_real_grpc_control_watch_and_scope_separation(
         )
     assert not_ready.value.code() == grpc.StatusCode.FAILED_PRECONDITION
     await asyncio.sleep(0.5)
-    assert (
-        stack.commander.submissions == []
-    ), "control-refused state must never dispatch to Commander"
+    assert stack.commander.submissions == [], (
+        "control-refused state must never dispatch to Commander"
+    )
 
     await channel.close()
     await _stop_serve(stack)
@@ -1725,18 +1794,16 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
                 (DEVICE_ID, "p"): None,
                 (DEVICE_ID, "q"): None,
             }
-            client.manual.observe = lambda operation, device, revision, pair=(
-                now,
-                value * 1000,
-            ): pair
+            client.manual.observe = lambda operation, device, revision, pair=(now, value * 1000): (
+                pair
+            )
             await client.poll_unresolved()
             assert client.unresolved == {key}
             sample_value = value * 1000 + (50 if release and not confirmed else 0)
             observed_at = datetime.now(UTC).timestamp()
-            client.manual.observe = lambda operation, device, revision, pair=(
-                observed_at,
-                sample_value,
-            ): pair
+            client.manual.observe = (
+                lambda operation, device, revision, pair=(observed_at, sample_value): pair
+            )
             await client.poll_unresolved()
             if release and not confirmed:
                 assert client.unresolved == {key}

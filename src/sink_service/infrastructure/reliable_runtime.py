@@ -326,10 +326,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 or dead.config.max_age != self._nats["dlq_max_age_seconds"]
             ):
                 raise ValueError("DLQ Stream is not durable and capacity-bounded")
-            subject = (
-                f"{prefix}.{self._selector['wind_farm_id']}.{self._selector['collector_id']}.>"
-            )
-            subject = subject.removesuffix(">") + f"{self._selector['collector_task_id']}.*"
+            subject = f"{prefix}.{self._selector['collector_task_id']}.*"
             durable = self._durable_id(self._definition.delivery_id)
             try:
                 current = await js.consumer_info(self._nats["reliable_stream"], durable)

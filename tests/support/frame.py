@@ -21,6 +21,8 @@ def layout(batch: SampleBatch) -> frame.Layout:
         batch.device_config_id,
         batch.point_table_id,
         tuple(sorted(i.point_id for i in batch.samples)),
+        farm=batch.wind_farm_id,
+        collector=batch.collector_id,
     )
 
 

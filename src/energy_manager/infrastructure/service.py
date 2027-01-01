@@ -24,7 +24,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
-from core.configuration.redis_layout import ReadLayouts, definitions
+from core.configuration.redis_layout import ReadLayouts
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -77,7 +77,9 @@ def _redis_points(prepared: PreparedRuntime) -> tuple[RedisPoint, ...]:
 
 
 def _layouts(prepared: PreparedRuntime, points: tuple[RedisPoint, ...]) -> ReadLayouts:
-    layouts = ReadLayouts(definitions(prepared.source.config.redis_layouts))
+    layouts = ReadLayouts.from_frozen(
+        prepared.source.config.redis_layouts, prepared.source.config_hash
+    )
     if points:
         layouts.bind(tuple(p.redis_key for p in points))
     return layouts
@@ -688,6 +690,8 @@ class EnergyService:
             self._poll_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._poll_task
+        if isinstance(self._redis, RedisStateReader):
+            self._redis.close()
         # 控制循环已经停止，客户端清理异常不能跳过归档排空和生产端末序。
         try:
             if self._watch is not None:

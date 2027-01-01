@@ -30,8 +30,8 @@ from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
 from contracts.configuration_pb2 import FrozenDelivery
-from contracts.redis_frame import Layout, Selection, physical, project, reference
-from core.configuration.redis_layout import definitions
+from contracts.redis_frame import Selection, physical, project, reference
+from core.configuration.redis_layout import ReadLayouts
 from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
 from tests.e2e.conftest import docker_inspect, require_token
 
@@ -258,8 +258,11 @@ def _selection(database: str, delivery: str, key: str) -> tuple[str, Selection]:
     assert frozen.delivery_id == delivery
     prefix, farm, collector, device, point = key.rsplit(":", 4)
     assert prefix and (frozen.farm_id, frozen.collector_id) == (farm, collector)
-    (definition,) = (d for d in definitions((frozen,)) if d.device == device)
-    return reference(key, delivery), Selection(Layout(definition), (0,), (point,))
+    from hashlib import sha256
+
+    layouts = ReadLayouts.from_frozen((frozen,), sha256(raw).hexdigest())
+    (source,), (selection,) = layouts.bind((reference(key, delivery),))
+    return source + ":" + point, selection
 
 
 def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:

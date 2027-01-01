@@ -131,7 +131,8 @@ def _assemble(
     validate_bindings(db)
     frozen = (
         catalog(db)
-        if service_type in (pb.SERVICE_SINK, pb.SERVICE_STORAGE, pb.SERVICE_COLLECTOR)
+        if service_type
+        in (pb.SERVICE_SINK, pb.SERVICE_STORAGE, pb.SERVICE_COLLECTOR, pb.SERVICE_GATEWAY)
         else {}
     )
     config = getattr(response, branch)
@@ -186,7 +187,7 @@ def _assemble(
         if service_type == pb.SERVICE_COLLECTOR:
             _broker(db, service["broker_id"], config.broker)
             targets: set[str] = set()
-            live: set[str] = set()
+
             for route in _rows(
                 db,
                 """SELECT d.id,d.collector_task_id,d.sink_id,d.delivery_mode,
@@ -208,13 +209,26 @@ def _assemble(
                         raise ValueError("同一采集器的可靠流不唯一")
                     config.reliable_stream = route["reliable_stream"]
                 elif route["target_type"] == "redis":
-                    config.redis_deliveries.add().CopyFrom(frozen[route["id"]])
+                    item = frozen[route["id"]]
+                    if not any(
+                        s.task_id == item.collector_task_id and s.sink_id == item.sink_id
+                        for s in config.redis_sources
+                    ):
+                        config.redis_sources.add(
+                            task_id=item.collector_task_id,
+                            collector_id=item.collector_id,
+                            farm_id=item.farm_id,
+                            interval_ms=item.interval_ms,
+                            devices=item.devices,
+                            point_table=item.point_table,
+                            source_point_group=item.source_point_group,
+                            sink_id=item.sink_id,
+                            data_level="protocol",
+                        )
                     if route["sink_id"] not in targets:
                         _sink_target(db, route["sink_id"], config.redis_targets.add())
                         targets.add(route["sink_id"])
-                else:
-                    live.add(route["collector_task_id"])
-            config.live_tasks.extend(sorted(live))
+
             for row in tasks:
                 item = config.tasks.add()
                 item.id = row["id"]
@@ -310,6 +324,36 @@ def _assemble(
                 _sink_target(db, sink_id, config.targets.add())
             devices = _devices(db, service["farm_id"], {t["device_group"] for t in tasks})
         elif service_type == pb.SERVICE_GATEWAY:
+            # 目标变量授权来自原有映射，协议帧位置只由同一采集任务确定。
+            for mapping in _rows(
+                db,
+                """SELECT d.id,d.target_mappings,g.id AS server_id,d.collector_task_id
+                 FROM task_delivery_view d JOIN inst_sink_ext_gateway i ON i.sink_id=d.sink_id
+                 JOIN task_gateway g ON i.gateway_id=g.id WHERE g.gateway_id=? AND g.enabled
+                 AND d.effective_enabled AND NOT d.retired ORDER BY d.id""",
+                service_id,
+            ):
+                sources = _rows(
+                    db,
+                    """SELECT DISTINCT d.sink_id FROM task_delivery_view d
+                    JOIN inst_sink i ON i.id=d.sink_id WHERE d.collector_task_id=?
+                    AND d.effective_enabled AND NOT d.retired AND i.target_type='redis'""",
+                    mapping["collector_task_id"],
+                )
+                layout = frozen[mapping["id"]]
+                if (
+                    len(sources) != 1
+                    or layout.farm_id != config.farm.farm_id
+                    or not mapping["target_mappings"]
+                ):
+                    raise ValueError("Gateway 必须绑定同风场唯一实时采集源")
+                binding = config.inputs.add(
+                    server_id=mapping["server_id"],
+                    mapping=layout,
+                    target_mappings=mapping["target_mappings"],
+                )
+                _sink_target(db, sources[0]["sink_id"], binding.redis)
+
             device_ids = set()
             for row in tasks:
                 device = _one(

@@ -78,10 +78,10 @@ async def test_energy_manager_accepts_only_business_redis(
             expected_point_ids=("p1",),
         )
         await asyncio.wait_for(sender.drain(), 0.45)
-        assert sender.counts.get("confirmed") == 1
+        assert sender.counts["submitted"] == 1
         reader = RedisStateReader(redis_service, timeout_s=2, db_index=db_index)
         await reader.ping()
-        key = reference(f"{prefix}:farm-a:collector-rt:device-1:p1", "delivery-rt")
+        key = reference(f"{prefix}:farm-a:collector-rt:device-1:p1", "task-1")
         binding = RedisPoint("farm-a", "device-1", "p_meas", key, 5, "kW", "bp1")
         if db_index:
             assert not await RedisStateReader(redis_service, timeout_s=2).read((binding,))

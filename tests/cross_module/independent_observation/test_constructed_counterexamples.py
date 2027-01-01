@@ -123,7 +123,11 @@ async def test_swapped_device_identity_is_rejected_before_routing() -> None:
         subject_prefix="wh.hist.batch",
         layouts={
             frame.subject("simulation", "collector", "task-1", dev): frame.Layout(
-                "turbine", *identity, (pt,)
+                "turbine",
+                *identity,
+                (pt,),
+                farm="simulation",
+                collector="collector",
             )
             for dev, identity, pt in [("wtg-1", identity_a, "p1"), ("wtg-2", identity_b, "p2")]
         },

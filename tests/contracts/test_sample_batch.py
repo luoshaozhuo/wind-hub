@@ -147,7 +147,7 @@ def test_typed_roundtrip(mode: str, value: object) -> None:
     assert result.sample_time == _AWARE and result.publish_time == _AWARE
     assert result.samples[0].value == value and type(result.samples[0].value) is type(value)
     assert result.samples[0].max_staleness_ms == b.samples[0].max_staleness_ms
-    assert route(b) == "wh.hist.batch.farm-a.collector-1.wtg-01.wtg-01"
+    assert route(b) == "wh.hist.batch.wtg-01.wtg-01"
     assert b"s-0001" not in wire(b) and wire(b) == wire(b)
     with pytest.raises(ValidationError):
         result.mode = mode

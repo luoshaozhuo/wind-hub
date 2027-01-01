@@ -147,8 +147,11 @@ async def serve() -> None:
     finally:
         if grpc_started:
             await server.stop(grace=5)
-        if service_started:
-            await _shutdown(service)
+        try:
+            if service_started:
+                await _shutdown(service)
+        finally:
+            guard.close()
 
 
 def main() -> int:

@@ -1,6 +1,6 @@
 """Current Sink realtime Data Plane using typed Task and PointTable bindings.
 
-One shared target writer per Sink, NATS Core event intake, and an independent
+One shared target writer per Sink, Redis snapshot intake, and an independent
 RealtimeEngine per Delivery. No YAML, Snapshot, Candidate or GenerationStore.
 Reliable tasks are not activated until JetStream ACK/DLQ semantics are migrated.
 """
@@ -24,8 +24,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import OutputQuota
 from sink_service.application.realtime import _BATCH_SIZE, PrepareBatch, RealtimeEngine
 from sink_service.domain.value_objects.outcome import BatchOutcome
-from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
-from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
+from sink_service.infrastructure.adapters.inbound.redis_consumer import RedisIngress
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     ModbusOutput,
     RedisBatchOutcome,
@@ -383,20 +382,8 @@ class CurrentSinkRealtime:
                 point_table_identity(table),
             )
         enabled = tuple(item for item in self._plan.deliveries if item.enabled)
-        settings = self._plan.service_settings
-        self._ingress = NatsRealtimeIngress(
-            servers=[f"nats://{self._plan.broker_address}"],
-            subject_prefix=str(settings["reliable_subject"]),
-            layouts={
-                k: v for d in enabled if d.mode == "realtime" for k, v in d.layouts(dto).items()
-            },
-            tasks={d.delivery_id: d.collector_task_id for d in enabled if d.mode == "realtime"},
-            max_samples=int(settings["max_samples_per_batch"]),
-            max_bytes=int(settings["max_batch_bytes"]),
-            identities=identities,
-        )
+        self._ingress = RedisIngress(dto)
         self._engines: dict[str, RealtimeEngine] = {}
-        self._routes: dict[str, dict[tuple[str, str], list[tuple[str, str]]]] = {}
         self._writers: dict[str, _SerializedTarget] = {}
         self._started = False
         self._stopped = False
@@ -445,7 +432,7 @@ class CurrentSinkRealtime:
         host = target.hostname or target.ip
         if not host or not 1 <= target.port <= 65535:
             raise ValueError("Sink output endpoint is invalid")
-        writer: RedisOutput | GatewayOutput | ModbusOutput
+        writer: ModbusOutput
         if target.target_type == "modbus_tcp":
             if data["value_encoding"] != "float32_be":
                 raise ValueError("Modbus output requires float32_be value encoding")
@@ -490,51 +477,6 @@ class CurrentSinkRealtime:
                 value_start=value_start,
                 quality_start=quality_start,
             )
-        elif target.target_type == "gateway":
-            all_targets: list[str] = []
-            for delivery in self._plan.deliveries:
-                if delivery.sink_id != target_id or not delivery.enabled:
-                    continue
-                mappings = self._routes.setdefault(delivery.delivery_id, {})
-                raw = delivery.options.get("target_mappings")
-                try:
-                    parsed = json.loads(raw) if isinstance(raw, str) else raw
-                except json.JSONDecodeError as exc:
-                    raise ValueError("invalid Gateway mapping JSON") from exc
-                if not isinstance(parsed, list) or not parsed:
-                    raise ValueError("Gateway requires explicit target_mappings")
-                for item in parsed:
-                    if not isinstance(item, dict):
-                        raise ValueError("invalid Gateway target mapping")
-                    source_key = (
-                        str(item["source_device_id"]),
-                        str(item["source_point_id"]),
-                    )
-                    variable_id = str(item["variable_id"])
-                    if not variable_id:
-                        raise ValueError("Gateway target variable name is empty")
-                    conversion = item.get("conversion", "")
-                    if conversion not in (
-                        "",
-                        "int01_to_bool",
-                        "w_to_kw",
-                        "var_to_kvar",
-                        "rad_s_to_rpm",
-                    ):
-                        raise ValueError("unsupported Gateway target conversion")
-                    mappings.setdefault(source_key, []).append((variable_id, conversion))
-                    all_targets.append(variable_id)
-            if len(all_targets) != len(set(all_targets)):
-                raise ValueError("Gateway target variable has multiple writers")
-            writer = GatewayOutput(
-                endpoint=f"{host}:{target.port}",
-                gateway_id=str(data["gateway_id"]),
-                owner_id=self._plan.service_id,
-                variable_ids=tuple(sorted(all_targets)),
-                timeout_ms=int(data["write_timeout_ms"]),
-                lease_ms=int(data["lease_ms"]),
-                max_batch_size=int(data["max_batch_size"]),
-            )
         else:
             raise ValueError(f"unsupported realtime target {target.target_type}")
         managed = _SerializedTarget(
@@ -555,23 +497,12 @@ class CurrentSinkRealtime:
                 continue
             allowed = self._allowed(delivery.device_group, delivery.point_group, delivery.model_id)
             writer = self._target_writer(delivery.sink_id)
-            routes = self._routes.get(delivery.delivery_id, {})
-            if delivery.target_type == "gateway":
-                # 同型号机组共用采集任务。仅将显式绑定到该出口的源点送入实时缓存。
-                selected: dict[str, set[str]] = {}
-                for device_id, point_id in routes:
-                    if device_id not in allowed or point_id not in allowed[device_id]:
-                        raise ValueError("Gateway mapping outside delivery source scope")
-                    selected.setdefault(device_id, set()).add(point_id)
-                allowed = {key: frozenset(points) for key, points in selected.items()}
             tables = {}
             for device_id, names in allowed.items():
-                # Gateway 按目标变量排他，允许同一源点分发到不同变量。
-                if delivery.target_type != "gateway":
-                    for name in names:
-                        key = (delivery.sink_id, delivery.collector_id, device_id, name)
-                        if levels.setdefault(key, delivery.data_level) != delivery.data_level:
-                            raise ValueError("conflicting Delivery levels for one target point")
+                for name in names:
+                    key = (delivery.sink_id, delivery.collector_id, device_id, name)
+                    if levels.setdefault(key, delivery.data_level) != delivery.data_level:
+                        raise ValueError("conflicting Delivery levels for one target point")
                 if delivery.data_level == "business":
                     revision, table_id = identities[device_id]
                     if table_id not in projections:
@@ -584,13 +515,6 @@ class CurrentSinkRealtime:
                 allowed=allowed,
                 data_level=delivery.data_level,
                 tables=tables,
-                raw_units={
-                    (device_id, point.point_name): point.raw_unit
-                    for device_id in allowed
-                    for point in self._tables[self._devices[device_id].point_table_name].points
-                    if (device_id, point.point_name) in routes
-                },
-                mappings={key: tuple(values) for key, values in routes.items()},
                 writer=writer,
                 wind_farm_id=self._plan.farm_id,
                 collector_id=delivery.collector_id,
@@ -745,7 +669,7 @@ class CurrentSinkRealtime:
         )
 
     def delivery_state(self, delivery_id: str) -> str:
-        """区分未启动、调度任务终止与实际 NATS 连接降级。"""
+        """区分未启动、调度任务终止与实际 Redis 连接降级。"""
         if delivery_id not in self._engines:
             return "STOPPED"
         task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)
@@ -759,7 +683,7 @@ class CurrentSinkRealtime:
         return "DEGRADED" if not self._ingress.connected or engine.last_error else "RUNNING"
 
     def delivery_error(self, delivery_id: str) -> str:
-        """Expose delivery-loop failure evidence, not only the NATS ingress error."""
+        """Expose delivery-loop failure evidence, not only the Redis ingress error."""
         engine = self._engines.get(delivery_id)
         if engine is not None:
             task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)

@@ -3,9 +3,9 @@
 import pytest
 
 from core.application.runtime_config_model import ConfigSource
-from sink_service.application.delivery_point import DeliveryPoint, target_value
+from sink_service.application.delivery_point import target_value
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
-from tests.sink_service.test_realtime_real_link import _batch, _config
+from tests.sink_service.test_realtime_real_link import _config
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -56,12 +56,48 @@ def test_gateway_mappings_are_prepared_by_each_delivery_before_output() -> None:
             f'"variable_id":"{delivery.id}"{conversion}}}]'
         )
     runtime = CurrentSinkRealtime(ConfigSource(config_hash=config.config_hash, config=config))
-    batch = _batch(config)
-    source = DeliveryPoint.from_batch(batch, batch.samples[0])
-    for task, expected in (("delivery-rt", 0.042), ("business", 0.1)):
-        engine = runtime._engines[task]
-        assert engine.offer(source)
-        assert engine._latest[("device-1", "p1")][0].target_values == ((task, expected),)
+    assert not runtime._engines and not runtime._writers
+    from time import time_ns
+
+    from contracts import configuration_pb2 as pb
+    from contracts.redis_frame import Block, Frame, project, reference
+    from core.configuration.redis_layout import ReadLayouts
+
+    inputs = [
+        pb.FrozenDelivery(
+            delivery_id=t.id,
+            collector_id=t.collector_id,
+            collector_task_id=t.collector_task_id,
+            farm_id="farm-a",
+            devices=dto.devices,
+            point_table=dto.point_tables[0],
+            point_group="all",
+            source_point_group="acquisition",
+            data_level=t.data_level,
+        )
+        for t in dto.deliveries
+    ]
+    plans = ReadLayouts.from_frozen(inputs, "a" * 64)
+    refs = tuple(reference("wh:farm-a:collector-rt:device-1:p1", d.delivery_id) for d in inputs)
+    keys, selections = plans.bind(refs)
+    assert keys == ("wh:task-1:device-1",)
+    source = selections[0].layout
+    d = source.d
+    at = time_ns() // 1000
+    frame = Frame(
+        d.task,
+        d.farm,
+        d.collector,
+        d.task,
+        d.device,
+        d.table,
+        d.level,
+        (),
+        Block(source.schema, (42.0,), at, at, at // 1000 + 500, None),
+    )
+    protocol, business = project(refs, [source.encode(frame)], selections)
+    assert protocol and target_value(protocol["value"], "w_to_kw", "watt") == 0.042
+    assert business and business["value"] == 0.1 and business["unit"] == "kilowatt"
 
 
 def test_explicit_target_conversion_does_not_rescale_kilowatts() -> None:

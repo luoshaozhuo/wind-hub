@@ -159,7 +159,7 @@ async def test_realtime_source_batch_becomes_one_nats_publish(fake_nats: FakeNat
     await publisher.stop()
     assert len(fake_nats.published) == 1
     record = fake_nats.published[0]
-    assert record["subject"] == "wh.live.batch.farm-a.collector-1.task-component.wtg-01"
+    assert record["subject"] == "wh.live.batch.task-component.wtg-01"
     assert publisher.published == 1
     assert publisher.published_samples == 2
     assert publisher.client_submitted == 1
@@ -183,7 +183,7 @@ async def test_reliable_uses_jetstream_with_stable_nats_msg_id(
     await publisher.stop()
     assert len(fake_nats.jetstream_calls) == 1
     call = fake_nats.jetstream_calls[0]
-    assert call["subject"] == "wh.hist.batch.farm-a.collector-1.task-component.wtg-01"
+    assert call["subject"] == "wh.hist.batch.task-component.wtg-01"
     assert call["headers"]["Nats-Msg-Id"]
     assert publisher.pubacked == 1
     assert publisher.pubacked_samples == 1

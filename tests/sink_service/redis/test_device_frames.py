@@ -18,6 +18,7 @@ from contracts.redis_frame import (
     Definition,
     Frame,
     decode,
+    device_key,
     install,
     pack,
     prepare,
@@ -562,3 +563,7 @@ async def test_device_shard_generation(redis_service: str) -> None:
             assert row and row["value"] == 3
         finally:
             await asyncio.gather(old.close(), other.close(), new.close())
+
+
+def test_device_key_separates_escaped_task_and_device() -> None:
+    assert device_key("test:1", "farm", "col", "d:2", "t:1") == "test:1:t%3A1:d%3A2"

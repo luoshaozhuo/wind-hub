@@ -8,6 +8,8 @@ from typing import Literal
 import pytest
 
 from collector.application.batch_builder import BatchBuilder
+from contracts import acquisition_frame as frame
+from contracts.ordered_values import micros
 from core.application import ProtocolSample
 from tests.support.frame import unpack
 
@@ -246,3 +248,26 @@ def test_scratch_reuse_clears_partial_rows_after_error() -> None:
     assert workspace.values == [None, None] and workspace.raw == [None, None]
     assert [s.value for s in unpack(first).samples] == [3.0, 7.0]
     assert [s.value for s in unpack(second).samples] == [None, 5.0]
+
+
+def test_good_float_fast_path_matches_general_encoding() -> None:
+    stamp = datetime.now(UTC)
+    at = micros(stamp)
+    route = frame.subject("farm", "collector", "task", "device")
+    assert route == "wh.hist.batch.task.device"
+    identity = frame.binding("farm", "collector", "table")
+    assert frame.encode_good_floats(
+        route, identity, at, at, 500, (1.0, -2.0), 2048
+    ) == frame.encode_columns(
+        route,
+        identity,
+        at,
+        at,
+        values=[1.0, -2.0],
+        qualities=["good"] * 2,
+        source=[stamp] * 2,
+        received=[stamp] * 2,
+        raw=[None] * 2,
+        max_bytes=2048,
+        ttl=500,
+    )

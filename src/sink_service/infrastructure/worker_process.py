@@ -16,7 +16,6 @@ from typing import Any
 import nats
 
 from contracts import configuration_pb2 as configuration
-from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.process_gc import freeze_startup_objects
 from core.infrastructure.record_runtime import producing
@@ -397,9 +396,9 @@ class SinkDataWorker:
         details: dict[str, Any] = {}
         if self._realtime is not None:
             source_ok = self._realtime._ingress.connected
-            details["source_nats"] = {
+            details["source_redis"] = {
                 "status": "PASS" if source_ok else "FAIL",
-                "detail": "NATS Core current connection state",
+                "detail": "Redis collection snapshot reader",
             }
             for item in self.plan.deliveries:
                 if item.mode != self.role or (delivery_id and item.delivery_id != delivery_id):
@@ -685,23 +684,7 @@ async def _preflight_dependencies(
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     plan = sink_plan(source)
     if role == "realtime":
-        active = {
-            d.sink_id
-            for d in plan.deliveries
-            if d.enabled
-            and d.mode == "realtime"
-            and d.delivery_id not in initially_stopped
-            and d.target_type == "gateway"
-        }
-
-        async with asyncio.timeout(12):
-            async with asyncio.TaskGroup() as checks:
-                for t in response.sink.targets:
-                    if t.id in active:
-                        params = {p.column: decode_scalar(p.value) for p in t.target_parameters}
-                        checks.create_task(
-                            _gateway_ready(t.hostname or t.ip, t.port, str(params["gateway_id"]))
-                        )
+        # Modbus 读者在激活时检查精确的 Redis 来源和逻辑库。
         return
     if role != "reliable":
         raise ValueError("unknown Sink role")

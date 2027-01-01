@@ -29,7 +29,7 @@ def _inputs() -> tuple[dict[str, Any], dict[str, Any]]:
     segment = {
         "source_device_id": "device-1",
         "protocol": "modbus",
-        "nats": {"subject": "wh.hist.batch.farm-a.collector.task-a.device-1"},
+        "nats": {"subject": "wh.hist.batch.task-a.device-1"},
     }
     return manifest, segment
 

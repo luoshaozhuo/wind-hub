@@ -773,6 +773,7 @@ class ResourceSpec(_message.Message):
     TTL_MS_FIELD_NUMBER: _builtins.int
     QUOTA_BYTES_FIELD_NUMBER: _builtins.int
     RATE_LIMIT_FIELD_NUMBER: _builtins.int
+    REDIS_TASK_ID_FIELD_NUMBER: _builtins.int
     infrastructure_id: _builtins.str
     kind: _builtins.str
     namespace: _builtins.str
@@ -783,6 +784,7 @@ class ResourceSpec(_message.Message):
     ttl_ms: _builtins.int
     quota_bytes: _builtins.int
     rate_limit: _builtins.int
+    redis_task_id: _builtins.str
     def __init__(
         self,
         *,
@@ -796,10 +798,11 @@ class ResourceSpec(_message.Message):
         ttl_ms: _builtins.int = ...,
         quota_bytes: _builtins.int = ...,
         rate_limit: _builtins.int = ...,
+        redis_task_id: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_db_index", b"_db_index", "db_index", b"db_index"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_db_index", b"_db_index", "db_index", b"db_index", "delivery_id", b"delivery_id", "infrastructure_id", b"infrastructure_id", "key_prefix", b"key_prefix", "kind", b"kind", "namespace", b"namespace", "quota_bytes", b"quota_bytes", "rate_limit", b"rate_limit", "sink_id", b"sink_id", "ttl_ms", b"ttl_ms"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_db_index", b"_db_index", "db_index", b"db_index", "delivery_id", b"delivery_id", "infrastructure_id", b"infrastructure_id", "key_prefix", b"key_prefix", "kind", b"kind", "namespace", b"namespace", "quota_bytes", b"quota_bytes", "rate_limit", b"rate_limit", "redis_task_id", b"redis_task_id", "sink_id", b"sink_id", "ttl_ms", b"ttl_ms"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__db_index: _TypeAlias = _typing.Literal["db_index"]  # noqa: Y015
     _WhichOneofArgType__db_index: _TypeAlias = _typing.Literal["_db_index", b"_db_index"]  # noqa: Y015
@@ -1845,6 +1848,51 @@ class RuntimeGeneratorTask(_message.Message):
 Global___RuntimeGeneratorTask: _TypeAlias = RuntimeGeneratorTask  # noqa: Y015
 
 @_typing.final
+class RedisSource(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TASK_ID_FIELD_NUMBER: _builtins.int
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    COLLECTOR_ID_FIELD_NUMBER: _builtins.int
+    INTERVAL_MS_FIELD_NUMBER: _builtins.int
+    DEVICES_FIELD_NUMBER: _builtins.int
+    POINT_TABLE_FIELD_NUMBER: _builtins.int
+    SOURCE_POINT_GROUP_FIELD_NUMBER: _builtins.int
+    SINK_ID_FIELD_NUMBER: _builtins.int
+    DATA_LEVEL_FIELD_NUMBER: _builtins.int
+    task_id: _builtins.str
+    farm_id: _builtins.str
+    collector_id: _builtins.str
+    interval_ms: _builtins.int
+    source_point_group: _builtins.str
+    sink_id: _builtins.str
+    data_level: _builtins.str
+    @_builtins.property
+    def devices(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeDevice]: ...
+    @_builtins.property
+    def point_table(self) -> Global___RuntimePointTable: ...
+    def __init__(
+        self,
+        *,
+        task_id: _builtins.str = ...,
+        farm_id: _builtins.str = ...,
+        collector_id: _builtins.str = ...,
+        interval_ms: _builtins.int = ...,
+        devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
+        point_table: Global___RuntimePointTable | None = ...,
+        source_point_group: _builtins.str = ...,
+        sink_id: _builtins.str = ...,
+        data_level: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["point_table", b"point_table"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "data_level", b"data_level", "devices", b"devices", "farm_id", b"farm_id", "interval_ms", b"interval_ms", "point_table", b"point_table", "sink_id", b"sink_id", "source_point_group", b"source_point_group", "task_id", b"task_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RedisSource: _TypeAlias = RedisSource  # noqa: Y015
+
+@_typing.final
 class CollectorRuntimeConfig(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -1855,9 +1903,8 @@ class CollectorRuntimeConfig(_message.Message):
     TASKS_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
     POINT_TABLES_FIELD_NUMBER: _builtins.int
-    REDIS_DELIVERIES_FIELD_NUMBER: _builtins.int
+    REDIS_SOURCES_FIELD_NUMBER: _builtins.int
     REDIS_TARGETS_FIELD_NUMBER: _builtins.int
-    LIVE_TASKS_FIELD_NUMBER: _builtins.int
     RELIABLE_STREAM_FIELD_NUMBER: _builtins.int
     reliable_stream: _builtins.str
     @_builtins.property
@@ -1875,11 +1922,9 @@ class CollectorRuntimeConfig(_message.Message):
     @_builtins.property
     def point_tables(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimePointTable]: ...
     @_builtins.property
-    def redis_deliveries(self) -> _containers.RepeatedCompositeFieldContainer[Global___FrozenDelivery]: ...
+    def redis_sources(self) -> _containers.RepeatedCompositeFieldContainer[Global___RedisSource]: ...
     @_builtins.property
     def redis_targets(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeSinkTarget]: ...
-    @_builtins.property
-    def live_tasks(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
         *,
@@ -1890,14 +1935,13 @@ class CollectorRuntimeConfig(_message.Message):
         tasks: _abc.Iterable[Global___RuntimeCollectorTask] | None = ...,
         devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
         point_tables: _abc.Iterable[Global___RuntimePointTable] | None = ...,
-        redis_deliveries: _abc.Iterable[Global___FrozenDelivery] | None = ...,
+        redis_sources: _abc.Iterable[Global___RedisSource] | None = ...,
         redis_targets: _abc.Iterable[Global___RuntimeSinkTarget] | None = ...,
-        live_tasks: _abc.Iterable[_builtins.str] | None = ...,
         reliable_stream: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["broker", b"broker", "farm", b"farm", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["broker", b"broker", "devices", b"devices", "farm", b"farm", "live_tasks", b"live_tasks", "point_tables", b"point_tables", "redis_deliveries", b"redis_deliveries", "redis_targets", b"redis_targets", "reliable_stream", b"reliable_stream", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["broker", b"broker", "devices", b"devices", "farm", b"farm", "point_tables", b"point_tables", "redis_sources", b"redis_sources", "redis_targets", b"redis_targets", "reliable_stream", b"reliable_stream", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -2092,15 +2136,48 @@ class CommanderRuntimeConfig(_message.Message):
 Global___CommanderRuntimeConfig: _TypeAlias = CommanderRuntimeConfig  # noqa: Y015
 
 @_typing.final
+class GatewayInput(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SERVER_ID_FIELD_NUMBER: _builtins.int
+    MAPPING_FIELD_NUMBER: _builtins.int
+    REDIS_FIELD_NUMBER: _builtins.int
+    TARGET_MAPPINGS_FIELD_NUMBER: _builtins.int
+    server_id: _builtins.str
+    target_mappings: _builtins.str
+    @_builtins.property
+    def mapping(self) -> Global___FrozenDelivery: ...
+    @_builtins.property
+    def redis(self) -> Global___RuntimeSinkTarget: ...
+    def __init__(
+        self,
+        *,
+        server_id: _builtins.str = ...,
+        mapping: Global___FrozenDelivery | None = ...,
+        redis: Global___RuntimeSinkTarget | None = ...,
+        target_mappings: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["mapping", b"mapping", "redis", b"redis"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["mapping", b"mapping", "redis", b"redis", "server_id", b"server_id", "target_mappings", b"target_mappings"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GatewayInput: _TypeAlias = GatewayInput  # noqa: Y015
+
+@_typing.final
 class GatewayRuntimeConfig(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
+    INPUTS_FIELD_NUMBER: _builtins.int
     SERVICE_FIELD_NUMBER: _builtins.int
     FARM_FIELD_NUMBER: _builtins.int
     SERVICE_PARAMETERS_FIELD_NUMBER: _builtins.int
     TASKS_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
     POINT_TABLES_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def inputs(self) -> _containers.RepeatedCompositeFieldContainer[Global___GatewayInput]: ...
     @_builtins.property
     def service(self) -> Global___RuntimeServiceBase: ...
     @_builtins.property
@@ -2116,6 +2193,7 @@ class GatewayRuntimeConfig(_message.Message):
     def __init__(
         self,
         *,
+        inputs: _abc.Iterable[Global___GatewayInput] | None = ...,
         service: Global___RuntimeServiceBase | None = ...,
         farm: Global___RuntimeFarm | None = ...,
         service_parameters: Global___ResourceRecord | None = ...,
@@ -2125,7 +2203,7 @@ class GatewayRuntimeConfig(_message.Message):
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["farm", b"farm", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farm", b"farm", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farm", b"farm", "inputs", b"inputs", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters", "tasks", b"tasks"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

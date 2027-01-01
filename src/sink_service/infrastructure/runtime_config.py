@@ -56,7 +56,12 @@ class RuntimeDelivery:
             )
             route = frame.subject(d.farm_id, self.collector_id, self.collector_task_id, d.device_id)
             result[route] = frame.Layout(
-                d.device_type, device_config_identity(d, table), point_table_identity(table), names
+                d.device_type,
+                device_config_identity(d, table),
+                point_table_identity(table),
+                names,
+                d.farm_id,
+                self.collector_id,
             )
         if not result:
             raise ValueError("无有效采集来源")
@@ -102,9 +107,6 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
         target = targets.get(task.sink_id)
         if target is None:
             raise ValueError("Sink Delivery target is missing")
-        # 下游仍从配置快照读取分发身份，只有 Collector 可以执行 Redis 交付。
-        if target.target_type == "redis" and task.delivery_mode == "realtime":
-            continue
         if task.data_level not in allowed_levels:
             raise ValueError("Sink Delivery has an unknown data level")
         if task.data_level == "raw" and target.target_type not in {"kafka", "redis"}:
@@ -115,6 +117,9 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
             task.delivery_mode == "realtime" and target.target_type == "kafka"
         ):
             raise ValueError("Sink Delivery target cannot handle its transport mode")
+        # 下游仍从配置快照读取分发身份，只有 Collector 可以执行 Redis 交付。
+        if target.target_type in {"redis", "gateway"} and task.delivery_mode == "realtime":
+            continue
         options = {item.column: decode_scalar(item.value) for item in task.delivery_parameters}
         if "sampling_multiplier" not in options:
             raise ValueError("missing sampling multiplier")
