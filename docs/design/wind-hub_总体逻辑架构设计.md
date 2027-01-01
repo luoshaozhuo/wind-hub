@@ -1224,6 +1224,8 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 8.3 内存、数据组织、计算与垃圾回收
 
+Core 与 Collector 之间的连续设备采集采用按冻结点序组织的列缓冲。协议适配器直接填写值、质量、源时标、接收时标和必要的原始字节。Collector 在同一次采集中从这些列分别生成可靠载荷与实时视图。两路共享协议解码结果，禁止生成逐点样本对象后再拆列，禁止为实时投影反解刚生成的可靠帧。诊断、主动单读和外部接口仍按各自契约交付。
+
 **适用模块。** Collector、Core、Contracts、Industrial Gateway、Sink、Storage、EnergyManager、EnergyEvaluator、Commander、Web Server、Data Generator、Configuration。
 
 **采集与分发。** Collector、Gateway、EM、Web Server、Commander 联锁和独立 Modbus 读取路径按采集任务和设备解释 Redis。Sink、Storage、EE 对历史输出保留独立分发契约。启动或配置代切换时预加载授权范围内全部 Schema，预编译物理键、主题、布局、提取位置、类型、单位和质量转换器。正常周期禁止重复查配置库、配置 RPC、读配置文件或重建转换器。旧代最后一个读者退出后才释放资源。配置未命中须拒绝并报告，禁止临时猜测。
