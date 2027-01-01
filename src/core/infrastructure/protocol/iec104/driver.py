@@ -72,16 +72,23 @@ class _Control:
     accepted: bool = False
 
 
-@dataclass
+_STATION = InterrogationRequest()
+
+
+@dataclass(slots=True)
 class _Interrogation:
     result: asyncio.Future[None]
     kind: str
     group: int | None
-    by_address: dict[Address, IEC104Point]
+    by_ioa: dict[int, IEC104Point]
     accepted: bool = False
     samples: dict[Address, str] = field(default_factory=dict)
     columns: SampleColumns | None = None
     diagnostic: bool = False
+    expected_cause: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.expected_cause = (20 if self.kind == "station" else 37) + (self.group or 0)
 
 
 class IEC104InterrogationIncompleteError(ProtocolError):
@@ -167,6 +174,10 @@ class IEC104Driver:
             ca: old_station_locks.get(ca) or asyncio.Lock()
             for ca in {point.common_address for point in by_id.values()}
         }
+        self._stations = tuple(sorted(self._station_locks))
+        self._by_station: dict[int, dict[int, IEC104Point]] = {ca: {} for ca in self._stations}
+        for (ca, ioa), point in by_address.items():
+            self._by_station[ca][ioa] = point
         self._by_id, self._by_address = by_id, by_address
         self._health_point_id = health_point_id
 
@@ -627,16 +638,14 @@ class IEC104Driver:
     async def interrogate_columns(self, columns: SampleColumns) -> None:
         """只接纳本次总召，缺失列保持未采集。"""
         columns.reset()
-        await self._interrogate(InterrogationRequest(), columns)
+        await self._interrogate(_STATION, columns)
 
     async def _interrogate(
         self, request: InterrogationRequest, columns: SampleColumns | None
     ) -> Sequence[ProtocolSample]:
         async with self._mapping_barrier.read():
             addresses = (
-                (request.common_address,)
-                if request.common_address is not None
-                else tuple(sorted({point.common_address for point in self._by_id.values()}))
+                (request.common_address,) if request.common_address is not None else self._stations
             )
             unknown = set(addresses) - self._station_locks.keys()
             if unknown:
@@ -657,7 +666,7 @@ class IEC104Driver:
                         future,
                         request.kind,
                         request.group,
-                        self._by_address,
+                        self._by_station[ca],
                         columns=columns,
                         diagnostic=diagnostic,
                     )
@@ -756,7 +765,7 @@ class IEC104Driver:
                         # Interrogation COTs belong exclusively to the active
                         # interrogation request. They are not spontaneous
                         # Listener notifications; avoid duplicate downstream delivery.
-                        self._handle_interrogation(msg, received_at)
+                        self._handle_interrogation(msg, received_at, cot)
                     elif cot in (1, 2, 3):
                         point = self._by_address.get((msg.asdu_address, msg.io_address))
                         if (
@@ -833,14 +842,6 @@ class IEC104Driver:
             pending.result.set_result(sample)
 
     @staticmethod
-    def _matches_cause(pending: _Interrogation, cause: object) -> bool:
-        if pending.kind == "station":
-            expected = 20 if pending.group is None else 20 + pending.group
-            return getattr(cause, "value", cause) == expected
-        expected = 37 if pending.group is None else 37 + pending.group
-        return getattr(cause, "value", cause) == expected
-
-    @staticmethod
     def _same_command(expected: object, received: object) -> bool:
         """按命令类型和控制位匹配回显，仅接受量化后线路编码相同的值。"""
         if type(expected) is not type(received):
@@ -893,6 +894,7 @@ class IEC104Driver:
         self,
         msg: iec104.DataMsg | iec104.InterrogationMsg | iec104.CounterInterrogationMsg,
         received_at: datetime,
+        cot: int | None = None,
     ) -> None:
         if msg.is_test:
             return
@@ -901,15 +903,18 @@ class IEC104Driver:
         if pending is None:
             return
         if isinstance(msg, iec104.DataMsg):
-            if not pending.accepted or not self._matches_cause(pending, msg.cause):
+            if cot is None:
+                cot = getattr(msg.cause, "value", msg.cause)
+            if not pending.accepted or cot != pending.expected_cause:
                 return
-            key = (ca, msg.io_address)
-            point = pending.by_address.get(key)
+            point = pending.by_ioa.get(msg.io_address)
             if point is None or not matches_monitoring_type(point.type_id, msg):
                 return
             try:
                 if pending.columns is not None:
-                    if point.point_id not in pending.columns.positions:
+                    columns = pending.columns
+                    i = columns.positions.get(point.point_id)
+                    if i is None:
                         if not pending.result.done():
                             pending.result.set_exception(
                                 ProtocolError("IEC104 interrogation returned foreign point")
@@ -928,8 +933,6 @@ class IEC104Driver:
                         quality = decode_quality(data.quality)
                     else:
                         value, quality = decode_data(data)
-                    columns = pending.columns
-                    i = columns.positions[point.point_id]
                     if columns.received[i] is None:
                         columns.count += 1
                     columns.source[i] = stamp
@@ -938,14 +941,16 @@ class IEC104Driver:
                     columns.qualities[i] = quality.value
                     columns.device_clock[i] = clock == "device"
                     if pending.diagnostic:
-                        pending.samples[key] = point.point_id
+                        pending.samples[(ca, msg.io_address)] = point.point_id
                         pending.columns.metadata[point.point_id] = (
                             ("ca", ca),
                             ("ioa", msg.io_address),
-                            ("cot", int(getattr(msg.cause, "value", msg.cause))),
+                            ("cot", int(cot)),
                         )
             except (ValueError, TypeError):
-                logger.warning("IEC104 interrogation sample decode failed: %s", key)
+                logger.warning(
+                    "IEC104 interrogation sample decode failed: %s", (ca, msg.io_address)
+                )
             return
 
         if isinstance(msg, iec104.InterrogationMsg) != (pending.kind == "station"):

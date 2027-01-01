@@ -448,3 +448,76 @@ async def test_interval_reload_changes_schedule_but_preserves_receipts(
             assert steps >= 1 and after - before == pytest.approx(steps * interval)
     finally:
         await runtime.stop()
+
+
+@pytest.mark.parametrize("count", [100, 200])
+def test_poll_phase_is_stable_across_order_stop_and_reentry(count: int) -> None:
+    from dataclasses import replace
+
+    from core.application.cadence import first_tick_delay
+
+    base = _plan(_table(), _device(), interval=0.1)
+    items = tuple(
+        replace(base.devices[0], device=_device(f"device_farm-a_{i:03d}"), task_id=f"task-{i%3}")
+        for i in range(count)
+    )
+    other = replace(base.devices[0], mode="subscribe", phase_ns=12000000)
+    plan = replace(base, devices=items + (other,))
+    expected = {item.device.device_id: item.phase_ns for item in plan.devices}
+    assert plan.devices[-1].phase_ns is None
+    stopped = replace(items[0], desired_state="STOP")
+    reverse = replace(base, devices=(*reversed(items[1:]), stopped, other))
+    assert {d.device.device_id: d.phase_ns for d in reverse.devices} == expected
+    ordered = sorted(plan.devices[:-1], key=lambda d: (d.task_id, str(d.device.device_id)))
+    for now in (0, 76000000, 1299876543):
+        phases = [
+            (
+                now
+                + round(
+                    first_tick_delay(now, d.interval, sampling=True, offset_ns=d.phase_ns) * 1e9
+                )
+            )
+            % 100000000
+            for d in ordered
+        ]
+        assert sorted(phases) == list(range(0, 100000000, 100000000 // count))
+        for shard in (phases[::2], phases[1::2]):
+            times = sorted(shard)
+            assert all(b - a == 200000000 // count for a, b in zip(times, times[1:], strict=False))
+
+
+@pytest.mark.asyncio
+async def test_reload_rephases_existing_worker_without_reconnecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+
+    from core.application.cadence import first_tick_delay
+
+    seen: list[int | None] = []
+
+    def record(
+        utc_ns: int, interval: float, *, sampling: bool, offset_ns: int | None = None
+    ) -> float:
+        seen.append(offset_ns)
+        return first_tick_delay(utc_ns, interval, sampling=sampling, offset_ns=offset_ns)
+
+    monkeypatch.setattr("collector.application.acquisition.first_tick_delay", record)
+    plan = _plan(_table(), _device("device_farm-a_2"), interval=0.1)
+    second = replace(plan.devices[0], device=_device("device_farm-a_1"))
+    runtime = CollectorAcquisition(lambda *_: FakeDriver(), RecordingPublisher())
+    await runtime.start(plan, revision="r1")
+    try:
+        existing = next(iter(runtime.workers.values()))
+        await _wait_until(lambda: existing.actual_state == "RUNNING")
+        await runtime.switch_task_state(
+            replace(plan, devices=(*plan.devices, second)), revision="r2"
+        )
+        await _wait_until(lambda: 50000000 in seen and 0 in seen)
+        assert existing in runtime.workers.values() and existing.plan.phase_ns == 50000000
+        await runtime.switch_task_state(plan, revision="r3")
+        await _wait_until(lambda: seen.count(None) >= 2)
+        assert next(iter(runtime.workers.values())) is existing
+        assert cast(FakeDriver, existing.driver).connects == 1
+    finally:
+        await runtime.stop()

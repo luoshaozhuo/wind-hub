@@ -1226,8 +1226,10 @@ async def test_late_interrogation_preserves_oldest_receipt_and_quality(monkeypat
         await worker._settle()
 
 
-async def test_communication_timeout_never_admits_unsettled_read(monkeypatch) -> None:
+@pytest.mark.parametrize("inline", [False, True])
+async def test_communication_timeout_never_admits_unsettled_read(monkeypatch, inline: bool) -> None:
     worker, driver, publisher = _iec104_history_worker(("p1", "p2"))
+    monkeypatch.setattr(publisher, "inline_admission", inline, raising=False)
     worker.timeout = 0.02
     release = asyncio.Event()
     read = driver.interrogate
@@ -1351,3 +1353,46 @@ async def test_poll_exception_invalidates_then_recovers_under_supervisor() -> No
         assert driver.connects >= 2
     finally:
         await worker.stop()
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_inline_admission_is_owned_by_read_until_cancel(monkeypatch, cancel: bool) -> None:
+    worker, driver, publisher = _iec104_history_worker(("p1", "p2"))
+    monkeypatch.setattr(publisher, "inline_admission", True, raising=False)
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    owners = []
+    read = driver.interrogate
+    publish = publisher.publish
+
+    async def capture(request):
+        owners.append(asyncio.current_task())
+        entered.set()
+        await release.wait()
+        return await read(request)
+
+    async def accept(*a, **kw):
+        owners.append(asyncio.current_task())
+        await publish(*a, **kw)
+
+    monkeypatch.setattr(driver, "interrogate", capture)
+    monkeypatch.setattr(publisher, "publish", accept)
+    task = asyncio.create_task(worker._poll_loop(("p1", "p2")))
+    try:
+        await asyncio.wait_for(entered.wait(), 1)
+        if cancel:
+            task.cancel()
+        release.set()
+        if not cancel:
+            async with asyncio.timeout(1):
+                while not publisher.received:
+                    await asyncio.sleep(0)
+    finally:
+        task.cancel()
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
+        await worker._settle()
+    if cancel:
+        assert not publisher.received and len(owners) == 1
+    else:
+        assert len(owners) == 2 and owners[0] is owners[1]

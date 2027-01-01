@@ -565,7 +565,7 @@ class RedisSender:
 
     async def _receive(self, link: Link, r: asyncio.StreamReader) -> None:
         loop = asyncio.get_running_loop()
-        due = loop.time() + 0.4
+        due = loop.time() + 0.4 * (link.index + 1) / len(self.links)
         while not self.revoked:
             if not link.pending:
                 link.wake.clear()

@@ -86,6 +86,9 @@ class SampleColumns:
         self.sizes[i] = size
 
     def earliest(self, fallback: datetime) -> datetime:
+        first = self.received[0]
+        if first is not None and self.received.count(first) == len(self.received):
+            return first
         return min((t for t in self.received if t is not None), default=fallback)
 
     def diagnostic(self, name: str) -> ProtocolSample:

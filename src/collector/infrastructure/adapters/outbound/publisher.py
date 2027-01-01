@@ -115,6 +115,9 @@ class _ResizableBatchQueue:
 class CollectorPublisher:
     """Publish bounded immutable batches to Core NATS or JetStream."""
 
+    # publish 内禁止等待传输或可靠确认，允许设备轮询直接接纳。
+    inline_admission = True
+
     def __init__(
         self,
         *,

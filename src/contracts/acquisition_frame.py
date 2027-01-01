@@ -171,13 +171,14 @@ def encode_columns(
         else:
             output.append(2)
             # 同组寄存器共享接收时刻，按连续时标处理。
-            previous = None
-            encoded = _TIME.pack(_ABSENT)
-            for t in times:
-                if t is not previous:
-                    encoded = _TIME.pack(_ABSENT if t is None else micros(t))
-                    previous = t
-                output.extend(encoded)
+            first = 0
+            while first < count:
+                t = times[first]
+                stop = first + 1
+                while stop < count and times[stop] is t:
+                    stop += 1
+                output.extend(_TIME.pack(_ABSENT if t is None else micros(t)) * (stop - first))
+                first = stop
     has_raw = any(raw)
     output.append(int(has_raw))
     if has_raw:

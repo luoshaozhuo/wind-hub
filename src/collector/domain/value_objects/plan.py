@@ -18,6 +18,7 @@ class DevicePlan:
     task_id: str
     device_config_id: str
     data_types: Mapping[str, str] = field(default_factory=dict)
+    phase_ns: int | None = field(default=None, compare=False)
     point_ids: tuple[str, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -33,6 +34,23 @@ class AcquisitionPlan:
     watchdog_interval: float
     shutdown_timeout: float = 10.0
     health_timeout: float = 1.0
+
+    def __post_init__(self) -> None:
+        """同周期跨任务分相。按配置全集编号，暂停、重连均不挪动其他设备。"""
+        groups: dict[int, list[int]] = {}
+        devices = list(self.devices)
+        for index, item in enumerate(devices):
+            if item.mode == "poll":
+                groups.setdefault(round(item.interval * 1_000_000_000), []).append(index)
+            elif item.phase_ns is not None:
+                devices[index] = replace(item, phase_ns=None)
+        for period, indices in groups.items():
+            indices.sort(key=lambda i: (devices[i].task_id, str(devices[i].device.device_id)))
+            for rank, index in enumerate(indices):
+                phase = period * rank // len(indices) if len(indices) > 1 else None
+                if devices[index].phase_ns != phase:
+                    devices[index] = replace(devices[index], phase_ns=phase)
+        object.__setattr__(self, "devices", tuple(devices))
 
     def initial_intents(self) -> dict[str, str]:
         """同任务任一设备要求运行时初始意图为运行，已有人工意图由调用方保留。"""

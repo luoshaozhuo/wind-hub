@@ -304,15 +304,18 @@ class Layout:
         if source.count(sampled) == self.n:
             buf[self.end :] = _TIME.pack(at) * self.n
         else:
-            pos = self.end
-            last = None
-            encoded = -1
-            for stamp in source:
-                if stamp is not last:
-                    encoded = micros(stamp) if stamp is not None else -1
-                    last = stamp
-                _TIME.pack_into(buf, pos, encoded)
-                pos += 8
+            # 同一寄存器块共享接收时刻，按连续时标写入，保留异时标和缺测。
+            first = 0
+            while first < self.n:
+                stamp = source[first]
+                stop = first + 1
+                while stop < self.n and source[stop] is stamp:
+                    stop += 1
+                encoded = micros(stamp) if stamp is not None else -1
+                buf[self.end + 8 * first : self.end + 8 * stop] = _TIME.pack(encoded) * (
+                    stop - first
+                )
+                first = stop
         return self._finish(b"F", at, at // 1000 + 500, bytes(buf))
 
     def _finish(self, kind: bytes, t: int, expiry: int, body: bytes) -> bytes:

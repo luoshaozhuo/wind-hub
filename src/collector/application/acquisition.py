@@ -47,6 +47,7 @@ class _Resident:
 
     def __init__(self, name: str) -> None:
         self._wake = asyncio.Event()
+        self.completed = asyncio.Event()
         self._work: tuple[Awaitable[Any], asyncio.Future[Any]] | None = None
         self._closing = False
         self.task = asyncio.create_task(self._run(), name=name)
@@ -57,6 +58,7 @@ class _Resident:
                 work.close()
             raise RuntimeError("设备阶段未释放")
         result: asyncio.Future[T] = asyncio.get_running_loop().create_future()
+        self.completed.clear()
         self._work = work, result
         self._wake.set()
         return result
@@ -83,6 +85,7 @@ class _Resident:
                     del value
                 finally:
                     self._work = None
+                    self.completed.set()
                     del result, work
             if self._closing:
                 return
@@ -133,6 +136,10 @@ class DeviceWorker:
         self._inflight = task
         try:
             async with asyncio.timeout(timeout):
+                if resident is not None:
+                    # 取消等待者不取消原生读取。每设备独占通知，免逐槽 shield 回调。
+                    await resident.completed.wait()
+                    return task.result()
                 return await asyncio.shield(task)
         finally:
             if task.done():
@@ -468,9 +475,19 @@ class DeviceWorker:
         prefix = f"collector.device.{self.plan.device.device_id}.poll."
 
         reads = _Resident(prefix + "read")
-        admissions = _Resident(prefix + "admit")
+        # 生产接纳仅编码、提交和有界入队，不等待网络。异步接纳仍隔离。
+        admissions = (
+            None
+            if getattr(self.sink, "inline_admission", False) is True
+            else _Resident(prefix + "admit")
+        )
         read_many = ProtocolCapability.READ_MANY in self.driver.capabilities()
         allowed = frozenset(point_ids)
+        executions = prefix + "executions"
+        wake_metric = prefix + "scheduler_deviation_ms"
+        lock_metric = prefix + "lock_ms"
+        read_metric = prefix + "read_ms"
+        admission_metric = prefix + "admission_ms"
 
         # 读取与接纳最多重叠一轮。先结算上轮才能再次使用同一个缓冲。
         read_into = getattr(
@@ -479,7 +496,11 @@ class DeviceWorker:
         buffers = (SampleColumns(point_ids), SampleColumns(point_ids)) if read_into else ()
         active = 0
 
-        async def read_slot() -> tuple[SampleBatchInput, int, int, float]:
+        owner = asyncio.current_task()
+        assert owner is not None
+        accept_until = 0.0
+
+        async def read_slot() -> tuple[SampleBatchInput, datetime, int, float]:
             nonlocal active
             if read_into is not None:
                 columns = buffers[active]
@@ -489,9 +510,9 @@ class DeviceWorker:
                 returned = time.monotonic_ns()
                 if read_many and len(columns) != len(point_ids):
                     raise ValueError("协议批读不完整")
-                return columns, read_end, returned, time.monotonic()
-            # 读取和校验都在受保护的 I/O 任务中完成。外层恢复可能晚于槽截止。
-            if read_many:
+                samples: SampleBatchInput = columns
+            # 读取和校验都在受保护的 I/O 任务中完成。
+            elif read_many:
                 received = await self.driver.read_many(point_ids)
                 read_end = time.time_ns()
                 returned = time.monotonic_ns()
@@ -506,7 +527,19 @@ class DeviceWorker:
                 if len(by_point) != len(received) or not by_point.keys() <= allowed:
                     raise ValueError("IEC104 interrogation returned duplicate or foreign points")
                 samples = tuple(by_point[key] for key in point_ids if key in by_point)
-            return samples, read_end, returned, time.monotonic()
+            if isinstance(samples, SampleColumns):
+                stamp = samples.earliest(instant(read_end // 1000))
+            else:
+                stamp = min(
+                    (sample.receive_time for sample in samples), default=instant(read_end // 1000)
+                )
+            finished = time.monotonic()
+            if admissions is None:
+                # 直接接纳不跨任务。原生 I/O 超时或轮询已撤销时禁止迟到提交。
+                if finished >= accept_until or owner.cancelling():
+                    raise TimeoutError("采集读取已超时或撤销")
+                await admit(samples, stamp, started, finished, skipped, scheduled, next_slot)
+            return samples, stamp, returned, finished
 
         async def admit(
             values: SampleBatchInput,
@@ -516,9 +549,6 @@ class DeviceWorker:
             skipped: int,
             scheduled: float,
             deadline: float,
-            read_start_ns: int,
-            read_end_ns: int,
-            duration_ns: int,
         ) -> None:
             await self._on_samples(values, sample_time=stamp)
             ended = time.monotonic()
@@ -536,7 +566,7 @@ class DeviceWorker:
                 )
             if self.telemetry is not None:
                 self.telemetry.observe_milliseconds(
-                    prefix + "admission_ms", (time.monotonic() - read_finished) * 1000
+                    admission_metric, (time.monotonic() - read_finished) * 1000
                 )
                 self.telemetry.increment("collector.poll.success")
                 if (
@@ -552,11 +582,20 @@ class DeviceWorker:
 
         try:
             try:
-                delay = first_tick_delay(time.time_ns(), self.plan.interval, sampling=True)
-                if delay:
-                    await asyncio.sleep(delay)
-                next_slot = time.monotonic()
+                interval = 0.0
+                phase: int | None = -1
+                next_slot = 0.0
                 while self.desired_state == "START" and not self._closed:
+                    if phase != self.plan.phase_ns or interval != self.plan.interval:
+                        phase, interval = self.plan.phase_ns, self.plan.interval
+                        anchor = time.monotonic()
+                        delay = first_tick_delay(
+                            time.time_ns(), interval, sampling=True, offset_ns=phase
+                        )
+                        next_slot = anchor + delay
+                        if delay:
+                            await asyncio.sleep(delay)
+                            continue
                     started = time.monotonic()
                     cpu_start = time.thread_time_ns()
                     gc_start = self.telemetry.gc_elapsed_ns if self.telemetry else 0
@@ -569,7 +608,8 @@ class DeviceWorker:
                         if self._needs_reconnect or self._closed or self.desired_state != "START":
                             return
                         # 等锁时可能跨过多个周期。拿到会话后只启动当前槽的一次读取。
-                        interval = self.plan.interval
+                        if phase != self.plan.phase_ns or interval != self.plan.interval:
+                            continue
                         scheduled, skipped = self._open_slot(next_slot, acquired_ns / 1e9, interval)
                         next_slot = scheduled + interval
                         if self.telemetry is not None:
@@ -577,20 +617,23 @@ class DeviceWorker:
                                 self.telemetry.increment("collector.poll.skipped_slots", skipped)
                                 self.telemetry.increment(prefix + "skipped_slots", skipped)
                             self.telemetry.increment("collector.poll.executions")
-                            self.telemetry.increment(prefix + "executions")
+                            self.telemetry.increment(executions)
                             self.telemetry.observe_milliseconds(
-                                prefix + "scheduler_deviation_ms",
+                                wake_metric,
                                 max(0.0, (started - scheduled) * 1000),
                             )
                             self.telemetry.observe_milliseconds(
                                 "collector.poll.scheduler_deviation_ms",
                                 max(0.0, (started - scheduled) * 1000),
                             )
-                        read_start_ns = time.time_ns()
                         read_mono = time.monotonic_ns()
-                        samples, read_end_ns, returned, read_finished = await self._bounded(
-                            read_slot(), self.timeout, reads
-                        )
+                        accept_until = read_mono / 1e9 + self.timeout
+                        try:
+                            samples, sample_time, returned, read_finished = await self._bounded(
+                                read_slot(), self.timeout, reads
+                            )
+                        finally:
+                            accept_until = 0.0
                         duration_ns = returned - read_mono
                     self._good_until = (
                         read_finished + 2 * interval
@@ -604,19 +647,11 @@ class DeviceWorker:
                     )
                     if self.telemetry is not None:
                         self.telemetry.observe_milliseconds(
-                            prefix + "lock_ms", (acquired_ns - queued_ns) / 1e6
+                            lock_metric, (acquired_ns - queued_ns) / 1e6
                         )
                         self.telemetry.observe_milliseconds(
-                            prefix + "read_ms", (read_finished - started) * 1000
+                            read_metric, (read_finished - started) * 1000
                         )
-                    # 多块读取以最早的协议接收时间计龄，后续块和排队不得刷新旧值。
-                    sample_time = (
-                        samples.earliest(instant(read_end_ns // 1000))
-                        if isinstance(samples, SampleColumns)
-                        else min(item.receive_time for item in samples)
-                        if samples
-                        else instant(read_end_ns // 1000)
-                    )
                     if read_finished >= next_slot:
                         gc_end = self.telemetry.gc_elapsed_ns if self.telemetry else 0
                         logger.warning(
@@ -642,27 +677,27 @@ class DeviceWorker:
                             self.telemetry.increment(prefix + "late_reads")
                     if pending is not None:
                         await asyncio.shield(pending)
-                    pending = admissions.submit(
-                        admit(
-                            samples,
-                            sample_time,
-                            started,
-                            read_finished,
-                            skipped,
-                            scheduled,
-                            next_slot,
-                            read_start_ns,
-                            read_end_ns,
-                            duration_ns,
+                    if admissions is not None:
+                        pending = admissions.submit(
+                            admit(
+                                samples,
+                                sample_time,
+                                started,
+                                read_finished,
+                                skipped,
+                                scheduled,
+                                next_slot,
+                            )
                         )
-                    )
                     await asyncio.sleep(max(0.0, next_slot - time.monotonic()))
             finally:
                 reads.close()
-                admissions.close()
+                if admissions is not None:
+                    admissions.close()
                 if pending is not None:
                     await asyncio.shield(pending)
-                await admissions.task
+                if admissions is not None:
+                    await admissions.task
                 # 未结算的原生读取仍由 _inflight 隔离，禁止强制取消或提前重连。
                 if self._inflight is None or self._inflight.done():
                     await reads.task
@@ -880,7 +915,10 @@ class CollectorAcquisition:
             desired = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             errors: dict[tuple[str, str], str] = {}
             for key, worker in tuple(self._workers.items()):
-                if desired.get(key) != worker.plan:
+                target = desired.get(key)
+                if target is not None and target == worker.plan:
+                    worker.plan = target
+                else:
                     task = self._stopping.get(key)
                     if task is not None and task.done():
                         try:
