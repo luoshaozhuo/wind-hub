@@ -1,11 +1,14 @@
-"""正常帧同步提交到非阻塞连接，常驻协程处理背压、异常质量及会话探测。"""
+"""按设备静态绑定目标持久连接，直接写入，异步核销应答。"""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any, cast
 from uuid import uuid4
 
@@ -20,8 +23,8 @@ from core.configuration.projection import bind_projection
 from core.configuration.redis_layout import definition
 from core.domain import DataType
 from core.domain.business_projection import HistoricalPointTable
-from core.infrastructure.redis_wire import _GATE, _read, merge
-from core.infrastructure.redis_wire import _redis_command as cmd
+from core.infrastructure.redis_wire import DEVICE_GATE, merge, read_bulk
+from core.infrastructure.redis_wire import redis_command as cmd
 from core.infrastructure.secrets import resolve_secret
 
 from .dispatch import Limits
@@ -35,9 +38,7 @@ class Slot:
     multiple: int
     interval: int
     direct: tuple[type[float] | type[bool] | None, ...] = ()
-    latest: PackedFrame | None = None
     stamp: int = 0
-    previous: bytes | None = None
 
     def __post_init__(self) -> None:
         """仅对等比例、同单位且类型完全一致的列省略逐点业务转换。"""
@@ -167,13 +168,18 @@ class Slot:
         )
 
 
-type Entry = tuple[int, PackedFrame, Frame]
-type Window = tuple[int, int, list[Entry]]
-_SKIP = cmd("CLIENT", "REPLY", "SKIP")
+@dataclass(slots=True)
+class Link:
+    index: int
+    capacity: int
+    pending: deque[tuple[int, Slot, Frame, int, bool]]
+    wake: asyncio.Event
+    writer: asyncio.StreamWriter | None = None
+    used: int = 0
 
 
 class RedisSender:
-    """冻结代内的单目标写入者。就绪位图的交换与更新均不跨 await。"""
+    """冻结代内的单目标写入者。同一设备各任务共享连接。"""
 
     def __init__(
         self,
@@ -253,85 +259,61 @@ class RedisSender:
                         origin.interval_ms,
                     )
                 )
-        self.ready = 0
-        self.event = asyncio.Event()
+        self.devices = sorted({device for _, device in self.routes})
+        self.links: list[Link] = []
+        self.bound: list[Link] = []
+        self.group: asyncio.TaskGroup | None = None
+        self.workers: dict[int, asyncio.Task[None]] = {}
+        self._bind(limits)
+        self.used = self.inflight = self.live = 0
+        self.connected = False
         self.idle = asyncio.Event()
         self.idle.set()
-        self.pending: asyncio.Queue[Window] = asyncio.Queue(limits.redis_inflight_requests)
-        self.used = 0
-        self.inflight = 0
-        self.credit = asyncio.Event()
-        self.credit.set()
-        self.failed = False
+        self.initialized = asyncio.Event()
+        self.stop = asyncio.Event()
+
+    def _bind(self, limits: Limits) -> None:
+        count = max(1, math.ceil(Decimal(str(limits.redis_connection_ratio)) * len(self.devices)))
+        extra = limits.redis_inflight_requests - len(self.slots)
+        if extra < 0:
+            raise ValueError("redis_inflight_requests 小于同步采集槽数")
+        self.links = self.links[:count]
+        for i in range(len(self.links), count):
+            self.links.append(Link(i, 0, deque(), asyncio.Event()))
+        assigned = {d: self.links[i % count] for i, d in enumerate(self.devices)}
+        self.bound = [assigned[slot.layout.d.device] for slot in self.slots]
+        for link in self.links:
+            link.capacity = extra // count + int(link.index < extra % count)
+        for link in self.bound:
+            link.capacity += 1
+
+    async def resize(self, ratio: float) -> None:
+        """由配置控制方在设备暂停、无在途帧的切换点串行调用。"""
+        group = self.group
+        if group is None or not self.connected or self.inflight or self.revoked:
+            raise RuntimeError("连接池未就绪或存在未决帧")
+        limits = replace(self.limits, redis_connection_ratio=ratio)
+        old = len(self.links)
+        self._bind(limits)
+        self.limits = limits
+        if len(self.links) == old:
+            return
         self.connected = False
-        self.writer: asyncio.StreamWriter | None = None
-        self.unprobed = 0
-        self.unprobed_bytes = 0
+        removed = [self.workers.pop(i) for i in range(len(self.links), old)]
+        for task in removed:
+            task.cancel()
+        if removed:
+            await asyncio.gather(*removed, return_exceptions=True)
+            self.connected = not self.revoked and self.live == len(self.links)
+        for link in self.links[old:]:
+            self.workers[link.index] = group.create_task(self._link(link))
 
     def _count(self, key: str, n: int = 1) -> None:
         self.counts[key] = self.counts.get(key, 0) + n
         self.telemetry.increment("collector.redis." + key, n)
 
-    def _direct(self, slot: Slot, b: PackedFrame, stamp: int) -> bool:
-        """仅提交全好帧，不等待网络。会话探测负责释放传输预算，不确认单帧。"""
-        w = self.writer
-        if (
-            w is None
-            or self.failed
-            or self.inflight >= self.limits.redis_inflight_requests
-            or w.is_closing()
-        ):
-            return False
-        expiry = stamp // 1000 + 500
-        if expiry <= time.time_ns() // 1000000:
-            self._count("expired")
-            return True
-        try:
-            frame = slot.project(b)
-            if frame.block is None or not slot.layout.fixed:
-                return False
-            data = slot.layout.encode(frame)
-            packet = _SKIP + cmd(
-                "EVALSHA",
-                self.sha,
-                "3",
-                self.session,
-                self.owner,
-                slot.key,
-                self.token,
-                str(self.first),
-                str(self.last),
-                "",
-                data,
-                b"",
-                str(expiry),
-            )
-            size = len(packet)
-            if self.used + size > self.limits.redis_inflight_bytes:
-                return False
-            w.write(packet)
-        except (ValueError, TypeError, KeyError, IndexError, OverflowError):
-            self._count("invalid")
-            return True
-        except (OSError, RuntimeError):
-            self.failed = True
-            self.event.set()
-            return False
-        self.unprobed += 1
-        self.unprobed_bytes += size
-        self.inflight += 1
-        self.used += size
-        self._count("submitted")
-        self._count("unacknowledged")
-        self.idle.clear()
-        self.event.set()
-        return True
-
     def offer(self, b: PackedFrame) -> None:
-        if self.revoked:
-            self._count("blocked")
-            return
-        for i in self.routes.get((b.task_id, b.device_id), []):
+        for i in self.routes.get((b.task_id, b.device_id), ()):
             slot = self.slots[i]
             stamp = micros(b.sample_time)
             if stamp < slot.stamp:
@@ -339,19 +321,65 @@ class RedisSender:
                 continue
             if slot.multiple > 1 and stamp // (slot.interval * 1000) % slot.multiple:
                 continue
-            if slot.latest:
-                self._count("overwritten")
             slot.stamp = stamp
-            if self._direct(slot, b, stamp):
-                slot.latest = None
-                slot.previous = None
-                self.ready &= ~(1 << i)
-                return
-            slot.latest = b
-            slot.previous = None
-            self.ready |= 1 << i
-            self.idle.clear()
-            self.event.set()
+            try:
+                self._submit(self.bound[i], slot, slot.project(b), stamp)
+            except (ValueError, TypeError, KeyError, IndexError, OverflowError):
+                self._count("invalid")
+
+    def _submit(self, link: Link, slot: Slot, value: Frame, stamp: int, old: bytes = b"") -> None:
+        w = link.writer
+        if w is not None and w.is_closing():
+            link.wake.set()
+        if self.revoked or w is None or w.is_closing():
+            self._count("blocked")
+            return
+        expiry = stamp // 1000 + 500
+        if expiry <= time.time_ns() // 1000000:
+            self._count("expired")
+            return
+        data = slot.layout.encode(value)
+        packet = cmd(
+            "EVALSHA",
+            self.sha,
+            "3",
+            self.session,
+            self.owner,
+            slot.key,
+            self.token,
+            str(self.first),
+            str(self.last),
+            "",
+            data,
+            old[:HEADER_SIZE],
+            str(expiry),
+        )
+        n = len(packet)
+        if n > self.limits.redis_inflight_bytes:
+            self._count("oversize")
+            return
+        if (
+            self.inflight >= self.limits.redis_inflight_requests
+            or len(link.pending) >= link.capacity
+            or self.used + n > self.limits.redis_inflight_bytes
+            or w.transport.get_write_buffer_size() >= w.transport.get_write_buffer_limits()[1]
+        ):
+            self._count("backpressure")
+            return
+        try:
+            w.write(packet)
+        except (OSError, RuntimeError):
+            self._count("write_errors")
+            w.transport.abort()
+            link.wake.set()
+            return
+        link.pending.append((n, slot, value, stamp, bool(old)))
+        self.used += n
+        link.used += n
+        self.inflight += 1
+        self.idle.clear()
+        link.wake.set()
+        self._count("submitted")
 
     async def drain(self) -> None:
         await self.idle.wait()
@@ -382,222 +410,123 @@ class RedisSender:
             w.write(cmd("SET", self.owner, self.session, "PX", "86400000"))
             if await reader.readline() != b"+OK\r\n":
                 raise ConnectionError
-        w.write(cmd("GET", self.session) + cmd("GET", self.owner) + cmd("SCRIPT", "LOAD", _GATE))
-        if await _read(reader) != self.token.encode():
+        w.write(
+            cmd("GET", self.session) + cmd("GET", self.owner) + cmd("SCRIPT", "LOAD", DEVICE_GATE)
+        )
+        if await read_bulk(reader) != self.token.encode():
             raise PermissionError("写入会话失效")
-        if await _read(reader) != self.session.encode():
+        if await read_bulk(reader) != self.session.encode():
             raise PermissionError("写入权已转移")
-        self.sha = await _read(reader) or b""
+        self.sha = await read_bulk(reader) or b""
         if len(self.sha) != 40:
             raise ConnectionError
 
-    def _window(self) -> tuple[bytes, list[Entry]]:
-        """取当前就绪设备，按脚本上限分组；异常质量用原帧头做比较交换。"""
-        args: list[bytes | str] = []
-        keys = []
-        items: list[Entry] = []
-        now = time.time_ns() // 1000000
-        work = 0
-        while self.ready and work < 16:
-            work += 1
-            bit = self.ready & -self.ready
-            self.ready ^= bit
-            i = bit.bit_length() - 1
-            slot = self.slots[i]
-            b, slot.latest = slot.latest, None
-            assert b is not None
-            expiry = slot.stamp // 1000 + 500
-            if expiry <= now:
-                self._count("expired")
-                continue
-            try:
-                value = slot.project(b)
-                raw, slot.previous = slot.previous, None
-                if raw:
-                    value, code = merge(slot.layout.frame(raw), value, now)
-                    if code != 1:
-                        self._count("rejected")
-                        continue
-                data = slot.layout.encode(value)
-            except (ValueError, TypeError, KeyError, IndexError, OverflowError):
-                self._count("invalid")
-                continue
-            keys.append(slot.key)
-            args.extend((data, raw[:HEADER_SIZE] if raw else b"", str(expiry)))
-            items.append((i, b, value))
-        return cmd(
-            "EVALSHA",
-            self.sha,
-            str(len(keys) + 2),
-            self.session,
-            self.owner,
-            *keys,
-            self.token,
-            str(self.first),
-            str(self.last),
-            "",
-            *args,
-        ), items
-
-    async def _send(self, w: asyncio.StreamWriter) -> None:
-        while not self.failed:
-            if self.unprobed:
-                # 同一连接上的空窗口只核验脚本、写权和授权时效。
-                w.write(
-                    cmd(
-                        "EVALSHA",
-                        self.sha,
-                        "2",
-                        self.session,
-                        self.owner,
-                        self.token,
-                        str(self.first),
-                        str(self.last),
-                        "",
-                    )
-                )
-                self.pending.put_nowait((self.unprobed_bytes, self.unprobed, []))
-                self.unprobed = self.unprobed_bytes = 0
-                async with asyncio.timeout(self.timeout):
-                    await w.drain()
-                continue
-            if not self.ready:
-                self.event.clear()
-                if not self.inflight:
-                    self.idle.set()
-                await self.event.wait()
-                continue
-            if self.inflight >= self.limits.redis_inflight_requests:
-                self.credit.clear()
-                await self.credit.wait()
-                continue
-            packet, items = self._window()
-            if not items:
-                if self.ready:
-                    await asyncio.sleep(0)
-                continue
-            n = len(packet)
-            if n > self.limits.redis_inflight_bytes:
-                self._count("oversize", len(items))
-                continue
-            if n + self.used > self.limits.redis_inflight_bytes:
-                for i, b, _ in items:
-                    self.slots[i].latest = b
-                    self.ready |= 1 << i
-                self.credit.clear()
-                await self.credit.wait()
-                continue
-            self.used += n
-            self.inflight += 1
-            self.pending.put_nowait((n, 1, items))
-            w.write(packet)
-            self._count("submitted", len(items))
+    async def _receive(self, link: Link, r: asyncio.StreamReader) -> None:
+        while not self.revoked:
+            if not link.pending:
+                link.wake.clear()
+                await link.wake.wait()
+                if not link.pending:
+                    raise ConnectionError
+            n, slot, value, stamp, merged = link.pending[0]
+            raw = None
             async with asyncio.timeout(self.timeout):
-                await w.drain()
-            if self.ready:
-                await asyncio.sleep(0)
-
-    async def _receive(self, r: asyncio.StreamReader) -> None:
-        try:
-            while True:
-                n, count, items = await self.pending.get()
-                self.pending.task_done()
-                async with asyncio.timeout(self.timeout):
-                    head = await r.readline()
-                    if head.startswith((b"-STALE_", b"-GRANT_")):
-                        raise PermissionError
-                    if head.startswith(b"-NOSCRIPT"):
-                        self._count("noscript")
-                        raise ConnectionError
-                    if head != f"*{len(items)}\r\n".encode():
-                        raise ConnectionError
-                    for i, b, _ in items:
-                        row = await r.readline()
-                        if row.startswith(b"$"):
-                            size = int(row[1:])
-                            if not HEADER_SIZE < size <= 1048576:
-                                raise ConnectionError
-                            raw = await r.readexactly(size + 2)
-                            if raw[-2:] != b"\r\n":
-                                raise ConnectionError
-                            slot = self.slots[i]
-                            if slot.latest is None and slot.stamp == micros(b.sample_time):
-                                slot.previous = raw[:-2]
-                                slot.latest = b
-                                self.ready |= 1 << i
-                                self.event.set()
-                        elif row in (b":1\r\n", b":2\r\n", b":0\r\n", b":-1\r\n"):
-                            self._count(
-                                {
-                                    b"1": "confirmed",
-                                    b"2": "duplicate",
-                                    b"0": "rejected",
-                                    b"-": "conflict",
-                                }[row[1:2]]
-                            )
-                        else:
+                head = await r.readline()
+                if head.startswith((b"-STALE_", b"-GRANT_", b"-ERR STALE_", b"-ERR GRANT_")):
+                    raise PermissionError
+                if head.startswith(b"-NOSCRIPT"):
+                    self._count("noscript")
+                    raise ConnectionError
+                if head.startswith(b"-"):
+                    self._count("write_errors")
+                elif head == b"*1\r\n":
+                    row = await r.readline()
+                    if row.startswith(b"$"):
+                        size = int(row[1:])
+                        if not HEADER_SIZE < size <= 1048576:
                             raise ConnectionError
-                self.used -= n
-                self.inflight -= count
-                self.credit.set()
-                if not self.ready and not self.inflight:
-                    self.idle.set()
-        except PermissionError:
-            self.revoked = True
-        finally:
-            self.failed = True
-            self.credit.set()
-            self.event.set()
+                        raw = await r.readexactly(size)
+                        if await r.readexactly(2) != b"\r\n":
+                            raise ConnectionError
+                    elif row in (b":1\r\n", b":2\r\n", b":0\r\n", b":-1\r\n"):
+                        self._count(
+                            {1: "confirmed", 2: "duplicate", 0: "rejected", -1: "conflict"}[
+                                int(row[1:])
+                            ]
+                        )
+                    else:
+                        raise ConnectionError
+                else:
+                    raise ConnectionError
+            link.pending.popleft()
+            self.inflight -= 1
+            link.used -= n
+            self.used -= n
+            if raw and not merged and slot.stamp == stamp:
+                result, code = merge(slot.layout.frame(raw), value, time.time_ns() // 1000000)
+                if code == 1:
+                    self._submit(link, slot, result, stamp, raw)
+                else:
+                    self._count("rejected")
+            elif raw:
+                self._count("conflict")
+            if not self.inflight:
+                self.idle.set()
 
-    async def run(self) -> None:
+    async def _link(self, link: Link) -> None:
+        if link.index:
+            await self.initialized.wait()
+        delay = 0.05
         while not self.revoked:
             w = None
-            receiver = None
             try:
                 async with asyncio.timeout(self.timeout):
                     r, w = await asyncio.open_connection(self.host, self.port)
                     await self._open(r, w)
-                self.failed = False
-                self.connected = True
-                self.writer = w
-                receiver = asyncio.create_task(self._receive(r))
-                await self._send(w)
+                self.initialized.set()
+                link.writer = w
+                self.live += 1
+                self.connected = self.live == len(self.links)
+                delay = 0.05
+                await self._receive(link, r)
             except PermissionError:
                 self.revoked = True
+                self._count("revoked")
+                self.stop.set()
             except (OSError, ValueError, asyncio.IncompleteReadError):
                 self._count("connection_errors")
             finally:
-                self.writer = None
-                self.unprobed = self.unprobed_bytes = 0
+                if link.writer is not None:
+                    link.writer = None
+                    self.live -= 1
                 self.connected = False
                 if w:
                     w.transport.abort()
-                if receiver:
-                    receiver.cancel()
-                    await asyncio.gather(receiver, return_exceptions=True)
-                if self.inflight:
-                    self._count("unknown_windows", self.inflight)
-                self.used = self.inflight = 0
-                while not self.pending.empty():
-                    self.pending.get_nowait()
-                    self.pending.task_done()
-                self.credit.set()
-                if not self.ready:
+                if link.pending:
+                    self._count("unknown", len(link.pending))
+                self.inflight -= len(link.pending)
+                self.used -= link.used
+                link.used = 0
+                link.pending.clear()
+                if not self.inflight:
                     self.idle.set()
             if not self.revoked:
-                # 断线时也回收过期槽位，避免停机为已经过期的实时帧等待。
-                now = time.time_ns() // 1000000
-                for i, slot in enumerate(self.slots):
-                    if slot.latest and slot.stamp // 1000 + 500 <= now:
-                        slot.latest = None
-                        slot.previous = None
-                        self.ready &= ~(1 << i)
-                        self._count("expired")
-                if not self.ready:
-                    self.idle.set()
-                await asyncio.sleep(0.05)
-        self._count("revoked")
-        self.idle.set()
+                await asyncio.sleep(delay * (1 + (link.index % 31) / 31))
+                delay = min(delay * 2, 2.0)
+
+    async def run(self) -> None:
+        try:
+            async with asyncio.TaskGroup() as group:
+                self.group = group
+                self.workers = {
+                    link.index: group.create_task(self._link(link)) for link in self.links
+                }
+                await self.stop.wait()
+                for task in self.workers.values():
+                    task.cancel()
+        finally:
+            self.group = None
+            self.workers.clear()
 
 
 def _grant(
@@ -610,11 +539,20 @@ def _grant(
     for p in policies.values():
         if (
             not p.HasField("binding_spec")
+            or not p.enabled
             or p.binding_spec.access != "write"
             or p.binding_spec.consumer != response.service_id
         ):
             continue
-        resource = policies[p.binding_spec.resource_id]
+        resource = policies.get(p.binding_spec.resource_id)
+        if (
+            p.kind != "binding"
+            or p.binding_spec.purpose != "realtime"
+            or resource is None
+            or resource.kind != "resource"
+            or not resource.HasField("resource_spec")
+        ):
+            raise ValueError("Redis 写资源不存在")
         spec = resource.resource_spec
         if spec.kind != "redis" or spec.sink_id != target:
             continue
@@ -634,8 +572,8 @@ def _grant(
             raise ValueError("Redis 写授权不一致")
         grants.add((first, last, p.binding_spec.credential_ref))
         found.add(spec.redis_task_id)
-    if not policies:
-        return 0, 2**63, ""
+    if len(policies) != len(response.policies):
+        raise ValueError("重复 Redis 授权身份")
     if len(grants) != 1 or found != ids:
         raise ValueError("Redis 授权不完整")
     return grants.pop()

@@ -125,6 +125,17 @@ export function validatePolicies(db: Database, all: Policy[], evidence: Record<s
               q.kind === 'resource' &&
               q.spec.infrastructure_id === s.infrastructure_id &&
               q.spec.db_index === s.db_index &&
+              !(
+                s.sink_id &&
+                q.farm_id === p.farm_id &&
+                q.spec.sink_id === s.sink_id &&
+                q.spec.key_prefix === s.key_prefix &&
+                rows(
+                  db,
+                  'SELECT 1 FROM task_delivery a JOIN task_delivery b ON a.collector_task_id <> b.collector_task_id WHERE a.id=? AND b.id=?',
+                  [String(s.delivery_id), String(q.spec.delivery_id)],
+                ).length
+              ) &&
               (String(q.spec.key_prefix).startsWith(String(s.key_prefix)) ||
                 String(s.key_prefix).startsWith(String(q.spec.key_prefix))),
           ),

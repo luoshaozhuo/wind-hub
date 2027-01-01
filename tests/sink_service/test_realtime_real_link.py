@@ -202,7 +202,7 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
 
     from contracts.redis_frame import Block, Frame, Layout
     from core.configuration.redis_layout import definition
-    from core.infrastructure.redis_wire import _redis_command
+    from core.infrastructure.redis_wire import redis_command
     from sink_service.infrastructure.runtime import SinkRuntime
     from tests.sink_service.modbus.modbus_dto import UNIT, modbus_sink_source
     from tests.support.process import free_port
@@ -264,7 +264,7 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
             Block(layout.schema, (value,), at, at, at // 1000 + 500, None),
         )
         writer.write(
-            _redis_command(
+            redis_command(
                 "SET", frame.key(prefix), layout.encode(frame), "PXAT", str(at // 1000 + 500)
             )
         )

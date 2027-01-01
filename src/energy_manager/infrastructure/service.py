@@ -24,7 +24,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
-from core.configuration.redis_layout import ReadLayouts
+from core.configuration.redis_layout import ReadLayouts, definitions
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -61,12 +61,27 @@ class RuntimeEvent:
 def _redis_points(prepared: PreparedRuntime) -> tuple[RedisPoint, ...]:
     """每个配置代只绑定一次，运行时由控制迭代锁隔离。"""
     dto = prepared.dto
+    binding = prepared.redis_binding
+    if not binding:
+        return ()
+    granted: dict[str, str] = {}
+    for d in definitions(prepared.source.config.redis_layouts):
+        if d.delivery not in binding.delivery_ids or d.farm != dto.farm_id:
+            continue
+        for name in d.fields.names:
+            key = f"{binding.key_prefix}:{d.farm}:{d.collector}:{d.device}:{name}"
+            if key in granted:
+                raise ValueError("Redis 测量来源不唯一")
+            granted[key] = d.delivery
+    for item in dto.point_bindings:
+        if item.scope in {"DEVICE", "FARM"} and item.redis_key and item.redis_key not in granted:
+            raise ValueError("未授权的设备或列")
     return tuple(
         RedisPoint(
             farm_id=dto.farm_id,
             device_id=item.device_id,
             role=item.point_role,
-            redis_key=reference(item.redis_key, prepared.redis_binding.delivery_id),
+            redis_key=reference(item.redis_key, granted[item.redis_key]),
             valid_for_s=item.valid_for_s,
             unit=item.unit,
             business_point_id=item.business_point_id,

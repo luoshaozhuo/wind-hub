@@ -13,7 +13,6 @@ from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.settings import generator_settings
 from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
-from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from tests.support.prepare_joint_worlds import prepare
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
@@ -81,7 +80,8 @@ def test_ten_unit_worlds(tmp_path: Path, unit: str | None) -> None:
             assert mapping["ctrlReActPow"].target_point_id in {
                 item.variable_id for item in back.settings.control.mappings
             }
-    assert len(CurrentSinkRealtime(read(pb.SERVICE_SINK, "sink-main"))._engines) >= 10
+    sources = read(pb.SERVICE_GATEWAY, "gateway-g1").config.gateway.inputs
+    assert {f"gateway:control-g1:{i:03d}" for i in range(1, 11)} <= {s.server_id for s in sources}
     dg = read(pb.SERVICE_DATA_GENERATOR, "data-generator")
     plan = generator_plan(dg)
     scenarios = generator_settings(plan, generator_shared_domain(dg, plan)).scenarios

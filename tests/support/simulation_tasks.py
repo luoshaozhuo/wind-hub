@@ -110,6 +110,10 @@ def publish_simulation(
                                 "UPDATE serv_domain_policy SET payload=? WHERE id=?",
                                 (policy.SerializeToString(deterministic=True), key),
                             )
+            if model not in tasks and any(route["sink_id"] == "ems_redis" for route in routes):
+                from tests.support.energy_redis import grant
+
+                grant(db, "simulation", model, "collector", "write")
         from configuration_service.infrastructure.persistence.delivery_catalog import catalog
 
         validate_bindings(db)

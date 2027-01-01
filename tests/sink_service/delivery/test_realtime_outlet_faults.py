@@ -494,9 +494,9 @@ async def test_lease_outage_retains_fresh_samples_and_drops_stale_with_accountin
 
 
 def test_redis_bulk_headers_preserve_wire_bytes() -> None:
-    from sink_service.infrastructure.adapters.outbound.realtime_adapters import _redis_command
+    from sink_service.infrastructure.adapters.outbound.realtime_adapters import redis_command
 
     parts = ("测点", b"", b"\x00\r\n", b"x" * 1024, b"y" * 1025, b"z" * 8192)
     raw = [part.encode() if isinstance(part, str) else part for part in parts]
     expected = b"*6\r\n" + b"".join(b"$%d\r\n%s\r\n" % (len(item), item) for item in raw)
-    assert _redis_command(*parts) == expected
+    assert redis_command(*parts) == expected

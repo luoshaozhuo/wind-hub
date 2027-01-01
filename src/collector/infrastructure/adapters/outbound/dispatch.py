@@ -30,12 +30,18 @@ class Limits:
     send_slice_frames: int = 32
     ack_slice_count: int = 64
     slice_us: int = 1000
-    redis_inflight_requests: int = 32
+    redis_inflight_requests: int = 256
     redis_inflight_bytes: int = 8388608
+
+    redis_connection_ratio: float = 0.5
 
     def __post_init__(self) -> None:
         for field in fields(self):
             n = getattr(self, field.name)
+            if field.name == "redis_connection_ratio":
+                if type(n) not in (int, float) or not 0 <= n <= 1:
+                    raise ValueError(field.name)
+                continue
             if type(n) is not int or not 0 < n <= 2**31 - 1:
                 raise ValueError(field.name)
         if self.reliable_period_s > self.reliable_buffer_minutes * 60:
@@ -64,6 +70,7 @@ class ReliableSender:
         self.limits = limits
         self.stream = stream
         self.pending: dict[str, Pending] = {}
+        self.busy: set[str] = set()
         self.replies: dict[str, Pending] = {}
         self.client: Client | None = None
         self.prefix = ""
@@ -95,6 +102,7 @@ class ReliableSender:
         else:
             del self.replies[msg.subject]
             del self.pending[item.frame.batch_id]
+            self.busy.remove(item.frame.route)
             self.used -= len(item.frame.payload)
             self.owner._confirmed(item.frame, time.monotonic() - item.sent)
             self.wake.set()
@@ -194,10 +202,12 @@ class ReliableSender:
                     frame is None
                     or self.used + len(frame.payload) > lim.max_inflight_bytes
                     or frame.batch_id in self.pending
+                    or frame.route in self.busy
                 ):
                     break
                 item = Pending(await q.get(True), time.monotonic())
                 self.pending[frame.batch_id] = item
+                self.busy.add(frame.route)
                 self.used += len(frame.payload)
                 await self._submit(item)
                 count += 1

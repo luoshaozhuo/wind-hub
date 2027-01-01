@@ -87,7 +87,7 @@ class CurrentCommanderConfigManager:
                     if width < 1 or base < 0 or base + width > 65536:
                         raise ValueError("invalid Modbus command range")
                     address += (
-                        int(ext.get("slave_id", options.get("slave_id", 1))),
+                        int(str(ext.get("slave_id", options.get("slave_id", 1)))),
                         ext["register_type"],
                     )
                     slots = {(*address, i) for i in range(base, base + width)}

@@ -309,7 +309,7 @@ def test_redis_wire_keys_and_per_point_expiry() -> None:
     from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
         _REDIS_BATCH_CAS,
         _quality_key,
-        _redis_command,
+        redis_command,
     )
 
     writer = RedisOutput(host="localhost", port=6379, namespace="场", timeout_ms=500)
@@ -318,7 +318,7 @@ def test_redis_wire_keys_and_per_point_expiry() -> None:
     c = replace(a, point_id="状态", sample_id="三", max_staleness_ms=None)
     data = writer._encode_batch((a, b, c))
     keys = [f"场:farm:collector:device:{p.point_id}" for p in (a, b, c)]
-    head = _redis_command(
+    head = redis_command(
         "EVAL",
         _REDIS_BATCH_CAS,
         "7",
@@ -329,4 +329,4 @@ def test_redis_wire_keys_and_per_point_expiry() -> None:
     assert data.startswith(b"*23\r\n" + head.split(b"\r\n", 1)[1])
     at = int(a.sample_time.timestamp() * 1000)
     for sample, expiry in [(a, str(at + 500)), (b, str(at + 100)), (c, "")]:
-        assert _redis_command(sample.sample_id, expiry)[4:] in data
+        assert redis_command(sample.sample_id, expiry)[4:] in data

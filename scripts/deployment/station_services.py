@@ -17,7 +17,7 @@ from contracts import configuration_pb2 as co
 from contracts import energy_evaluator_config_pb2 as ee
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
-from scripts.deployment.station_sources import GRID, group, owner
+from scripts.deployment.station_sources import GRID, SOURCES, group, owner
 
 EM = "energy-manager-main"
 MODES = {
@@ -44,9 +44,70 @@ def encode(value: Message) -> bytes:
     return value.SerializeToString(deterministic=True)
 
 
-def manager(
-    db: sqlite3.Connection, devices: list[str], redis_delivery: str, internal: frozenset[str]
-) -> None:
+def station_grants(db: sqlite3.Connection, managed: bool) -> None:
+    """隔离场站换代时只替换种子库的仿真任务授权。"""
+    for (model,) in db.execute(
+        "SELECT model_id FROM task_collector WHERE retired AND collector_id='collector'"
+    ):
+        db.execute(
+            "DELETE FROM serv_domain_policy WHERE farm_id='simulation' AND id IN (?,?)",
+            ("rt-" + model, "writer-" + model),
+        )
+
+    def save(ident: str, kind: str, spec: Message) -> None:
+        item = co.DomainPolicy(
+            id=ident,
+            farm_id="simulation",
+            scope="farm",
+            object_id="simulation",
+            kind=kind,
+            name=ident,
+            revision=1,
+            enabled=True,
+        )
+        getattr(item, kind + "_spec").CopyFrom(spec)
+        db.execute(
+            "INSERT INTO serv_domain_policy VALUES (?,?,?,?,?,?,1,0,NULL,1,?)",
+            (ident, "simulation", "farm", "simulation", kind, ident, encode(item)),
+        )
+
+    for route, model in db.execute("""SELECT d.id,t.model_id FROM task_delivery d
+        JOIN task_collector t ON t.id=d.collector_task_id WHERE t.collector_id='collector'
+        AND t.enabled AND d.enabled AND d.sink_id='ems_redis' AND d.data_level='business'
+        AND t.id='station-'||t.model_id AND NOT t.retired AND NOT d.retired"""):
+        key = "resource" if model == "wtg_sim_physical" else "rt-" + model
+        save(
+            key,
+            "resource",
+            co.ResourceSpec(
+                kind="redis",
+                infrastructure_id="redis",
+                db_index=0,
+                key_prefix="windhub",
+                sink_id="ems_redis",
+                delivery_id=route,
+            ),
+        )
+        save(
+            "writer-" + model,
+            "binding",
+            co.BindingSpec(
+                resource_id=key, consumer="collector", purpose="realtime", access="write"
+            ),
+        )
+        if managed and model in {
+            "wtg_sim_physical",
+            "grid_sim_physical",
+            *(group(device) for device in SOURCES),
+        }:
+            save(
+                "em-read-" + model,
+                "binding",
+                co.BindingSpec(resource_id=key, consumer=EM, purpose="realtime", access="read"),
+            )
+
+
+def manager(db: sqlite3.Connection, devices: list[str], internal: frozenset[str]) -> None:
     """生成仿真型号的设备能力和五模式工业目标，初始控制许可为空。"""
     db.execute(
         "INSERT INTO serv_energy_manager VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -71,35 +132,6 @@ def manager(
             b"",
         ),
     )
-    for kind in ("resource", "binding"):
-        item = co.DomainPolicy(
-            id=kind,
-            farm_id="simulation",
-            scope="farm",
-            object_id="simulation",
-            kind=kind,
-            name=kind,
-            revision=1,
-            enabled=True,
-        )
-        if kind == "resource":
-            r = item.resource_spec
-            r.infrastructure_id = "redis"
-            r.kind = "redis"
-            r.db_index = 0
-            r.key_prefix = "windhub"
-            r.sink_id = "ems_redis"
-            r.delivery_id = redis_delivery
-        else:
-            b = item.binding_spec
-            b.resource_id = "resource"
-            b.consumer = EM
-            b.purpose = "realtime"
-            b.access = "read"
-        db.execute(
-            "INSERT INTO serv_domain_policy VALUES (?,?,?,?,?,?,1,0,NULL,1,?)",
-            (kind, "simulation", "farm", "simulation", kind, kind, encode(item)),
-        )
 
     def point(device: str, role: str, name: str, ch: str, *, write: bool = False) -> None:
         farm = device == GRID
@@ -238,7 +270,7 @@ def manager(
 
 
 def simulation_feedback(
-    db: sqlite3.Connection, devices: list[str], delivery: str, *, managed: bool, review: str | None
+    db: sqlite3.Connection, devices: list[str], *, managed: bool, review: str | None
 ) -> dict[str, object]:
     """只为隔离远方调试模型验证只读回路。现场预览不调用此规则。"""
 
@@ -260,16 +292,6 @@ def simulation_feedback(
             enabled=True,
         )
 
-    if not managed:
-        resource = policy("resource", "resource")
-        r = resource.resource_spec
-        r.infrastructure_id = "redis"
-        r.kind = "redis"
-        r.db_index = 0
-        r.key_prefix = "windhub"
-        r.sink_id = "ems_redis"
-        r.delivery_id = delivery
-        save(resource)
     auth = policy("simulation-readback", "binding")
     b = auth.binding_spec
     b.resource_id = "resource"

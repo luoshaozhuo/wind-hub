@@ -24,7 +24,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 from pymodbus.datastore import ModbusServerContext
 
-from core.infrastructure.redis_wire import _BULK_HEADERS, _redis_command
+from core.infrastructure.redis_wire import BULK_HEADERS, redis_command
 from core.infrastructure.secrets import resolve_secret
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import SubmissionWindow
@@ -126,7 +126,7 @@ class RedisBatchOutcome(BatchOutcome):
 
 def _bulk(raw: bytes) -> bytes:
     size = len(raw)
-    header = _BULK_HEADERS[size] if size < len(_BULK_HEADERS) else f"${size}\r\n".encode()
+    header = BULK_HEADERS[size] if size < len(BULK_HEADERS) else f"${size}\r\n".encode()
     return header + raw + b"\r\n"
 
 
@@ -204,7 +204,7 @@ class RedisOutput:
                     arguments = ("AUTH", identity["username"], identity["password"])
                 else:
                     raise ValueError("Redis Secret must be password or ACL JSON")
-                writer.write(_redis_command(*arguments))
+                writer.write(redis_command(*arguments))
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 answer = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
                 if answer != b"+OK\r\n":
@@ -212,14 +212,14 @@ class RedisOutput:
             # SELECT is per connection. Reconnect must select again; otherwise
             # Redis silently writes to DB 0 after a transport interruption.
             if self._db_index:
-                writer.write(_redis_command("SELECT", str(self._db_index)))
+                writer.write(redis_command("SELECT", str(self._db_index)))
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 selected = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
                 if selected != b"+OK\r\n":
                     raise ConnectionError("Redis SELECT failed")
             # 认证和选库之后才允许切换会话。旧连接的迟到脚本必须在服务端失效。
             token = uuid4().hex
-            writer.write(_redis_command("SET", self._session_key, token, "PX", "86400000"))
+            writer.write(redis_command("SET", self._session_key, token, "PX", "86400000"))
             await asyncio.wait_for(writer.drain(), timeout=self._timeout)
             if await asyncio.wait_for(reader.readline(), timeout=self._timeout) != b"+OK\r\n":
                 raise ConnectionError("Redis session fence not acknowledged")

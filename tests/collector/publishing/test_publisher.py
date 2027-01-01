@@ -552,8 +552,11 @@ async def test_ack_order_invalid_reply_and_stop_ownership(
     await pub.start()
     for n in range(3):
         await _publish(pub, f"d{n}", (_sample(),))
-    with pytest.raises(RuntimeError, match="deadline"):
-        await pub.stop()
+    stopping = asyncio.create_task(pub.stop())
+    async with asyncio.timeout(2):
+        while pub.last_error != "ReliableDrainTimeout":
+            await asyncio.sleep(0.01)
+    assert not stopping.done()
     assert len(replies) == 2 and pub.transport_status()["reliable_queued"] == 1
 
     async def ack(subject: str, data: bytes = b'{"stream":"WH_HISTORY","seq":3}') -> None:
@@ -571,7 +574,7 @@ async def test_ack_order_invalid_reply_and_stop_ownership(
     assert pub.pubacked == 1 and pub.transport_status()["invalid_ack"] == 4
     await ack(replies[2])
     await ack(replies[0])
-    await pub.stop()
+    await asyncio.wait_for(stopping, 2)
     assert pub.pubacked == 3 and pub.transport_status()["reliable_inflight_bytes"] == 0
 
 
@@ -590,6 +593,7 @@ async def test_dropped_ack_reuses_identity_and_ignores_late_reply(
     pub = _publisher("reliable", limits=Limits(puback_timeout_s=1))
     await pub.start()
     await _publish(pub, "d", (_sample(),))
+    await _publish(pub, "d", (_sample(value=2000),))
     async with asyncio.timeout(4):
         while len(sent) < 2:
             await asyncio.sleep(0.01)
@@ -601,5 +605,12 @@ async def test_dropped_ack_reuses_identity_and_ignores_late_reply(
             )
         )
         assert pub.pubacked == index
+    # 旧应答不能释放设备。只有首帧有效确认后才可发送同设备下一帧。
+    async with asyncio.timeout(2):
+        while len(sent) < 3:
+            await asyncio.sleep(0.005)
+    assert sent[2][0] == sent[0][0] and sent[2][2] != sent[0][2]
+    await fake_nats.cb(SimpleNamespace(subject=sent[2][3], data=b'{"stream":"WH_HISTORY","seq":2}'))
     await pub.stop()
+    assert pub.pubacked == 2
     assert pub.transport_status()["retries"] == 1

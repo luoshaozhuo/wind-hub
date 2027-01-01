@@ -221,7 +221,7 @@ class CollectorPublisher:
             )
             if oldest
             else 0.0,
-            "redis_ready": sum(c.ready.bit_count() for c in self._redis),
+            "redis_ready": sum(c.live for c in self._redis if not c.revoked),
             "redis_inflight": sum(c.inflight for c in self._redis),
             "redis_inflight_bytes": sum(c.used for c in self._redis),
             "redis_revoked_targets": sum(c.revoked for c in self._redis),
@@ -511,7 +511,7 @@ class CollectorPublisher:
                 self._queue.task_done()
 
     async def stop(self) -> None:
-        """Drain queued batches and close the transport with finite deadlines."""
+        """关闭准入。未确认的可靠帧继续由当前发布器持有，恢复后完成停机。"""
         self._closing = True
         self._reliable.wake.set()
         if self._task is not None:
@@ -521,7 +521,13 @@ class CollectorPublisher:
                     for sender in self._redis:
                         await sender.drain()
             except TimeoutError as exc:
-                raise RuntimeError("Collector shutdown exceeded publication deadline") from exc
+                if not self._queue.reliable_depth and not self._reliable.pending:
+                    raise RuntimeError("Collector shutdown exceeded publication deadline") from exc
+                logger.error("Collector shutdown deadline exceeded, draining reliable frames")
+                self.last_error = "ReliableDrainTimeout"
+                await self._queue.join()
+                for sender in self._redis:
+                    await sender.drain()
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             self._task = None

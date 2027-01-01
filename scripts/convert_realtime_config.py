@@ -55,10 +55,17 @@ def convert(source: Path, destination: Path) -> None:
                 target = [row[1] for row in db.execute(f'PRAGMA main.table_info("{name}")')]
                 source_cols = {row[1] for row in db.execute(f'PRAGMA old.table_xinfo("{name}")')}
                 schema_cols = {row[1] for row in db.execute(f'PRAGMA main.table_xinfo("{name}")')}
-                if source_cols != schema_cols | _REMOVED.get(name, set()):
+                if name == "serv_collector" and "redis_connection_ratio" not in source_cols:
+                    target.remove("redis_connection_ratio")
+                    schema_cols.remove("redis_connection_ratio")
+                if source_cols not in (schema_cols, schema_cols | _REMOVED.get(name, set())):
                     raise ValueError(f"unexpected configuration columns: {name}")
                 cols = ",".join(f'"{column}"' for column in target)
-                where = " WHERE commander_id IS NULL" if name == "inst_dependency" else ""
+                where = (
+                    " WHERE commander_id IS NULL"
+                    if name == "inst_dependency" and "commander_id" in source_cols
+                    else ""
+                )
                 db.execute(
                     f'INSERT INTO main."{name}" ({cols}) SELECT {cols} FROM old."{name}"' + where
                 )

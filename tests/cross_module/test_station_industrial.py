@@ -19,6 +19,7 @@ from configuration_service.infrastructure.persistence.sqlite_repository import C
 from contracts import configuration_pb2 as pb
 from core.application.protocol_contract import InterrogationRequest
 from core.application.runtime_config_model import ConfigSource
+from core.configuration.projection import bind_projection
 from core.domain import ConnectionEndpoint
 from core.infrastructure.protocol.iec104 import IEC104Driver
 from core.infrastructure.protocol.modbus import ModbusDriver
@@ -27,7 +28,7 @@ from data_generator.application.settings import generator_settings
 from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
 from energy_manager.application.dto.control_input import Mode
 from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
-from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
+from energy_manager.infrastructure.adapters.outbound.redis_state import RedisStateReader
 from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 from industrial_gateway.application.variable_store import Scalar, VariableStore
 from industrial_gateway.infrastructure.adapters.inbound.iec104.server import DeviceIEC104Server
@@ -45,7 +46,6 @@ from scripts.deployment.station_bundle import build
 from scripts.deployment.station_sources import GRID, SOURCES, group, owner
 from sink_service.application.delivery_point import DeliveryPoint, target_value
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
-from sink_service.infrastructure.runtime_config import bind_projection, sink_plan
 from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
 from tests.support.gateway_writes import write_ids
 
@@ -152,7 +152,6 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
     collector = load(pb.SERVICE_COLLECTOR, "collector")
     col = collector_plan(collector.config)
     assert len(col.devices) == 10
-    sink = sink_plan(load(pb.SERVICE_SINK, "sink-main"))
     commander_plan(load(pb.SERVICE_COMMANDER, "commander-main"))
     current_storage_config(load(pb.SERVICE_STORAGE, "storage-main"))
     load(pb.SERVICE_ENERGY_EVALUATOR, "ee-main")
@@ -236,9 +235,9 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
             ]
             routes = [
                 m
-                for t in sink.deliveries
-                if t.delivery_id.startswith("g1-GRID_SIM01")
-                for m in json.loads(t.options["target_mappings"])
+                for t in load(pb.SERVICE_GATEWAY, "gateway-g1").config.gateway.inputs
+                if t.server_id == "g1-GRID_SIM01"
+                for m in json.loads(t.target_mappings)
             ]
             assert len(routes) == 14
             assert any(
@@ -302,20 +301,36 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
             for m in Mode:
                 inputs.set_mode_enabled(m, True)
             targets = ControlTargetsUseCase(inputs, prepared.target_routes(), frozenset())
-            bindings = tuple(
-                RedisPoint(
-                    "simulation",
-                    "",
-                    p.point_role,
-                    p.redis_key,
-                    p.valid_for_s,
-                    p.unit,
-                    p.business_point_id,
+            from collector.application.batch_builder import BatchBuilder
+            from collector.application.telemetry import CollectorTelemetry
+            from collector.infrastructure.adapters.outbound.dispatch import Limits
+            from collector.infrastructure.adapters.outbound.redis_sender import RedisSender
+            from core.application import ProtocolSample
+            from energy_manager.infrastructure.service import _layouts, _redis_points
+
+            bindings = tuple(p for p in _redis_points(prepared) if not p.device_id)
+            async with _redis(tmp_path) as (_, reader):
+                reader.layouts = _layouts(prepared, bindings)
+                target = next(
+                    t for t in collector.config.collector.redis_targets if t.id == "ems_redis"
                 )
-                for p in prepared.dto.point_bindings
-                if p.scope == "FARM"
-            )
-            async with _redis(tmp_path) as (writer, reader):
+                target.hostname = "127.0.0.1"
+                target.port = reader._port
+                sender = RedisSender(collector.config, target, Limits(), CollectorTelemetry())
+                builder = BatchBuilder(
+                    site_id="simulation",
+                    collector_id="collector",
+                    delivery="reliable",
+                    max_staleness_ms=500,
+                    max_samples_per_batch=512,
+                    max_batch_bytes=1048576,
+                )
+                task = asyncio.create_task(sender.run())
+                stack.push_async_callback(asyncio.wait_for, task, 3)
+                stack.callback(sender.stop.set)
+                async with asyncio.timeout(3):
+                    while not sender.connected:
+                        await asyncio.sleep(0.005)
                 for step, p, q in [
                     (1, Mode.AGC, Mode.AVC),
                     (1200, Mode.PFR, Mode.AVC),
@@ -327,34 +342,21 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
                 ]:
                     raw = await read(step)
                     now = datetime.now(UTC)
-                    items = []
-                    for key, value in raw.items():
-                        dev, table, _, _ = channels[owner(key)]
-                        b = table.project(key, value)
-                        items.append(
-                            DeliveryPoint(
-                                "simulation",
-                                "collector",
-                                dev.task_id,
-                                "grid",
-                                owner(key),
-                                dev.point_table_id,
-                                str(step),
-                                key,
-                                f"{step}-{key}",
-                                b.value,
-                                "good",
-                                now,
-                                now,
-                                None,
-                                3000,
-                                data_level="business",
-                                business_point_id=b.business_point_id,
-                                unit=b.unit,
-                            )
+                    for source, (dev, _, _, _) in channels.items():
+                        slot = sender.slots[sender.routes[dev.task_id, source][0]]
+                        names = slot.layout.fields.names
+                        (frame,) = builder.pack(
+                            source,
+                            tuple(ProtocolSample(k, raw[k], now, receive_time=now) for k in names),
+                            device_type="station",
+                            task_id=dev.task_id,
+                            point_table_id=dev.point_table_id,
+                            device_config_id=dev.device_config_id,
+                            sample_time=now,
+                            expected_point_ids=names,
                         )
-                    outcome = await writer.write_batch(tuple(items))
-                    assert len(outcome.delivered) == len(items), outcome.error
+                        sender.offer(frame)
+                    await asyncio.wait_for(sender.drain(), 0.45)
                     samples = await reader.read(bindings)
                     targets.accept_redis(samples, now=time.time())
                     for expected in (p, q):
@@ -449,13 +451,13 @@ async def test_full_wind_poll(tmp_path: Path) -> None:
     g2 = gateway("gateway-g2", device)
     gc = cfg.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
     dev = next(d for d in collector_plan(gc).devices if d.device.device_id == device)
-    sink = cfg.get_runtime_config(pb.SERVICE_SINK, "sink-main")
-    delivery = next(
-        x
-        for x in sink_plan(ConfigSource(sink.config_hash, sink)).deliveries
-        if x.delivery_id == "g1-" + device
-    )
-    routes = json.loads(delivery.options["target_mappings"])
+    inputs = cfg.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g1").gateway.inputs
+    routes = [
+        m
+        for t in inputs
+        if t.mapping.delivery_id == "g1-" + device
+        for m in json.loads(t.target_mappings)
+    ]
     assert len(routes) == len(g1.registers) == 49
     with closing(sqlite3.connect(db)) as conn:
         units = dict(conn.execute("select name,raw_unit from pt_point where set_id='wtg_sim'"))

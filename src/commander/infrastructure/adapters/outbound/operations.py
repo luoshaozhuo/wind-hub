@@ -13,7 +13,7 @@ from commander.infrastructure.runtime_config import CommanderPlan
 from contracts import configuration_pb2 as pb
 from contracts.redis_frame import PointView, Result, reference
 from contracts.scalar_codec import decode_scalar
-from core.configuration.redis_layout import ReadLayouts
+from core.configuration.redis_layout import ReadLayouts, definitions
 from core.configuration.semantic_identity import point_table_identity
 from core.infrastructure.redis_reader import RedisReader
 from core.infrastructure.runtime_config import (
@@ -80,7 +80,7 @@ class Source:
             "quality": "good",
         }
         if (
-            not isinstance(row, (dict, PointView))
+            not isinstance(row, dict | PointView)
             or not row.get("sample_id")
             or any(row.get(k) != v for k, v in expected.items())
         ):
@@ -230,6 +230,12 @@ async def load_operations(
     }
     if not required:
         return OperationGuard(plan, policies, sources)
+    authorized = {
+        (layout.delivery, layout.device, name)
+        for layout in definitions(current.config.redis_layouts)
+        if layout.farm == plan.farm_id
+        for name in layout.fields.names
+    }
     for ident in sink_ids:
         snapshot = await get_runtime_config(
             RuntimeBootstrap(ident, boot.configuration_endpoint), pb.SERVICE_SINK
@@ -308,6 +314,8 @@ async def load_operations(
                         if t.table_name == device.point_table_name and t.protocol == device.protocol
                     ]
                     for point in table.points:
+                        if (d.id, device.device_id, point.point_name) not in authorized:
+                            continue
                         if "acquisition" not in point.point_groups or (
                             d.point_group != "all" and d.point_group not in point.point_groups
                         ):

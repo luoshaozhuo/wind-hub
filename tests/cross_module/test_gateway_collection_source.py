@@ -14,7 +14,7 @@ from configuration_service.infrastructure.persistence.sqlite_repository import C
 from contracts import configuration_pb2 as pb
 from contracts.redis_frame import Block, Frame
 from core.application.runtime_config_model import ConfigSource
-from core.infrastructure.redis_wire import _redis_command
+from core.infrastructure.redis_wire import redis_command
 from industrial_gateway.infrastructure.redis_input import GatewayInput
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
@@ -74,7 +74,7 @@ async def test_g1_source_deadline(tmp_path: Path, redis_service: str) -> None:
                         Block(layout.schema, values, at, at, at // 1000 + 500, None),
                     )
                     w.write(
-                        _redis_command(
+                        redis_command(
                             "SET",
                             frame.key(prefix),
                             layout.encode(frame),

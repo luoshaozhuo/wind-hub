@@ -19,7 +19,7 @@ from contracts import configuration_pb2 as pb
 from contracts.redis_frame import Block, Frame
 from core.application.runtime_config_model import ConfigSource
 from core.domain.target_conversion import target_value
-from core.infrastructure.redis_wire import _redis_command
+from core.infrastructure.redis_wire import redis_command
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.settings import generator_settings
 from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
@@ -118,7 +118,7 @@ async def test_gateway_delivery(
                             Block(layout.schema, raw, at, at, at // 1000 + 500, None),
                         )
                         w.write(
-                            _redis_command(
+                            redis_command(
                                 "SET",
                                 frame.key(prefix),
                                 layout.encode(frame),

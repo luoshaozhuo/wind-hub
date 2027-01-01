@@ -227,3 +227,31 @@ def test_gateway_peer_credentials_match_only_their_own_peer(tmp_path: Path) -> N
             identities.append(token)
         assert env["WIND_HUB_GATEWAY_CLI_TOKEN"] not in identities
     assert len(set(identities)) == 4
+
+
+def test_isolated_network_rebind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """重叠时仅替换本轮测试网，检查两侧监听地址和实际采集端点。"""
+    from contextlib import ExitStack
+
+    from tests.support import qualification_stack as stack
+
+    calls = []
+
+    def fake(*args: str) -> str:
+        calls.append(args)
+        if len(calls) == 1:
+            raise stack.SubnetOverlapError
+        return "owned"
+
+    monkeypatch.setattr(stack, "docker", fake)
+    with ExitStack() as cleanup:
+        _, field = stack.reserve_network("scope", cleanup, "device_field", "192.168.40")
+        assert field.startswith("10.")
+        assert all("--internal" in args for args in calls)
+    assert calls[-1] == ("network", "rm", "owned")
+    world = world_for(tmp_path, "common", field=field, plant="192.168.56")
+    with closing(sqlite3.connect(world / "configuration.sqlite3")) as db:
+        for table, col in (("inst_device", "ip"), ("task_gateway", "listen_host")):
+            values = {r[0] for r in db.execute(f"SELECT {col} FROM {table}")}
+            assert field + ".10" in values and "192.168.56.10" in values
+            assert not values.intersection({"192.168.40.10", "192.168.50.10"})

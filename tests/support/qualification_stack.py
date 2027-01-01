@@ -52,12 +52,41 @@ IMAGES = {
 candidate = lru_cache(maxsize=1)(build)
 
 
+class SubnetOverlapError(RuntimeError):
+    """仅本轮测试网段冲突可以改选其他私有地址。"""
+
+
+def reserve_network(run: str, cleanup: ExitStack, key: str, prefix: str) -> tuple[str, str]:
+    """先申请独占设备网，再按实际网段生成本轮配置。"""
+    name = "windhub-" + run + "-" + key
+    for _ in range(8):
+        try:
+            ident = docker(
+                "network",
+                "create",
+                "--internal",
+                "--label",
+                "windhub.run=" + run,
+                "--subnet",
+                prefix + ".0/24",
+                name,
+            )
+        except SubnetOverlapError:
+            prefix = f"10.{secrets.randbelow(256)}.{secrets.randbelow(256)}"
+            continue
+        cleanup.callback(docker, "network", "rm", ident)
+        return name, prefix
+    raise SubnetOverlapError("无法分配独占设备网段")
+
+
 def docker(*args: str, env: dict[str, str] | None = None) -> str:
     """不把含部署秘密的 Compose 输出带入 JUnit。"""
     result = subprocess.run(
         ["docker", *args], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300
     )
     if result.returncode:
+        if args[:2] == ("network", "create") and "overlap" in result.stderr.lower():
+            raise SubnetOverlapError("设备网段与已有网络冲突")
         raise RuntimeError(f"docker {args[0]} {args[-1]} failed ({result.returncode})")
     return result.stdout.strip()
 
@@ -166,7 +195,14 @@ def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, A
     return services
 
 
-def world_for(root: Path, profile: str, count: int = 0) -> Path:
+def world_for(
+    root: Path,
+    profile: str,
+    count: int = 0,
+    *,
+    field: str = "192.168.40",
+    plant: str = "192.168.50",
+) -> Path:
     world = root / "world"
     if profile == "control_matrix":
         from scripts.deployment.station_bundle import build as build_station
@@ -262,9 +298,18 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
             delivery_catalog(conn, register=True)
         if profile == "storage_quality":
             conn.execute("UPDATE inst_device SET ip='192.168.40.11' WHERE id='WTG_I104_SIM'")
+        for old, new in (("192.168.40", field), ("192.168.50", plant)):
+            if old == new:
+                continue
+            for table, column in (("inst_device", "ip"), ("task_gateway", "listen_host")):
+                conn.execute(
+                    f"UPDATE {table} SET {column}=replace({column},?,?) " f"WHERE {column} LIKE ?",
+                    (old + ".", new + ".", old + ".%"),
+                )
+        if profile == "storage_quality" or field != "192.168.40" or plant != "192.168.50":
             from scripts.deployment.rebind import rebind
 
-            rebind(conn, "-quality")
+            rebind(conn, "-quality" if profile == "storage_quality" else "-field")
     view = ConfigurationReader(db).get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g2")
     (world / "config_hash.txt").write_text(view.config_hash + "\n")
     scope = world / "dcems-scope.json"
@@ -426,7 +471,14 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
             roles.add("commander")
     with tempfile.TemporaryDirectory(prefix="windhub-" + run) as tmp, ExitStack() as cleanup:
         root = Path(tmp)
-        world = world_for(root, profile, count)
+        networks: dict[str, str] = {}
+        networks["device_field"], field = reserve_network(
+            run, cleanup, "device_field", "192.168.40"
+        )
+        plant = "192.168.50"
+        if "gateway_g1" in roles and not vendor_name:
+            networks["plant_control"], plant = reserve_network(run, cleanup, "plant_control", plant)
+        world = world_for(root, profile, count, field=field, plant=plant)
         expected = (world / "config_hash.txt").read_text().strip()
         recordings = root / "recordings"
         recordings.mkdir()
@@ -441,6 +493,8 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         if vendor_name:
             env.pop("AR45_EM_ID")
             env.pop("AR45_EM_ENDPOINT")
+        env["G2_DEVICE_IP"] = field + ".10"
+        env["G1_PLANT_IP"] = plant + ".10"
         services = model(env, recordings, roles)
         if profile == "storage_quality":
             roles.add("quality_source")
@@ -457,41 +511,28 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                             "read_only": True,
                         }
                     ],
-                    "networks": {"device_field": {"ipv4_address": "192.168.40.11"}},
+                    "environment": {"FIELD_PREFIX": field},
+                    "networks": {"device_field": {"ipv4_address": field + ".11"}},
                 },
             )
         for role in roles - set(INFRA):
             services[role][1]["pull_policy"] = "never"
         vendor = vendor_resources(vendor_name, world, prefix, profile) if vendor_name else {}
-        networks = {}
-        for key, subnet in (
-            ("windhub", ""),
-            ("device_field", "192.168.40.0/24"),
-            ("plant_control", "192.168.50.0/24"),
-        ):
-            if not any(key in spec["networks"] for _, spec in services.values()):
-                continue
-            if vendor and key == "plant_control":
-                networks[key] = key
-                services["gateway_g1"][1]["labels"] = {"windhub.test.plant-id": vendor["plant_id"]}
-                continue
-            name = "windhub-" + run + "-" + key
-            # 纯 internal 桥不会发布宿主机端口。仅管理网允许回环映射，关闭地址伪装。
-            ident = docker(
-                "network",
-                "create",
-                *(
-                    ("--internal",)
-                    if subnet
-                    else ("--opt", "com.docker.network.bridge.enable_ip_masquerade=false")
-                ),
-                "--label",
-                "windhub.run=" + run,
-                *(["--subnet", subnet] if subnet else []),
-                name,
-            )
-            cleanup.callback(docker, "network", "rm", ident)
-            networks[key] = name
+        if vendor:
+            networks["plant_control"] = "plant_control"
+            services["gateway_g1"][1]["labels"] = {"windhub.test.plant-id": vendor["plant_id"]}
+        # 仅管理网允许回环映射，关闭地址伪装。
+        networks["windhub"] = "windhub-" + run + "-windhub"
+        ident = docker(
+            "network",
+            "create",
+            "--opt",
+            "com.docker.network.bridge.enable_ip_masquerade=false",
+            "--label",
+            "windhub.run=" + run,
+            networks["windhub"],
+        )
+        cleanup.callback(docker, "network", "rm", ident)
         entries: dict[str, Any] = {}
         projects = {}
         cleanup.enter_context(patch.dict(os.environ, {}))

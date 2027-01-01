@@ -60,6 +60,7 @@ it('binds approval to actual signal evidence, rejects forged reviews and prevent
 }, 20000)
 it('persists an evaluation basis and locked parameters in one transaction', async () => {
   const db = await seed()
+  const initial = (await policyCatalog(db, farm)).items
   const basis: Policy = {
     ...base,
     id: 'b1',
@@ -89,7 +90,7 @@ it('persists an evaluation basis and locked parameters in one transaction', asyn
     ]),
   ).rejects.toThrow('锁定')
   await expect(changePolicies(db, farm, [insert(basis), insert(basis)])).rejects.toThrow()
-  expect((await policyCatalog(db, farm)).items).toHaveLength(0)
+  expect((await policyCatalog(db, farm)).items).toEqual(initial)
 }, 20000)
 it('preserves zero bounds and false switches on parameter readback', async () => {
   const db = await seed()
@@ -99,7 +100,9 @@ it('preserves zero bounds and false switches on parameter readback', async () =>
     spec: { value: 25, unit: 'degree', minimum: 0, maximum: 100, overridable: false },
   }
   const result = await changePolicies(db, farm, [insert(param)])
-  expect((await policyCatalog(result, farm)).items[0].spec).toEqual(param.spec)
+  expect((await policyCatalog(result, farm)).items.find((p) => p.id === param.id)?.spec).toEqual(
+    param.spec,
+  )
 })
 
 it('keeps the mock policy wire definitions aligned with both design sources', () => {

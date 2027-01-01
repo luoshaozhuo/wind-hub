@@ -8,6 +8,7 @@ import pytest
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import configuration_pb2 as pb
 from core.application.runtime_config_model import ConfigSource
+from core.configuration.projection import bind_projection
 from core.configuration.semantic_identity import point_table_identity
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.settings import generator_settings
@@ -23,7 +24,6 @@ from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import (
     encode_registers,
 )
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
-from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from tests.e2e.provision_energy_manager import provision
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
@@ -53,7 +53,7 @@ def test_simulated_wtg_permissions_follow_measured_state(tmp_path: Path) -> None
     engine = PhysicalEngine(scenario)
     gateway = build_gateway_runtime(read(pb.SERVICE_GATEWAY, "gateway-g2"))
     targets = {(m.device_id, m.point_id): m.target for m in scenario.mappings}
-    sink = CurrentSinkRealtime(read(pb.SERVICE_SINK, "sink-main"))
+    layouts = em.source.config.redis_layouts
     for kind, service in (
         (pb.SERVICE_COMMANDER, "commander-main"),
         (pb.SERVICE_COLLECTOR, "collector"),
@@ -70,18 +70,23 @@ def test_simulated_wtg_permissions_follow_measured_state(tmp_path: Path) -> None
                 continue
             prefix, farm, collector, source, point = binding.redis_key.split(":")
             assert (prefix, farm, collector) == ("windhub", em.dto.farm_id, "collector")
-            (delivery,) = [
-                engine
-                for name, engine in sink._engines.items()
-                if name.startswith("ems_power_sim-") and engine.accepts(source, point)
+            ((delivery, device_config),) = [
+                (d, v)
+                for d in layouts
+                for v in d.devices
+                if v.device_id == source
+                and d.collector_id == collector
+                and any(col.point_name == point for col in d.point_table.points)
             ]
-            assert delivery._level == "business"
+            assert delivery.data_level == "business"
             target = targets[source, point]
             server = gateway.servers[target.gateway_id]
             (register,) = [r for r in server.registers if r.point_id == target.variable_id]
             protocol = decode_registers(register, encode_registers(register, data[source, point]))
-            table = sink._tables[sink._devices[source].point_table_name]
-            business = delivery._tables[point_table_identity(table)].project(point, protocol)
+            table = delivery.point_table
+            business = bind_projection(
+                device_config, table, em.source.config_hash, point_table_identity(table)
+            ).project(point, protocol)
             redis = RedisPoint(
                 farm,
                 binding.device_id,

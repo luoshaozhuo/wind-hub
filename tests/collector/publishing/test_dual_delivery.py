@@ -79,6 +79,9 @@ async def test_device_direct_and_history(
     try:
         async with RedisTestClient(redis_service) as redis:
             await publisher.start()
+            async with asyncio.timeout(3):
+                while not sender.connected:
+                    await asyncio.sleep(0.005)
             for _ in range(7):
                 await submit()
             frames = publisher._queue.pending()
@@ -138,3 +141,31 @@ async def test_device_direct_and_history(
             await js.delete_stream(stream)
             await client.close()
             install(())
+
+
+async def test_pool_and_write_scope() -> None:
+    """同一设备始终复用连接。同步请求不足、无授权和跨场授权均拒绝启动。"""
+    from tests.support.direct_delivery import direct_config
+
+    response = direct_config(_config("127.0.0.1:6379", "nats://127.0.0.1:4222"), "pool", "business")
+    target = response.collector.redis_targets[0]
+    origin = response.collector.redis_sources[0]
+    for index in range(2, 18):
+        device = origin.devices.add()
+        device.CopyFrom(origin.devices[0])
+        device.device_id = f"device-{index}"
+    for ratio, count in ((0, 1), (0.5, 9), (1, 17)):
+        sender = RedisSender(
+            response, target, Limits(redis_connection_ratio=ratio), CollectorTelemetry()
+        )
+        assert len(sender.links) == count
+        assert len(set(map(id, sender.bound))) == count
+        assert sum(link.capacity for link in sender.links) == 256
+    with pytest.raises(ValueError, match="同步采集槽数"):
+        RedisSender(response, target, Limits(redis_inflight_requests=16), CollectorTelemetry())
+    response.policies[0].farm_id = "other"
+    with pytest.raises(ValueError, match="授权"):
+        RedisSender(response, target, Limits(), CollectorTelemetry())
+    del response.policies[:]
+    with pytest.raises(ValueError, match="授权"):
+        RedisSender(response, target, Limits(), CollectorTelemetry())

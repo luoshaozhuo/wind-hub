@@ -348,7 +348,9 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     )
     db.execute(
         "UPDATE serv_collector SET max_samples_per_batch=1000, "
-        "max_batch_bytes=MAX(max_batch_bytes, 1048576), max_workers=64 "
+        "max_batch_bytes=MAX(max_batch_bytes, 1048576), max_workers=64, "
+        "redis_inflight_requests=MAX(redis_inflight_requests, "
+        "(SELECT count(*) FROM inst_device WHERE enabled AND farm_id='simulation')) "
         "WHERE id='collector'"
     )
     db.execute("UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'")

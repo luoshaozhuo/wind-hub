@@ -104,6 +104,11 @@ def preview(
                     for model in ("pv_sim_physical", "bess_sim_physical"):
                         task = "station-" + model
                         db.execute(
+                            "DELETE FROM serv_domain_policy WHERE farm_id='simulation' "
+                            "AND id IN (?,?)",
+                            ("writer-" + model, "rt-" + model),
+                        )
+                        db.execute(
                             "UPDATE task_delivery SET enabled=0 WHERE collector_task_id=?", (task,)
                         )
                         db.execute("UPDATE task_collector SET enabled=0 WHERE id=?", (task,))

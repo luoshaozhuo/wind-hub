@@ -10,7 +10,7 @@ from typing import Any, cast
 from contracts.acquisition_frame import origin
 from contracts.ordered_values import micros
 from contracts.redis_frame import HEADER_SIZE, Cell, Frame, decode, pack
-from core.infrastructure.redis_wire import _GATE, _read, _redis_command
+from core.infrastructure.redis_wire import DEVICE_GATE, read_bulk, redis_command
 from core.infrastructure.redis_wire import merge as merge
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.domain.value_objects.outcome import BatchOutcome
@@ -96,15 +96,15 @@ class DeviceOutput(RedisOutput):
                 mode = ("NX",) if self._activated else ()
                 self._activated = True
                 writer.write(
-                    _redis_command(
+                    redis_command(
                         "SET", self._owner_key, self._session_key, "PX", "86400000", *mode
                     )
-                    + _redis_command("GET", self._owner_key)
+                    + redis_command("GET", self._owner_key)
                 )
                 await writer.drain()
                 if await reader.readline() not in (b"+OK\r\n", b"$-1\r\n"):
                     raise ConnectionError("Redis 目标激活失败")
-                if await _read(reader) != self._session_key.encode():
+                if await read_bulk(reader) != self._session_key.encode():
                     raise ValueError("物理目标已由新实例接管")
                 await self._load(reader, writer)
         except BaseException:
@@ -113,9 +113,9 @@ class DeviceOutput(RedisOutput):
             raise
 
     async def _load(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        writer.write(_redis_command("SCRIPT", "LOAD", _GATE))
+        writer.write(redis_command("SCRIPT", "LOAD", DEVICE_GATE))
         await writer.drain()
-        sha = await _read(reader)
+        sha = await read_bulk(reader)
         if not sha or len(sha) != 40:
             raise ConnectionError("Redis 写入保护未加载")
         self._script = sha
@@ -171,7 +171,7 @@ class DeviceOutput(RedisOutput):
             for keys in chunks:
                 args = [v for k in keys for v in payload[k]]
                 commands.append(
-                    _redis_command(
+                    redis_command(
                         "EVALSHA",
                         self._script,
                         str(len(keys) + 2 + bool(self._generation)),

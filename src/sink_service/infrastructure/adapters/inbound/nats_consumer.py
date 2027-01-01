@@ -119,10 +119,10 @@ class NatsRealtimeIngress:
         identities: Mapping[str, tuple[str, str]],
         layouts: dict[str, frame.Layout] | None = None,
         tasks: dict[str, str] | None = None,
-        shard: Shard = Shard(0, 1),
+        shard: Shard | None = None,
     ) -> None:
         self._servers = servers
-        self.shard = shard
+        self.shard = shard or Shard(0, 1)
         self.inboxes: dict[tuple[str, str], Inbox] = {}
         self.peak = self.overflows = self.retired = 0
         self.batches = [0] * 33

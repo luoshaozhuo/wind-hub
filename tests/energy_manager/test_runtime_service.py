@@ -355,9 +355,17 @@ class _ConfigurationDouble(RuntimeConfigurationPeer):
     ) -> config.ServiceRuntimeConfigResponse:
         response = self._reader.get_runtime_config(request.service_type, request.service_id)
         if request.service_type == config.SERVICE_ENERGY_MANAGER:
-            (active,) = response.redis_layouts
-            assert active.delivery_id == _measurement_layout().delivery_id
-            active.CopyFrom(_measurement_layout())
+            assert len(response.redis_layouts) == 2
+            for active in response.redis_layouts:
+                ident = active.delivery_id
+                owners = {d.device_id for d in active.devices}
+                fixture = _measurement_layout()
+                allowed = [d for d in fixture.devices if d.device_id in owners]
+                assert len(allowed) == 1
+                del fixture.devices[:]
+                fixture.devices.extend(allowed)
+                fixture.delivery_id = ident
+                active.CopyFrom(fixture)
         return response
 
 
@@ -434,7 +442,6 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
         db.execute(
             "INSERT INTO inst_dependency(infrastructure_id,sink_id) VALUES('redis','ems_redis')"
         )
-        bind_redis(db, SERVICE_ID, FARM_ID)
         db.execute("DELETE FROM serv_energy_manager_point WHERE id='em-point-1'")
         mode = config_pb.EnergyControlModeOptions.FromString(
             db.execute(
@@ -477,6 +484,7 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
                         point.SerializeToString(),
                     ),
                 )
+        bind_redis(db, SERVICE_ID, FARM_ID)
         db.commit()
     finally:
         db.close()
@@ -494,10 +502,17 @@ class _Stack:
         self.config_server: grpc.aio.Server | None = None
         self.data_dir: Path | None = None
 
-    async def start_commander(self) -> None:
+    def bind_commander(self) -> None:
         self.commander_server = grpc.aio.server()
         cmd_grpc.add_CommanderServiceServicer_to_server(self.commander, self.commander_server)
-        assert self.commander_server.add_insecure_port(f"127.0.0.1:{self._commander_port}") > 0
+        self._commander_port = self.commander_server.add_insecure_port("127.0.0.1:0")
+        assert self._commander_port > 0
+
+    async def start_commander(self) -> None:
+        if self.commander_server is None:
+            self.commander_server = grpc.aio.server()
+            cmd_grpc.add_CommanderServiceServicer_to_server(self.commander, self.commander_server)
+            assert self.commander_server.add_insecure_port(f"127.0.0.1:{self._commander_port}") > 0
         await self.commander_server.start()
 
     async def stop_commander(self) -> None:
@@ -602,7 +617,7 @@ async def test_configuration_unavailable_then_recovery_assembles(
 ) -> None:
     """配置服务不可用时进入等待重试，恢复后合法装配并对外服务。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     database = _seeded_database(
         env_tokens,
         bind_port=stack.em_port,
@@ -631,7 +646,7 @@ async def test_incomplete_physical_model_fails_closed(
 ) -> None:
     """物理模型不完整时拒绝控制就绪：结构非法不得 READY。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     await stack.redis.start()
     await stack.start_commander()
     await stack.start_config(env_tokens / "unused.sqlite3", broken=True)
@@ -657,7 +672,7 @@ async def test_real_grpc_control_watch_and_scope_separation(
 ) -> None:
     """真实 gRPC 遥控/遥调/Watch 与角色鉴权、未就绪不下发。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     database = _seeded_database(
         env_tokens,
         bind_port=stack.em_port,
@@ -720,9 +735,9 @@ async def test_real_grpc_control_watch_and_scope_separation(
         )
     assert not_ready.value.code() == grpc.StatusCode.FAILED_PRECONDITION
     await asyncio.sleep(0.5)
-    assert stack.commander.submissions == [], (
-        "control-refused state must never dispatch to Commander"
-    )
+    assert (
+        stack.commander.submissions == []
+    ), "control-refused state must never dispatch to Commander"
 
     await channel.close()
     await _stop_serve(stack)
@@ -737,7 +752,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
 ) -> None:
     """真实 gRPC 使能和 AGC 调度，Commander 替身受理但不提供现场结算。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     database = _seeded_database(
         env_tokens,
         bind_port=stack.em_port,
@@ -979,7 +994,7 @@ async def test_dependency_outage_is_visible_and_shutdown_converges(
 ) -> None:
     """依赖故障可见、恢复重核验，退出时任务与连接正确收敛。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     database = _seeded_database(
         env_tokens,
         bind_port=stack.em_port,
@@ -1130,7 +1145,7 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
 ) -> None:
     """双通道共用一台设备，重启后只查询原批次，缺项或结果矛盾不得解锁。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     server.points[DEVICE_ID].append(
@@ -1317,7 +1332,7 @@ async def test_unconfirmed_pending_request_keeps_fence_until_verified(
             ("unconfirmed", '["cycle"]', json.dumps([DEVICE_ID]), 1, "UNKNOWN", '["p"]', '["old"]'),
         )
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.submissions.append(cmd.SubmitCommandsRequest(request_id="unconfirmed"))
     result = cmd.GetRequestResultResponse(request_id="unconfirmed", state="UNKNOWN")
@@ -1376,7 +1391,7 @@ async def _submit_in_child(port: int, path: Path) -> None:
 @pytest.mark.asyncio
 async def test_process_death_before_receipt(tmp_path: Path) -> None:
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     server.receipt_gate = asyncio.Event()
@@ -1476,7 +1491,7 @@ async def test_corrupt_journal_restore_is_atomic(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     server.receipt_gate = asyncio.Event()
@@ -1569,7 +1584,7 @@ async def test_reload_preserves_active_generation_across_rejected_candidates(
     env_tokens: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     database = _seeded_database(
         env_tokens,
         bind_port=stack.em_port,
@@ -1636,7 +1651,7 @@ async def test_reload_preserves_active_generation_across_rejected_candidates(
 async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, monkeypatch) -> None:
     """核实扩展 Topic 清单、真实场站快照、跨场站拒绝与零控制提交。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     database = _seeded_database(
         env_tokens,
         bind_port=stack.em_port,
@@ -1720,7 +1735,7 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
     from energy_manager.infrastructure.adapters.outbound.manual import ManualRequest
 
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
@@ -1801,9 +1816,10 @@ async def test_device_override_and_release_wait_for_feedback_across_restart(
             assert client.unresolved == {key}
             sample_value = value * 1000 + (50 if release and not confirmed else 0)
             observed_at = datetime.now(UTC).timestamp()
-            client.manual.observe = (
-                lambda operation, device, revision, pair=(observed_at, sample_value): pair
-            )
+            client.manual.observe = lambda operation, device, revision, pair=(
+                observed_at,
+                sample_value,
+            ): pair
             await client.poll_unresolved()
             if release and not confirmed:
                 assert client.unresolved == {key}
@@ -1848,7 +1864,7 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
 ) -> None:
     """真实 EM 进程路径，配置投影、Redis 与 Commander 使用受控替身。"""
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     stack.commander.install_device()
     db = _seeded_database(
         env_tokens,
@@ -2012,7 +2028,7 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
 @pytest.mark.asyncio
 async def test_mismatched_denial_survives_restart_and_not_found(tmp_path: Path) -> None:
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     server.deny_before_admission = True
@@ -2052,7 +2068,7 @@ async def test_only_proven_unsettled_devices_are_isolated(tmp_path: Path) -> Non
     from dataclasses import replace
 
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     server.devices["peer"] = cmd.Device(
@@ -2125,7 +2141,7 @@ async def test_slow_result_does_not_hold_next_automatic_write(tmp_path: Path) ->
     from dataclasses import replace
 
     stack = _Stack()
-    stack._commander_port = _free_port()
+    stack.bind_commander()
     server = stack.commander
     server.install_device()
     server.query_gate = asyncio.Event()

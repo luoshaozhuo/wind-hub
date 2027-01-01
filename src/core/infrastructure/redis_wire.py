@@ -7,16 +7,16 @@ import msgspec
 from contracts.redis_frame import Frame
 
 # 只复用常用字节长度的 RESP 头，不缓存负载、密钥或会话。
-_BULK_HEADERS = tuple(f"${size}\r\n".encode("ascii") for size in range(1025))
+BULK_HEADERS = tuple(f"${size}\r\n".encode("ascii") for size in range(1025))
 
 
-def _redis_command(*parts: str | bytes) -> bytes:
+def redis_command(*parts: str | bytes) -> bytes:
     chunks = [f"*{len(parts)}\r\n".encode("ascii")]
     append = chunks.append
     for part in parts:
         raw = part if isinstance(part, bytes) else part.encode("utf-8")
         size = len(raw)
-        append(_BULK_HEADERS[size] if size < len(_BULK_HEADERS) else f"${size}\r\n".encode("ascii"))
+        append(BULK_HEADERS[size] if size < len(BULK_HEADERS) else f"${size}\r\n".encode("ascii"))
         append(raw)
         append(b"\r\n")
     return b"".join(chunks)
@@ -75,7 +75,7 @@ def merge(old: Frame | None, new: Frame, now: int) -> tuple[Frame, int]:
     return msgspec.structs.replace(new, block=None, cells=tuple(rows.values())), 1
 
 
-async def _read(reader: asyncio.StreamReader) -> bytes | None:
+async def read_bulk(reader: asyncio.StreamReader) -> bytes | None:
     line = await reader.readline()
     if not line.startswith(b"$"):
         raise ConnectionError("Redis 读取失败")
@@ -90,7 +90,7 @@ async def _read(reader: asyncio.StreamReader) -> bytes | None:
     return raw[:-2]
 
 
-_GATE = b"""
+DEVICE_GATE = b"""
 local t=redis.call('TIME')
 local now=t[1]*1000+math.floor(t[2]/1000)
 if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('GET',KEYS[2])~=KEYS[1] then

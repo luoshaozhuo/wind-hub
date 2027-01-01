@@ -131,9 +131,9 @@ def _tdengine(
     config: dict[str, Any], *, capture: Path | None = None, include_invalid: bool = False
 ) -> list[dict[str, Any]]:
     rows = _tdengine_rows(config, capture=capture)
-    assert all(len(row) == 5 for row in rows), (
-        "TDengine SQL must return device/point/time/value/quality"
-    )
+    assert all(
+        len(row) == 5 for row in rows
+    ), "TDengine SQL must return device/point/time/value/quality"
     index = int(config["quality_point_index"])
     out = []
     for row in rows:
@@ -199,9 +199,9 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
         env=environment,
     )
     rows = [line.split("\t") for line in result.stdout.splitlines() if line]
-    assert all(len(row) == 5 for row in rows), (
-        "DCEMS SQL must return device/point/time/value/quality"
-    )
+    assert all(
+        len(row) == 5 for row in rows
+    ), "DCEMS SQL must return device/point/time/value/quality"
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
@@ -267,9 +267,9 @@ def _selection(database: str, delivery: str, key: str) -> tuple[str, Selection]:
 
 def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:
     address = os.environ[config["url_env"]]
-    assert address.startswith("redis://127.0.0.1:") or address.startswith("redis://localhost:"), (
-        "live Redis endpoint must be isolated on loopback"
-    )
+    assert address.startswith("redis://127.0.0.1:") or address.startswith(
+        "redis://localhost:"
+    ), "live Redis endpoint must be isolated on loopback"
     host_port = address.removeprefix("redis://").rstrip("/")
     host, _, port_text = host_port.rpartition(":")
     ref, selection = _selection(config["database"], config["delivery_id"], config["key"])

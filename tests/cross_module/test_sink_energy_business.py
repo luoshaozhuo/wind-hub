@@ -58,6 +58,9 @@ async def test_energy_manager_accepts_only_business_redis(
         redis_senders=(sender,),
     )
     await publisher.start()
+    async with asyncio.timeout(3):
+        while not sender.connected:
+            await asyncio.sleep(0.005)
     batch = _batch(config)
     try:
         await publisher.publish(

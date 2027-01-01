@@ -29,6 +29,26 @@ def direct_config(
     )
     d.devices.extend(source.devices)
     d.point_table.CopyFrom(source.point_tables[0])
+    resource = response.policies.add(id="source", farm_id=d.farm_id, kind="resource", enabled=True)
+    from contracts.scalar_codec import decode_scalar
+
+    params = {f.column: decode_scalar(f.value) for f in target.target_parameters}
+    resource.resource_spec.CopyFrom(
+        pb.ResourceSpec(
+            kind="redis",
+            sink_id=target.id,
+            redis_task_id=d.task_id,
+            db_index=int(params["db_index"]),
+            key_prefix=prefix,
+        )
+    )
+    response.policies.add(
+        id="writer", farm_id=d.farm_id, kind="binding", enabled=True
+    ).binding_spec.CopyFrom(
+        pb.BindingSpec(
+            resource_id="source", consumer=response.service_id, access="write", purpose="realtime"
+        )
+    )
     install(
         tuple(
             definition(

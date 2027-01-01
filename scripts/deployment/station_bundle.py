@@ -27,6 +27,7 @@ from scripts.deployment.station_services import (
     evaluator,
     manager,
     simulation_feedback,
+    station_grants,
 )
 from scripts.deployment.station_sources import (
     GRID,
@@ -750,6 +751,7 @@ def configure(
         (json.dumps(scene), json.dumps(params), _DG),
     )
     _tasks(db)
+    station_grants(db, managed)
     # 调试站的两级网关均按源更新计时，不能靠协议轮询续鲜。
     db.execute(
         "UPDATE task_gateway SET control=json_set(control,'$.read_stale_after_ms',1000) "
@@ -758,15 +760,13 @@ def configure(
     )
     capacity = _control_capacity(db, devices)
     if managed:
-        manager(db, devices, "station-" + _MODEL + "-redis", internal)
+        manager(db, devices, internal)
     else:
         for i, device in enumerate([GRID, *devices]):
             _gateway(db, device, i, simulate_remote=simulate_remote)
     report = None
     if simulate_remote:
-        report = simulation_feedback(
-            db, devices, "station-" + _MODEL + "-redis", managed=managed, review=review
-        )
+        report = simulation_feedback(db, devices, managed=managed, review=review)
     evaluator(db, devices, managed=managed)
     from configuration_service.infrastructure.persistence.delivery_catalog import catalog
 

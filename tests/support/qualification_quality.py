@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Any
 
 from hat.drivers import iec104, net
 from hat.drivers.iec101 import common as iec101
 
+FIELD = os.environ.get("FIELD_PREFIX", "192.168.40")
 MODE = Path("/tmp/qualification-mode")
 
 
@@ -31,7 +33,7 @@ def measurement(message: Any, mode: str) -> Any:
 
 async def session(client: iec104.Connection) -> None:
     try:
-        source = await iec104.connect(net.TcpAddress("192.168.40.10", 2404))
+        source = await iec104.connect(net.TcpAddress(FIELD + ".10", 2404))
         try:
             while client.is_open:
                 for request in await client.receive():
@@ -61,7 +63,7 @@ async def session(client: iec104.Connection) -> None:
 
 
 async def main() -> None:
-    server = await iec104.listen(session, addr=net.TcpAddress("192.168.40.11", 2404))
+    server = await iec104.listen(session, addr=net.TcpAddress(FIELD + ".11", 2404))
     await server.wait_closed()
 
 

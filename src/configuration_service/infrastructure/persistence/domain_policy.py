@@ -141,7 +141,9 @@ def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[
 
 
 def _resource(
-    db: sqlite3.Connection, p: pb.DomainPolicy, resources: list[limits.RedisRange]
+    db: sqlite3.Connection,
+    p: pb.DomainPolicy,
+    resources: list[tuple[limits.RedisRange, str, str, str]],
 ) -> None:
     r = p.resource_spec
     if not db.execute(
@@ -168,9 +170,22 @@ def _resource(
         current = limits.RedisRange(
             r.infrastructure_id, r.db_index, r.key_prefix, p.from_ms, _end(p)
         )
-        if any(current.overlaps(other) for other in resources):
-            raise ValueError("overlapping Redis prefixes")
-        resources.append(current)
+        task = ""
+        if r.sink_id:
+            task = db.execute(
+                "SELECT collector_task_id FROM task_delivery WHERE id=?", (r.delivery_id,)
+            ).fetchone()[0]
+        for other, farm, sink, source in resources:
+            if current.overlaps(other) and not (
+                task
+                and source
+                and task != source
+                and farm == p.farm_id
+                and sink == r.sink_id
+                and other.prefix == current.prefix
+            ):
+                raise ValueError("overlapping Redis prefixes")
+        resources.append((current, p.farm_id, r.sink_id, task))
 
 
 def _validate_spec(db: sqlite3.Connection, p: pb.DomainPolicy) -> None:
@@ -234,7 +249,7 @@ def validate_policies(
     }
     order = limits.dependency_order(graph, versions)
     uses: dict[str, set[str]] = {}
-    resources: list[limits.RedisRange] = []
+    resources: list[tuple[limits.RedisRange, str, str, str]] = []
     spans: dict[tuple[str, ...], list[tuple[int, int]]] = {}
     for p in policies.values():
         if (
@@ -289,7 +304,8 @@ def _validate_redis_source(
     """绑定同场实时分发，拒绝授权指向另一端点或与声明设备不符的键。"""
     from contracts import energy_manager_config_pb2 as em
 
-    sources: list[tuple[int, int]] = []
+    sources: dict[str, list[tuple[int, int]]] = {}
+    covered: set[str] = set()
     points = []
     for (payload,) in db.execute(
         "SELECT options FROM serv_energy_manager_point WHERE service_id=?", (service_id,)
@@ -304,8 +320,9 @@ def _validate_redis_source(
         r = policies[p.binding_spec.resource_id].resource_spec
         if r.kind != "redis" or not r.sink_id:
             continue
-        check_source(p.binding_spec.access, p.from_ms, _end(p), sources)
-        sources.append((p.from_ms, _end(p)))
+        intervals = sources.setdefault(r.delivery_id, [])
+        check_source(p.binding_spec.access, p.from_ms, _end(p), intervals)
+        intervals.append((p.from_ms, _end(p)))
         row = db.execute(
             """SELECT t.collector_id,t.device_group,m.enabled AS manager_enabled,
             t.collector_task_id FROM task_delivery t
@@ -328,11 +345,10 @@ def _validate_redis_source(
                 or (point.device_id and point.device_id != owner)
             ):
                 raise ValueError("EnergyManager Redis key does not match delivery")
-            if (
-                point.device_id
-                and not db.execute(
-                    """SELECT 1 FROM inst_device_view d JOIN dev_group_member g
+            if db.execute(
+                """SELECT 1 FROM inst_device_view d JOIN dev_group_member g
                     ON g.device_id=d.id AND d.farm_id=g.farm_id
+                    JOIN task_collector src ON src.id=? AND src.model_id=d.model_id
                     WHERE d.id=? AND d.farm_id=? AND g.device_group=?
                     AND (d."group"=g.device_group OR (?=0 AND EXISTS (
                         SELECT 1 FROM task_collector t JOIN serv_collector c ON c.id=t.collector_id
@@ -340,18 +356,20 @@ def _validate_redis_source(
                         AND NOT t.retired AND t.model_id=d.model_id
                         AND t.device_group=g.device_group
                     )))""",
-                    (
-                        owner,
-                        p.farm_id,
-                        row["device_group"],
-                        row["manager_enabled"],
-                        row["collector_task_id"],
-                    ),
-                ).fetchone()
-            ):
-                raise ValueError("EnergyManager Redis device outside delivery")
+                (
+                    row["collector_task_id"],
+                    owner,
+                    p.farm_id,
+                    row["device_group"],
+                    row["manager_enabled"],
+                    row["collector_task_id"],
+                ),
+            ).fetchone():
+                covered.add(point.redis_key)
     if points and not sources:
         raise ValueError("EnergyManager Redis source missing")
+    if any(point.redis_key not in covered for point in points):
+        raise ValueError("EnergyManager Redis device outside delivery")
 
 
 def runtime_policies(
@@ -359,6 +377,8 @@ def runtime_policies(
 ) -> list[pb.DomainPolicy]:
     """只投影本实例的资源授权与任务依赖，保留各有效期版本。"""
     policies = validate_policies(db)
+    if not policies and response.collector.redis_sources:
+        raise ValueError("Collector 缺少 Redis 写授权")
     if not policies:
         return []
     service = response.service_id
@@ -433,12 +453,17 @@ def runtime_policies(
                 declared.add(route)
                 if ident in selected and binding.consumer == service:
                     allowed.add(route)
-        if declared - allowed:
+        if (
+            declared - allowed
+            or {(sink, routes[sink, route]) for sink, route in allowed} != sources
+        ):
             raise ValueError("Collector 未取得 Redis 分发写授权")
         for key in selected:
             record = policies[key]
             if record.HasField("resource_spec") and record.resource_spec.kind == "redis":
                 spec = record.resource_spec
+                if (spec.sink_id, spec.delivery_id) not in allowed:
+                    raise ValueError("Collector 写授权与启用的 Redis 来源不匹配")
                 spec.redis_task_id = routes[(spec.sink_id, spec.delivery_id)]
                 spec.ClearField("delivery_id")
     return [policies[key] for key in selected]

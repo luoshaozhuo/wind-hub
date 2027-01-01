@@ -77,7 +77,7 @@ _LAWS = {
 
 @dataclass(frozen=True, slots=True)
 class RedisBinding:
-    delivery_id: str
+    delivery_ids: tuple[str, ...]
     db_index: int
     key_prefix: str
     credential_ref: str
@@ -95,6 +95,7 @@ def _redis_binding(source: CurrentRuntimeConfig) -> RedisBinding | None:
     if len(policies) != len(source.config.policies):
         raise RuntimeConfigError("duplicate EnergyManager policies")
     active: list[RedisBinding] = []
+    targets: set[tuple[str, str]] = set()
     declared = False
     now = time.time_ns() // 1_000_000
     for policy in policies.values():
@@ -126,16 +127,26 @@ def _redis_binding(source: CurrentRuntimeConfig) -> RedisBinding | None:
         start = max(resource.from_ms, policy.from_ms)
         end = min(v.to_ms if v.HasField("to_ms") else 2**63 for v in (resource, policy))
         if start <= now < end:
+            targets.add((r.sink_id, r.infrastructure_id))
             active.append(
-                RedisBinding(r.delivery_id, r.db_index, r.key_prefix, b.credential_ref, start, end)
+                RedisBinding(
+                    (r.delivery_id,), r.db_index, r.key_prefix, b.credential_ref, start, end
+                )
             )
     if not declared:
         if any(point.redis_key for point in dto.point_bindings):
             raise RuntimeConfigError("Redis measurements require an explicit resource binding")
         return None
-    if len(active) != 1:
-        raise RuntimeConfigError("expected one effective realtime Redis binding")
-    binding = active[0]
+    access = {(x.db_index, x.key_prefix, x.credential_ref) for x in active}
+    deliveries = tuple(sorted(x.delivery_ids[0] for x in active))
+    if len(targets) != 1 or len(access) != 1 or len(set(deliveries)) != len(active):
+        raise RuntimeConfigError("expected one effective realtime Redis binding domain")
+    binding = RedisBinding(
+        deliveries,
+        *next(iter(access)),
+        max(x.from_ms for x in active),
+        min(x.to_ms for x in active),
+    )
     prefix = f"{binding.key_prefix}:{dto.farm_id}:"
     for point in dto.point_bindings:
         if point.redis_key and not point.redis_key.startswith(prefix):

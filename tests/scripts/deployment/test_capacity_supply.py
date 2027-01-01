@@ -9,7 +9,9 @@ import pytest
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import configuration_pb2 as pb
 from core.application.runtime_config_model import ConfigSource
-from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
+from industrial_gateway.infrastructure.redis_input import GatewayInput
+from industrial_gateway.infrastructure.runtime import GatewayRuntime
+from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from tests.support.prepare_e2e_supply import create
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -50,11 +52,14 @@ def test_capacity_power_sources(tmp_path: Path, count: int) -> None:
             assert item["source_device_id"] in devices
             assert item["source_point_id"] in points
 
-    response = ConfigurationReader(output).get_runtime_config(pb.SERVICE_SINK, "sink-main")
-    runtime = CurrentSinkRealtime(ConfigSource(response.config_hash, response))
-    assert runtime._routes["gateway_meter_capacity"] == {
-        ("WTG_CAP001", "cap_sensor_001"): [
-            ("sim_active_power__wtg_sim", ""),
-            ("emsPowAct", "w_to_kw"),
-        ]
-    }
+    response = ConfigurationReader(output).get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g1")
+    runtime = build_gateway_runtime(ConfigSource(response.config_hash, response))
+    (source,) = [
+        s for s in response.gateway.inputs if s.mapping.delivery_id == "gateway_meter_capacity"
+    ]
+    bound = GatewayInput(GatewayRuntime(runtime), source, response.config_hash)
+    assert len(bound.keys) == 1 and bound.keys[0].endswith(":WTG_CAP001:cap_sensor_001")
+    assert [(i, name, conversion) for i, name, conversion, _ in bound.targets] == [
+        (0, "sim_active_power__wtg_sim", ""),
+        (0, "emsPowAct", "w_to_kw"),
+    ]

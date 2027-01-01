@@ -112,6 +112,7 @@ def test_reference_cycle_and_noncanonical_payload(isolated_seed: Path) -> None:
 def test_intervals_and_scope(isolated_seed: Path) -> None:
     with closing(sqlite3.connect(isolated_seed)) as db:
         db.row_factory = sqlite3.Row
+        existing = set(validate_policies(db))
         p = _policy("a", "parameter")
         p.parameter_spec.CopyFrom(pb.ParameterSpec(value=1, minimum=0, maximum=2, unit="kilowatt"))
         p.to_ms = 10
@@ -121,7 +122,7 @@ def test_intervals_and_scope(isolated_seed: Path) -> None:
         p.from_ms = 10
         p.ClearField("to_ms")
         _insert(db, p)
-        assert len(validate_policies(db)) == 2
+        assert set(validate_policies(db)) == existing | {"a", "b"}
         p.id = "c"
         p.revision = 3
         p.from_ms = 9

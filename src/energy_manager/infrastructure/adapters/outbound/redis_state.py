@@ -134,7 +134,7 @@ class RedisStateReader(RedisReader):
                 continue
             try:
                 payload: Any = blob
-                if not isinstance(payload, (dict, PointView)):
+                if not isinstance(payload, dict | PointView):
                     raise TypeError("Redis sample must be object")
                 if (
                     payload.get("wind_farm_id") != binding.farm_id

@@ -135,6 +135,9 @@ async def test_single_publish_dual_consumers(
     for param in target.target_parameters:
         if param.column == "key_prefix":
             param.value.string_value = uuid4().hex
+            for policy in c.policies:
+                if policy.resource_spec.sink_id == target.id:
+                    policy.resource_spec.key_prefix = param.value.string_value
     sender = RedisSender(c, target, Limits(), CollectorTelemetry())
     selected = next(p for p in plan.devices if str(p.device.device_id) == "WTG_SIM01")
     device = str(selected.device.device_id)
@@ -162,6 +165,9 @@ async def test_single_publish_dual_consumers(
         sub = await client.subscribe(route)
         await client.flush()
         await pub.start()
+        async with asyncio.timeout(3):
+            while not sender.connected:
+                await asyncio.sleep(0.005)
         stamp = datetime.now(UTC)
         if subset:
             interval = runtime._selector["source_interval_ms"]

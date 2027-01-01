@@ -85,23 +85,23 @@ def collector_observation(manifest: dict[str, Any], segment: dict[str, Any]) -> 
             metadata=(("authorization", f"Bearer {token}"),),
             timeout=15,
         )
-    assert response.WhichOneof("config") == "collector", (
-        "BLOCKED: reliable Collector runtime config is unavailable"
-    )
-    assert response.config_hash == manifest["config_hash"], (
-        "BLOCKED: Collector does not use the signed Configuration version"
-    )
+    assert (
+        response.WhichOneof("config") == "collector"
+    ), "BLOCKED: reliable Collector runtime config is unavailable"
+    assert (
+        response.config_hash == manifest["config_hash"]
+    ), "BLOCKED: Collector does not use the signed Configuration version"
     dto = response.collector
     assert dto.service.service_id == collector["service_id"]
     device_id = segment["source_device_id"]
     devices = [device for device in dto.devices if device.device_id == device_id and device.enabled]
-    assert len(devices) == 1, (
-        "BLOCKED: source device is absent from the signed reliable Collector view"
-    )
+    assert (
+        len(devices) == 1
+    ), "BLOCKED: source device is absent from the signed reliable Collector view"
     device = devices[0]
-    assert device.protocol == segment["protocol"], (
-        "BLOCKED: Collector source device protocol differs from the real G2 protocol"
-    )
+    assert (
+        device.protocol == segment["protocol"]
+    ), "BLOCKED: Collector source device protocol differs from the real G2 protocol"
     owners = [
         t
         for t in dto.tasks
