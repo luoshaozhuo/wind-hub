@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 总体逻辑架构设计</h1>
 
-<p class="subtitle">20270101 · 总体逻辑架构设计</p>
+<p class="subtitle">20270102 · 总体逻辑架构设计</p>
 
 <style>
 body {
@@ -234,6 +234,8 @@ Core 提供协议与基础技术能力。各运行模块独立进程、按统一
 **控制执行与验证边界。** Commander 负责写入和协议应答，业务发起方负责确有必要的状态验证。Collector 提供独立采集，EM 使用实时测量闭环，EE 使用 Storage 历史评价。测试侧可独立核对模型执行，生产控制禁止依赖模型查询。
 
 # 2. 系统架构和角色
+
+**实时供数与验收边界（20270102）。** 调试场数据依次经过 DG、独立 Redis 数据区、G2、工业协议、Collector、实时 Redis 数据区和 G1。真实现场由 Collector 与 Commander 直连 PLC。仅测量使用覆盖写，G1 到 Commander、协议写入 G2 及 G2 到 DG 的模型输入保留独立控制事务。DG 输出、采集和 Gateway 读取默认周期均为 100 ms，EM 保持 200 ms。Redis 默认有效期 500 ms，Gateway 从失效或恢复起 500 ms 内完成通信切换。所有容器取消内存硬上限，保留原 CPU 配额和内部有界容量。
 
 **适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 

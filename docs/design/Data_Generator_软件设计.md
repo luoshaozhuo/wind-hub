@@ -1,6 +1,6 @@
 <h1 class="title">Data Generator 软件设计</h1>
 
-<p class="subtitle">20270101 · Data Generator 软件设计</p>
+<p class="subtitle">20270102 · Data Generator 软件设计</p>
 
 <style>
 body {
@@ -250,9 +250,9 @@ pre code {
     - 7.2.1 请求/响应与副作用
   - 7.3 公共接口实现和错误映射
   - 7.4 关键接口时序
-    - 7.4.1 Gateway G2 测量注入与租约
-      - 7.4.1.1 `UpdateVariables` 请求、响应与一对多语义
-      - 7.4.1.2 跨实例目标所有权与租约契约
+    - 7.4.1 G2 测量帧与来源所有权
+      - 7.4.1.1 设备帧与一对多映射
+      - 7.4.1.2 跨实例所有权
     - 7.4.2 接口期限、身份与安全
     - 7.4.3 Commander→G2→DG 控制输入与完成证据
     - 7.4.4 部署端点和数据责任
@@ -392,7 +392,7 @@ flowchart TD
 
 **业务边界：** 通过 `task_data_generator` 表驱动风机、光伏、储能、电网与站控场景，产生实时模型数据并接收经 G2 写入的仿真 INPUT。
 
-**业务约束：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、外部数据回放。
+**业务约束：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Redis 设备帧供数、请求级控制执行、外部数据回放。
 
 <p class="table-caption">表 1-3 UR-01 业务规则</p>
 
@@ -510,82 +510,30 @@ $$
 
 ### 1.1.3 UR-03 虚拟设备数据输出
 
-**停止约束。** 停止模型，撤销待发快照，收束在途操作，确认租约释放或保持隔离。不得恢复上一轮计算。
-
 #### 1.1.3.1 基本信息与触发方式
 
-<p class="table-caption">表 1-10 UR-03 基本信息</p>
-
-| 字段 | 内容 |
-|---|---|
-| 请求方（Requester） | 不适用（由 UR-01/02 自动触发） |
-| 触发方式（Trigger） | 周期：模拟或重放产生数据；状态：目标 Gateway 故障、恢复或请求完成 |
-| 输入（Input） | 不可变数据批、一个 Scenario 对应的多个 Gateway 目标及各自的多重变量映射 |
-| 反馈（Response） | 按目标 Gateway、目标变量报告明确成功、明确失败或结果未知，并聚合实例输出状态与指标 |
-| 目标方（Destination） | 一个或多个 Industrial Gateway；单个源点可映射多个 Gateway/变量 |
-| 业务输出（Output） | 按 `gateway_id` 分组，分别调用 `IndustrialGatewayService.UpdateVariables` |
+由任务配置确定设备和数据源。控制输入独立授权，测量帧不得触发控制。
 
 #### 1.1.3.2 业务流程
 
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
- A["模拟或历史重放产生不可变数据批"] --> B["按输出映射展开为多个目标变量"]
- B --> C{"目标键无重复、类型兼容且占用权有效?"}
- C -->|否| X["仅拒绝非法目标并记录原因"]
- C -->|是| D["按 gateway_id 分组及有界分批"]
- D --> E["分别调用各 Gateway.UpdateVariables"]
- E --> F{"每个 Gateway 的结果"}
- F -->|逐项成功| G["记录该目标点已确认成功"]
- F -->|逐项失败| H["只标记相应目标点失败"]
- F -->|RPC 超时或断开| I["标记该 Gateway 结果未知并保留 I/O 所有权"]
- X --> J["按目标汇总 PARTIAL/FAILED/UNKNOWN 等交付情况"]
- G --> J
- H --> J
- I --> J
- J --> K["其他 Gateway 不受单目标失败牵连"]
-```
-
-<p class="figure-caption">图 1-3 UR-03 一对多虚拟设备数据输出业务活动图</p>
+核对身份和映射，按设备提交有时标的完整快照，读取端只采纳未过期且属于当前代的数据。
 
 #### 1.1.3.3 业务规则
 
-<p class="table-caption">表 1-11 UR-03 业务规则</p>
-
-| 主题 | 规范性规则 |
-|---|---|
-| 一对多映射 | 一个 Scenario 可映射多个 Gateway，一个 `(device_id,point_id)` 可以映射到多个 `(gateway_id,variable_id)`，包括同一 Gateway 内多个不同变量；同一场景版本内目标二元组必须恰好出现一次；同一源点可输出到多个**不同**目标，不允许任意两个源点（即使来自不同 Device）共享同一个目标二元组。 |
-| 目标键与所有权 | 目标变量的唯一标识是 `(gateway_id,variable_id)`；不同活动 Generation 不能同时取得同一目标键的写入所有权。StartGeneration 在创建实例/运行前必须对该实例完整目标集合进行原子冲突检查和预留；有任一冲突则全量拒绝，不允许部分占用或部分启动。StopGeneration 仅在对应未收敛 I/O 已安全结束或可信隔离后释放占用。冲突的启动或配置应用必须拒绝并返回冲突目标键。 |
-| RPC 和分组 | 按 `gateway_id` 分组、按配置上限分批调用 `IndustrialGatewayService.UpdateVariables`，每个请求仅包含该 Gateway 的 `VariableUpdate(variable_id,value)`。Gateway 正式 `UpdateVariables` 消息没有 sample timestamp/quality 字段；调用者不得为未定义字段赋予线协议语义。 |
-| 结果判定 | 每个返回项依据其 `variable_id/success/error_code/message` 判定；仅当本次全部应交付目标均被明确确认成功，逻辑批为 SUCCESS；部分成功为 PARTIAL；无确认且有已知失败为 FAILED；任何无法确定的目标均须保留 UNKNOWN，不得合并为成功。 |
-| 故障隔离 | Gateway 间独立处理，无分布式原子性或回滚；目标 A 失败不撤销已确认的 B，也不能阻断 B 的后续允许更新。 |
-| 非控制操作 | 该 RPC 只改变 Gateway 所持协议 Server 的变量，不触发 Commander 的控制转发；RPC 确认不代表下游工业客户端消费。 |
-
-**启动前的旧代复核。** 启动请求先校验配置修订和场景，再对目标或设备冲突、共用未收敛网关且任务已结束的旧代复用收敛检查。等待输出结束和租约释放时不占运行锁。重新持锁后再次验证场景、配置和所有权。运行中的任务不得抢占，释放失败时保留围栏。启动无须调用方预先查询旧代状态。
+同一目标只有一个有效来源。数据有效期以原始生成或采样时间为准，源失效时停止提供有效值。
 
 #### 1.1.3.4 关键约束
 
-<p class="table-caption">表 1-12 UR-03 关键约束</p>
-
-| 类别 | 可核验约束 |
-|---|---|
-| 并发及容量 | 每 Gateway 配置独立批大小和在途上限；整体出站请求及排队资源有容量边界；达到上限时执行明确背压策略并计数。 |
-| 超时与 I/O 安全 | 单个 RPC 超时或客户端取消并不能证明底层 I/O 已终结；保留关联执行资源及冲突保护，直至安全收敛。 |
-| 安全 | Gateway 写入权限由服务端校验；无权目标不可更新；受控诊断不得写入真实业务变量。 |
-| 统计和故障 | 按 Gateway 及目标变量保留明确成功/失败/未知，并在跨 Gateway 部分成功时返回 PARTIAL，不报告整体成功。 |
+通信中断不阻塞其他设备。过期帧不可补发。重复观察不改变有效期。
 
 #### 1.1.3.5 可配置参数
 
-虚拟设备端点、点表映射、协议选项和变量更新周期由已生效设备配置决定。
+配置数据区、设备映射和周期。默认 100 ms，设备有效期默认 500 ms。
 
 #### 1.1.3.6 异常及处理
 
-<p class="table-caption">表 1-13 异常及处理（异常 ID、类型）</p>
+记录失源、拒收和恢复时间。源恢复只接受新的有效帧，人工停止的服务保持关闭。
 
-| 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
-|---|---|---|---|---|---|
-| DG-UR03-E01 | 输入及依赖 | G2 连接丢失或变量不可写 | 保留仿真真实状态，输出失败而非成功 | 重新建立 G2 连接与变量映射 | `DG-SC-003-E01` |
-| DG-UR03-E02 | 运行及可靠性 | 外部命令与模型状态冲突 | 按设备仿真规则显式处理，不伪造反馈已到目标 | 命令与状态一致后恢复 | `DG-SC-003-E02` |
 
 ### 1.1.4 UR-04 gRPC 接口实现
 
@@ -631,11 +579,11 @@ flowchart TD
 | 对外服务 | 实现 DataGeneratorService 九项（设备与场景查询、生成启停、变量发现与更新、请求级执行证据查询）和 CommonService 九项（目标），共十八项目标 RPC，其中十七项 Unary、一项 Watch Server Streaming。 |
 | 字段契约 | 专用 Proto 的方法与字段由第 7.2 节正式设计确定；公共字段以 Common 正式设计为唯一权威。生产实现须与正式契约一致，不允许另建不兼容协议。 |
 | 实例控制 | StartGeneration 依据 `scenario_id` 与可选 `scenario_version` 绑定确定版本，受 `expected_revision` 冲突校验；StopGeneration 按 `generation_id` 操作；超时不等于完成停机。 |
-| 客户端边界 | Data Generator 另以 Client 身份调用 Gateway `UpdateVariables`，该 RPC 不属于 Data Generator 的 Server 接口。 |
+| 客户端边界 | 以 Redis 客户端提交设备数据，G2 独立读取。 |
 | 服务身份与状态 | Info 返回稳定身份；Status 返回实际运行态、依赖健康、已生效全局 Hash、配置加载时刻及最近 Reload 结果；Capabilities 只声明真实能力。进程存在、配置 enabled、业务 READY、模型计算与 Gateway 注入结果分别判定。 |
 | Diagnose 阶段与响应 | 请求 `DiagnoseRequest(target_id,stages,timeout_ms,correlation_id)` 覆盖模型/CSV 来源、设备/点表、目标映射、网络、gRPC 和 Gateway 变量目录/只读状态；返回 `DiagnoseResponse(overall_status,stages,limitations)`，每阶段记录来源、观测时刻、耗时、错误及证据。 |
-| Diagnose 非侵入 | 不申请 Lease、不调用 Gateway UpdateVariables、不推进模型状态、不修改业务配置；TCP 可达、gRPC 可调用、更新成功和真实工业客户端读取为不同证据。`NOT_RUN`、`NOT_SUPPORTED`、UNKNOWN 不得作为 PASS，写入能力在独立 TC 验证。 |
-| Metrics/Events 来源 | 事件与周期产生有界统计快照，GetMetrics/GetEvents 只读已有内容，不即时触发计算。分别统计生成样本、历史读取记录、逻辑批次、Gateway RPC 调用、变量尝试/成功/明确失败/UNKNOWN，禁止混加不同计量单位。 |
+| Diagnose 非侵入 | 仅读取诊断信息，不取得写权或推进模型。 |
+| Metrics/Events 来源 | 事件与周期产生有界统计快照，GetMetrics/GetEvents 只读已有内容，不即时触发计算。分别统计生成样本、历史读取记录、逻辑批次、Redis 请求 调用、变量尝试/成功/明确失败/UNKNOWN，禁止混加不同计量单位。 |
 | 指标窗口与 P99 | 以 Gateway 每目标明确成功确认计算速率（式 1-2）；P99 对窗口内实际完成、有效耗时的 RPC 使用 nearest-rank（式 1-3），未终结的超时请求不纳入完成样本。空窗口或无有效证据不得填零。 |
 | 指标响应与维度 | 仅返回 Common `Metric(name,value,unit,window_ms,sampled_at)`，非法窗口拒绝、缺失值省略并由 Events/Status 解释；服务/任务/Gateway 维度均受对象授权。进程重启重新初始化本地窗口，不承诺历史统计连续。 |
 | Watch 与缓冲 | 指标采样、标签、事件/订阅缓冲均有界；慢订阅/积压记录 Gap/丢失并隔离，不阻塞生成和重放；Watch 首帧真实状态，后续按变化发送，每条流 sequence 从 1 递增，取消和撤权释放资源且无业务副作用。 |
@@ -889,6 +837,10 @@ Configuration 自身的 CommonService.ReloadConfig 仅处理其引导配置，�
 
 # 2. 用例视图
 
+**实时供数与验收边界（20270102）。** DG 向 Redis 发布最新设备帧，默认每 100 ms 一次，有效期自生成起 500 ms。物理步进、回放与发送分离。覆盖尚未发送的旧快照须计数。成功以 Redis 原子提交返回为准，G2 可见性由独立协议读取证明。满足一对多映射，每个目标的失败独立记录。
+
+写入代次按目标排他取得，校验身份、序号和截止后原子更新。过期所有者不能凭旧队列重新夺取写权。停止时先停产、结算已提交写入，再仅释放本代所有权。模型取证在实际步进后读取，保留补算步骤和代次，派生输出与模型状态分开。证据异步有界落盘，溢出或未排空须报告缺证。
+
 **测试供给与内存。** 按生效配置预建点名、设备映射和输出帧，热路径更新值。异步在途引用释放后方可复用，配置切换时重建。变量目录按稳定顺序分页，避免每页重建全量对象。保持资源配额，分列分页时延、进程内存与容器峰值，十机供给、30 和 100 台容量分别核验，300 台仅作探索。
 
 **总体设计落实。** §3.3、§8.3、§8.4。按设备复用有界最新快照；安装、待发覆盖及独立采集观察分开核账。验证慢设备、断链重入及被覆盖的中间目标，不以模型精度替代控制反馈验收。
@@ -920,7 +872,7 @@ flowchart LR
     P0 -->|"F02 请求响应与实际 Generation 状态"| E1
     E2["E2 Configuration Service"] -->|"F03 类型化 DTO 与全局 config_hash"| P0
     E3["E3 外部历史数据源"] -->|"F04 源事件、源时标、质量"| P0
-    P0 -->|"F05 Gateway 租约申请与模拟测量注入"| E4["E4 Gateway G2"]
+    P0 -->|"F05 Redis 写权申请与模拟测量注入"| E4["E4 Gateway G2"]
     E4 -->|"F06 租约令牌与逐项注入结果"| P0
     E4 -->|"F07 G2 的模型 INPUT 请求"| P0
     P0 -->|"F08 INPUT 请求受理/模型实际步完成证据"| E4
@@ -952,7 +904,7 @@ flowchart LR
 | 参与者 | 业务运维客户端、Configuration、Gateway G2、工业协议读取方 |
 | 触发方式 | API 启动/停止；Periodic 模型步触发；State 为 Gateway 故障与租约失效 |
 | 前置条件 | 有效场景、设备及点表 DTO；目标租约与 Bearer 授权有效 |
-| 主路径 | 查询场景→启动 Generation→按单调时钟推进模型→逐目标 ClaimTargets/UpdateVariables→协议读回→停止释放 |
+| 主路径 | 查询场景→启动 Generation→按单调时钟推进模型→逐目标 Redis 设备帧提交→协议读回→停止释放 |
 | 关键边界与异常 | 无效输入、越限、重复启动、租约冲突、部分失败、超时 UNKNOWN、停止时仍有在途 I/O |
 | 后置条件及恢复 | 只有真实收敛的输出可标为确认；异常不改变其他设备状态；不可证明已结束的 I/O 隔离 |
 | 关联需求与场景 | UR-01、UR-03、UR-04；DG-SC-001/003/007；验收见 §10.2.1 |
@@ -1123,7 +1075,7 @@ flowchart TD
 A["进程管理器启动 Data Generator"] --> B["读取并校验有效配置"]
 B --> C{"配置和关键依赖满足就绪要求?"}
 C -->|否| X["报告未就绪及具体原因"]
-C -->|是| D["初始化数据来源、Gateway 客户端与 gRPC 服务"]
+C -->|是| D["初始化数据来源、Redis 客户端与 gRPC 服务"]
 D --> E["报告服务就绪及当前业务状态"]
 E --> F{"发生关闭或异常?"}
 F -->|正常关闭| G["停止新业务并等待在途操作安全收敛"]
@@ -1345,7 +1297,7 @@ P3(["P3 HistoryReplayEngine"])
     P2 <-->|"模型状态"| D2[("D2 模型状态与请求级完成记录")]
     P2 -->|"同一时步测量"| P4(["P4 BatchBuilder"])
     P3 -->|"保持源时标的重放事件"| P4
-    P4 -->|"带设备身份的测量批"| P5(["P5 GatewayOutputCoordinator"])
+    P4 -->|"带设备身份的测量批"| P5(["P5 RedisWriter"])
     P5 -->|"F05"| E4["E4 Gateway G2"]
     E4 -->|"F06"| P5
 ```
@@ -1358,7 +1310,7 @@ flowchart LR
 P1(["P1 GenerationManager"])
 P6(["P6 ConfigSnapshotManager"])
 P2(["P2 ModelStepEngine"])
-P5(["P5 GatewayOutputCoordinator"])
+P5(["P5 RedisWriter"])
 E4["E4 Gateway G2"]
     E4 -->|"F07"| P1
     P1 -->|"受权 INPUT 更新"| P2
@@ -1380,7 +1332,7 @@ E4["E4 Gateway G2"]
 | P2 ModelStepEngine | 模型参数、合法 INPUT、当前状态 | 设备同一时步值与完成证据 | 随机/物理模型按时步计算 | 每设备物理状态、随机种子和步号 | 不允许直接覆盖非 INPUT 内部状态 |
 | P3 HistoryReplayEngine | 配置化历史源、时间区间和倍率 | 按源时标排序的重放事件 | 历史读取、时标和有界调度 | Reader、排序游标与已确认进度 | 不伪造缺失记录或自动重发 UNKNOWN |
 | P4 BatchBuilder | 计算/重放样本 | 带设备/点表/时间/质量身份的批次 | 标准化测量输出与映射 | 当前构建批次 | 不隐式改变业务点含义和单位 |
-| P5 GatewayOutputCoordinator | 有效测量批、Gateway 回执 | 每目标注入结果及 UNKNOWN 证据 | 租约取得、批次分发和逐项结果归并 | Gateway Lease 与未收敛操作 | 不绕过 G2 或将部分成功解释为全部成功 |
+| P5 RedisWriter | 有效测量批、Gateway 回执 | 每目标注入结果及 UNKNOWN 证据 | 租约取得、批次分发和逐项结果归并 | Gateway Lease 与未收敛操作 | 不绕过 G2 或将部分成功解释为全部成功 |
 | P6 ConfigSnapshotManager | 正式全局 Hash/DTO、实际运行证据 | 活动配置、诊断与状态 | 配置读取校验、安全 Reload 及观测 | 最近成功应用的 DTO 与 Hash | 不访问 Configuration 源表、不自动应用候选配置 |
 
 <p class="table-caption">表 3-2 Level 0 与 Level 1 数据流平衡</p>
@@ -1390,7 +1342,7 @@ E4["E4 Gateway G2"]
 | F01/F02 | E1 ↔ P1 | 用户请求与真实业务反馈 |
 | F03 | E2 → P6 | 全局配置 Hash 与正式 DTO |
 | F04 | E3 → P3 | 历史源事件与时标质量 |
-| F05/F06 | P5 ↔ E4 | Gateway 测量注入、租约及反馈 |
+| F05/F06 | P5 ↔ E4 | Redis 写入、租约及反馈 |
 | F07/F08 | E4 ↔ P1 | G2 提交的 INPUT 与实际模型执行证据 |
 | F09/F10 | P6 ↔ E5 | 状态、指标、事件、订阅请求及推送 |
 
@@ -1416,7 +1368,7 @@ flowchart TB
  Runtime --> Batch["DataBatch / OutputCoordinator"]
  Batch --> Map["Mapping & Scalar Validation"]
  Map --> Fanout["Gateway Fan-out / 独立目标状态"]
- Fanout --> Gateway["GatewayClient / Gateway Proto：多个目标"]
+ Fanout --> Gateway["RedisWriter / Gateway Proto：多个目标"]
  Entry --> GRPC["DataGeneratorGrpcServer / contracts Proto"]
  GRPC --> Runtime
  GRPC --> Config["ConfigManager"]
@@ -1441,7 +1393,7 @@ flowchart TB
 | `GeneratorModel` | 生成一个设备或一组相关测点的数据 | 有限模型状态；两种实现 |
 | `HistoryReader` | 按稳定顺序读取、验证历史记录 | 外部数据归历史源所有，Reader 不持有持久存储 |
 | `OutputCoordinator` | 一对多映射展开、按 Gateway 分组、独立发送和交付裁决 | 按 Gateway/变量维护在途与确认状态；不承担下游消费 |
-| `GatewayClient` | 调用 Gateway 的 Proto 客户端 | gRPC Channel、超时与明确响应 |
+| `RedisWriter` | 原子写入及数据源所有权 | 常驻连接、超时、显式结果 |
 | `ConfigManager` | 读取 Configuration 当前 RuntimeConfig、业务校验与安全切换 | 活动全局 `config_hash`、重启要求、受影响模型与失败原因分离 |
 | `DiagnoseService` | 主动分阶段诊断 | 检查项结果，不能修改生产业务状态 |
 | `MetricsService` | 采集、聚合、只读查询 | 有界时间窗口及重启纪元 |
@@ -1565,12 +1517,12 @@ sequenceDiagram
  participant R as RuntimeCoordinator
  participant S as SimulationSource<br/>/ ReplaySource
  participant O as OutputCoordinator
- participant G as Gateway A / B /<br/>... gRPC
+ participant G as Redis
  R->>S: next_batch(<br/>deadline)
  S-->>R: DataBatch
  R->>O: submit(DataBatch)
  O->>O: check mapping /<br/>validate scalar /<br/>bounded batch
- O->>G: 对每个 gateway_id<br/>独立<br/>UpdateVariables(<br/>values[])
+ O->>G: 按目标写入设备帧
  alt 明确确认
  G-->>O: acknowledged
  O-->>R: 仅该目标 CONFIRMED
@@ -1665,14 +1617,14 @@ Configuration 暂时不可达时保持 `WAITING_CONFIG`，并有界退避重试�
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    A(["SIGTERM / 停止请求"]) --> B["关闭新 Generation 及 Gateway 租约申请"]
+    A(["SIGTERM / 停止请求"]) --> B["关闭新 Generation 及 Redis 写权申请"]
     B --> C["停止生成/回放任务"]
-    C --> D["等待已发出的 Gateway RPC 真实结算"]
+    C --> D["等待已发出的 Redis 请求 真实结算"]
     D --> E{"所有原生 I/O 均安全收敛？"}
-    E -->|是| F["释放 Gateway 目标租约及 Reader/连接"]
+    E -->|是| F["释放 Redis 写权及 Reader/连接"]
     F --> G(["STOPPED"])
     E -->|否| H["保留 UNKNOWN、目标隔离与归属记录"]
-    H --> I["待实际 I/O 结算或 Gateway 租约 TTL 失效"]
+    H --> I["待实际 I/O 结算或 Redis 写权 TTL 失效"]
     I --> F
 ```
 
@@ -1762,7 +1714,7 @@ $$
 | 模型 NaN/Inf、公式域错误 | 该周期失败，不发送错误值 | 修复配置后重新启动源 |
 | 历史源暂时失联 | 重放停止/故障，保留已确认位置 | 不从未确认位置盲重放 |
 | Gateway 明确拒绝 | 本批 FAILED | 记录原因，停止受影响来源或按明确策略处理 |
-| Gateway RPC 超时/连接中断 | 本批 UNKNOWN | 不默认再次发送；控制未收敛在途 I/O |
+| Redis 请求 超时/连接中断 | 本批 UNKNOWN | 不默认再次发送；控制未收敛在途 I/O |
 | Metrics 不可用 | 指标 UNKNOWN/STALE | 记录采集错误，不停止有效业务源 |
 | Diagnose 失败 | 该诊断失败 | 不修改正常生成源 |
 | Configuration 不可达或 Reload 校验失败 | 冷启动不得 READY；运行期保留活动修订 | 不篡改已生效模型，报告实际错误 |
@@ -1913,9 +1865,9 @@ Data Generator 的领域模型、生成和回放仍与协议 Server 和 Commande
 | Application GenerationManager | Generation 启停、互斥、状态、请求级去重 | TC-01、TC-03，重复和非法请求 |
 | Application SimulationCoordinator | 同步时步、模型激励与输出身份 | TC-01，风光储及电网模型 |
 | Application HistoryReplayEngine | Reader 游标、排序、倍速和故障归属 | TC-02，重复时戳和不合法记录 |
-| Application GatewayOutputCoordinator | Lease、映射、多 G2 目标和 UNKNOWN 隔离 | TC-01、TC-02，真实 Gateway |
+| Application RedisWriter | Lease、映射、多 G2 目标和 UNKNOWN 隔离 | TC-01、TC-02，真实 Gateway |
 | Infrastructure ConfigurationClient | 强类型 DTO、全局 Hash 与受控连接 | TC-03，Configuration 与 Reload |
-| Infrastructure GatewayRpcClient | ClaimTargets/UpdateVariables 真实 wire | TC-01、TC-02，独立协议读取 |
+| Infrastructure Redis | 整帧写入及所有权校验 | 连接与有限超时 |
 | Infrastructure gRPC inbound | 专属九项和 Common 九项的实装入口 | TC-03、TC-04，Descriptor、鉴权与 Watch |
 
 ## 5.3 静态依赖方向与端口实现
@@ -1962,7 +1914,7 @@ classDiagram
 |---|---|---|
 | Generation 周期任务 | SimulationCoordinator / 物理或随机模型 Adapter | 单 Generation 时步不重入，模型状态仅由所属任务修改 |
 | 历史重放任务 | HistoryReplayEngine / HistoryReaderPort Adapter | Reader 游标及文件句柄按 Generation 所有权回收 |
-| Gateway 输出任务 | GatewayOutputCoordinator / GatewayRpcClient | 租约有效才写，未知底层 I/O 不解除冲突隔离 |
+| Gateway 输出任务 | RedisWriter | 租约有效才写，未知底层 I/O 不解除冲突隔离 |
 | 管理 gRPC/Watch | gRPC inbound / Metrics / ConfigManager | 不在只读查询中触发新模型时步与 Gateway 写入 |
 | 配置安全 Reload | ConfigManager / ConfigurationClient | 活动 DTO 和 Hash 仅在确证切换完成后一起更新 |
 
@@ -1980,7 +1932,7 @@ flowchart TD
   CFG["Configuration Service 独立服务"]
   CLI -->|"按 contracts gRPC"| DG
   CFG -->|"正式 RuntimeConfig 与全局 config_hash"| DG
-  DG -->|"Gateway gRPC"| GW
+  DG -->|"Redis 设备帧"| GW
  end
  HS["历史文件/数据库"] -->|"只读读取"| DG
  GW -->|"工业协议 Server 数据"| T["测试上位机"]
@@ -1997,7 +1949,7 @@ flowchart TD
 | 元素 | 部署与安全要求 | 失效影响 |
 |---|---|---|
 | Data Generator | 独立进程，外部进程管理器监护；一个实例独占运行时配置 | 当前来源停止；不影响真实 PLC |
-| Industrial Gateway | 独立服务，提供正式目标测量注入与状态查询接口 | 输出遵守 Gateway 专用 RPC 的租约、身份和执行约束；按专用协议核验能力 |
+| Industrial Gateway | 独立读取 Redis 的工业协议服务 | 由真实客户端核对设备状态 |
 | 历史数据源 | 可为本地受控文件或外部数据存储，由 Reader 适配；只读权限 | 仅历史重放不可用 |
 | 管理客户端 | 访问 Data Generator Server，认证与授权由统一安全策略控制 | 管理不可用不代表生成已停止 |
 | 网络 | 端点与网络边界配置决定；同机不同容器的 loopback 不共用 | 配置错误导致连接失败 |
@@ -2016,7 +1968,7 @@ flowchart TD
 | CommonService | gRPC Server | 九项；Watch 为 Streaming | Common 统一接口；只读操作不得触发模型步进 |
 | DataGeneratorService | gRPC Server | 九项 Unary | 本章 §7.2 专用接口 |
 | ConfigurationService | gRPC Client | GetServiceRuntimeConfig | Configuration Service；只读一致性 DTO 与全局 Hash |
-| IndustrialGatewayService | gRPC Client | ClaimTargets、UpdateVariables、只读查询 | 冻结 Gateway 专用契约；租约后测量注入，不能触发 Commander |
+| Redis | 测量写端 | 设备键与所有权 | 拒绝旧代和倒退帧 |
 
 ## 7.2 专用接口契约
 
@@ -2252,10 +2204,10 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | `StartGeneration/StopGeneration` | Generation 标识、授权与当前全局配置 Hash | 状态/任务实例标识，非设备物理量 | 受理不等于模型已更新或 Gateway 已见数据 |
 | `ListDevices/GetDevice/ListVariables` | 设备与变量标识、可选过滤与分页 | 模型元数据及只读/可写能力 | 未配置实体明确拒绝，不构造虚拟测量 RPC |
 | `UpdateVariables` 模型入口 | 授权变量标识、类型化数值、期望步/事件来源 | `accepted/effective_step/request_id`；不提供逐变量结果（整批业务原子裁决） | 只可改变授权输入，不能直接改内部 state/output |
-| `ClaimTargets/UpdateVariables` Gateway 出站 | Gateway Task 与目标租约、点表版本、有效类型值 | 目标变量逐项结果 | 租约冲突、UNKNOWN 与协议写确认分开；禁止伪造物理反馈 |
+
 | `GetConfig/ReloadConfig` | Common 公共契约 | 实际生效配置与安全应用结果 | 只读返回活动配置、Reload 失败保持原 Hash 与模型状态 |
 
-源点值、质量和时标仅在本模块的内部业务对象中保存；Gateway 出站 UpdateVariables 无这些字段，不得宣称 wire 完整保留；第三章只定义业务期望，不复制字段号。目标线协议的编号与实际源码须同步校验。
+输出帧携带源时标，数据可见性由协议客户端独立取证。
 
 ## 7.3 公共接口实现和错误映射
 
@@ -2299,51 +2251,16 @@ Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` �
 
 ## 7.4 关键接口时序
 
-### 7.4.1 Gateway G2 测量注入与租约
+### 7.4.1 G2 测量帧与来源所有权
 
-G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境提供模型与执行记录。请求身份、截止、代次、安装步及过期证据用于独立审计，Commander 不查询这些证据。
+#### 7.4.1.1 设备帧与一对多映射
 
-<p class="table-caption">表 7-7 Gateway RPC 与 Data Generator 职责</p>
+每个目标按配置顺序编码权威变量名和类型化数值。生产时刻、代次和顺序随帧保存。Lua 比较当前生产者和时标，按绝对失效时刻提交。多个目标单独计数，失败不覆盖其他设备。
 
-| RPC | 作用 | Data Generator 使用约束 |
-|---|---|---|
-| `ListGateways`、`GetGateway` | 网关目录和状态查询 | 仅用于合法目标核对 |
-| `ListVariables`、`ReadVariables` | 变量目录与值读取 | 用于诊断/校验，不以读取代替写入 |
-| `StartGateway`、`StopGateway` | Gateway 自身生命周期 | Data Generator 输出流程不得擅自操作 |
-| `ClaimTargets` | Gateway 变量目标所有权的申请、续租和释放 | 生产写入前必须取得对应目标集合的租约，作为跨进程仲裁入口 |
-| `UpdateVariables` | 更新 Gateway 持有的协议 Server 变量值 | **本服务的唯一生产数据推送 RPC**，携带租约 fencing token |
+#### 7.4.1.2 跨实例所有权
 
-#### 7.4.1.1 `UpdateVariables` 请求、响应与一对多语义
+每个目标在 Redis 分配排他的写入身份。预检只读取配置并核对目标映射。激活失败应撤回本次已取得的写权。停止只清理匹配本代的标识。禁止旧身份覆盖新实例的数据。
 
-正式请求 `UpdateVariablesRequest { gateway_id, repeated VariableUpdate values, lease_token }`；
-
-每个 `VariableUpdate { variable_id, ScalarValue value }`。正式响应 `UpdateVariablesResponse { repeated VariableUpdateResult results }`，其中结果包含 `variable_id`、`success`、`error_code`、`message`。
-
-当前接口没有 `source_timestamp`、`quality`、`generation_id`、`batch_sequence`，不得擅自添加字段或宣称具备端到端幂等键。
-
-源数据 `(device_id,point_id)` 先依配置展开为零个或多个目标 `(gateway_id,variable_id)`；
-
-**配置要求每个被启用的输出点至少一个目标**。一批源数据按 `gateway_id` 分组；每个 Gateway 接收其自身的 `UpdateVariables` 调用，多个 Gateway 的成功/失败相互独立，不存在跨 Gateway 原子提交。
-
-单 Gateway 的部分失败以逐项结果裁决，响应缺失或未包含预期结果时不得补造成功。全批成功必须所有映射目标逐项确认；只要存在某个明确成功且另有失败则记 `PARTIAL`；
-
-存在未知目标要保留 UNKNOWN 明细而不能折算成功。数据推送只更新虚拟协议 Server 内部变量，不构成工业客户端写入、Commander 控制或下游已消费证明。
-
-对于超时/取消导致的未知执行结果，该 Gateway 的 I/O 所有者继续跟踪底层调用，禁止盲重试旧批次；其他 Gateway 可以继续接收后续数据。
-
-目标变量所有权键为 `(gateway_id,variable_id)`，配置激活与 Generation 启动均须检查跨活动实例冲突。
-
-按 Gateway 限制并发、批量、超时和资源，并在 Metrics 中按 Gateway 分别统计。
-
-#### 7.4.1.2 跨实例目标所有权与租约契约
-
-- 所有权键为 `(gateway_id,variable_id)`，仲裁权属于实际持有该变量的 Industrial Gateway 进程；Data Generator 本地锁只处理本进程内的竞争。Gateway 在内部租约记录中同时绑定来自服务端认证上下文的可信主体；Generation 业务 `owner_id` 不能代替该认证主体。ACQUIRE、RENEW、RELEASE、UpdateVariables 必须由同一可信主体发起；跨认证主体复制 token 不取得写权限。
-- `ClaimTargetsRequest` 使用 `gateway_id,owner_id,variable_ids[],action,lease_token,lease_ms`；action 限定 `ACQUIRE/RENEW/RELEASE`。ACQUIRE 对单 Gateway 内全部变量原子接受或拒绝，成功签发高熵、不复用的 fencing token；RENEW/RELEASE 必须与 owner、token、目标集合匹配。租期有界为 1～60 秒，实际调用端按 10～60 秒（不小于约 6 倍 RPC 超时）确定并每三分之一租期续约。
-- `UpdateVariables` 不携带有效租约 token 时必须拒绝整个请求，不允许已失效的旧实例继续写入；检查和变量更新须受 Gateway 同一把串行锁保护，避免租约转移与旧写入交错。
-- Generation 启动：校验映射和真实变量 → 逐 Gateway 申请租约 → **全部取得后**才能启动来源。任一 Gateway 申请失败，逐一释放已确认取得的租约，申请结果未知的 Gateway 只能等待租约自动过期，不冒充已确认释放。多 Gateway 之间**没有分布式原子事务**。
-- Generation 运行：定期 RENEW；续租拒绝或租约丢失时停止后续写入，标记 FAILED/UNKNOWN（按实际送达证据），不得重放旧 UNKNOWN 批次。临时网络不可达允许受控 RENEW 探测，旧批次仍不得重发。
-- Generation 停止：等待来源任务和原生 I/O 安全收敛，再 RELEASE；若无法确认原生调用已结束，继续隔离，进程退出后由 Gateway TTL 回收。Gateway 重启后旧 token 全部失效。
-- token 是写入授权凭证，仅在受控回环网络和部署身份边界内传送；不得写入日志、Metrics、错误文本或诊断输出。跨机必须使用可信隔离网络与防火墙。**租约与授权遵守已冻结 Gateway 的正式字段，禁止无令牌注入。**
 
 ### 7.4.2 接口期限、身份与安全
 
@@ -2369,9 +2286,9 @@ G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境�
 | 已证实拒绝 | 校验失败、权限拒绝或业务失败记录 | FAILED，拒绝必须无越权副作用 |
 | 超时、断连或无可靠执行证据 | 无法确定请求是否已接收或执行 | UNKNOWN；只读查询收敛前不盲重发非幂等控制 |
 
-Gateway UpdateVariables 测量注入不得触发 Commander 控制事件；控制链只用 G2 的真实协议写事件驱动 DG 模型输入。DG 对同一 generation_id/request_id 执行请求级去重并保留步骤完成证据；重启后若没有持久证据不得将历史 UNKNOWN 猜测为 APPLIED。
+Redis 设备帧供数不得触发 Commander 控制事件；控制链只用 G2 的真实协议写事件驱动 DG 模型输入。DG 对同一 generation_id/request_id 执行请求级去重并保留步骤完成证据；重启后若没有持久证据不得将历史 UNKNOWN 猜测为 APPLIED。
 
-Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator 使用 ClaimTargets 获取有效租约，再以正式 UpdateVariables 注入；
+映射按目标设备和变量标识冻结。仅当前数据源持有者可向指定 Redis 设备键原子提交。
 
 一源可映射多个不同目标，但同一目标不可被多个活动 Generation 抢占。跨 Gateway 不存在分布式原子性；逐目标确认、失败及 UNKNOWN 必须独立记录。
 
@@ -2381,9 +2298,9 @@ Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator �
 
 提供场景启动/停止/状态、测量输出、受控 INPUT 更新及 GetInputExecution 等请求级执行证据接口；工业协议输出需通过 Gateway，不由测试或任意客户端直接访问 Data Generator 内部模型状态伪造闭环。
 
-Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service 绑定决定。
+Redis 写端与读端部署时使用相同的目标键约定、逻辑库及地址。
 
-仿真部署允许经过专用内网 Docker DNS `gateway-g2:port` 进行带 Bearer 鉴权的 RPC；仅同网络命名空间内的合法部署可以使用 `127.0.0.1`、`localhost` 或 `::1` 回环。
+反向模型控制调用经内网鉴权，不能凭实时帧读权限获得控制权。
 
 禁止任意远程地址、通配主机与无鉴权明文接口。常规容器部署不允许通过 Commander/DG 共享 Gateway G2 网络命名空间来绕开地址约束；实际可达性由真实独立容器 E2E 校验。
 
@@ -2582,7 +2499,7 @@ flowchart TD
   E --> F["风机、光伏、储能并行/确定序更新"]
   F --> G["电网聚合本步实际 P / Q"]
   G --> H["统一校验并生成同一时间戳输出批"]
-  H --> I["Gateway ClaimTargets / UpdateVariables"]
+  H --> I["Redis 原子提交"]
   I --> J["保存状态、步号和复现信息"]
   J --> C
 ```
@@ -3600,7 +3517,7 @@ G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立�
 
 外部调用 `CommonService.Diagnose(DiagnoseRequest)`；必须返回 `overall_status`、逐阶段 `DiagnosticStage`（含 `Evidence`）和 `limitations`。
 
-冻结 Gateway Proto 定义 `ClaimTargets` 与携带租约的 `UpdateVariables`。所有诊断阶段只执行真实只读检查，不得触发 Gateway UpdateVariables、ClaimTargets、Generation 模型步或配置更改；缺失证据返回 UNKNOWN 或明确不支持。
+诊断只检查来源、映射、Redis 连通和设备状态，不推进模型或修改数据。
 
 <p class="table-caption">表 8-20 Diagnose 阶段与 PASS 口径</p>
 
@@ -3646,21 +3563,14 @@ G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立�
 
 #### 8.8.2.1 高负载指标及诊断边界
 
-`data_generator.batches_total` 计数的是来源产生并尝试派发的批次，**不是**原生网络实际发送数；`gateway.<id>.rpc_native_started_total` 才表示真正启动的 Gateway UpdateVariables 调用数量。指标 `max_series` 达限时必须保留 `data_generator.metrics_truncated=1` 作为明确降级标记，不可静默截断；空窗口 P99 仍不返回。来源预检目标变量不匹配的拒绝码为 `TARGET_VALIDATION_FAILED`，断线/服务不可用为 `GATEWAY_UNAVAILABLE`。诊断并发许可与等待预算只能来自正式 RuntimeConfig 已定义字段，不得自造配置项。配置同步性通过 Configuration 当前全局 Hash 与本模块已生效 `config_hash` 比较，状态只使用 Common GetServiceStatus 正式字段，不增加私有修订号。
+生成、尝试提交、成功写入、被覆盖、失效、拒收与未知分别计数。设备读取另取协议证据。
 
 ### 8.8.3 安全与故障隔离
 
 只对明确配置的 Gateway 和历史来源访问，不直接连接真实 PLC；候选配置与运行信息不得回显密码。生产环境中的访问认证、内网访问授权、授权主体和角色须由部署安全策略及 `contracts` 统一确定，不能将 loopback-only 简单认为万能安全边界。
 
-**Gateway 受控内网通信与诊断。** Data Generator 对 Gateway 的 ListVariables、ClaimTargets、UpdateVariables、RENEW、RELEASE 以及 Diagnose 统一使用无 TLS 的内部 gRPC Channel，连接按 Gateway Endpoint 复用，默认要求回环地址。
+测量写端仅连接受控内网的 Redis，读取端使用独立权限。身份与密钥不写入事件。模型控制调用仍核验调用方凭据、请求身份、变量授权和期限。
 
-跨主机必须由隔离的专用网络与防火墙限制访问，不得自动连接未经批准的公网或不可信端点。业务写入必须携带服务端可验证的受限访问令牌及 Gateway 租约令牌，Diagnose 查询同样受访问控制，不允许用诊断路径绕过写入授权。
-
-Data Generator 通过运行环境变量或受控密钥文件取得 Gateway 的授权令牌，配置只引用令牌来源，不出现 CA、客户端证书及私钥路径。
-
-启动/重连、变量预检、写入、租约续期和释放都采用同一授权主体；失败不得以匿名请求重试。CLI 仅配置内网 Endpoint 和操作授权令牌，不创建第二套证书身份。
-
-客户端仅使用冻结的内网 Bearer 令牌策略，不含客户端证书与 mTLS 运行路径。
 
 输出重试不能掩盖未知投递；超时并不释放未结束底层 I/O 的所有权。日志带 `source_id`、`batch_sequence`、`device_id`、`trace_id`（有则记录）及错误阶段；大规模点值默认不写入日志。Metrics 与 Diagnose 仅用于观测与排障，不能充当可靠业务审计。
 
@@ -3702,7 +3612,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 以 Configuration Service 的同一 SQLite 只读事务快照、正式 `DataGeneratorRuntimeConfig` DTO 及全局 `config_hash` 为唯一配置来源。
 
-Service 和业务参数按冻结配置结构逐字段映射；Runtime ModelState、Gateway 租约和历史 Reader 游标是运行时状态，不得写回 Configuration。
+Service 和业务参数按冻结配置结构逐字段映射；Runtime ModelState、Redis 写权和历史 Reader 游标是运行时状态，不得写回 Configuration。
 
 ## 9.1 Service 配置
 
@@ -3767,7 +3677,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 
 **模块独立验收（本章 TC 的默认且强制归属）**：真实 Data Generator 进程、模型/仿真调度和工业数据输出端口；
 
-Configuration 和 G2 等外部业务服务使用符合正式配置、ClaimTargets/UpdateVariables 契约的替身；
+Configuration 和 G2 等外部业务服务使用符合正式配置、Redis 设备帧提交 契约的替身；
 
 独立协议对端可按测试目的提供实际 ADS/Modbus/IEC104 通信证据。所有数值、时间、质量、模型状态与命令接纳行为由真实 DG 核验。
 
@@ -3790,7 +3700,7 @@ Configuration 和 G2 等外部业务服务使用符合正式配置、ClaimTarget
 | 测试用例及关联 | **TC-01；DG-UC-01：持续生成并发布仿真设备数据**；UR-01、UR-03、UR-04；对应业务场景：DG-SC-001、DG-SC-003、DG-SC-007 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 |
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
-| 工况与输入 | random/physical、风机三种功率区、光伏/储能 SOC 与四象限 PCS、独立气象、模型 NaN/Inf/越界、30/100/300 台负载、G2 租约及数据注入确认；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
+| 工况与输入 | random/physical、风机三种功率区、光伏/储能 SOC 与四象限 PCS、独立气象、模型 NaN/Inf/越界、30/100/300 台负载、Redis 源所有权及数据注入确认；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 独立 DG 进程运行合法种子和物理模型，用真实 Gateway G2 的正式 gRPC 注入并由独立工业客户端读取点表值；逐机对照模型真值/仿真时间/质量 |
 | 验收判据 | 设备模型状态互相隔离，物理功率/动能/能量/SOC 满足边界，Lease 后才写入 Gateway；UNKNOWN 不盲重发，Gateway ACK 不代替下游真实消费；错误和 UNKNOWN 不被写入成功或物理达标掩盖 |
 | 证据要求 | 独立模型真值、gRPC/工业协议实测、状态/能量曲线、全局 Hash、源码 SHA、故障及恢复时标；实际 PASS/FAIL/BLOCKED/NOT_RUN 另存独立验收报告 |
@@ -3870,7 +3780,7 @@ DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检
 
 | 证据对象 | 必须保留的原始材料 | 裁决要求 |
 |---|---|---|
-| 功能与真实协议 | 实际请求/响应、G2 租约、变量读回、模型状态及采样身份 | 按 TC 各工况分别判定，不以 Mock 代替工业协议 |
+| 功能与真实协议 | 实际请求/响应、Redis 源所有权、变量读回、模型状态及采样身份 | 按 TC 各工况分别判定，不以 Mock 代替工业协议 |
 | 模型输出与边界 | 固定种子、P/Q、能量和 SOC 的单位、符号、范围与状态约束 | 验证输出契约；物理拟合误差与步长误差仅报告 |
 | 配置与生命周期 | Configuration 同事务 DTO/Hash、Reload 结果、Generation 状态、异常恢复时间线 | 活动 Hash 和安全副作用必须对应 |
 | 安全与错误 | Bearer 身份、非法/过期租约、UNKNOWN、超时与无授权副作用 | 错误和不确定状态不得冒充业务成功 |

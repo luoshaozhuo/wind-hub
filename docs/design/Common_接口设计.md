@@ -1,6 +1,6 @@
 <h1 class="title">Common 接口设计</h1>
 
-<p class="subtitle">20270101</p>
+<p class="subtitle">20270102</p>
 
 <style>
 body {
@@ -415,6 +415,8 @@ Common **统一 RPC 方法、调用模式、公共 Protobuf 消息字段号、�
 `service_id`、运行实例、采样/事件时间、配置摘要与结果枚举采用统一语义。模块指标和事件值由模块实现，但不得改变公共字段类型和编号。Watch 的 Topic 命名、Filter/Payload 类型、数据时标及缺失语义由模块设计声明，公共帧字段及其含义只能由 Common 定义。
 
 # 2. 用例视图
+
+**实时供数与验收边界（20270102）。** Gateway 专用接口只保留 ListGateways、GetGateway、StartGateway、StopGateway、ListVariables 和 ReadVariables。测量仅经 Redis。DataGeneratorService.UpdateVariables 继续承担模型输入，身份、截止、权限、结果查询和防重语义独立。同步生成客户端与服务端，不能复用已移除字段号。公共诊断、指标和配置接口不代替数据发布。
 
 **总体设计落实。** §3.2、§4、§5.5、§7.3。单一配置域内，Redis 物理键为 `{prefix}:{escaped_task_id}:{escaped_device_id}`，后两段按 UTF-8 百分号转义，保留命名空间原文。JetStream 主题为 `wh.hist.batch.{task_id}.{device_id}`，两个标识均为经过校验的单一主题段。风场与服务通过冻结映射还原。消息身份与完整性绑定原始来源、采样时刻和设备配置，重试不得改变。测试跨设备、同名列、冒号、百分号、未知身份及错代拒绝。
 

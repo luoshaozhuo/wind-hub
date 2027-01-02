@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">20270101 · Storage Service 软件设计</p>
+<p class="subtitle">20270102 · Storage Service 软件设计</p>
 
 <style>
 body {
@@ -646,6 +646,8 @@ Farm/对象授权、Bearer、SQL 标识符白名单、秘密不回显。
 **控制执行与验证边界。** Commander 时标经 JetStream、Sink 和 Kafka 到达存储端，不开放 Commander 直写身份。业务操作证据由业务模块持有。保留历史数据和原始采样，归档不可凭指令值生成测量值。
 
 # 2. 用例视图
+
+**实时供数与验收边界（20270102）。** 按原窗口核对设备和采样 UTC 微秒。先确认 Collector 窗内发布、JetStream 各主题与可靠消费者确认，再冻结 Kafka 各分区末端偏移并核对 Storage 提交、排空与 TDengine 独立回读。相邻累计快照仅在同代且单调时钟推进、计数不回退时计算速率。首查缺尾允许排空后复查，不得改变原分母。
 
 **总体设计落实。** §3.1、§4、§8.7。按 Kafka 冻结分发标识和设备索引预装当前及退役路由。点表和分区切换前排空旧责任，拒绝身份冲突。以重复、乱序、追赶、查询共载和重启后 SQL 回读核验，禁止将 Kafka 确认记作落库。
 
