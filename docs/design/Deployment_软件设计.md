@@ -1044,6 +1044,8 @@ Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真�
 | 引导 | 配置和基础服务先就绪，随后启动生产者和消费者。监听须等有效源。退出先停止新命令和采集再排空可靠链 |
 | 环境 | DG 与 G2 共用 WIND_HUB_DG_REDIS_ENDPOINT、WIND_HUB_DG_REDIS_DB、WIND_HUB_DG_REDIS_PREFIX，默认依次为 redis:6379、2、wh:dg。反向控制保留 WIND_HUB_GENERATOR_GATEWAY_TOKEN 与 WIND_HUB_COMMANDER_GATEWAY_TOKEN |
 
+**联调隔离。** 故障工程使用独立的 simulation-redis:6379，DG 与 G2 指向同一仿真实例，业务消费者仍指向业务实例。两者各自拥有容器和生命周期，禁止共用持久卷、网络别名和故障注入目标。仿真实例只开放工程内部访问，随工程回收。常规外部部署按实际受管端点配置。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB

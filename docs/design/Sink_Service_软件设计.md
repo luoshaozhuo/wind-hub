@@ -970,6 +970,8 @@ Configuration 实现公共 `CommonService.ReloadConfig`，但仅用于自身 Boo
 
 ## 1.4 可靠性需求
 
+**故障对账。** 按可靠批次和样本身份保留来源、投递尝试与 Kafka 分区位点。无值品质也纳入核对。传输确认不能代替持久化，按唯一身份区分重复尝试、冲突、在途和未决。
+
 <p class="table-caption">表 1-29 RR 分类需求及其来源</p>
 
 | 分类需求 | 规范性规则 | 来源 UR | 正式 UC |
