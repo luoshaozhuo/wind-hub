@@ -1,4 +1,4 @@
-"""IndustrialGatewayService: device management and independent variable updates."""
+"""IndustrialGatewayService: device management and read-only measurements."""
 
 from __future__ import annotations
 
@@ -6,8 +6,7 @@ import hmac
 import logging
 import os
 from datetime import UTC, datetime
-from functools import lru_cache
-from time import perf_counter, time_ns
+from time import time_ns
 from typing import Any
 from uuid import uuid4
 
@@ -17,7 +16,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as pb
 from contracts import industrial_gateway_pb2_grpc as rpc
-from contracts.scalar_codec import decode_scalar, encode_scalar
+from contracts.scalar_codec import encode_scalar
 from industrial_gateway.application.ports.simulation import SimulationInputPort
 from industrial_gateway.application.runtime import GatewayApplicationRuntime, GatewayInstance
 from industrial_gateway.application.simulation import (
@@ -25,8 +24,6 @@ from industrial_gateway.application.simulation import (
     SimulationController,
     SimulationOutcome,
 )
-from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
-from industrial_gateway.application.variable_store import UpdateResult
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
     GeneratorChannels,
     GeneratorRpcClient,
@@ -100,37 +97,6 @@ def _page(keys: list[str], page_size: int, page_token: str) -> tuple[list[str], 
     return keys[start:end], str(end) if end < len(keys) else ""
 
 
-@lru_cache(maxsize=32)
-def _success_wire(names: tuple[str, ...]) -> bytes:
-    """只复用固定有序成功回执的编码，不保存控制数据或请求结果。"""
-    response = pb.UpdateVariablesResponse()
-    for name in names:
-        response.results.add(variable_id=name, success=True)
-    return response.SerializeToString()
-
-
-def update_response(outcomes: list[UpdateResult]) -> tuple[pb.UpdateVariablesResponse, int]:
-    """每次重新核对当前批的全部结果，异常和诊断逐项透传。"""
-    if len(outcomes) <= 1000 and all(
-        item.success and not item.error_code and not item.message for item in outcomes
-    ):
-        return pb.UpdateVariablesResponse.FromString(
-            _success_wire(tuple(item.variable_id for item in outcomes))
-        ), 0
-    response = pb.UpdateVariablesResponse()
-    failed = 0
-    for item in outcomes:
-        response.results.add(
-            variable_id=item.variable_id,
-            success=item.success,
-            error_code=item.error_code,
-            message=item.message,
-        )
-        if not item.success:
-            failed += 1
-    return response, failed
-
-
 class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
     """网关管理和设备模拟输入。"""
 
@@ -180,7 +146,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             gateway_id=gateway_id,
             endpoint=(f"{config.settings.listen_host}:{config.settings.listen_port}"),
             mapping_summary=f"{len(config.variables)} variables",
-            desired_state=status.desired.value,
+            desired_state=self._runtime.desired_state(gateway_id),
             actual_state=status.actual.value,
             revision=self._runtime.config.revision,
             last_error=status.last_error,
@@ -239,7 +205,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             return common.OperationResult(
                 operation_id=uuid4().hex,
                 accepted=False,
-                desired_state=instance.lifecycle.status.desired.value,
+                desired_state=self._runtime.desired_state(request.id),
                 actual_state=instance.lifecycle.status.actual.value,
                 revision=self._runtime.config.revision,
                 error_code="START_FAILED",
@@ -248,7 +214,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         return common.OperationResult(
             operation_id=uuid4().hex,
             accepted=True,
-            desired_state=instance.lifecycle.status.desired.value,
+            desired_state=self._runtime.desired_state(request.id),
             actual_state=instance.lifecycle.status.actual.value,
             revision=self._runtime.config.revision,
         )
@@ -276,7 +242,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             return common.OperationResult(
                 operation_id=uuid4().hex,
                 accepted=False,
-                desired_state=instance.lifecycle.status.desired.value,
+                desired_state=self._runtime.desired_state(request.id),
                 actual_state=instance.lifecycle.status.actual.value,
                 revision=self._runtime.config.revision,
                 error_code="STOP_FAILED",
@@ -285,7 +251,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         return common.OperationResult(
             operation_id=uuid4().hex,
             accepted=True,
-            desired_state=instance.lifecycle.status.desired.value,
+            desired_state=self._runtime.desired_state(request.id),
             actual_state=instance.lifecycle.status.actual.value,
             revision=self._runtime.config.revision,
         )
@@ -310,15 +276,13 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         variables: list[pb.Variable] = []
         for variable_id in selected:
             variable = instance.config.variables[variable_id]
-            # writable describes gRPC injection, not industrial protocol FC writes.
-            writable = True
             variables.append(
                 pb.Variable(
                     variable_id=variable_id,
                     name=variable_id,
                     data_type=variable.data_type,
                     readable=True,
-                    writable=writable,
+                    writable=False,
                     address=[
                         common.AddressField(key=key, value=encode_scalar(value))
                         for key, value in variable.address.items()
@@ -381,87 +345,3 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             gateway_id=request.gateway_id,
             values=samples,
         )
-
-    async def ClaimTargets(
-        self,
-        request: pb.ClaimTargetsRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> pb.ClaimTargetsResponse:
-        """Acquire, renew, or release source target ownership without PLC I/O."""
-        principal = await _authorize(context, self._runtime, "inject")
-        await self._instance(request.gateway_id, context)
-        try:
-            result = await self._runtime.claim_targets(
-                ClaimRequest(
-                    gateway_id=request.gateway_id,
-                    owner_id=request.owner_id,
-                    principal=principal,
-                    variable_ids=tuple(request.variable_ids),
-                    action=request.action,
-                    lease_token=request.lease_token,
-                    lease_ms=request.lease_ms,
-                )
-            )
-            _LOGGER.info(
-                "ClaimTargets gateway=%r principal=%r owner=%r action=%r variables=%r "
-                "accepted=%s error_code=%r",
-                request.gateway_id,
-                principal,
-                request.owner_id,
-                request.action,
-                list(request.variable_ids),
-                result.accepted,
-                result.error_code,
-            )
-            return pb.ClaimTargetsResponse(
-                accepted=result.accepted,
-                lease_token=result.lease_token,
-                error_code=result.error_code,
-                message=result.message,
-            )
-        except KeyError:
-            await context.abort(grpc.StatusCode.NOT_FOUND, "Gateway no longer exists")
-            raise RuntimeError("abort unexpectedly returned") from None
-
-    async def UpdateVariables(
-        self,
-        request: pb.UpdateVariablesRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> pb.UpdateVariablesResponse:
-        principal = await _authorize(context, self._runtime, "inject")
-        await self._instance(request.gateway_id, context)
-        start = perf_counter()
-        # 缺失字段和空 oneof 均由共享解码器返回 None，逐项拒绝。
-        values = [(item.variable_id, decode_scalar(item.value)) for item in request.values]
-        try:
-            outcomes = await self._runtime.update_variables(
-                request.gateway_id,
-                values,
-                request.lease_token,
-                principal,
-            )
-        except LeaseError as exc:
-            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
-            raise RuntimeError("abort unexpectedly returned") from exc
-        except ValueError as exc:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
-            raise RuntimeError("abort unexpectedly returned") from exc
-        except KeyError:
-            await context.abort(grpc.StatusCode.NOT_FOUND, "Gateway no longer exists")
-            raise RuntimeError("abort unexpectedly returned") from None
-        # 与更新处于同一事件循环，不再让出执行权。保留未被任何轮询读到的版本。
-        response, failed = update_response(outcomes)
-        observations = self._runtime.observability
-        observations.record(request.gateway_id, "update_batches_total")
-        if failed:
-            observations.event(
-                request.gateway_id,
-                f"UpdateVariables completed with {failed} failed items",
-                severity="WARNING",
-                error_code="PARTIAL_UPDATE_FAILED",
-            )
-        successes = len(outcomes) - failed
-        if successes:
-            observations.record(request.gateway_id, "updated_variables_total", successes)
-        observations.latency(request.gateway_id, (perf_counter() - start) * 1000)
-        return response

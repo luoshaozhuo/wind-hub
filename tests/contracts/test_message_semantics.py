@@ -10,7 +10,6 @@ from typing import Protocol
 
 import pytest
 from google.protobuf import timestamp_pb2
-from google.protobuf.descriptor_pb2 import FieldDescriptorProto
 
 from contracts import (
     collector_pb2,
@@ -351,152 +350,19 @@ def test_data_generator_scenario_and_generation_fields() -> None:
     assert generation.scenario_version == "3"
 
 
-def test_gateway_update_variables_batch_wire_roundtrip() -> None:
-    """One Gateway request may report partial success without losing input order."""
-    request = industrial_gateway_pb2.UpdateVariablesRequest(
-        gateway_id="gateway-1",
-        lease_token="lease-42",
-        values=[
-            industrial_gateway_pb2.VariableUpdate(
-                variable_id="wind_power",
-                value=common_pb2.ScalarValue(double_value=42.5),
-            ),
-            industrial_gateway_pb2.VariableUpdate(
-                variable_id="missing",
-                value=common_pb2.ScalarValue(bool_value=False),
-            ),
-        ],
-    )
-    restored = industrial_gateway_pb2.UpdateVariablesRequest.FromString(request.SerializeToString())
-    assert restored.gateway_id == "gateway-1"
-    assert restored.lease_token == "lease-42"
-    assert [item.variable_id for item in restored.values] == ["wind_power", "missing"]
-    assert restored.values[0].value.WhichOneof("kind") == "double_value"
-    assert restored.values[1].value.WhichOneof("kind") == "bool_value"
-
-    response = industrial_gateway_pb2.UpdateVariablesResponse(
-        results=[
-            industrial_gateway_pb2.VariableUpdateResult(variable_id="wind_power", success=True),
-            industrial_gateway_pb2.VariableUpdateResult(
-                variable_id="missing",
-                success=False,
-                error_code="NOT_FOUND",
-                message="unknown variable",
-            ),
-        ]
-    )
-    decoded = industrial_gateway_pb2.UpdateVariablesResponse.FromString(
-        response.SerializeToString()
-    )
-    assert [(item.variable_id, item.success) for item in decoded.results] == [
-        ("wind_power", True),
-        ("missing", False),
-    ]
-    assert decoded.results[1].error_code == "NOT_FOUND"
-
-
-def test_gateway_update_variables_field_numbers_and_types_frozen() -> None:
-    """v1_10 消息字段名/编号/类型冻结；UpdateVariablesRequest.lease_token=3 为围栏凭证。"""
-    proto = FieldDescriptorProto
-
-    def fields(
-        message_name: str,
-    ) -> list[tuple[int, str, int, str, str | None]]:
-        message = industrial_gateway_pb2.DESCRIPTOR.message_types_by_name[message_name]
-        return [
-            (
-                field.number,
-                field.name,
-                field.type,
-                "repeated" if field.is_repeated else "singular",
-                (field.message_type.full_name if field.message_type is not None else None),
-            )
-            for field in message.fields
-        ]
-
-    assert fields("VariableUpdate") == [
-        (1, "variable_id", proto.TYPE_STRING, "singular", None),
-        (2, "value", proto.TYPE_MESSAGE, "singular", "windhub.common.ScalarValue"),
-    ]
-    assert fields("UpdateVariablesRequest") == [
-        (1, "gateway_id", proto.TYPE_STRING, "singular", None),
-        (
-            2,
-            "values",
-            proto.TYPE_MESSAGE,
-            "repeated",
-            "windhub.gateway.VariableUpdate",
-        ),
-        (3, "lease_token", proto.TYPE_STRING, "singular", None),
-    ]
-    assert fields("ClaimTargetsRequest") == [
-        (1, "gateway_id", proto.TYPE_STRING, "singular", None),
-        (2, "owner_id", proto.TYPE_STRING, "singular", None),
-        (3, "variable_ids", proto.TYPE_STRING, "repeated", None),
-        (4, "action", proto.TYPE_STRING, "singular", None),
-        (5, "lease_token", proto.TYPE_STRING, "singular", None),
-        (6, "lease_ms", proto.TYPE_UINT32, "singular", None),
-    ]
-    assert fields("ClaimTargetsResponse") == [
-        (1, "accepted", proto.TYPE_BOOL, "singular", None),
-        (2, "lease_token", proto.TYPE_STRING, "singular", None),
-        (3, "error_code", proto.TYPE_STRING, "singular", None),
-        (4, "message", proto.TYPE_STRING, "singular", None),
-    ]
-    assert fields("VariableUpdateResult") == [
-        (1, "variable_id", proto.TYPE_STRING, "singular", None),
-        (2, "success", proto.TYPE_BOOL, "singular", None),
-        (3, "error_code", proto.TYPE_STRING, "singular", None),
-        (4, "message", proto.TYPE_STRING, "singular", None),
-    ]
-    assert fields("UpdateVariablesResponse") == [
-        (
-            1,
-            "results",
-            proto.TYPE_MESSAGE,
-            "repeated",
-            "windhub.gateway.VariableUpdateResult",
-        ),
-    ]
-
-
-def test_gateway_update_variables_shares_variable_id_semantics() -> None:
-    """UpdateVariables 与 ListVariables/ReadVariables 使用同一字符串变量 ID 语义。"""
-    descriptor = industrial_gateway_pb2.DESCRIPTOR
-    listed = descriptor.message_types_by_name["Variable"].fields_by_name["variable_id"]
-    read = descriptor.message_types_by_name["ReadVariablesRequest"].fields_by_name["variable_ids"]
-    updated = descriptor.message_types_by_name["VariableUpdate"].fields_by_name["variable_id"]
-    assert listed.type == updated.type == FieldDescriptorProto.TYPE_STRING
-    assert read.type == FieldDescriptorProto.TYPE_STRING
-    assert read.is_repeated
-
-
-def test_gateway_claim_targets_wire_roundtrip() -> None:
-    """A source may reserve several variables using one opaque token."""
-    request = industrial_gateway_pb2.ClaimTargetsRequest(
-        gateway_id="gateway-1",
-        owner_id="generation-42",
-        variable_ids=["p1", "p2"],
-        action="RENEW",
-        lease_token="secret-token",
-        lease_ms=10000,
-    )
-    restored = industrial_gateway_pb2.ClaimTargetsRequest.FromString(request.SerializeToString())
-    assert restored.gateway_id == request.gateway_id
-    assert restored.owner_id == request.owner_id
-    assert list(restored.variable_ids) == ["p1", "p2"]
-    assert restored.action == "RENEW"
-    assert restored.lease_token == "secret-token"
-    response = industrial_gateway_pb2.ClaimTargetsResponse(
-        accepted=True,
-        lease_token="new-token",
-    )
-    assert (
-        industrial_gateway_pb2.ClaimTargetsResponse.FromString(
-            response.SerializeToString()
-        ).lease_token
-        == "new-token"
-    )
+def test_gateway_measurements_only_enter_via_redis() -> None:
+    assert set(
+        industrial_gateway_pb2.DESCRIPTOR.services_by_name[
+            "IndustrialGatewayService"
+        ].methods_by_name
+    ) == {
+        "ListGateways",
+        "StartGateway",
+        "StopGateway",
+        "GetGateway",
+        "ListVariables",
+        "ReadVariables",
+    }
 
 
 def test_metrics_absence_is_distinct_from_a_measured_zero_and_event_cursor() -> None:

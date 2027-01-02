@@ -34,12 +34,9 @@ _UNITS = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class Observation:
-    moment: float
-    gateway_id: str
-    metric: str
-    value: float
+# 窗口内只存不可变标量。普通元组经年轻代回收后可退出循环引用扫描。
+# 顺序为单调时刻、网关、指标、数值。
+_Observation = tuple[float, str, str, float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +77,7 @@ class GatewayObservability:
         self.interval_ms = interval_ms
         self.started = monotonic()
         self.counters: Counter[tuple[str, str]] = Counter()
-        self.samples: deque[Observation] = deque()
+        self.samples: deque[_Observation] = deque()
         self._updates: Counter[str] = Counter()
         self._latencies: dict[str, list[float]] = {}
         self.events: deque[EventRecord] = deque(maxlen=4096)
@@ -98,15 +95,13 @@ class GatewayObservability:
         # 只有更新速率和延迟分位数需要滑窗，其余指标使用累计计数。
         if metric == "updated_variables_total":
             self._updates[gateway_id] += value
-            self.samples.append(Observation(monotonic(), gateway_id, metric, value))
+            self.samples.append((monotonic(), gateway_id, metric, value))
         self._trim()
 
     def latency(self, gateway_id: str, duration_ms: float) -> None:
         """Record the completed gRPC update batch response time."""
         insort(self._latencies.setdefault(gateway_id, []), duration_ms)
-        self.samples.append(
-            Observation(monotonic(), gateway_id, "update_latency_ms_p99", duration_ms)
-        )
+        self.samples.append((monotonic(), gateway_id, "update_latency_ms_p99", duration_ms))
         self._trim()
 
     def pending(self, gateway_id: str, count: int) -> None:
@@ -134,16 +129,15 @@ class GatewayObservability:
 
     def _trim(self, now: float | None = None) -> None:
         boundary = (monotonic() if now is None else now) - self.window_seconds
-        while self.samples and self.samples[0].moment <= boundary:
-            item = self.samples.popleft()
-            key = item.gateway_id
-            if item.metric == "updated_variables_total":
-                self._updates[key] -= int(item.value)
+        while self.samples and self.samples[0][0] <= boundary:
+            _, key, metric, value = self.samples.popleft()
+            if metric == "updated_variables_total":
+                self._updates[key] -= int(value)
                 if not self._updates[key]:
                     del self._updates[key]
             else:
                 times = self._latencies[key]
-                times.pop(bisect_left(times, item.value))
+                times.pop(bisect_left(times, value))
                 if not times:
                     del self._latencies[key]
 

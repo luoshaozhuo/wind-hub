@@ -6,13 +6,21 @@ import asyncio
 import json
 import os
 import re
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import nats
+from nats.js.errors import NotFoundError
 
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import acquisition_frame as frame
+from contracts import configuration_pb2 as pb
 from contracts.ordered_values import micros
+from core.application.runtime_config_model import ConfigSource
+from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+from sink_service.infrastructure.runtime_config import sink_plan
 from tests.e2e.test_three_exit import _binary, _tdengine_rows
 from tests.support.functional_capture import read_layouts
 
@@ -26,6 +34,115 @@ async def watermark(config: dict[str, Any]) -> int:
         return (await client.jetstream().stream_info(config["stream"])).state.last_seq
     finally:
         await client.close()
+
+
+async def wait_source_window(
+    config: dict[str, Any],
+    routes: dict[str, frame.Layout],
+    consumers: dict[str, str],
+    right: int,
+    deadline: float,
+    evidence: Path,
+) -> bool:
+    """在同设备保序前提下冻结逐主题水位，只读核对对应 Sink 的连续确认位置。"""
+    assert routes and consumers
+    assert {r.rsplit(".", 1)[0] for r in routes} == set(consumers.values())
+    pending = set(routes)
+    marks: dict[str, int] = {}
+    client = await nats.connect(os.environ[config["url_env"]], allow_reconnect=False)
+    try:
+        js = client.jetstream()
+        stream = config["stream"]
+        with evidence.open("w", encoding="utf-8") as output:
+            while time.monotonic() < deadline:
+                # 每个主题仅固定一次，不追赶持续采集产生的新水位。
+                for subject in sorted(pending):
+                    try:
+                        message = await js.get_last_msg(stream, subject)
+                    except NotFoundError:
+                        continue
+                    assert message.subject == subject and message.seq and message.data
+                    batch = frame.decode_columns(
+                        subject,
+                        message.data,
+                        routes[subject],
+                        mode="reliable",
+                        max_samples=500,
+                        max_bytes=16777216,
+                    )
+                    assert message.headers and message.headers.get("Nats-Msg-Id") == batch.batch_id
+                    if micros(batch.sample_time) >= right:
+                        marks[subject] = message.seq
+                        pending.remove(subject)
+                targets: dict[str, int] = {}
+                for route, seq in marks.items():
+                    task = route.rsplit(".", 1)[0]
+                    targets[task] = max(targets.get(task, 0), seq)
+                counters = {}
+                ready = not pending
+                for durable, task in consumers.items():
+                    info = await js.consumer_info(stream, durable)
+                    assert info.config.filter_subject == task + ".*" and info.ack_floor is not None
+                    floor = info.ack_floor.stream_seq
+                    target = targets.get(task)
+                    counters[durable] = {
+                        "target": target,
+                        "ack_floor": floor,
+                        "pending": info.num_pending,
+                        "unacked": info.num_ack_pending,
+                    }
+                    if target is None or floor < target:
+                        ready = False
+                output.write(
+                    json.dumps(
+                        {
+                            "time": datetime.now(UTC).isoformat(),
+                            "pending_routes": sorted(pending),
+                            "marks": marks,
+                            "consumers": counters,
+                        }
+                    )
+                    + "\n"
+                )
+                output.flush()
+                if ready:
+                    return time.monotonic() <= deadline
+                await asyncio.sleep(min(1, max(0, deadline - time.monotonic())))
+        return False
+    finally:
+        await client.close()
+
+
+async def wait_upstream(
+    config: dict[str, Any], devices: list[str], right: int, deadline: float, evidence: Path
+) -> bool:
+    """从本场配置绑定实际可靠任务，不能用同流无关消费者的进度代替。"""
+    dto = ConfigurationReader(Path(config["capacity_binding"]["database"])).get_runtime_config(
+        pb.SERVICE_SINK, "sink-main"
+    )
+    plan = sink_plan(ConfigSource(dto.config_hash, dto))
+    routes: dict[str, frame.Layout] = {}
+    consumers: dict[str, str] = {}
+    for task in plan.deliveries:
+        if not task.enabled or task.mode != "reliable":
+            continue
+        for route, layout in task.layouts(dto.sink).items():
+            if route.rsplit(".", 1)[-1] in devices:
+                previous = routes.setdefault(route, layout)
+                assert previous == layout
+                consumers[CurrentReliableDeliveryRuntime._durable_id(task.delivery_id)] = (
+                    route.rsplit(".", 1)[0]
+                )
+    assert len(routes) == len(devices) and {r.rsplit(".", 1)[-1] for r in routes} == set(devices)
+    if time.monotonic() >= deadline:
+        return False
+    try:
+        async with asyncio.timeout(deadline - time.monotonic()):
+            return await wait_source_window(
+                config["nats"], routes, consumers, right, deadline, evidence
+            )
+    except TimeoutError:
+        return False
 
 
 async def source_batches(

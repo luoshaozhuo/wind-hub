@@ -85,6 +85,32 @@ class _GatewayRequestHandler(ServerRequestHandler):
                 break
             frame = bytes(self._tcp_pending[:frame_size])
             del self._tcp_pending[:frame_size]
+            # 仅空闲连接可同步应答完整的只读寄存器请求，禁止越过已排队的控制写。
+            reader = self._owner.read_registers
+            if (
+                reader is not None
+                and len(frame) == 12
+                and frame[2:6] == b"\x00\x00\x00\x06"
+                and frame[7] in (3, 4)
+                and self.transport is not None
+                and not self.recv_buffer
+                and self._request_queue.empty()
+                and (self._worker is None or self._worker.done())
+            ):
+                result = reader(
+                    frame[6],
+                    frame[7],
+                    int.from_bytes(frame[8:10], "big"),
+                    int.from_bytes(frame[10:], "big"),
+                )
+                if result is not None:
+                    cast(asyncio.WriteTransport, self.transport).write(
+                        frame[:4]
+                        + bytes((0, len(result) + 3, frame[6], frame[7], len(result)))
+                        + result
+                    )
+                    self._frame_deadline = deadline
+                    continue
             super().datagram_received(frame, addr)
             self._frame_deadline = deadline
 
@@ -164,6 +190,7 @@ class _GatewayRequestHandler(ServerRequestHandler):
 class GatewayTcpServer(ModbusTcpServer):
     """一次绑定对应一代监听，超时后只允许生命周期管理器创建新一代。"""
 
+    read_registers: Callable[[int, int, int, int], bytes | None] | None = None
     write_budget: float | None = None
     _deadline: float | None = None
     _timer: asyncio.TimerHandle | None = None

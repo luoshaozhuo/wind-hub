@@ -105,6 +105,7 @@ def ensure_engine() -> None:
 def preserve(recordings: Path, directory: Path) -> None:
     """仅封存本轮模型录制和内容摘要，不归档含认证信息的 Compose 文件。"""
     directory.mkdir(mode=0o700)
+    incomplete = sorted(p.name for p in recordings.glob("*.pending"))
     hashes = {}
     for source in recordings.glob("*.jsonl"):
         if source.is_symlink() or not source.is_file():
@@ -114,6 +115,9 @@ def preserve(recordings: Path, directory: Path) -> None:
             shutil.copyfileobj(original, archive)
         with destination.open("rb") as stream:
             hashes[destination.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    if incomplete:
+        (directory / "incomplete.json").write_text(json.dumps(incomplete))
+        raise RuntimeError("incomplete Commander recording")
     (directory / "digests.json").write_text(json.dumps(hashes, indent=2))
 
 
@@ -131,9 +135,6 @@ def environment(world: Path, run: str, image: str) -> dict[str, str]:
             env[key] = secrets.token_hex(32)
         elif key.endswith(("_ID", "_IP")) and val:
             env[key] = val
-    # 发行环境约定同一对端共享凭据，不能为两个别名独立发号。
-    for peer in ("GENERATOR", "COMMANDER"):
-        env[f"WIND_HUB_GATEWAY_{peer}_TOKEN"] = env[f"WIND_HUB_{peer}_GATEWAY_TOKEN"]
     env.update(
         IMAGES,
         WINDHUB_IMAGE=image,
@@ -285,13 +286,6 @@ def world_for(
         if profile == "common":
             conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
             conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
-            conn.execute(
-                "UPDATE task_gateway SET control=json_set(control, '$.target.token_env', ?) "
-                "WHERE gateway_id='gateway-g1' "
-                "AND json_extract(control, '$.target.kind')='commander' "
-                "AND json_extract(control, '$.target.token_env')=?",
-                ("WIND_HUB_COMMANDER_GATEWAY_TOKEN", "WIND_HUB_GATEWAY_COMMANDER_TOKEN"),
-            )
         if profile == "energy_manager_loop":
             # 单机回路不部署 G1。保留历史任务，只退役无接收端的网关分发，
             # 否则实时进程等待 G1 超时，连同一进程的 Redis 输出也无法启动。

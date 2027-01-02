@@ -363,13 +363,6 @@ def _assemble(
                     raise ValueError("Gateway task device must belong to its Farm")
                 item = config.tasks.add()
                 _gateway_task(row, item, effective and bool(device["enabled"]))
-                gateway = _one(
-                    db,
-                    "SELECT hostname,port FROM serv_gateway WHERE id=?",
-                    row["gateway_id"],
-                )
-                item.gateway_hostname = gateway["hostname"]
-                item.gateway_port = gateway["port"]
                 device_ids.add(row["device_id"])
             devices = [
                 _one(db, "SELECT * FROM inst_device WHERE id=?", name)
@@ -431,8 +424,7 @@ def _assemble(
             )
             gateway_tasks = _rows(
                 db,
-                """SELECT t.*,g.hostname AS gateway_hostname,
-                          g.port AS gateway_port,g.enabled AS service_enabled,
+                """SELECT t.*,g.enabled AS service_enabled,
                           d.enabled AS device_enabled,d.farm_id AS device_farm_id
                    FROM task_gateway t
                    JOIN serv_gateway g ON g.id=t.gateway_id
@@ -451,8 +443,6 @@ def _assemble(
                     and bool(route_row["service_enabled"])
                     and bool(route_row["device_enabled"]),
                 )
-                route.gateway_hostname = route_row["gateway_hostname"]
-                route.gateway_port = route_row["gateway_port"]
         for device in devices:
             _device(db, device, config.devices.add())
         _point_tables(db, devices, config.point_tables)

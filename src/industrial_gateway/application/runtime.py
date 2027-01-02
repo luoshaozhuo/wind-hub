@@ -1,4 +1,4 @@
-"""Gateway Application coordination for listeners, leases and configuration changes."""
+"""Gateway Application coordination for listeners, sources and configuration changes."""
 
 from __future__ import annotations
 
@@ -31,14 +31,8 @@ from industrial_gateway.application.simulation import (
     SimulationInputRejectedError,
     SimulationOutcome,
 )
-from industrial_gateway.application.variable_leases import (
-    ClaimRequest,
-    ClaimResult,
-    VariableLeases,
-)
 from industrial_gateway.application.variable_store import (
     Scalar,
-    UpdateResult,
     VariableStore,
 )
 from industrial_gateway.domain.entities.server_lifecycle import (
@@ -85,6 +79,7 @@ class GatewayApplicationRuntime:
         self._build_forwarder = build_forwarder
         self._process_service = config.service
         self.instances: dict[str, GatewayInstance] = {}
+        self.disabled: set[str] = set()
         self.redis_targets: dict[str, frozenset[str]] = {}
         # A failed replacement must be retried even if its desired config matches.
         self._failed_reconfigurations: set[str] = set()
@@ -96,11 +91,10 @@ class GatewayApplicationRuntime:
                 self.forwarders[server_id] = self._build_forwarder(
                     server_id, config, self._record_forward
                 )
-        # 管理操作串行化，单机启停仅占用本机租约和实例锁。
+        # 管理操作串行化，单机启停仅占用本机实例锁。
         self._management_lock = asyncio.Lock()
         self._configuration_lock = asyncio.Lock()
         self._device_inputs: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
-        self.variable_leases = VariableLeases()
         for server_id, resolved in config.servers.items():
             self.instances[server_id] = self._make_instance(server_id, resolved, config.revision)
         self._watchdog: asyncio.Task[None] | None = None
@@ -359,8 +353,8 @@ class GatewayApplicationRuntime:
         """Apply Server-level differences after disk commit; report partial failure."""
         async with self._management_lock, self._configuration_lock:
             # 即使只切换全局修订、复用原实例，也须等旧提交结束。新接纳已被阻止。
-            for server_id, instance in self.instances.items():
-                async with self.variable_leases.exclusive(server_id), instance.lock:
+            for instance in self.instances.values():
+                async with instance.lock:
                     pass  # 已接纳的输入收束后才能替换配置。
             restart = any(
                 (
@@ -385,7 +379,6 @@ class GatewayApplicationRuntime:
                     continue
                 try:
                     await self.stop_server(server_id)
-                    self.variable_leases.invalidate(server_id)
                 except Exception as exc:
                     self._failed_reconfigurations.add(server_id)
                     logger.exception("Gateway old listener could not stop: %s", server_id)
@@ -492,52 +485,69 @@ class GatewayApplicationRuntime:
 
     @asynccontextmanager
     async def _listener_change(self, server_id: str, expected_revision: str) -> AsyncIterator[None]:
-        """与重载互斥，避免单个网关等待租约时阻塞其他网关。"""
+        """与重载互斥，避免单个网关停启时阻塞其他网关。"""
         async with self._management_lock:
             if expected_revision != self.config.revision:
                 raise ValueError("stale gateway revision")
             if server_id not in self.instances:
                 raise KeyError(server_id)
-            async with self.variable_leases.exclusive(server_id):
-                yield
+            yield
+
+    def desired_state(self, name: str) -> str:
+        """失源只暂停协议监听，管理面保留启用意图。"""
+        instance = self.instances[name]
+        if instance.store.source_deadlines:
+            return "STOP" if name in self.disabled else "START"
+        return instance.lifecycle.status.desired.value
 
     async def start_requested(self, server_id: str, expected_revision: str) -> None:
         """按指定修订启动监听。"""
         async with self._listener_change(server_id, expected_revision):
+            self.disabled.discard(server_id)
             await self.start_server(server_id)
 
     async def stop_requested(self, server_id: str, expected_revision: str) -> None:
         """按指定修订停止监听。"""
         async with self._listener_change(server_id, expected_revision):
+            self.disabled.add(server_id)
             await self.stop_server(server_id)
 
-    async def claim_targets(self, request: ClaimRequest) -> ClaimResult:
-        """仅在配置锁内绑定实例。释放后直接进入该网关的租约队列，中间不得挂起。"""
-        async with self._configuration_lock:
-            instance = self.instances[request.gateway_id]
-        return await self.variable_leases.claim(
-            request,
-            frozenset(instance.config.variables)
-            - self.redis_targets.get(request.gateway_id, frozenset()),
-        )
+    async def watch_sources(self) -> None:
+        """每台设备独立切换。读取阻塞时仍按绝对期限撤销监听。"""
 
-    async def update_variables(
-        self,
-        server_id: str,
-        values: list[tuple[str, Scalar | None]],
-        lease_token: str,
-        principal: str,
-    ) -> list[UpdateResult]:
-        """Fence all target ownership before applying independent item updates."""
-        async with self._configuration_lock:
-            instance = self.instances[server_id]
-        return await self.variable_leases.update(
-            server_id, instance.store, values, lease_token, principal
-        )
+        async def switch(name: str, online: bool) -> None:
+            try:
+                if online:
+                    await self.start_server(name)
+                else:
+                    await self.stop_server(name)
+            except Exception:
+                logger.exception("Gateway source transition failed: %s", name)
+
+        tasks: dict[str, asyncio.Task[None]] = {}
+        async with asyncio.TaskGroup() as group:
+            while not self._closing:
+                for name, instance in tuple(self.instances.items()):
+                    if not instance.store.source_deadlines or (
+                        name in tasks and not tasks[name].done()
+                    ):
+                        continue
+                    online = name not in self.disabled and instance.store.source_available()
+                    state = instance.lifecycle.status.actual
+                    if (online and state in (ActualState.STOPPED, ActualState.FAILED)) or (
+                        not online and state in (ActualState.RUNNING, ActualState.FAILED)
+                    ):
+                        tasks[name] = group.create_task(switch(name, online))
+                await asyncio.sleep(0.05)
 
     async def start(self) -> None:
         """Start configured listeners and reconcile failed START objects."""
         self._closing = False
+        self.disabled.update(
+            name
+            for name, inst in self.instances.items()
+            if inst.lifecycle.status.desired is DesiredState.STOP
+        )
         started: list[ForwarderPort] = []
         try:
             for forwarder in self.forwarders.values():
@@ -592,6 +602,10 @@ class GatewayApplicationRuntime:
         async with instance.lock:
             if self._closing:
                 raise RuntimeError("Gateway runtime is shutting down")
+            if (
+                instance.store.source_deadlines and server_id in self.disabled
+            ) or not instance.store.source_available():
+                return
             status = instance.lifecycle.status
             if status.actual in {ActualState.STARTING, ActualState.RUNNING}:
                 return

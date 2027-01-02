@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import gc
+import importlib.util
 import json
 import logging
 import signal
@@ -36,7 +37,8 @@ from core.application.runtime_reload import (
 from core.domain import Device, PointTable
 from core.infrastructure.executor import configure_default_thread_pool
 from core.infrastructure.process_gc import freeze_startup_objects
-from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
+from core.infrastructure.protocol import ADSDriver, IEC104Driver
+from core.infrastructure.protocol.modbus.driver import PollModbusDriver as ModbusDriver
 from core.infrastructure.rpc_auth import (
     ScopedBearerInterceptor,
     load_role_tokens,
@@ -346,6 +348,9 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     gc.callbacks.append(telemetry.observe_gc)
     try:
         await acquisition.start(plan, revision=initial.config_hash)
+        # 在首次就绪前回收初始化期间的临时对象，保留自动 GC。
+        gc.collect(2)
+        configure_poll_gc(len(plan.devices))
         started_acquisition = True
         if acquisition.errors:
             _LOG.warning("Collector degraded devices: %s", acquisition.errors)
@@ -378,6 +383,14 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
                     await acquisition.stop()
 
 
+def configure_poll_gc(devices: int) -> None:
+    """按并发规模容纳短命请求，保留自动分代回收与外部更高阈值。"""
+    young, middle, old = gc.get_threshold()
+    threshold = min(8192, devices * 64)
+    if gc.isenabled() and 0 < young < threshold:
+        gc.set_threshold(threshold, middle, old)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="windhub-collector")
     parser.add_argument("--configuration-endpoint")
@@ -406,7 +419,12 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             raise ValueError("both --service-id and --configuration-endpoint are required")
-        asyncio.run(serve(bootstrap))
+        if importlib.util.find_spec("uvloop") is not None:
+            import uvloop
+
+            asyncio.run(serve(bootstrap), loop_factory=uvloop.new_event_loop)
+        else:
+            asyncio.run(serve(bootstrap))
     except (ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
         _LOG.error("Collector process stopped: %s", exc)
         return 1

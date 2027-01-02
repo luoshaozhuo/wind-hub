@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
 import logging
 import math
 import time
@@ -233,7 +234,7 @@ class Runtime:
         if retry and generation is not None:
             timeout = float(
                 generation.bound_settings.service.get("output", {}).get(
-                    "grpc_timeout_seconds",
+                    "write_timeout_seconds",
                     3.0,
                 )
             )
@@ -521,7 +522,7 @@ class Runtime:
                 generation.bound_settings.service.get(
                     "output",
                     {},
-                ).get("grpc_timeout_seconds", 3.0)
+                ).get("write_timeout_seconds", 3.0)
             )
             * 2
         )
@@ -563,7 +564,7 @@ class Runtime:
 
         timeout = float(
             generation.bound_settings.service.get("output", {}).get(
-                "grpc_timeout_seconds",
+                "write_timeout_seconds",
                 3.0,
             )
         )
@@ -657,8 +658,6 @@ class Runtime:
             name: replace(scenario, mappings=tuple(mappings))
             for name, mappings in by_device.items()
         }
-        delay = first_tick_delay(time.time_ns(), interval, sampling=False)
-        epoch = time.monotonic() + (delay - interval if delay else 0.0)
         latest: dict[str, DeviceFrame] = {}
         names = models.names
         changed = {device: frozenset((device,)) for device in routes}
@@ -695,6 +694,14 @@ class Runtime:
 
         sending = [asyncio.create_task(drain(device)) for device in routes]
         try:
+            # 先让常驻发送任务进入等待，避免把任务创建和首次挂起算入第一个输出周期。
+            await asyncio.sleep(0)
+            # 大机群已建好模型、路由、事件和任务。仅在独占启动阶段回收，
+            # 运行中不冻结对象，也不改变进程 GC 阈值。
+            if len(routes) >= 30 and len(self._tasks) == 1 and gc.isenabled():
+                gc.collect(2)
+            delay = first_tick_delay(time.time_ns(), interval, sampling=False)
+            epoch = time.monotonic() + (delay - interval if delay else 0.0)
             while generation.desired_state == "RUNNING":
                 planned = epoch + (sequence + 1) * interval
                 await self._wait_step(planned, failed)
@@ -951,10 +958,9 @@ class Runtime:
         self.counters["confirmed"] += confirmed
         self.counters["failed"] += failed
         self.counters["unknown"] += unknown
-        # 仅服务端权威围栏（FAILED_PRECONDITION→LEASE_LOST）或本地无租约可致命；
-        # TARGET_QUARANTINED 是"结果未知"的本地安全态，按 §9.3.2 由受控 RENEW 探测定生死。
+        # Redis 明确拒绝当前代写权时停止输出。
         if lease_lost:
-            raise GeneratorError("Gateway target lease lost; refusing further output")
+            raise GeneratorError("Redis ownership lost; refusing further output")
         if unknown:
             status = "UNKNOWN"
             self.counters["unknown_batches"] += 1

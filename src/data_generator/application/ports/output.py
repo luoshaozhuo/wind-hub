@@ -1,4 +1,4 @@
-"""Output port implemented by a bounded Gateway client adapter."""
+"""Output port implemented by a bounded Redis publisher."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ class OutputPort(Protocol):
     @property
     def unsettled_gateways(self) -> frozenset[str]: ...
 
-    rpc_durations: deque[tuple[float, str, float]]
+    write_durations: deque[tuple[float, str, float]]
     native_started: dict[str, int]
 
     def has_claims(self, owner_id: str) -> bool: ...

@@ -67,6 +67,7 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
                 is not (
                     ActualState.RUNNING
                     if instance.lifecycle.status.desired.value == "START"
+                    and instance.store.source_available()
                     else ActualState.STOPPED
                 )
                 for instance in self._runtime.instances.values()
@@ -77,14 +78,17 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
             observed = instance.lifecycle.status
             healthy = (
                 observed.actual is ActualState.RUNNING
-                if observed.desired.value == "START"
+                if self._runtime.desired_state(identifier) == "START"
                 else observed.actual is ActualState.STOPPED
             )
             dependency = response.dependencies.add(
                 name=identifier,
                 dependency_type="industrial_listener",
                 health="READY" if healthy else "DEGRADED",
-                detail=observed.actual.value,
+                detail="SOURCE_UNAVAILABLE"
+                if self._runtime.desired_state(identifier) == "START"
+                and not instance.store.source_available()
+                else observed.actual.value,
             )
             dependency.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
         return response
@@ -110,10 +114,8 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
                 "StopGateway",
                 "ListVariables",
                 "ReadVariables",
-                "ClaimTargets",
-                "UpdateVariables",
             ],
-            protocols=["modbus_tcp"],
+            protocols=["modbus_tcp", "ads", "iec104"],
             features=[
                 "watch:service.status",
                 "current-runtime",

@@ -1,4 +1,4 @@
-"""十个服务的 91 项 RPC，固定方法路径、消息类型和流式方向。"""
+"""十个服务的 89 项 RPC，固定方法路径、消息类型和流式方向。"""
 
 from __future__ import annotations
 
@@ -382,16 +382,6 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
                 "windhub.gateway.ReadVariablesRequest",
                 "windhub.gateway.ReadVariablesResponse",
             ),
-            (
-                "UpdateVariables",
-                "windhub.gateway.UpdateVariablesRequest",
-                "windhub.gateway.UpdateVariablesResponse",
-            ),
-            (
-                "ClaimTargets",
-                "windhub.gateway.ClaimTargetsRequest",
-                "windhub.gateway.ClaimTargetsResponse",
-            ),
         ],
     ),
     data_generator_pb2: (
@@ -471,9 +461,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_91() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 91
-    assert len(_all_methods()) == 91
+def test_rpc_total_is_89() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 89
+    assert len(_all_methods()) == 89
 
 
 def test_data_generator_rpc_count_is_nine() -> None:

@@ -1,7 +1,5 @@
 """G2 变量版本与独立寄存器读取取证。"""
 
-from unittest.mock import Mock
-
 import pytest
 from pymodbus.constants import ExcCodes
 
@@ -39,53 +37,10 @@ async def test_complete_independent_input_block():
     assert store.read("a").version == 2
 
 
-@pytest.mark.asyncio
-async def test_publish_versions_include_unread_values_but_not_rejected_items(monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
-
-    from contracts import industrial_gateway_pb2 as pb
-    from contracts.scalar_codec import encode_scalar
-    from industrial_gateway.infrastructure.adapters.inbound.grpc import data_server
-
+async def test_publish_versions_include_unread_values_but_not_rejected_items():
     store = VariableStore({"a": "float32", "b": "float32"}, revision="b" * 64)
-    registers = tuple(
-        RegisterMapping("dev", k, "input", i * 2, "float32") for i, k in enumerate(("a", "b"))
-    )
-    config = SimpleNamespace(
-        protocol="modbus",
-        registers=registers,
-        settings=SimpleNamespace(device_id="dev", control=SimpleNamespace(simulation=object())),
-    )
-    runtime = Mock()
-    runtime.instances = {"g": SimpleNamespace(config=config, store=store)}
-    key = "WIND_HUB_TEST_VERSION"
-    monkeypatch.setenv(key, "a" * 32)
-    runtime.config.service.security.callers = [
-        SimpleNamespace(caller_id="dg", permissions=["inject"], token_env=key)
-    ]
-    context = Mock()
-    context.invocation_metadata.return_value = (("authorization", "Bearer " + "a" * 32),)
-
-    async def publish(gateway, values, lease, caller):
-        assert (gateway, caller) == ("g", "dg")
-        return await store.update_many(values)
-
-    runtime.update_variables = AsyncMock(side_effect=publish)
-    service = data_server.GatewayGrpcService(runtime)
-    try:
-        request = pb.UpdateVariablesRequest(
-            gateway_id="g",
-            values=[
-                pb.VariableUpdate(variable_id="a", value=encode_scalar(1.0)),
-                pb.VariableUpdate(variable_id="b", value=encode_scalar("bad")),
-            ],
-        )
-        for version in (1, 2):
-            result = await service.UpdateVariables(request, context)
-            assert [x.success for x in result.results] == [True, False]
-            assert store.read("a").version == version
-        await service.UpdateVariables(request, context)
-        assert store.read("a").version == 3
-    finally:
-        await service.close()
+    for version in (1, 2, 3):
+        results = await store.update_many([("a", 1.0), ("b", "bad")])
+        assert [r.success for r in results] == [True, False]
+        assert store.read("a").version == version
+        assert store.read("b").version == 0

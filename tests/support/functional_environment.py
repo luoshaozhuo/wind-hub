@@ -11,14 +11,10 @@ def docker(*args: str) -> str:
 
 
 def resources(memory: int, cpus: int, profile: str) -> dict[str, int]:
-    limit, cores = {"baseline": (768, 2), "functional": (2048, 4), "comparison": (4096, 4)}[profile]
-    if memory < limit * 8 * 1024**2 or cpus < cores * 2:
-        raise ValueError("insufficient engine resources for selected profile")
-    return {
-        "AR150_TD_MIB": limit,
-        "AR150_TD_CPUS": cores,
-        "AR150_GUARD_MIB": 690 if limit == 768 else limit * 9 // 10,
-    }
+    cores = {"baseline": 2, "functional": 4, "comparison": 4}[profile]
+    if cpus < cores * 2:
+        raise ValueError("insufficient engine CPU for selected profile")
+    return {"AR150_TD_CPUS": cores}
 
 
 def inventory(projects: list[str], networks: list[str]) -> dict[str, list[str]]:

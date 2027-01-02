@@ -1723,8 +1723,6 @@ class RuntimeGatewayTask(_message.Message):
     ENABLED_FIELD_NUMBER: _builtins.int
     EFFECTIVE_ENABLED_FIELD_NUMBER: _builtins.int
     CONTROL_PARAMETERS_FIELD_NUMBER: _builtins.int
-    GATEWAY_HOSTNAME_FIELD_NUMBER: _builtins.int
-    GATEWAY_PORT_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     gateway_id: _builtins.str
     device_id: _builtins.str
@@ -1732,8 +1730,6 @@ class RuntimeGatewayTask(_message.Message):
     listen_port: _builtins.int
     enabled: _builtins.bool
     effective_enabled: _builtins.bool
-    gateway_hostname: _builtins.str
-    gateway_port: _builtins.int
     @_builtins.property
     def control_parameters(self) -> _containers.RepeatedCompositeFieldContainer[Global___ScalarField]: ...
     def __init__(
@@ -1747,12 +1743,10 @@ class RuntimeGatewayTask(_message.Message):
         enabled: _builtins.bool = ...,
         effective_enabled: _builtins.bool = ...,
         control_parameters: _abc.Iterable[Global___ScalarField] | None = ...,
-        gateway_hostname: _builtins.str = ...,
-        gateway_port: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["control_parameters", b"control_parameters", "device_id", b"device_id", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "gateway_hostname", b"gateway_hostname", "gateway_id", b"gateway_id", "gateway_port", b"gateway_port", "id", b"id", "listen_host", b"listen_host", "listen_port", b"listen_port"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["control_parameters", b"control_parameters", "device_id", b"device_id", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "gateway_id", b"gateway_id", "id", b"id", "listen_host", b"listen_host", "listen_port", b"listen_port"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

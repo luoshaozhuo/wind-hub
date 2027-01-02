@@ -18,7 +18,6 @@ services:
     networks: [windhub]
     ports: ["127.0.0.1:${WINDHUB_WEB_PORT:-8080}:8080"]
     cpus: ${WINDHUB_WEB_CPUS:-2}
-    mem_limit: ${WINDHUB_WEB_MEMORY:-2g}
     volumes:
       - ./web-secrets:/run/windhub:ro
       - web-work:/app/data/web/work
@@ -113,7 +112,6 @@ services:
       WIND_HUB_SINK_QUERY_TOKEN: ${WIND_HUB_SINK_QUERY_TOKEN:?}
       WIND_HUB_SINK_CONTROL_TOKEN: ${WIND_HUB_SINK_CONTROL_TOKEN:?}
       WIND_HUB_SINK_CONFIG_TOKEN: ${WIND_HUB_SINK_CONFIG_TOKEN:?}
-      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
     networks: [windhub]
     volumes:
       - sink-data:/app/data/sink
@@ -209,7 +207,6 @@ services:
       <<: *business-env
       SERVICE_ID: ${G1_SERVICE_ID:-gateway-g1}
       WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
-      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
       WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
     networks:
       windhub: {}
@@ -228,8 +225,9 @@ services:
       <<: *business-env
       SERVICE_ID: ${G2_SERVICE_ID:-gateway-g2}
       WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
-      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
-      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_DG_REDIS_ENDPOINT: ${WIND_HUB_DG_REDIS_ENDPOINT:-redis:6379}
+      WIND_HUB_DG_REDIS_DB: ${WIND_HUB_DG_REDIS_DB:-2}
+      WIND_HUB_DG_REDIS_PREFIX: ${WIND_HUB_DG_REDIS_PREFIX:-wh:dg}
       WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
     networks:
       windhub: {}
@@ -248,8 +246,10 @@ services:
       <<: *business-env
       SERVICE_ID: ${DG_ID:-data-generator}
       WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
+      WIND_HUB_DG_REDIS_ENDPOINT: ${WIND_HUB_DG_REDIS_ENDPOINT:-redis:6379}
+      WIND_HUB_DG_REDIS_DB: ${WIND_HUB_DG_REDIS_DB:-2}
+      WIND_HUB_DG_REDIS_PREFIX: ${WIND_HUB_DG_REDIS_PREFIX:-wh:dg}
       WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
-      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
     networks: [windhub]
     volumes:
       - generator-data:/app/data/data-generator

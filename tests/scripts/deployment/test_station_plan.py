@@ -157,7 +157,7 @@ def test_field_inventory(tmp_path: Path) -> None:
             ).fetchall() == [(ip, 502) for ip in ips]
             assert not db.execute("SELECT 1 FROM task_data_generator").fetchall()
             assert not db.execute(
-                "SELECT 1 FROM task_gateway WHERE " "json_type(control,'$.simulation') IS NOT NULL"
+                "SELECT 1 FROM task_gateway WHERE json_type(control,'$.simulation') IS NOT NULL"
             ).fetchall()
             assert db.execute(
                 "SELECT id,protocol,port FROM inst_device WHERE id IN "
@@ -429,3 +429,37 @@ def test_local_active_control_binding(tmp_path: Path) -> None:
         )
         with pytest.raises(ValueError, match="invalid G1 input"):
             _validate_g1(db, json.loads((folder / "data.json").read_text()))
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_station_dispatch_semantics(tmp_path: Path, remote: bool) -> None:
+    """十机装配后只给 G1 绝对惯量目标增加连续资格，模式、闭锁与脉冲保持持久受理。"""
+    from commander.assembly import build_commander
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig
+    from scripts.deployment.station_bundle import build
+
+    folder = tmp_path / "station"
+    build(folder, count=10, simulate_remote=remote)
+    for mode in ("dcems", "em"):
+        path = folder / "candidate" / mode / "configuration.sqlite3"
+        dto = ConfigurationReader(path).get_runtime_config(cfg.SERVICE_COMMANDER, "commander-main")
+        _, manager = build_commander(CurrentRuntimeConfig(dto.config_hash, dto))
+        expected = {"sim_active_power_setpoint__wtg_sim", "sim_reactive_power_setpoint__wtg_sim"}
+        if remote and mode == "dcems":
+            expected.add("wtg_inertia_target")
+        assert manager.start().continuous_outputs == {
+            (f"WTG_SIM{i:02d}", point) for i in range(1, 11) for point in expected
+        }
+        for task in dto.commander.tasks:
+            if task.effective_enabled and remote:
+                for point in (
+                    "wtg_start_pulse",
+                    "wtg_stop_pulse",
+                    "wtg_inertia_mode",
+                    "wtg_reactive_blocked",
+                ):
+                    assert task.control_points[point] == "discrete"

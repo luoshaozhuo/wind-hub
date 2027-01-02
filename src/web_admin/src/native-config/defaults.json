@@ -58,7 +58,7 @@
   },
   "serv_data_generator": {
     "output_max_inflight": "1",
-    "output_grpc_timeout_s": "3.0",
+    "output_write_timeout_s": "3.0",
     "max_points_per_batch": "1000",
     "replay_read_batch_size": "1000",
     "diagnose_max_concurrent": "2",

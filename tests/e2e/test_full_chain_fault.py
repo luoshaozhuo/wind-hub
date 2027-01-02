@@ -249,6 +249,36 @@ def _repeat_proof(
     return repeated
 
 
+def _check_freshness(
+    path: Path,
+    *,
+    redis_at: datetime,
+    started: datetime,
+    checked: datetime,
+    rows: list[dict[str, Any]],
+    limit: timedelta,
+) -> None:
+    """在判定前保存时标，分辨最新返回行在查询开始时是否已超龄。"""
+    newest = max((row["time"] for row in rows), default=None)
+    record = {
+        "redis_at": redis_at.isoformat(),
+        "redis_age_s": (started - redis_at).total_seconds(),
+        "query_started": started.isoformat(),
+        "query_finished": checked.isoformat(),
+        "query_s": (checked - started).total_seconds(),
+        "dcems_at": newest.isoformat() if newest else None,
+        "age_at_start_s": (started - newest).total_seconds() if newest else None,
+        "age_at_end_s": (checked - newest).total_seconds() if newest else None,
+        "limit_s": limit.total_seconds(),
+        "rows": len(rows),
+    }
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    assert newest is not None, "DCEMS measurement disappeared after recovery"
+    assert newest <= checked, "DCEMS future timestamp after recovery"
+    assert checked - newest <= limit, f"DCEMS stale after recovery: {record}"
+
+
 def _wait_common(
     config: dict[str, Any],
     generation_id: str,
@@ -329,21 +359,31 @@ def _wait_common(
             ):
                 assert transition.confirmed is not None
                 matched = next(row for row in truth if row["time"] == first["source"])
-                # 剩余观察期继续检查厂商质量，历史查询仍使用故障解除时刻。
-                while (remaining := deadline - time.monotonic()) > 0:
+                # 两次历史匹配不能证明当前值新鲜。确认时立即取证，随后保留原观察截止点。
+                while True:
+                    assert window is not None
+                    fresh = window.observe(config["redis"])
+                    started = datetime.now(UTC)
+                    assert fresh, "Redis empty after recovery"
+                    redis_at = max(r["time"] for r in fresh)
+                    assert (
+                        timedelta(0) <= started - redis_at < timedelta(milliseconds=500)
+                    ), "Redis stale after recovery"
+                    tail = _dcems(config["dcems"], since=since, transition=transition)
+                    _check_freshness(
+                        diagnostic.with_suffix(".freshness.jsonl"),
+                        redis_at=redis_at,
+                        started=started,
+                        checked=datetime.now(UTC),
+                        rows=tail,
+                        limit=timedelta(seconds=float(tolerance["seconds"])),
+                    )
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
                     time.sleep(min(1.0, remaining))
                     if progress is not None:
                         progress()
-                    assert window is not None
-                    fresh = window.observe(config["redis"])
-                    assert fresh and datetime.now(UTC) - max(r["time"] for r in fresh) < timedelta(
-                        milliseconds=500
-                    ), "Redis stale after recovery"
-                    tail = _dcems(config["dcems"], since=since, transition=transition)
-                    assert tail, "DCEMS measurement disappeared after recovery"
-                    assert max(row["time"] for row in tail) >= datetime.now(UTC) - timedelta(
-                        seconds=float(tolerance["seconds"])
-                    ), "DCEMS stale after recovery"
                 return matched, observed
         time.sleep(0.5)
     details = {

@@ -65,7 +65,14 @@ class GatewayDiagnostics:
                 )
                 # Configuration presence is not proof of a successful update.
                 status = "UNKNOWN"
-                limitations.append("registration alone cannot prove an upstream gRPC write/read")
+                for gateway_id, item in targets.items():
+                    for source, deadline in item.store.source_deadlines.items():
+                        evidence.append(
+                            pb.Evidence(
+                                name=f"{gateway_id}.{source}.expires_at", value=deadline.isoformat()
+                            )
+                        )
+                limitations.append("registration alone cannot prove a fresh Redis sample")
             elif name == "protocol":
                 failures = []
                 for gateway_id, item in targets.items():

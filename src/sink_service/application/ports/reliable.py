@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from contracts.sample_batch import SampleBatch, SampleItem
+from contracts.acquisition_frame import DeviceColumns
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
@@ -51,6 +51,4 @@ class ReliableIO(Protocol):
 
     async def _check_capacity(self) -> None: ...
 
-    async def _encode_kafka_wide(
-        self, batch: SampleBatch, items: tuple[SampleItem, ...]
-    ) -> tuple[bytes, ...]: ...
+    async def encode_history(self, columns: DeviceColumns) -> bytes: ...

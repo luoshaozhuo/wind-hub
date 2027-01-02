@@ -430,35 +430,56 @@ class SinkDataWorker:
                 }
         return details
 
-    async def run_metrics(self) -> None:
-        """Non-reentrant process-local measurement loop."""
-        interval = self._metric_sampler.period_ms / 1000
-        while self._started:
-            await asyncio.sleep(interval)
+    async def _poll_broker(self, observed: set[str]) -> None:
+        """串行探测 Broker，仅标记本周期实际读到积压的任务。"""
+        for delivery_id, runtime in self._reliable.items():
+            client = runtime._client
+            runtime._backlog = None
+            if client is None or not client.is_connected:
+                continue
             try:
-                engines = self._realtime._engines if self._realtime is not None else self._reliable
-                if self._realtime is None:
-                    for runtime in self._reliable.values():
-                        client = runtime._client
-                        runtime._backlog = None
-                        if client is None or not client.is_connected:
-                            continue
-                        try:
-                            info = await asyncio.wait_for(
-                                client.jetstream().consumer_info(
-                                    runtime._nats["reliable_stream"],
-                                    runtime._durable_id(runtime._definition.delivery_id),
-                                ),
-                                timeout=1.0,
-                            )
-                            runtime._backlog = info.num_pending + info.num_ack_pending
-                            await runtime._check_capacity()
-                        except Exception:
-                            # No verified Broker snapshot: omit the gauge.
-                            runtime._backlog = None
-                self._metric_sampler.capture(engines, reliable=self.role == "reliable")
-            except Exception as exc:
-                _LOG.warning("Sink %s metrics snapshot unavailable: %s", self.role, exc)
+                info = await asyncio.wait_for(
+                    client.jetstream().consumer_info(
+                        runtime._nats["reliable_stream"],
+                        runtime._durable_id(runtime._definition.delivery_id),
+                    ),
+                    timeout=1.0,
+                )
+                if client is not runtime._client:
+                    continue
+                runtime._backlog = info.num_pending + info.num_ack_pending
+                observed.add(delivery_id)
+                await runtime._check_capacity()
+            except Exception:
+                runtime._backlog = None
+
+    async def run_metrics(self) -> None:
+        """本地计数按周期发布，慢探测不得阻塞采样或叠加下一轮探测。"""
+        interval = self._metric_sampler.period_ms / 1000
+        observed: set[str] = set()
+        probe: asyncio.Task[None] | None = None
+        try:
+            while self._started:
+                if self._reliable and (probe is None or probe.done()):
+                    if probe is not None and probe.exception() is not None:
+                        _LOG.warning("Sink broker probe failed: %s", probe.exception())
+                    probe = asyncio.create_task(self._poll_broker(observed))
+                await asyncio.sleep(interval)
+                try:
+                    engines = (
+                        self._realtime._engines if self._realtime is not None else self._reliable
+                    )
+                    self._metric_sampler.capture(
+                        engines, reliable=self.role == "reliable", observed_backlogs=observed
+                    )
+                except Exception as exc:
+                    _LOG.warning("Sink %s metrics snapshot unavailable: %s", self.role, exc)
+                finally:
+                    observed.clear()
+        finally:
+            if probe is not None:
+                probe.cancel()
+                await asyncio.gather(probe, return_exceptions=True)
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
         task = next(
@@ -636,41 +657,6 @@ def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
         os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
-
-
-async def _gateway_ready(host: str, port: int, gateway_id: str) -> None:
-    """使用 Sink 现有只读权限确认目标实例已运行。不得提前申请输出租约。"""
-    import grpc
-
-    from contracts import common_pb2 as common
-    from contracts import industrial_gateway_pb2_grpc as rpc
-
-    token = os.environ.get("WIND_HUB_GATEWAY_SINK_TOKEN", "")
-    metadata = (("authorization", f"Bearer {token}"),) if token else ()
-    async with grpc.aio.insecure_channel(f"{host}:{port}") as channel:
-        client = rpc.IndustrialGatewayServiceStub(channel)
-        while True:
-            try:
-                result = await client.GetGateway(
-                    common.ObjectId(id=gateway_id),
-                    metadata=metadata,
-                    timeout=1,
-                    wait_for_ready=True,
-                )
-            except grpc.aio.AioRpcError as exc:
-                if exc.code() not in (
-                    grpc.StatusCode.UNAVAILABLE,
-                    grpc.StatusCode.DEADLINE_EXCEEDED,
-                    grpc.StatusCode.NOT_FOUND,
-                ):
-                    raise
-            else:
-                status = result.gateway
-                if status.gateway_id != gateway_id:
-                    raise ValueError("G1 实例身份不匹配")
-                if status.actual_state == "RUNNING" and status.revision:
-                    return
-            await asyncio.sleep(0.2)
 
 
 async def _preflight_dependencies(

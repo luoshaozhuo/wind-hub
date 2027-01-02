@@ -41,6 +41,7 @@ from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 from .codec import _encode_coil, _encode_registers
 from .config import parse_modbus_config
 from .mapping import ModbusPoint, group_consecutive_reads, parse_modbus_point
+from .reader import PollSession
 from .session import _BitRead, _ModbusIllegalDataAddressError, _ModbusSession
 
 _READ_ONLY = frozenset({"discrete_input", "input"})
@@ -73,7 +74,7 @@ def _compile_block(group: Sequence[ModbusPoint], positions: dict[str, int]) -> _
     n = len(group)
     return _FloatBlock(
         slice(start, start + n),
-        struct.Struct(f">{2*n}H"),
+        struct.Struct(f">{2 * n}H"),
         struct.Struct(f">{n}f"),
         tuple(range(0, 4 * n, 4)),
         (4,) * n,
@@ -102,7 +103,7 @@ class ModbusDriver:
         self._read_plan_cache: OrderedDict[tuple[str, ...], tuple[tuple[ModbusPoint, ...], ...]] = (
             OrderedDict()
         )
-        self._session: _ModbusSession | None = None
+        self._session: _ModbusSession | PollSession | None = None
         self._lifecycle = asyncio.Lock()
         self._mapping_barrier = MappingBarrier()
         self._install_point_table(point_table)
@@ -203,100 +204,102 @@ class ModbusDriver:
 
         try:
             async with asyncio.timeout(timeout):
-                async with self._mapping_barrier.write():
-                    async with self._lifecycle:
-                        if not self.is_open():
-                            return result(
-                                PointTableUpdateStatus.NOT_READY, "Modbus session is not ready"
-                            )
-                        if point_table == self._point_table:
-                            return result(PointTableUpdateStatus.UNCHANGED, "point table unchanged")
-                        try:
-                            points, readable, writable, table_id, health = (
-                                self._compile_point_table(point_table)
-                            )
-                        except (ConfigError, ValueError) as exc:
-                            # Only attribute failures to a point if its individual
-                            # Modbus mapping independently fails compilation.
-                            # Whole-table/protocol failures must not invent IDs.
-                            issues: list[PointTableIssue] = []
-                            if point_table.protocol.name == "modbus":
-                                for candidate in point_table.points.values():
-                                    try:
-                                        parse_modbus_point(
-                                            candidate,
-                                            default_word_order=self._config.word_order,
-                                            default_slave_id=self._config.slave_id,
-                                        )
-                                    except (ConfigError, ValueError) as point_exc:
-                                        issues.append(
-                                            PointTableIssue(
-                                                point_id=candidate.point_id,
-                                                code=type(point_exc).__name__,
-                                                message=str(point_exc),
-                                                phase="validation",
-                                            )
-                                        )
-                            return result(
-                                PointTableUpdateStatus.VALIDATION_FAILED,
-                                str(exc),
-                                issues=tuple(issues),
-                            )
-
-                        changed = frozenset(
-                            point_id
-                            for point_id in self._points.keys() | points.keys()
-                            if self._points.get(point_id) != points.get(point_id)
-                            or (point_id in readable) != (point_id in self._readable)
-                            or (point_id in writable) != (point_id in self._writable)
-                        )
-                        session = self._require_session()
-                        newly_changed = changed & points.keys()
-                        unverified = tuple(sorted(newly_changed - readable))
-                        candidates = tuple(
-                            points[point_id] for point_id in sorted(newly_changed & readable)
-                        )
-                        verification_groups = group_consecutive_reads(
-                            candidates,
-                            max_gap=self._config.read_merge_max_gap,
-                        )
-                        for group in verification_groups:
-                            try:
-                                await self._read_group(session, group)
-                            except (ProtocolError, OSError, TimeoutError, ValueError) as exc:
-                                return result(
-                                    PointTableUpdateStatus.VERIFICATION_FAILED,
-                                    f"Modbus online verification failed: {type(exc).__name__}",
-                                    issues=tuple(
-                                        PointTableIssue(
-                                            point_id=item.point_id,
-                                            code=type(exc).__name__,
-                                            message="grouped online read not confirmed",
-                                            phase="verification",
-                                        )
-                                        for item in group
-                                    ),
-                                    unverified=unverified,
-                                )
-
-                        self._points = points
-                        self._readable = readable
-                        self._writable = writable
-                        self._point_table_id = table_id
-                        self._health_point_id = health
-                        self._point_table = point_table
-                        self._active_version += 1
-                        for key in tuple(self._read_plan_cache):
-                            if any(point_id in changed for point_id in key):
-                                del self._read_plan_cache[key]
+                async with self._mapping_barrier.write(), self._lifecycle:
+                    if not self.is_open():
                         return result(
-                            PointTableUpdateStatus.SUCCESS,
-                            "point table applied",
-                            applied=True,
-                            unverified=unverified,
+                            PointTableUpdateStatus.NOT_READY, "Modbus session is not ready"
                         )
+                    if point_table == self._point_table:
+                        return result(PointTableUpdateStatus.UNCHANGED, "point table unchanged")
+                    try:
+                        points, readable, writable, table_id, health = self._compile_point_table(
+                            point_table
+                        )
+                    except (ConfigError, ValueError) as exc:
+                        # Only attribute failures to a point if its individual
+                        # Modbus mapping independently fails compilation.
+                        # Whole-table/protocol failures must not invent IDs.
+                        issues: list[PointTableIssue] = []
+                        if point_table.protocol.name == "modbus":
+                            for candidate in point_table.points.values():
+                                try:
+                                    parse_modbus_point(
+                                        candidate,
+                                        default_word_order=self._config.word_order,
+                                        default_slave_id=self._config.slave_id,
+                                    )
+                                except (ConfigError, ValueError) as point_exc:
+                                    issues.append(
+                                        PointTableIssue(
+                                            point_id=candidate.point_id,
+                                            code=type(point_exc).__name__,
+                                            message=str(point_exc),
+                                            phase="validation",
+                                        )
+                                    )
+                        return result(
+                            PointTableUpdateStatus.VALIDATION_FAILED,
+                            str(exc),
+                            issues=tuple(issues),
+                        )
+
+                    changed = frozenset(
+                        point_id
+                        for point_id in self._points.keys() | points.keys()
+                        if self._points.get(point_id) != points.get(point_id)
+                        or (point_id in readable) != (point_id in self._readable)
+                        or (point_id in writable) != (point_id in self._writable)
+                    )
+                    session = self._require_session()
+                    newly_changed = changed & points.keys()
+                    unverified = tuple(sorted(newly_changed - readable))
+                    candidates = tuple(
+                        points[point_id] for point_id in sorted(newly_changed & readable)
+                    )
+                    verification_groups = group_consecutive_reads(
+                        candidates,
+                        max_gap=self._config.read_merge_max_gap,
+                    )
+                    for group in verification_groups:
+                        try:
+                            await self._read_group(session, group)
+                        except (ProtocolError, OSError, TimeoutError, ValueError) as exc:
+                            return result(
+                                PointTableUpdateStatus.VERIFICATION_FAILED,
+                                f"Modbus online verification failed: {type(exc).__name__}",
+                                issues=tuple(
+                                    PointTableIssue(
+                                        point_id=item.point_id,
+                                        code=type(exc).__name__,
+                                        message="grouped online read not confirmed",
+                                        phase="verification",
+                                    )
+                                    for item in group
+                                ),
+                                unverified=unverified,
+                            )
+
+                    self._points = points
+                    self._readable = readable
+                    self._writable = writable
+                    self._point_table_id = table_id
+                    self._health_point_id = health
+                    self._point_table = point_table
+                    self._active_version += 1
+                    for key in tuple(self._read_plan_cache):
+                        if any(point_id in changed for point_id in key):
+                            del self._read_plan_cache[key]
+                    return result(
+                        PointTableUpdateStatus.SUCCESS,
+                        "point table applied",
+                        applied=True,
+                        unverified=unverified,
+                    )
         except TimeoutError:
             return result(PointTableUpdateStatus.TIMEOUT, "Modbus update deadline expired")
+
+    def _new_session(self) -> _ModbusSession | PollSession:
+        return _ModbusSession(self._config)
 
     async def connect(self) -> None:
         async with self._mapping_barrier.write(), self._lifecycle:
@@ -306,7 +309,7 @@ class ModbusDriver:
             if previous is not None:
                 await previous.close()
                 self._session = None
-            session = _ModbusSession(self._config)
+            session = self._new_session()
             self._session = session
             await session.open(for_control=bool(self._writable))
 
@@ -322,7 +325,7 @@ class ModbusDriver:
         session = self._session
         return session is not None and session.is_open()
 
-    def _require_session(self) -> _ModbusSession:
+    def _require_session(self) -> _ModbusSession | PollSession:
         session = self._session
         if session is None or not session.is_open():
             raise ProtocolConnectionError("Modbus TCP connection is not available")
@@ -354,7 +357,9 @@ class ModbusDriver:
         )
 
     async def _read_group(
-        self, session: _ModbusSession, group: Sequence[ModbusPoint]
+        self,
+        session: _ModbusSession | PollSession,
+        group: Sequence[ModbusPoint],
     ) -> list[tuple[Sequence[ModbusPoint], Sequence[object], datetime]]:
         """Retry only a rejected gapped read as contiguous requests.
 
@@ -441,6 +446,15 @@ class ModbusDriver:
             try:
                 for group, block in zip(groups, blocks, strict=True):
                     started = time.monotonic_ns()
+                    if block is not None and isinstance(session, PollSession):
+                        # 编译时已验证无空洞、网络字序、连续列序。异址异常无需拆分重读。
+                        first = group[0]
+                        data = await session.read_payload(
+                            first.register_type, first.address, 2 * len(group), first.slave_id
+                        )
+                        _fill_block(columns, block, data, datetime.now(UTC), len(group))
+                        safe_groups.append(group)
+                        continue
                     responses = await self._read_group(session, group)
                     received = time.monotonic_ns()
                     for subgroup, raw, received_at in responses:
@@ -560,6 +574,19 @@ _FORMATS = {
 }
 
 
+def _fill_block(
+    columns: SampleColumns, block: _FloatBlock, data: bytes, stamp: datetime, n: int
+) -> None:
+    span = block.span
+    columns.values[span] = block.values.unpack(data)
+    columns.qualities[span] = block.qualities
+    columns.source[span] = columns.received[span] = [stamp] * n
+    columns.raw[span] = [data] * n
+    columns.starts[span] = block.offsets
+    columns.sizes[span] = block.sizes
+    columns.count += n
+
+
 def _fill_group(
     columns: SampleColumns,
     group: Sequence[ModbusPoint],
@@ -600,14 +627,7 @@ def _fill_group(
         return
     if block is not None and len(raw) == 2 * len(group):
         data = block.words.pack(*raw)
-        span = block.span
-        columns.values[span] = block.values.unpack(data)
-        columns.qualities[span] = block.qualities
-        columns.source[span] = columns.received[span] = [stamp] * len(group)
-        columns.raw[span] = [data] * len(group)
-        columns.starts[span] = block.offsets
-        columns.sizes[span] = block.sizes
-        columns.count += len(group)
+        _fill_block(columns, block, data, stamp, len(group))
         return
     data = struct.pack(f">{len(raw)}H", *raw)
     reversed_words = None
@@ -644,3 +664,13 @@ def _result(
     point_id: str, outcome: WriteOutcome, message: str | None = None
 ) -> ProtocolWriteResult:
     return ProtocolWriteResult(point_id=point_id, outcome=outcome, message=message)
+
+
+class PollModbusDriver(ModbusDriver):
+    """采集端不创建控制会话。"""
+
+    def _new_session(self) -> PollSession:
+        return PollSession(self._config)
+
+    def capabilities(self) -> frozenset[ProtocolCapability]:
+        return frozenset({ProtocolCapability.READ, ProtocolCapability.READ_MANY})

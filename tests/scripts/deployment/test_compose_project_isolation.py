@@ -144,7 +144,7 @@ def test_web_actions_bind_to_registered_project(tmp_path, monkeypatch):
         "engine_id": "engine",
         "compose_file": str(path),
         "configuration": {"endpoint": "127.0.0.1:50051"},
-        "limits": {"sink": [500, 67108864]},
+        "limits": {"sink": 500},
     }
     history = []
 

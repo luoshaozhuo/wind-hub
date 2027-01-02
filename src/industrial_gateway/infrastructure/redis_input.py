@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -12,6 +13,7 @@ from contracts.redis_frame import PointView, reference
 from contracts.scalar_codec import decode_scalar
 from core.configuration.redis_layout import ReadLayouts
 from core.domain.target_conversion import target_value
+from core.infrastructure import simulation_frame
 from core.infrastructure.redis_reader import RedisReader
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
@@ -79,7 +81,8 @@ class GatewayInput:
             listener.required_sources = runtime.redis_targets[self.server]
             listener.on_rejection = self._rejected
         self._delivery = d.delivery_id
-        self.period = min(0.02, d.interval_ms / 5000)
+        self.period = 0.1
+        self.store.source_deadlines[self._delivery] = datetime.min.replace(tzinfo=UTC)
 
     def _rejected(self, message: str) -> None:
         self.runtime.observability.event(
@@ -97,6 +100,7 @@ class GatewayInput:
         for i, name, op, unit in self.targets:
             row = rows[i]
             if row is None or row["quality"] != "good" or row["value"] is None:
+                self.store.invalidate(name, now)
                 incomplete = True
                 continue
             if isinstance(row, PointView):
@@ -111,6 +115,7 @@ class GatewayInput:
                     milliseconds=500
                 )
             if not stamp <= now < expiry:
+                self.store.invalidate(name, now)
                 incomplete = True
                 continue
             try:
@@ -118,7 +123,11 @@ class GatewayInput:
                     name, target_value(row["value"], op, unit), stamp, expiry, now
                 )
             except (ValueError, TypeError, OverflowError):
+                self.store.invalidate(name, now)
                 invalid = True
+        self.store.source_deadlines[self._delivery] = max(
+            (self.store.read(name).expires_at or now for _, name, _, _ in self.targets), default=now
+        )
         if updated:
             self.runtime.observability.record(self.server, "update_batches_total")
             self.runtime.observability.record(self.server, "updated_variables_total", updated)
@@ -136,10 +145,82 @@ class GatewayInput:
     async def run(self) -> None:
         try:
             while True:
+                start = asyncio.get_running_loop().time()
                 try:
                     await self.poll()
                 except (OSError, ValueError, asyncio.IncompleteReadError):
                     self._report("redis_read_error")
-                await asyncio.sleep(self.period)
+                await asyncio.sleep(max(0, self.period + start - asyncio.get_running_loop().time()))
+        finally:
+            self.reader.close()
+
+
+class SimulationInput:
+    """按目标设备批读 DG 帧。单机坏帧不能中断其他机器。"""
+
+    def __init__(self, runtime: GatewayApplicationRuntime, farm: str):
+        self.reader = simulation_frame.connection(0.2)
+        self.runtime = runtime
+        self.servers = tuple(runtime.instances)
+        self.keys = tuple(simulation_frame.key(farm, name) for name in self.servers)
+        self.previous: dict[str, bytes] = {}
+        self.last: dict[str, tuple[str, int, datetime]] = {}
+        for instance in runtime.instances.values():
+            instance.store.source_deadlines["dg"] = datetime.min.replace(tzinfo=UTC)
+
+    def apply(self, name: str, data: bytes | None, now: datetime) -> None:
+        store = self.runtime.instances[name].store
+        if data is None:
+            if name in self.previous:
+                store.expire_columns(now)
+            store.source_deadlines["dg"] = now
+            self.previous.pop(name, None)
+            return
+        if self.previous.get(name) == data:
+            return
+        frame = simulation_frame.decode(data)
+        stamp = instant(frame.stamp_us)
+        expiry = stamp + timedelta(milliseconds=500)
+        last = self.last.get(name)
+        if (
+            not frame.owner
+            or not stamp <= now < expiry
+            or (
+                last
+                and (stamp <= last[2] or (frame.owner == last[0] and frame.sequence <= last[1]))
+            )
+        ):
+            raise ValueError("invalid DG watermark")
+        if last and frame.owner != last[0]:
+            store.expire_columns(now)
+        updated = store.accept_columns(frame.names, frame.values, stamp, expiry, now)
+        if not updated:
+            raise ValueError("no valid DG point")
+        self.previous[name] = data
+        self.last[name] = (frame.owner, frame.sequence, stamp)
+        store.source_deadlines["dg"] = expiry
+        self.runtime.observability.record(name, "update_batches_total")
+        self.runtime.observability.record(name, "updated_variables_total", updated)
+
+    async def poll(self) -> None:
+        if not self.keys:
+            return
+        rows = await self.reader.mget(self.keys)
+        for name, data in zip(self.servers, rows, strict=True):
+            try:
+                self.apply(name, data, datetime.now(UTC))
+            except (KeyError, ValueError, TypeError, OverflowError, OSError):
+                self.runtime.instances[name].store.expire_columns(datetime.now(UTC))
+                self.runtime.instances[name].store.source_deadlines["dg"] = datetime.now(UTC)
+                self.previous.pop(name, None)
+
+    async def run(self) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            while True:
+                start = loop.time()
+                with contextlib.suppress(OSError, ValueError, EOFError):
+                    await self.poll()
+                await asyncio.sleep(max(0, start + 0.1 - loop.time()))
         finally:
             self.reader.close()

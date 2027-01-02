@@ -26,7 +26,7 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
     settings = {item.column: decode_scalar(item.value) for item in dto.service_parameters.fields}
     required_settings = {
         "output_max_inflight",
-        "output_grpc_timeout_s",
+        "output_write_timeout_s",
         "max_points_per_batch",
         "replay_read_batch_size",
     }
@@ -92,9 +92,8 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
             gateway = gateway_routes.get(gateway_id)
             if gateway is None or not gateway.effective_enabled:
                 raise ValueError("Generator Scenario Gateway route is missing or disabled")
-            expected_endpoint = f"{gateway.gateway_hostname}:{gateway.gateway_port}"
-            if route.get("endpoint") not in (None, expected_endpoint):
-                raise ValueError("Generator Gateway endpoint conflicts with Configuration")
+            if "endpoint" in route:
+                raise ValueError("Generator route cannot override Redis transport")
         scenarios.append(
             GeneratorScenario(
                 task_id=task.id,
@@ -114,8 +113,6 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
             GeneratorRoute(
                 id=route.id,
                 device_id=route.device_id,
-                gateway_hostname=route.gateway_hostname,
-                gateway_port=route.gateway_port,
                 effective_enabled=bool(route.effective_enabled),
             )
             for route in dto.gateway_tasks

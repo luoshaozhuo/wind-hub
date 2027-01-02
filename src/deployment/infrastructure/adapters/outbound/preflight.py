@@ -34,7 +34,7 @@ def observe(
         raise DeploymentError("unidentified Docker daemon")
     if set(names) - services.keys():
         raise DeploymentError("selected service not declared")
-    limits = {n: (cpu, memory) for n, cpu, memory in settings.resource_limits}
+    limits = dict(settings.resource_limits)
     if limits.keys() - set(names):
         raise DeploymentError("resource budget outside selection")
     capacity = json.loads(_docker([*_engine(command), "info", "--format", "{{json .}}"]))

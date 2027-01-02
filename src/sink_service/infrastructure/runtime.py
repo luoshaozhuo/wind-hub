@@ -19,6 +19,7 @@ from typing import Any
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.history_buffer import FIELDS
+from sink_service.application.metrics_snapshot import MetricValue
 from sink_service.infrastructure.ipc import wait_response
 from sink_service.infrastructure.ownership import OwnershipJournal
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, routing_digest, sink_plan
@@ -830,11 +831,21 @@ class SinkRuntime:
 
     def metrics(self) -> dict[str, dict[str, float | int | str]]:
         result: dict[str, dict[str, float | int | str]] = {}
-        for child in self._children.values():
-            if child.process.is_alive() and not child.error:
-                for name, metric in child.metrics.items():
-                    scoped = (
-                        f"process.{child.role}.{name}" if not name.startswith("delivery.") else name
-                    )
-                    result[scoped] = metric
+        for role in _ROLES:
+            child = self._children.get(role)
+            if (
+                child is None
+                or not child.process.is_alive()
+                or child.error
+                or child.generation != self.plan.config_hash
+                or not child.metrics
+            ):
+                # 只声明当前不可用，禁止补造业务计数或沿用旧代快照。
+                result[f"process.{role}.metrics_snapshot_ready"] = MetricValue(
+                    0.0, "boolean", 0, time.time()
+                ).as_wire()
+                continue
+            for name, metric in child.metrics.items():
+                scoped = f"process.{role}.{name}" if not name.startswith("delivery.") else name
+                result[scoped] = metric
         return result

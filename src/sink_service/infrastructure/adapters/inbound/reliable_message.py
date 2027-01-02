@@ -131,13 +131,18 @@ class BoundedPull:
             # 先跨过同连接的 PING/PONG 屏障，再检查已到达的首投。仅超时路径
             # 使用独立短清理预算，屏障失败也不丢弃已经收取的消息。
             # 同一 Durable 最多保留一个屏障。旧 PING 不能证明新收件箱已排空。
+            # PONG 只证明服务端收到请求，未证明拉取结束。在原清理预算内继续收至终止帧。
+            cleanup_deadline = loop.time() + min(0.1, self._wait)
             if self._flush_task is None or self._flush_task.done():
                 self._flush_task = asyncio.create_task(self._flush_inbox())
                 await asyncio.wait({self._flush_task}, timeout=min(0.1, self._wait))
             before = len(result)
-            while len(result) < self._messages and subscription.pending_msgs:
+            while len(result) < self._messages:
+                remaining = cleanup_deadline - loop.time()
+                if remaining <= 0 and not subscription.pending_msgs:
+                    break
                 try:
-                    raw = await subscription.next_msg(timeout=0.001)
+                    raw = await subscription.next_msg(timeout=max(0.001, remaining))
                 except TimeoutError:
                     break
                 if not raw.reply:

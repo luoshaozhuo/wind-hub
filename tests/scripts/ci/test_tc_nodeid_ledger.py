@@ -46,10 +46,10 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_cli_receipt_loss_and_result_queries_never_resubmit",
     ),
     "GW-TC-03": (
-        "tests/cross_module/test_sink_gateway_leases.py"
-        "::test_independent_g1_watchdog_and_previous_process_lease",
+        "tests/cross_module/test_simulation_redis.py"
+        "::test_generator_ack_and_independent_modbus_observation",
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
-        "::test_reload_replaces_only_changed_view_and_fences_its_lease",
+        "::test_reload_replaces_only_changed_view_and_isolates_its_store",
     ),
     "COMMON-TC-01": (
         "tests/contracts/test_six_module_common_rpc.py"
@@ -63,7 +63,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
         "::test_no_simulation_permit_rpc",
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
-        "::test_reload_replaces_only_changed_view_and_fences_its_lease",
+        "::test_reload_replaces_only_changed_view_and_isolates_its_store",
     ),
     "SINK-TC-03": (
         "tests/sink_service/modbus/test_modbus_output.py"
@@ -115,8 +115,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
     "SINK-TC-01": (
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_unknown_requires_server_fence_before_next_sample",
-        "tests/cross_module/test_sink_gateway_leases.py"
-        "::test_independent_g1_watchdog_and_previous_process_lease",
+        "tests/cross_module/test_simulation_redis.py"
+        "::test_generator_ack_and_independent_modbus_observation",
         "tests/sink_service/redis/test_redis_ttl.py::test_redis_preserves_non_good_quality[bad]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_preserves_non_good_quality[uncertain]",
@@ -158,7 +158,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[300]",
     ),
     "DG-TC-01": (
-        "tests/cross_module/test_sink_gateway_leases.py"
+        "tests/cross_module/test_simulation_redis.py"
         "::test_generator_ack_and_independent_modbus_observation",
         "tests/data_generator/scenarios/test_generation_target_ownership.py"
         "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[30]",
@@ -366,7 +366,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/e2e/test_runtime_reload.py::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
-        "tests/e2e/test_storage_levels.py" "::test_three_levels_share_physical_sample_times",
+        "tests/e2e/test_storage_levels.py::test_three_levels_share_physical_sample_times",
         "tests/e2e/test_storage_levels.py"
         "::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]",
         "tests/e2e/test_storage_levels.py"
@@ -583,8 +583,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_missing_cannot_inherit_a_different_point_table",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_missing_retains_measurement_and_fences_delayed_recovery",
-        "tests/sink_service/redis/test_redis_ttl.py"
-        "::test_mixed_batch_fences_only_affected_point",
+        "tests/sink_service/redis/test_redis_ttl.py::test_mixed_batch_fences_only_affected_point",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_nonfinite_value_rejects_entire_redis_batch[-inf]",
         "tests/sink_service/redis/test_redis_ttl.py"
@@ -599,11 +598,10 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_quota_delay_refreshes_sample_without_extending_expiry",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_payload_preserves_scalar[-9223372036854775808]",
-        "tests/sink_service/redis/test_redis_ttl.py"
-        "::test_redis_payload_preserves_scalar[1.2e-25]",
+        "tests/sink_service/redis/test_redis_ttl.py::test_redis_payload_preserves_scalar[1.2e-25]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_payload_preserves_scalar[18446744073709551615]",
-        "tests/sink_service/redis/test_redis_ttl.py" "::test_redis_payload_preserves_scalar[True]",
+        "tests/sink_service/redis/test_redis_ttl.py::test_redis_payload_preserves_scalar[True]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_payload_preserves_scalar[\\u98ce\\u673a\\n\\u6d4b\\u70b9]",
         "tests/sink_service/redis/test_redis_ttl.py"

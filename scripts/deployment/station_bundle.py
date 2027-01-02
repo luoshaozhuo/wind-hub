@@ -146,7 +146,7 @@ def _point(
 def _prepare_points(db: sqlite3.Connection, scene: Json, steps: list[Json]) -> None:
     db.execute("INSERT INTO meta_quantity VALUES('active_power_rate','kilowatt_per_minute')")
     db.execute(
-        "INSERT INTO meta_unit VALUES('kilowatt_per_minute','kW/min'," "'active_power_rate',?,0)",
+        "INSERT INTO meta_unit VALUES('kilowatt_per_minute','kW/min','active_power_rate',?,0)",
         (1,),
     )
     units_by_label = {
@@ -699,27 +699,21 @@ def configure(
     )
     ctrl["simulation"].update(scenario_id=_DG, token_env="WIND_HUB_GENERATOR_GATEWAY_TOKEN")
     ctrl["target"]["token_env"] = "WIND_HUB_COMMANDER_GATEWAY_TOKEN"
-    ctrl["mappings"] = [
-        {"target_point_id": key, "variable_id": key}
-        for key in (
-            "sim_active_power_setpoint__wtg_sim",
-            "sim_reactive_power_setpoint__wtg_sim",
-            "wtg_start_pulse",
-            "wtg_stop_pulse",
-            "wtg_inertia_target",
-            "wtg_inertia_mode",
-            "wtg_reactive_blocked",
-        )
-    ]
-    if not simulate_remote:
-        ctrl["mappings"] = [m for m in ctrl["mappings"] if not m["variable_id"].startswith("wtg_")]
-    db.execute("UPDATE task_gateway SET control=? WHERE id=?", (json.dumps(ctrl), first))
     points = {
-        item["target_point_id"]: (
-            "continuous" if item["target_point_id"].startswith("sim_") else "discrete"
-        )
-        for item in ctrl["mappings"]
+        "sim_active_power_setpoint__wtg_sim": "continuous",
+        "sim_reactive_power_setpoint__wtg_sim": "continuous",
     }
+    if simulate_remote:
+        # G1 的惯量目标是绝对有功设定。模式、闭锁和脉冲仍需写前持久防重。
+        points.update(
+            wtg_start_pulse="discrete",
+            wtg_stop_pulse="discrete",
+            wtg_inertia_target="discrete" if managed else "continuous",
+            wtg_inertia_mode="discrete",
+            wtg_reactive_blocked="discrete",
+        )
+    ctrl["mappings"] = [{"target_point_id": key, "variable_id": key} for key in points]
+    db.execute("UPDATE task_gateway SET control=? WHERE id=?", (json.dumps(ctrl), first))
     db.execute(
         "UPDATE task_commander SET control_points=? WHERE id='commander-sim:WTG_SIM01'",
         (json.dumps(points),),
@@ -855,7 +849,7 @@ def _validate_g1(db: sqlite3.Connection, vendor: Json) -> list[str]:
             server["port1"],
             i + 1,
             2 if i == 0 else 1,
-            "fp" if i == 0 else f"d{10000+i}",
+            "fp" if i == 0 else f"d{10000 + i}",
         ):
             raise ValueError("G1 endpoint mismatch")
         names = {

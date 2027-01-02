@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ import pytest
 
 from tests.e2e import test_dcems_control as control
 from tests.e2e import test_three_exit as exits
-from tests.e2e.test_full_chain_fault import _repeat_proof
+from tests.e2e.test_full_chain_fault import _check_freshness, _repeat_proof
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 T = datetime(2027, 1, 1, tzinfo=UTC)
@@ -145,3 +146,80 @@ def test_quality_timeout_never_issues_command(
             tmp_path / "trace",
         )
     request.assert_not_called()
+
+
+@pytest.mark.parametrize("query_ms", [100, 2500])
+def test_stale_tail_records_both_query_boundaries(tmp_path: Path, query_ms: int) -> None:
+    """同一超龄结果，区分查询开始前已超龄和查询期间越界。"""
+    path = tmp_path / "freshness.jsonl"
+    end = T + timedelta(milliseconds=5326)
+    start = end - timedelta(milliseconds=query_ms)
+    with pytest.raises(AssertionError, match="DCEMS stale after recovery"):
+        _check_freshness(
+            path,
+            redis_at=start - timedelta(milliseconds=70),
+            started=start,
+            checked=end,
+            rows=[{"time": T}, {"time": T - timedelta(seconds=1)}],
+            limit=timedelta(seconds=3),
+        )
+    record = json.loads(path.read_text())
+    assert record["age_at_end_s"] == 5.326
+    assert record["redis_age_s"] == 0.07
+    assert (record["age_at_start_s"] > 3) == (query_ms == 100)
+
+
+def test_recovery_tail_boundary_and_missing_data(tmp_path: Path) -> None:
+    path = tmp_path / "freshness.jsonl"
+
+    def check(rows: list[dict[str, Any]]) -> None:
+        _check_freshness(
+            path, redis_at=T, started=T, checked=T, rows=rows, limit=timedelta(seconds=3)
+        )
+
+    check([{"time": T - timedelta(seconds=3)}])
+    with pytest.raises(AssertionError, match="disappeared"):
+        check([])
+    with pytest.raises(AssertionError, match="future timestamp"):
+        check([{"time": T + timedelta(seconds=1)}])
+    assert len(path.read_text().splitlines()) == 3
+
+
+def test_confirmation_at_deadline_still_checks_current_dcems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """第二组历史数据在截止时匹配成功，最新值仍超龄时不能通过。"""
+    from tests.e2e import test_full_chain_fault as fault
+
+    clock = SimpleNamespace(tick=0.0)
+    monkeypatch.setattr(
+        fault, "time", SimpleNamespace(monotonic=lambda: clock.tick, sleep=lambda _: None)
+    )
+    now = datetime.now(UTC)
+    since = now - timedelta(seconds=30)
+
+    def samples(*args: Any) -> list[dict[str, Any]]:
+        row = exits._sample(
+            1, since + timedelta(seconds=1 + clock.tick / 2), "GOOD", device_id="a", point_id="p"
+        )
+        return [row]
+
+    def read(*args: Any) -> dict[str, list[dict[str, Any]]]:
+        rows = samples()
+        clock.tick += 15
+        return dict.fromkeys(("dcems", "redis", "tdengine", "storage_rpc"), rows)
+
+    monkeypatch.setattr(fault, "_truth", samples)
+    monkeypatch.setattr(fault, "_outlets", read)
+    monkeypatch.setattr(exits._RedisWindow, "observe", lambda *_: [{"time": datetime.now(UTC)}])
+    monkeypatch.setattr(
+        fault, "_dcems", lambda *a, **kw: [{"time": now - timedelta(milliseconds=5326)}]
+    )
+    config = {
+        "generator": {},
+        "redis": {},
+        "dcems": CFG,
+        "tolerance": {"seconds": 3, "value_relative": 0.005},
+    }
+    with pytest.raises(AssertionError, match="DCEMS stale after recovery"):
+        fault._wait_common(config, "g", since, 30, tmp_path / "trace.json", recovery=True)

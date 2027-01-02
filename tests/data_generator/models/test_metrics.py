@@ -19,7 +19,7 @@ pytestmark = [pytest.mark.module, pytest.mark.performance, pytest.mark.no_sample
 @dataclass
 class FakeWriter:
     unsafe_gateways: frozenset[str] = frozenset()
-    rpc_durations: deque[tuple[float, str, float]] = field(
+    write_durations: deque[tuple[float, str, float]] = field(
         default_factory=lambda: deque(maxlen=4096)
     )
     native_started: dict[str, int] = field(default_factory=dict)

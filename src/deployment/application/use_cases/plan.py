@@ -56,7 +56,7 @@ def build_plan(
     names: list[str],
     manifest: dict[str, Any],
     snapshot: HostSnapshot,
-    limits: dict[str, tuple[int, int]],
+    limits: dict[str, int],
     order: list[str],
     inputs: list[tuple[int, int, str]],
     command: list[str],
@@ -123,15 +123,20 @@ def build_plan(
         image = snapshot.images[spec["image"]]
         if not image.startswith("sha256:"):
             raise DeploymentError("unverified image")
+        if (
+            spec.get("mem_limit")
+            or spec.get("memswap_limit")
+            or spec.get("deploy", {}).get("resources", {}).get("limits", {}).get("memory")
+        ):
+            raise DeploymentError("remove container memory limits before deployment")
         if name not in limits:
-            memory = spec.get("mem_limit")
             cpu = spec.get("cpus")
-            if not memory or not cpu:
-                raise DeploymentError("explicit CPU and memory limits required")
-            limits[name] = (int(Decimal(str(cpu)) * 1000), int(memory))
-        millicpu, memory = limits[name]
-        if millicpu <= 0 or memory < 6 * 1024**2:
-            raise DeploymentError("invalid resource limit")
+            if not cpu:
+                raise DeploymentError("explicit CPU limit required")
+            limits[name] = int(Decimal(str(cpu)) * 1000)
+        millicpu = limits[name]
+        if millicpu <= 0:
+            raise DeploymentError("invalid CPU limit")
         if name in _BUSINESS and not spec.get("environment", {}).get("SERVICE_ID"):
             raise DeploymentError("missing business service identity")
         instances[name] = {
@@ -140,7 +145,7 @@ def build_plan(
             "current": snapshot.containers[name],
             "service_id": spec.get("environment", {}).get("SERVICE_ID", ""),
             "millicpu": millicpu,
-            "memory_bytes": memory,
+            "memory_bytes": 0,
             "networks": sorted(spec.get("networks", {})),
             "ports": spec.get("ports", []),
             "volumes": [
@@ -148,9 +153,7 @@ def build_plan(
                 for m in spec.get("volumes", [])
             ],
         }
-    if sum(cpu for cpu, _ in limits.values()) > int(capacity["NCPU"]) * 1000 or (
-        sum(memory for _, memory in limits.values()) > int(capacity["MemTotal"])
-    ):
+    if sum(limits.values()) > int(capacity["NCPU"]) * 1000:
         raise DeploymentError("selected limits exceed host capacity")
     if snapshot.writable.intersection(mounts):
         raise DeploymentError("writable volume already assigned to another container")

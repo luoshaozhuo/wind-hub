@@ -41,10 +41,10 @@ def encode_scalar(value: Any) -> pb.ScalarValue:
 
 def decode_scalar(message: pb.ScalarValue) -> Any:
     """把 ScalarValue 恢复为 Python 标量。"""
+    if message.HasField("double_value"):
+        value = message.double_value
+        if not math.isfinite(value):
+            raise ValueError("scalar float must be finite")
+        return value
     kind = message.WhichOneof("kind")
-    if kind is None:
-        return None
-    value = getattr(message, kind)
-    if kind == "double_value" and not math.isfinite(value):
-        raise ValueError("scalar float must be finite")
-    return value
+    return None if kind is None else getattr(message, kind)

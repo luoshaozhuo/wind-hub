@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,7 +23,7 @@ from contracts import data_generator_pb2_grpc as generator_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
 from contracts.ordered_values import micros
-from tests.e2e.capacity_coverage import coverage, watermark
+from tests.e2e.capacity_coverage import coverage, wait_upstream, watermark
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.resources import docker_resources
 from tests.e2e.test_three_exit import _dcems, _redis, _tdengine
@@ -240,9 +241,15 @@ def test_capacity_scenario_against_independent_persisted_points(
                         "replay": point.replay_in_progress,
                     }
                 )
+            # 给各相位至少两个窗后采集周期形成可靠水位，不移动计分窗口。
+            time.sleep(max(0, start + seconds + 0.2 - time.monotonic()))
             # All three outputs still have to be live during the load.
             # 同一时段并发取三个出口，保留每个出口的失败信息及末样本时标。
-            outlets = {"redis": _redis, "tdengine": _tdengine, "dcems": _dcems}
+            outlets: dict[str, Callable[..., list[dict[str, Any]]]] = {
+                "redis": _redis,
+                "tdengine": _tdengine,
+                "dcems": _dcems,
+            }
             report: dict[str, Any] = {}
             with ThreadPoolExecutor(max_workers=3) as pool:
                 futures = {
@@ -275,12 +282,26 @@ def test_capacity_scenario_against_independent_persisted_points(
     # Allow bounded Storage drain; measure final durable rows, never infer
     # persistence solely from Kafka send completion or ack counters.
     deadline = time.monotonic() + scenario["drain_timeout_s"]
+    upstream = True
+    if device_count <= 100:
+        upstream = asyncio.run(
+            wait_upstream(
+                config,
+                actual_devices,
+                micros(window_start) + seconds * 1_000_000,
+                deadline,
+                evidence_dir / f"capacity-{device_count}-upstream.jsonl",
+            )
+        )
     after = _stats(config["storage"])
-    while after.buffer_rows or sum(item.lag for item in after.partitions):
+    while (
+        after.buffer_rows or sum(item.lag for item in after.partitions) or after.replay_in_progress
+    ):
         if time.monotonic() >= deadline:
             break
-        time.sleep(1)
+        time.sleep(min(1, max(0, deadline - time.monotonic())))
         after = _stats(config["storage"])
+    within_deadline = time.monotonic() <= deadline
     delta_points = after.persisted_points_total - before.persisted_points_total
     target_points = device_count * 500 * 10 * seconds
     throughput = delta_points / seconds
@@ -298,6 +319,8 @@ def test_capacity_scenario_against_independent_persisted_points(
         )
     measurements = {
         "matched_coverage": matched,
+        "source_window_confirmed": upstream if device_count <= 100 else None,
+        "drain_within_deadline": within_deadline,
         "generation_id": response.generation_id,
         "window_start": window_start.isoformat(),
         "source_after_seq": first,
@@ -333,8 +356,13 @@ def test_capacity_scenario_against_independent_persisted_points(
         assert 100 * matched["credited_points"] >= 99 * target_points
         assert 100 * matched["matched_points"] >= 99 * matched["source_points"]
         assert delta_points >= target_points * scenario["min_persisted_fraction"]
+        assert after.partitions and not after.replay_in_progress
+        assert not any(item.block_reason for item in after.partitions)
         assert after.buffer_rows == 0
         assert sum(item.lag for item in after.partitions) == 0
+        if not upstream:
+            pytest.fail("BLOCKED: missing reliable source window confirmation", pytrace=False)
+        assert within_deadline, "Storage drain exceeded the shared deadline"
     else:
         # 300-device workload is boundary characterization, not an invented
         # production-capacity PASS requirement.

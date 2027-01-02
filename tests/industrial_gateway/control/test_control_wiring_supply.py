@@ -156,8 +156,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
             ("dcems_" + point,),
         )
         db.execute(
-            "INSERT INTO pt_point VALUES (?,'dcems_g1','modbus','float32',"
-            "?,'none',1,0,'vendor')",
+            "INSERT INTO pt_point VALUES (?,'dcems_g1','modbus','float32',?,'none',1,0,'vendor')",
             (point, "dcems_" + point),
         )
         db.execute(
@@ -201,7 +200,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
         ],
         "simulation": {
             "endpoint": "data-generator:50061",
-            "token_env": "WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+            "token_env": "WIND_HUB_GENERATOR_GATEWAY_TOKEN",
             "scenario_id": "wind-plant-modbus",
         },
     }
@@ -238,7 +237,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
                         "mappings": [],
                         "simulation": {
                             "endpoint": "data-generator:50061",
-                            "token_env": "WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+                            "token_env": "WIND_HUB_GENERATOR_GATEWAY_TOKEN",
                             "scenario_id": "wind-plant-modbus",
                         },
                     }
@@ -427,7 +426,7 @@ def test_missing_simulation_binding_requires_explicit_test_credentials(
     provision(
         config_db,
         generator_endpoint="data-generator:53061",
-        generator_token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+        generator_token_env="WIND_HUB_GENERATOR_GATEWAY_TOKEN",
     )
     g2 = config_db.execute(
         "SELECT control FROM task_gateway WHERE id='gateway-sim:gw-wtg-ads'"

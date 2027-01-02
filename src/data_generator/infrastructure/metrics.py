@@ -93,10 +93,10 @@ def snapshot(runtime: Runtime, scope: str, window_ms: int) -> common.GetMetricsR
             for status, count in sorted(counts.items()):
                 add(f"gateway.{gateway_id}.{status.lower()}_total", count, "count")
         for gateway_id, count in sorted(runtime.writer.native_started.items()):
-            add(f"gateway.{gateway_id}.rpc_native_started_total", count, "count")
+            add(f"gateway.{gateway_id}.redis_native_started_total", count, "count")
     else:
         add(
-            f"gateway.{gateway_filter}.rpc_native_started_total",
+            f"gateway.{gateway_filter}.redis_native_started_total",
             runtime.writer.native_started.get(gateway_filter, 0),
             "count",
         )
@@ -109,18 +109,18 @@ def snapshot(runtime: Runtime, scope: str, window_ms: int) -> common.GetMetricsR
             add(f"gateway.{gateway_filter}.{status.lower()}_total", count, "count")
 
     durations: dict[str, list[float]] = defaultdict(list)
-    for observed_at, gateway_id, milliseconds in runtime.writer.rpc_durations:
+    for observed_at, gateway_id, milliseconds in runtime.writer.write_durations:
         if (now - observed_at) * 1000 <= duration_ms and (
             gateway_filter is None or gateway_filter == gateway_id
         ):
             durations[gateway_id].append(milliseconds / 1000.0)
     for gateway_id, values in sorted(durations.items()):
-        add(f"gateway.{gateway_id}.rpc_completed_window", len(values), "count", duration_ms)
+        add(f"gateway.{gateway_id}.redis_completed_window", len(values), "count", duration_ms)
         for label, quantile in (("p50", 0.5), ("p95", 0.95), ("p99", 0.99)):
             percentile_value = _percentile(values, quantile)
             if percentile_value is not None:
                 add(
-                    f"gateway.{gateway_id}.rpc_duration_{label}",
+                    f"gateway.{gateway_id}.redis_duration_{label}",
                     percentile_value,
                     "second",
                     duration_ms,

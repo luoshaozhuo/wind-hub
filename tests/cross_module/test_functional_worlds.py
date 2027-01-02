@@ -60,7 +60,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
         assert "plant_control" in vendor["services"]["dc-ems-server"]["networks"]
         assert overlay["networks"]["plant_control"] == vendor["networks"]["plant_control"]
         services = overlay["services"]
-        assert services["sink"]["depends_on"]["gateway-g1"]["condition"] == "service_healthy"
+        assert "sink" not in services
         assert "50073" in services["gateway-g1"]["healthcheck"]["test"][-1]
         mounted = tmp_path / "mounted.json"
         mounted.write_bytes((root / "data.json").read_bytes())
@@ -829,8 +829,8 @@ def test_clock_window_separates_rate_and_padding(tmp_path: Path) -> None:
 def test_simulation_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.support import functional_environment as env
 
-    assert env.resources(62 << 30, 20, "functional")["AR150_TD_MIB"] == 2048
-    assert env.resources(62 << 30, 20, "baseline")["AR150_GUARD_MIB"] == 690
+    assert env.resources(62 << 30, 20, "functional") == {"AR150_TD_CPUS": 4}
+    assert env.resources(62 << 30, 20, "baseline") == {"AR150_TD_CPUS": 2}
     commands = []
 
     def invoke(*args: str) -> str:

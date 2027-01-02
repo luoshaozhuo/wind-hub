@@ -5,6 +5,7 @@ The test never treats Kafka acknowledgement as proof of TDengine persistence.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -541,42 +542,68 @@ def _truth(
     root = Path(config["recording_dir"])
     assert root.is_dir() and not root.is_symlink(), root
     samples: list[dict[str, Any]] = []
+    # 长稳只读取目标设备投递文件，保留完整代次、设备和点身份校验。
+    prefix = f"{generation_id}-frame-"
+    selected = prefix + hashlib.sha256(config["device_id"].encode()).hexdigest() + ".jsonl"
     for file in sorted(root.glob("*.jsonl")):
+        if file.name.startswith(prefix) and (execution or file.name != selected):
+            continue
         # Only current-run recordings may enter the comparison.
         filename_matches = generation_id in file.name
         if not filename_matches and file.stat().st_mtime < since.timestamp():
             continue
         # 读取追加中的 JSONL，只消费已提交的完整行。下次轮询会重新读取末行。
-        complete, _, _ = file.read_bytes().rpartition(b"\n")
-        for line in complete.splitlines():
-            if not line.strip():
-                continue
-            record = json.loads(line)
-            # 控制取证读取全部实际步。出口测试仅使用参与发布的样本。
-            if "probe" in record and record["probe"] != ("model" if execution else "delivery"):
-                continue
-            if record.get("execution_only") and not execution:
-                continue
-            if not filename_matches and record.get("generation_id") != generation_id:
-                continue
-            if filename_matches and record.get("generation_id", generation_id) != generation_id:
-                continue
-            for point in record.get("points", []):
-                if (
-                    point.get("device_id") == config["device_id"]
-                    and point.get("point_id") == config["point_id"]
-                ):
-                    sample = _sample(
-                        point["value"],
-                        point.get("source_time", record.get("produced_at")),
-                        point.get("quality", "GOOD"),
-                        device_id=point["device_id"],
-                        point_id=point["point_id"],
-                    )
-                    if with_sequence:
-                        sample["sequence"] = record["sequence"]
-                    if sample["time"] >= since - timedelta(seconds=2):
-                        samples.append(sample)
+        with file.open("rb") as stream:
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    break
+                if not line.strip():
+                    continue
+                record = json.loads(line)
+                # 控制取证读取全部实际步。出口测试仅使用参与发布的样本。
+                if "probe" in record and record["probe"] != ("model" if execution else "delivery"):
+                    continue
+                if record.get("execution_only") and not execution:
+                    continue
+                if not filename_matches and record.get("generation_id") != generation_id:
+                    continue
+                if filename_matches and record.get("generation_id", generation_id) != generation_id:
+                    continue
+                points = record.get("points", [])
+                if "names" in record or "values" in record:
+                    assert record["probe"] == "delivery" and "points" not in record
+                    names, values = record["names"], record["values"]
+                    assert isinstance(names, list) and isinstance(values, list)
+                    assert len(names) == len(values) and len(names) > 0
+                    if (
+                        record["device_id"] != config["device_id"]
+                        or config["point_id"] not in names
+                    ):
+                        continue
+                    assert names.count(config["point_id"]) == 1
+                    points = [
+                        {
+                            "device_id": record["device_id"],
+                            "point_id": config["point_id"],
+                            "value": values[names.index(config["point_id"])],
+                        }
+                    ]
+                for point in points:
+                    if (
+                        point.get("device_id") == config["device_id"]
+                        and point.get("point_id") == config["point_id"]
+                    ):
+                        sample = _sample(
+                            point["value"],
+                            point.get("source_time", record.get("produced_at")),
+                            point.get("quality", "GOOD"),
+                            device_id=point["device_id"],
+                            point_id=point["point_id"],
+                        )
+                        if with_sequence:
+                            sample["sequence"] = record["sequence"]
+                        if sample["time"] >= since - timedelta(seconds=2):
+                            samples.append(sample)
     return samples
 
 

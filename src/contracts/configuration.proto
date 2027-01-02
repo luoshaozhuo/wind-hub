@@ -437,8 +437,7 @@ message RuntimeGatewayTask {
   bool enabled = 6;
   bool effective_enabled = 7;
   repeated ScalarField control_parameters = 8;
-  string gateway_hostname = 9;
-  uint32 gateway_port = 10;
+  reserved 9, 10;
 }
 message RuntimeCommanderTask {
   string id = 1;

@@ -47,7 +47,7 @@ def deploy_managed(
     action: str = typer.Argument(..., help="plan, install, start, stop"),
     names: list[str] = typer.Argument(..., help="Services from one project"),
     digest: str = typer.Option("", "--digest"),
-    limits: list[str] | None = typer.Option(None, "--limit", help="service:millicpu:memory_bytes"),
+    limits: list[str] | None = typer.Option(None, "--limit", help="service:millicpu"),
     infra: list[str] | None = typer.Option(None, "--managed-infra", help="service:kind"),
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
@@ -56,8 +56,8 @@ def deploy_managed(
     def execute() -> dict[str, Any]:
         resources = []
         for item in limits or ():
-            name, cpu, memory = item.split(":")
-            resources.append((name, int(cpu), int(memory)))
+            name, cpu = item.split(":")
+            resources.append((name, int(cpu)))
         instances = []
         for item in infra or ():
             name, kind = item.split(":")

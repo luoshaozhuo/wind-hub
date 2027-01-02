@@ -258,7 +258,7 @@ class DeviceAdsServer:
         self, group: int, offset: int, value: bytes, handles: dict[int, AdsBinding]
     ) -> None:
         binding = self._binding(group, offset, handles)
-        if binding.point_id not in self._allowed_writes:
+        if not self._store.source_available() or binding.point_id not in self._allowed_writes:
             raise AdsError(_ACCESS_DENIED)
         decoded = binding.decode(value)
         try:

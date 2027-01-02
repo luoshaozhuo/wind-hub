@@ -314,6 +314,8 @@ class DeviceIEC104Server:
             and message.cause is iec101.CommandReqCause.ACTIVATION
         ):
             try:
+                if not self._store.source_available():
+                    raise ValueError("source unavailable")
                 value = _command_value(binding, message.command)
                 validate_value(binding.data_type, value)
                 if message.command.select:

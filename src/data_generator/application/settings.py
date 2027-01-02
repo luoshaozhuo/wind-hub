@@ -206,10 +206,9 @@ def _scenario(
             raise GeneratorError("Scenario Gateway must target the same Device")
         if gateway_id in gateways:
             raise GeneratorError("duplicate Gateway route")
-        endpoint = f"{gateway.gateway_hostname}:{gateway.gateway_port}"
-        if route.get("endpoint") not in (None, endpoint):
-            raise GeneratorError("Gateway endpoint conflicts with Configuration")
-        gateways[gateway_id] = endpoint
+        if "endpoint" in route:
+            raise GeneratorError("Generator route cannot override Redis transport")
+        gateways[gateway_id] = source_device
         mapping_policy = route.get("variable_mapping_policy", "device_point")
         if mapping_policy not in {"device_point", "point_name"}:
             raise GeneratorError("unknown Gateway variable naming policy")
@@ -274,8 +273,7 @@ def generator_settings(
     settings = {
         "service_id": plan.service_id,
         "output": {
-            "grpc_timeout_seconds": plan.settings["output_grpc_timeout_s"],
-            "gateway_token_env": "WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+            "write_timeout_seconds": plan.settings["output_write_timeout_s"],
             "max_inflight": plan.settings["output_max_inflight"],
         },
         "buffer": {

@@ -222,7 +222,7 @@ CREATE TABLE serv_data_generator("id" TEXT PRIMARY KEY NOT NULL CHECK(length(tri
 "description" TEXT CHECK(description IS NULL OR length(trim(description))>0),
 "farm_id" TEXT NOT NULL REFERENCES dev_farm("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
 "output_max_inflight" INTEGER NOT NULL CHECK(output_max_inflight>0),
-"output_grpc_timeout_s" REAL NOT NULL CHECK(output_grpc_timeout_s>0),
+"output_write_timeout_s" REAL NOT NULL CHECK(output_write_timeout_s>0),
 "max_points_per_batch" INTEGER NOT NULL CHECK(max_points_per_batch>0),
 "replay_read_batch_size" INTEGER NOT NULL CHECK(replay_read_batch_size>0),
 "diagnose_max_concurrent" INTEGER NOT NULL CHECK(diagnose_max_concurrent>0),

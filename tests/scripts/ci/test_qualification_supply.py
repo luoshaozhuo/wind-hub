@@ -235,7 +235,7 @@ def test_gateway_peer_credentials_match_only_their_own_peer(tmp_path: Path) -> N
         env = environment(tmp_path, "isolated", "candidate")
         for peer in ("GENERATOR", "COMMANDER"):
             token = env[f"WIND_HUB_{peer}_GATEWAY_TOKEN"]
-            assert token and env[f"WIND_HUB_GATEWAY_{peer}_TOKEN"] == token
+            assert token and f"WIND_HUB_GATEWAY_{peer}_TOKEN" not in env
             identities.append(token)
         assert env["WIND_HUB_GATEWAY_CLI_TOKEN"] not in identities
     assert len(set(identities)) == 4

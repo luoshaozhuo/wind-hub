@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import hmac
+import importlib.util
 import logging
 import os
 import signal
@@ -31,7 +33,7 @@ from industrial_gateway.infrastructure.adapters.inbound.grpc.service import (
     GatewayCommonService,
 )
 from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
-from industrial_gateway.infrastructure.redis_input import GatewayInput
+from industrial_gateway.infrastructure.redis_input import GatewayInput, SimulationInput
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 
@@ -123,6 +125,15 @@ async def serve() -> None:
         loop.add_signal_handler(signum, stopped.set)
     grpc_started = False
     try:
+        # 点表、变量槽和监听对象已构造，在开始受理前完成一次全代扫描。
+        # 不冻结可重配对象，也不改变运行期的自动回收策略。
+        if gc.isenabled():
+            gc.collect(2)
+        simulation = None
+        if "WIND_HUB_DG_REDIS_ENDPOINT" in os.environ or bootstrap.service_id == "gateway-g2":
+            if inputs:
+                raise ValueError("multiple Redis sources for Gateway")
+            simulation = SimulationInput(runtime, initial.config.gateway.farm.farm_id)
         await runtime.start()
         await server.start()
         grpc_started = True
@@ -132,6 +143,9 @@ async def serve() -> None:
                 group.create_task(item.run(), name=f"gateway:redis:{item.server}")
                 for item in inputs
             ]
+            if simulation is not None:
+                tasks.append(group.create_task(simulation.run()))
+            tasks.append(group.create_task(runtime.watch_sources()))
             await stopped.wait()
             for task in tasks:
                 task.cancel()
@@ -150,7 +164,18 @@ def main() -> int:
     freeze_startup_objects()
     logging.basicConfig(level=logging.INFO)
     try:
-        asyncio.run(serve())
+        # 仅对 G2 使用 Linux 镜像现有的 uvloop，不改变 G1 的控制事件循环。
+        if (
+            os.environ.get("SERVICE_ID") == "gateway-g2"
+            and importlib.util.find_spec("uvloop") is not None
+        ):
+            import uvloop
+
+            _LOG.info("G2 event loop: uvloop")
+            asyncio.run(serve(), loop_factory=uvloop.new_event_loop)
+        else:
+            _LOG.info("Gateway event loop: asyncio")
+            asyncio.run(serve())
     except (ValueError, RuntimeError, grpc.RpcError, OSError) as exc:
         _LOG.error("Gateway stopped: %s", exc)
         return 1

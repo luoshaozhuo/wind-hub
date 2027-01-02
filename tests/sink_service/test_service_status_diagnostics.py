@@ -8,15 +8,18 @@ Watch 流（Gap/慢消费/权限撤销）属 Main gRPC 面，仍登记为缺口�
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+from sink_service.infrastructure.runtime import SinkRuntime
 from sink_service.infrastructure.worker_process import SinkDataWorker
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -68,16 +71,15 @@ def test_metrics_snapshot_before_first_capture_is_honestly_not_ready() -> None:
     assert ready["unit"] == "boolean"
 
 
-def _bare_runtime(*, backlog: int | None, progress_age: float = 0.0) -> Any:
+def _bare_runtime(*, backlog: int | None) -> Any:
     runtime = object.__new__(CurrentReliableDeliveryRuntime)
     runtime._backlog = backlog
     runtime._reliable = {"replay_starvation_alarm_seconds": 30}
-    runtime._writer_error = runtime._snapshot_error = ""
+    runtime._writer_error = ""
     runtime._capacity_alarm = ""
     runtime._starvation_alarm = ""
     runtime._last_backlog_progress = 0.0
-    runtime._definition = SimpleNamespace(delivery_id="delivery-rel")
-    runtime._progress_now = progress_age
+    runtime._definition = Mock(delivery_id="delivery-rel")
     return runtime
 
 
@@ -108,7 +110,7 @@ def test_unknown_backlog_never_triggers_starvation_alarm() -> None:
 
 def _bare_worker(runtime: Any) -> SinkDataWorker:
     worker = object.__new__(SinkDataWorker)
-    worker.plan = SimpleNamespace(
+    worker.plan = Mock(
         deliveries=[
             SimpleNamespace(
                 delivery_id="delivery-rel", mode="reliable", enabled=True, sink_id="kafka-main"
@@ -166,3 +168,72 @@ def test_history_retention_risk_is_visible_in_worker_status() -> None:
     runtime._capacity_alarm = "SOURCE_RETENTION_RISK: first=100 ack_floor=30"
     status = _bare_worker(runtime).status()["deliveries"]["delivery-rel"]
     assert status == {"state": "DEGRADED", "error": runtime._capacity_alarm}
+
+
+@pytest.mark.asyncio
+async def test_slow_broker_does_not_hide_local_projection_metrics() -> None:
+    """外部探测挂起时仍发布当期本地计数，且不能沿用上期积压。"""
+    engine = _reliable_engine(backlog=7)
+    engine.buffer.duplicate_hits = 3
+    engine._definition = SimpleNamespace(delivery_id="delivery-rel")
+    engine._durable_id = str
+    engine._nats = {"reliable_stream": "stream"}
+    entered = asyncio.Event()
+    stopped = asyncio.Event()
+    calls = 0
+
+    async def query(*args: str) -> SimpleNamespace:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return SimpleNamespace(num_pending=2, num_ack_pending=3)
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+        raise AssertionError
+
+    engine._client.jetstream = lambda: SimpleNamespace(consumer_info=query)
+    engine._check_capacity = lambda: asyncio.sleep(0)
+    worker = _bare_worker(engine)
+    worker._metric_sampler = DeliveryMetricSampler(window_ms=1000, period_ms=100)
+    task = asyncio.create_task(worker.run_metrics())
+    try:
+        await asyncio.wait_for(entered.wait(), 1)
+        assert (
+            worker._metric_sampler.snapshot()["delivery.delivery-rel.backlog_messages"]["value"]
+            == 5
+        )
+        engine.buffer.duplicate_hits += 1
+        async with asyncio.timeout(0.65):
+            while (
+                worker._metric_sampler.snapshot()[
+                    "delivery.delivery-rel.duplicate_projection_total"
+                ]["value"]
+                != 4
+            ):
+                await asyncio.sleep(0.01)
+        assert "delivery.delivery-rel.backlog_messages" not in worker._metric_sampler.snapshot()
+        assert calls == 2
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    assert stopped.is_set()
+
+
+@pytest.mark.parametrize("state", ["absent", "empty", "exited", "error", "old"])
+def test_unavailable_worker_never_reports_previous_counters(state: str) -> None:
+    """首个完整快照前及旧代退出期间只能给出不可用状态。"""
+    runtime: Any = object.__new__(SinkRuntime)
+    runtime.plan = SimpleNamespace(config_hash="current")
+    child = SimpleNamespace(
+        generation="previous" if state == "old" else "current",
+        process=SimpleNamespace(is_alive=lambda: state != "exited"),
+        error="failed" if state == "error" else "",
+        metrics={} if state == "empty" else {"delivery.d.duplicate_projection_total": {"value": 2}},
+    )
+    runtime._children = {} if state == "absent" else {"reliable": child}
+    result = runtime.metrics()
+    assert result["process.reliable.metrics_snapshot_ready"]["value"] == 0
+    assert not any(key.startswith("delivery.") for key in result)

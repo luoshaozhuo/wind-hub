@@ -251,7 +251,7 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         names=names,
         manifest=manifest,
         snapshot=snapshot,
-        limits={n: (cpu, memory) for n, cpu, memory in settings.resource_limits},
+        limits=dict(settings.resource_limits),
         order=deployment_order(names, manifest["services"]),
         inputs=list(settings._input_snapshot),
         command=command,

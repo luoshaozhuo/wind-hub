@@ -60,19 +60,10 @@ def runtime_error_code(error: GeneratorError) -> str:
         return "NOT_FOUND"
     if "ownership" in detail or "unsettled" in detail or "conflict" in detail:
         return "RESOURCE_BUSY"
-    if (
-        "expected writable" in detail
-        or "type mismatch" in detail
-        or "missing targets" in detail
-        or "repeated target" in detail
-    ):
+    if "invalid redis mapping" in detail:
         return "TARGET_VALIDATION_FAILED"
-    if (
-        "preflight" in detail
-        or "catalog page limit" in detail
-        or "lease acquisition unavailable" in detail
-    ):
-        return "GATEWAY_UNAVAILABLE"
+    if "redis unavailable" in detail:
+        return "REDIS_UNAVAILABLE"
     return "INVALID_STATE"
 
 

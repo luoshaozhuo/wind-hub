@@ -1,14 +1,18 @@
 """场站控制步和故障采集槽的正反例。"""
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
 import pytest
 
+from data_generator.application import runtime as dg
 from data_generator.application.simulation import SimulationCoordinator
+from data_generator.domain.model import DeviceFrame, OutputMapping, OutputTarget
 from data_generator.domain.scenario import Scenario
 from tests.e2e.reconcile import execution_windows, poll_acceptance, reconcile_fault_slots
 
@@ -26,22 +30,54 @@ def _row(ms: int, value: int) -> dict[str, Any]:
     }
 
 
-def test_catch_up_preserves_each_step_without_replaying_outputs() -> None:
-    coordinator = SimulationCoordinator(Scenario("wind", "test", "", {}, (), {}, (), {}))
+@pytest.mark.asyncio
+async def test_catch_up_preserves_each_step_without_replaying_outputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """调度器补算两个中间步，只允许末步进入每设备发送槽。"""
+    scene = Scenario(
+        "wind",
+        "test",
+        "",
+        {"interval_seconds": 0.05},
+        ("WTG01",),
+        {("WTG01", "P"): {}},
+        (OutputMapping("WTG01", "P", OutputTarget("g", "P")),),
+        {},
+    )
+    coordinator = SimulationCoordinator(scene)
     engine = Mock()
     engine.advance.side_effect = lambda dt, i: {("WTG01", "P"): i}
     coordinator.physical = engine
+    runtime = dg.Runtime(Mock(), Mock(), history_reader=Mock())
+    generation = dg.GenerationState("gen", scene, Mock())
+    clock = SimpleNamespace(monotonic=lambda: 0.0, time_ns=lambda: 0)
+    monkeypatch.setattr(dg, "time", clock)
+    monkeypatch.setattr(dg, "first_tick_delay", lambda *a, **kw: 0.0)
+    monkeypatch.setattr(dg, "SimulationCoordinator", lambda scenario: coordinator)
     installed: list[int] = []
-    values, last = coordinator.advance(
-        step=12,
-        skipped=2,
-        interval=0.05,
-        seed=0,
-        install_inputs=installed.append,
-    )
-    assert installed == [10, 11, 12]
-    assert [call.args[1] for call in engine.advance.call_args_list] == [10, 11, 12]
-    assert last == 12 and values == {("WTG01", "P"): 12}
+    delivered: list[DeviceFrame] = []
+
+    async def wait(deadline: float, failed: asyncio.Event) -> None:
+        if installed:
+            await asyncio.sleep(0)
+            generation.desired_state = "STOPPED"
+        else:
+            clock.monotonic = lambda: 0.16
+
+    async def deliver(state: dg.GenerationState, batch: DeviceFrame, *args: Any) -> str:
+        delivered.append(batch)
+        return "SUCCESS"
+
+    monkeypatch.setattr(runtime, "_wait_step", wait)
+    monkeypatch.setattr(runtime, "_install_inputs", lambda state, step: installed.append(step))
+    monkeypatch.setattr(runtime, "_deliver", deliver)
+    await runtime._simulate(generation)
+    assert installed == [1, 2, 3]
+    assert [call.args[1] for call in engine.advance_state.call_args_list] == [1, 2]
+    engine.advance.assert_called_once_with(0.05, 3)
+    assert generation.completed_step == 3 and runtime.counters["skipped_steps"] == 2
+    assert [(f.sequence, f.names, f.values) for f in delivered] == [(3, ("P",), (3,))]
 
 
 def test_left_closed_windows_preserve_empty_and_multiple_steps() -> None:

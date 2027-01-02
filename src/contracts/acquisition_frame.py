@@ -412,6 +412,13 @@ def decode(
     columns = decode_columns(
         route, payload, layout, mode=mode, max_samples=max_samples, max_bytes=max_bytes
     )
+    return materialize(columns)
+
+
+def materialize(columns: DeviceColumns) -> SampleBatch:
+    """仅为需要逐点对象的消费者展开已校验的整帧，保留原始点序。"""
+    layout = columns.layout
+    mode: Literal["realtime", "reliable"] = "realtime" if columns.ttl is not None else "reliable"
     return SampleBatch(
         batch_id=columns.batch_id,
         mode=mode,

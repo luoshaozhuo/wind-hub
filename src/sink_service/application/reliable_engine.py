@@ -16,7 +16,6 @@ from contracts.ordered_values import micros
 from core.application import records as run_records
 from core.configuration.run_records import identity
 from core.domain.history_batch import batches
-from sink_service.application.delivery_point import original_payload
 from sink_service.application.history_buffer import HistoryBuffer, ProjectionPendingError, Record
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableIO, ReliableMessagePort, ReliableOutput
@@ -107,7 +106,7 @@ class ReliableDeliveryEngine:
             layouts = self._selector.get("layouts") or {}
             if message.subject not in layouts:
                 raise ValueError("未知采集任务或设备")
-            batch = frame.decode(
+            batch = frame.decode_columns(
                 message.subject,
                 message.data,
                 layouts[message.subject],
@@ -115,37 +114,32 @@ class ReliableDeliveryEngine:
                 max_samples=self._nats["max_samples_per_batch"],
                 max_bytes=self._nats["max_batch_bytes"],
             )
-            self.input_values_total += len(batch.samples)
+            self.input_values_total += len(batch.values)
             selected = select_reliable(batch, self._selector)
-            if not selected.count:
+            if selected.filter_reason:
                 logger.info(
                     "Reliable zero-match ACK delivery=%s revision=%s reason=%s batch_values=%d",
                     self._definition.delivery_id,
                     self._config_hash,
                     selected.filter_reason,
-                    len(batch.samples),
+                    len(batch.values),
                 )
-                return len(batch.samples)
-            if self._data_level == "raw":
-                for sample in selected.items:
-                    original_payload(sample)
+                return len(batch.values)
             point_count = len(self._selector["points_by_device"][batch.device_id])
             self.received_total += point_count
             started = time.monotonic()
             try:
-                records = await self._io._encode_kafka_wide(batch, selected.items)
+                payload = await self._io.encode_history(batch)
             finally:
                 self.reliable_encode_seconds_total += time.monotonic() - started
                 self.reliable_encode_operations_total += 1
-            if len(records) != 1:
-                raise RuntimeError("one source cycle must encode exactly one Kafka record")
             r = Record(
                 selected.key,
                 selected.stripe,
-                records[0],
+                payload,
                 batch.sample_time.timestamp(),
                 batch.device_id,
-                selected.items[0].sample_id,
+                batch.item(0).sample_id,
                 point_count,
                 source=message,
                 origin=(message.subject, micros(batch.sample_time)),

@@ -14,7 +14,6 @@ from contracts import common_pb2_grpc as common_rpc
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as rpc
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
-from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
 from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import GatewayGrpcService
 from industrial_gateway.infrastructure.adapters.inbound.grpc.service import GatewayCommonService
 from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import RegisterMapping
@@ -55,7 +54,7 @@ def _listener(name: str, view: Any, store: Any, callback: Any) -> DeviceModbusSe
     )
 
 
-async def test_reload_replaces_only_changed_view_and_fences_its_lease(
+async def test_reload_replaces_only_changed_view_and_isolates_its_store(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     token = "test-gw-" + "q" * 40
@@ -91,13 +90,6 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
             started = await client.StartGateway(operation, **options)
             assert started.accepted and started.actual_state == "RUNNING"
             first, second = runtime.instances["g1"], runtime.instances["g2"]
-            leases = {}
-            for name in views:
-                claim = await runtime.claim_targets(
-                    ClaimRequest(name, "sink", "user", ("power",), "ACQUIRE", lease_ms=60000)
-                )
-                assert claim.accepted
-                leases[name] = claim.lease_token
             modbus = AsyncModbusTcpClient("127.0.0.1", port=port, timeout=5)
             try:
                 assert await modbus.connect()
@@ -130,27 +122,16 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
             assert runtime.instances["g1"] is not first and runtime.instances["g2"] is second
             current = runtime.instances["g1"].store
             assert current.read("power") == snapshot
-            with pytest.raises(LeaseError, match="LEASE_LOST"):
-                await runtime.update_variables("g1", [("power", 99)], leases["g1"], "user")
-            await runtime.update_variables("g2", [("power", 17)], leases["g2"], "user")
+            await second.store.update("power", 17)
             assert second.store.read("power").value == 17
             with pytest.raises(grpc.aio.AioRpcError) as stale:
                 await client.StartGateway(operation, **options)
             assert stale.value.code() == grpc.StatusCode.ABORTED
             assert current.read("power") == snapshot and tuple(write_ids(runtime)) == history
-            # 连续换代，包括回到原先的监听端口。旧租约不得因配置回退而复活。
-            retired = [leases["g1"]]
             ports = (port, replacement.settings.listen_port, port)
             for generation, next_port in enumerate(ports, 1):
                 previous = runtime.instances["g1"]
-                claim = await runtime.claim_targets(
-                    ClaimRequest("g1", "sink", "user", ("power",), "ACQUIRE", lease_ms=60000)
-                )
-                assert claim.accepted and claim.lease_token not in retired
-                retired.append(claim.lease_token)
-                await runtime.update_variables(
-                    "g1", [("power", generation)], claim.lease_token, "user"
-                )
+                await previous.store.update("power", generation)
                 retained = previous.store.read("power")
                 changed = _view(next_port)
                 changed.settings.read_stale_after_ms = 5000 + generation
@@ -167,11 +148,9 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
                 }
                 assert runtime.instances["g2"] is second
                 assert runtime.instances["g1"] is not previous
-                for token in retired:
-                    with pytest.raises(LeaseError, match="LEASE_LOST"):
-                        await runtime.update_variables("g1", [("power", 99)], token, "user")
+                await previous.store.update("power", 99)
                 assert runtime.instances["g1"].store.read("power") == retained
-                await runtime.update_variables("g2", [("power", generation)], leases["g2"], "user")
+                await second.store.update("power", generation)
                 assert second.store.read("power").value == generation
                 assert tuple(write_ids(runtime)) == history
     finally:

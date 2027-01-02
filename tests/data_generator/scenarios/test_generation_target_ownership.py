@@ -32,7 +32,7 @@ class _Writer:
         self.unsafe_gateways: frozenset[str] = frozenset()
         self.unsettled_gateways: frozenset[str] = frozenset()
         self.allow_settle = True
-        self.rpc_durations: deque[tuple[float, str, float]] = deque()
+        self.write_durations: deque[tuple[float, str, float]] = deque()
         self.native_started: dict[str, int] = {}
 
     def has_claims(self, owner_id: str) -> bool:
@@ -86,7 +86,7 @@ def _runtime(*scenarios: Scenario) -> tuple[_ControlledRuntime, _Writer]:
             revision="revision",
             scenarios={scenario.scenario_id: scenario for scenario in scenarios},
             root=Path("."),
-            service={"output": {"grpc_timeout_seconds": 0.01}},
+            service={"output": {"write_timeout_seconds": 0.01}},
         ),
     )
     runtime = _ControlledRuntime(
@@ -246,7 +246,7 @@ async def test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart(
             while writer.has_claims(generation.generation_id):
                 await asyncio.sleep(0.01)
             assert generation.terminal_state == "FAILED"
-            assert "lease lost" in generation.last_error
+            assert "ownership lost" in generation.last_error
             assert runtime.counters["failed"] == 1
             assert writer.batches.empty()  # 租约失效后其他设备不得再发送
             writer.lose_lease = False
@@ -288,7 +288,7 @@ async def test_batch_accounting_preserves_unsent_and_failure_evidence(
     assert await runtime._emit(generation, 1, datetime.now(UTC), {("d", "p"): 1.0}) == "UNKNOWN"
     replies[1] = DeliveryResult(targets[1], "FAILED", "LEASE_LOST")
     replies[2] = DeliveryResult(targets[2], "SUCCESS")
-    with pytest.raises(GeneratorError, match="lease lost"):
+    with pytest.raises(GeneratorError, match="ownership lost"):
         await runtime._emit(generation, 2, datetime.now(UTC), {("d", "p"): 2.0})
     assert runtime.counters["attempted"] == 5
     assert runtime.counters["confirmed"] == 3

@@ -13,7 +13,3 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-  sink:
-    depends_on:
-      gateway-g1:
-        condition: service_healthy

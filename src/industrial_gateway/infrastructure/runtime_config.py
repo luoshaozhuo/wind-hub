@@ -114,16 +114,6 @@ def build_gateway_runtime(
                 token_env="WIND_HUB_GATEWAY_CLI_TOKEN",
                 permissions=("read", "lifecycle", "diagnose"),
             ),
-            SecurityCaller(
-                caller_id="sink",
-                token_env="WIND_HUB_GATEWAY_SINK_TOKEN",
-                permissions=("read", "inject"),
-            ),
-            SecurityCaller(
-                caller_id="generator",
-                token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
-                permissions=("read", "inject"),
-            ),
         )
     )
     service = SimpleNamespace(
@@ -157,7 +147,7 @@ def build_gateway_runtime(
         )
         if active and device.protocol not in {"modbus", "iec104", "ads"}:
             raise ValueError(
-                f"Gateway Task {task.id} enables unimplemented " f"{device.protocol} Server"
+                f"Gateway Task {task.id} enables unimplemented {device.protocol} Server"
             )
         endpoint = (task.listen_host, task.listen_port)
         if active and endpoint in listeners:
@@ -235,10 +225,6 @@ def build_gateway_runtime(
             unit_id=slave_id if device.protocol == "modbus" else None,
             ams_net_id=opts.get("target_net_id") if device.protocol == "ads" else None,
             ams_port=device.port if device.protocol == "ads" else None,
-        )
-    if not any(v.settings.control.simulation is not None for v in servers.values()):
-        service.security = SecurityConfig(
-            callers=tuple(c for c in security.callers if c.caller_id != "generator")
         )
     return ResolvedGateway(
         service=service,

@@ -204,8 +204,6 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
     route = SimpleNamespace(
         effective_enabled=True,
         device_id="wtg",
-        gateway_hostname="127.0.0.1",
-        gateway_port=50051,
     )
     scenario = _scenario(
         raw,

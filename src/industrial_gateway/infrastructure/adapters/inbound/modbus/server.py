@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import struct
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
@@ -72,6 +73,7 @@ class DeviceModbusServer:
         self._read_stale_after_ms = read_stale_after_ms
         self._control_timeout_ms = control_timeout_ms
         self._forward_to_commander = forward_to_commander
+        self._unit_id = unit_id
         self._host = host
         self._port = port
         self._server: GatewayTcpServer | None = None
@@ -83,6 +85,23 @@ class DeviceModbusServer:
         self._by_area = {
             area: sorted((m for m in mappings if m.area == area), key=lambda m: m.address)
             for area in _AREAS
+        }
+        # 只为同序、连续的大端浮点区建立列索引。稀疏地址、混合类型继续逐项校验。
+        self._float_blocks = {
+            area: (
+                group[0].address,
+                len(group),
+                store.float_reader(tuple(m.point_id for m in group)),
+            )
+            for area, group in self._by_area.items()
+            if area in {"holding", "input"}
+            and group
+            and all(
+                m.data_type == "float32"
+                and m.word_order == "big_endian"
+                and m.address == group[0].address + 2 * i
+                for i, m in enumerate(group)
+            )
         }
         blocks: list[list[SimData]] = [[], [], [], []]
         for mapping in mappings:
@@ -113,6 +132,31 @@ class DeviceModbusServer:
         )
         self._access_lock = asyncio.Lock()
 
+    def _read_registers(self, unit: int, function: int, address: int, count: int) -> bytes | None:
+        """连续浮点读沿用设备帧绝对期限，其他情况交给通用协议处理。"""
+        if (
+            not self._store.source_available()
+            or unit != self._unit_id
+            or self.required_sources
+            or not 1 <= count <= 125
+            or count % 2
+        ):
+            return None
+        block = self._float_blocks.get(_FUNCTION_AREAS[function])
+        if block is None:
+            return None
+        base, size, read = block
+        delta = address - base
+        if delta < 0 or delta % 2 or delta + count > size * 2:
+            return None
+        values = read(delta // 2, (delta + count) // 2)
+        if values is None:
+            return None
+        try:
+            return struct.pack(f">{len(values)}f", *values)
+        except (OverflowError, struct.error):
+            return None
+
     def _reject(
         self, function: int, address: int, count: int, reason: str, code: ExcCodes
     ) -> ExcCodes:
@@ -140,6 +184,8 @@ class DeviceModbusServer:
         # never the function code alone.
         area = _FUNCTION_AREAS[function_code]
         is_write = function_code in _WRITES and set_values is not None
+        if not self._store.source_available():
+            return ExcCodes.DEVICE_FAILURE
         is_bit = area in {"coil", "discrete_input"}
         if is_write:
             assert set_values is not None
@@ -315,6 +361,12 @@ class DeviceModbusServer:
             broadcast_enable=False,
             ignore_missing_devices=False,
         )
+        if (
+            self._float_blocks
+            and self._read_stale_after_ms is None
+            and self._allowed_writes == frozenset()
+        ):
+            server.read_registers = self._read_registers
         self._server = server
         try:
             if self._control_timeout_ms is not None:

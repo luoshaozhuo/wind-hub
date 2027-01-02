@@ -22,6 +22,7 @@ from nats.js.errors import NotFoundError
 
 from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
+from contracts.ordered_values import micros
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
@@ -33,8 +34,9 @@ from core.configuration.semantic_identity import (
 )
 from core.domain.business_projection import HistoricalPointTable
 from core.domain.history_batch import partition
+from core.domain.ordered_record import ordered_payload
 from core.domain.protocol_types import normalize_protocol_scalar_type
-from sink_service.application.delivery_point import DeliveryPoint, project_cycle
+from sink_service.application.delivery_point import DeliveryPoint, original_payload, project_cycle
 from sink_service.application.history_buffer import Budget, HistoryBuffer
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.output_quota import OutputQuota
@@ -507,6 +509,36 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             binding.device.farm_id,
         )
 
+    async def encode_history(self, columns: frame.DeviceColumns) -> bytes:
+        """同序浮点协议列直接生成历史记录，其他投影沿用完整逐点校验。"""
+        key = columns.device_config_id, columns.point_table_id
+        binding = self._columns.get(key)
+        if (
+            self._data_level == "protocol"
+            and binding is not None
+            and binding.device_config_id == columns.device_config_id
+            and binding.point_table_id == columns.point_table_id
+            and binding.names == columns.layout.names
+            and binding.physical == binding.types.keys()
+            and self._sources[key] == (columns.device_id, columns.device_type, columns.wind_farm_id)
+            and all(t in ("float32", "float64") for t in binding.types.values())
+            and all(type(v) is float and abs(v) <= 3.4028234663852886e38 for v in columns.values)
+        ):
+            payload = ordered_payload(
+                self._indices[columns.device_id],
+                micros(columns.sample_time),
+                columns.values,
+                columns.qualities,
+            )
+            self._check_member_size(payload)
+            return payload
+        batch = frame.materialize(columns)
+        if self._data_level == "raw":
+            for sample in batch.samples:
+                original_payload(sample)
+        (payload,) = await self._encode_kafka_wide(batch, batch.samples)
+        return payload
+
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]
     ) -> tuple[bytes, ...]:
@@ -551,13 +583,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             delivery_id=self._definition.delivery_id,
             device_index=self._indices[batch.device_id],
         )
-        # The Kafka Producer's physical Builder has a stricter ceiling than
-        # the Collector's source NATS batch. Detect a permanently impossible
-        # atomic record BEFORE any Broker submission. The application engine
-        # transfers the complete original message to durable DLQ on ValueError.
+        self._check_member_size(payload)
+        return (payload,)
+
+    def _check_member_size(self, payload: bytes) -> None:
+        """物理消息必须容纳整个设备记录及分发标识，超限由上游持久死信处理。"""
         if len(payload) + len(self._definition.delivery_id.encode()) + 4 > self._batch_bytes:
             raise ValueError("permanent Kafka device Record exceeds physical Builder capacity")
-        return (payload,)
 
     async def _dead_letter(
         self,

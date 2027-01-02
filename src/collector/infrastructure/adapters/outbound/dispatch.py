@@ -179,10 +179,20 @@ class ReliableSender:
         period = lim.reliable_period_s
         tick = time.monotonic() + period
         end = 0
+        spacing = 0.0
+        next_send = 0.0
         while True:
             self.wake.clear()
             start = time.monotonic()
             if start >= tick or self.owner._closing:
+                # 大批次在本轮前半段分片让出读取时间。跨轮积压、停机直接排空。
+                depth = q.reliable_depth
+                spacing = (
+                    min(period, 1.0) / (2 * depth)
+                    if depth > lim.max_inflight_messages and q.peek(end) is None
+                    else 0.0
+                )
+                next_send = start
                 end = q.sequence
                 if start >= tick:
                     tick += (int((start - tick) // period) + 1) * period
@@ -196,6 +206,7 @@ class ReliableSender:
                 count += 1
                 if count >= lim.send_slice_frames or time.monotonic() - start >= lim.slice_us / 1e6:
                     break
+            retries = count
             while (
                 len(self.pending) < lim.max_inflight_messages
                 and count < lim.send_slice_frames
@@ -217,7 +228,12 @@ class ReliableSender:
                 count += 1
             self._observe(time.monotonic())
             if count:
-                await asyncio.sleep(0)
+                next_send += (count - retries) * spacing
+                delay = 0.0
+                if spacing and not retries and not self.owner._closing and q.peek(end) is not None:
+                    # 只给新发送让时，限制单次让时，落后时立即追赶。
+                    delay = max(0.0, min(0.005, next_send - time.monotonic()))
+                await asyncio.sleep(delay)
                 continue
             due = min((v.due for v in self.pending.values()), default=tick)
             try:

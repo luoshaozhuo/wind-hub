@@ -10,10 +10,10 @@ from web_server.domain.exceptions import Reason
 
 
 def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
-    budgets: list[tuple[str, int, int]] = []
+    budgets: list[tuple[str, int]] = []
     for name in names:
-        cpu, memory = config["limits"][name]
-        budgets.append((name, cpu, memory))
+        cpu = config["limits"][name]
+        budgets.append((name, cpu))
     return DeploymentSettings(
         docker_context=config.get("docker_context", ""),
         engine_id=config.get("engine_id", ""),

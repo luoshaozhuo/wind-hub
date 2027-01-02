@@ -22,7 +22,6 @@ class SecurityCaller(StrictModel):
     def validate_caller(self) -> SecurityCaller:
         allowed = {
             "read",
-            "inject",
             "lifecycle",
             "diagnose",
         }

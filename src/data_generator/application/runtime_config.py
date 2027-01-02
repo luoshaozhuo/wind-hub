@@ -18,8 +18,6 @@ class GeneratorScenario:
 class GeneratorRoute:
     id: str
     device_id: str
-    gateway_hostname: str
-    gateway_port: int
     effective_enabled: bool
 
 

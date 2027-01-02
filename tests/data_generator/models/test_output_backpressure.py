@@ -31,7 +31,7 @@ async def test_next_period_does_not_overwrite_input_waiting_for_slow_output(
     scene = replace(scene, mappings=(OutputMapping(device, point, OutputTarget("g", point)),))
     scene.source["interval_seconds"] = 0.05
     settings = CurrentGeneratorSettings(
-        {"output": {"grpc_timeout_seconds": 3.0}},
+        {"output": {"write_timeout_seconds": 3.0}},
         {scene.scenario_id: scene},
         "r",
         None,

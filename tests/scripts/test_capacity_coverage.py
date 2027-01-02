@@ -2,8 +2,18 @@
 
 from __future__ import annotations
 
-import pytest
+import json
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
+import nats
+import pytest
+from nats.js.errors import NotFoundError
+
+from contracts import acquisition_frame as frame
+from tests.e2e import capacity_coverage as capacity
 from tests.e2e.capacity_coverage import reconcile
 
 pytestmark = [pytest.mark.functional, pytest.mark.module]
@@ -48,3 +58,94 @@ def test_frozen_drain_deadline(count: int, seconds: int) -> None:
     from tests.support.qualification_vendor import capacity_drain_seconds
 
     assert capacity_drain_seconds(count) == seconds
+
+
+@pytest.mark.asyncio
+async def test_window_waits_for_all_bound_consumers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """连续确认位置未到水位时，即使下游暂空也不能提前结束。"""
+    route = "wh.hist.batch.task.WTG_CAP001"
+    layout = frame.Layout(
+        "wtg",
+        "dev_" + "1" * 64,
+        "pt_" + "2" * 64,
+        tuple(f"p{i:03d}" for i in range(500)),
+        "farm",
+        "collector",
+    )
+    stamp = 1790000000000000
+    payload = frame.encode_good_floats(
+        route,
+        frame.binding("farm", "collector", layout.device_config_id),
+        stamp,
+        stamp,
+        500,
+        [1.0] * 500,
+        16777216,
+    )
+    js = Mock()
+    js.get_last_msg = AsyncMock(
+        return_value=SimpleNamespace(
+            subject=route, seq=42, data=payload, headers={"Nats-Msg-Id": frame.origin(route, stamp)}
+        )
+    )
+
+    def info(floor: int) -> SimpleNamespace:
+        return SimpleNamespace(
+            config=SimpleNamespace(filter_subject="wh.hist.batch.task.*"),
+            ack_floor=SimpleNamespace(stream_seq=floor),
+            num_pending=1,
+            num_ack_pending=0,
+        )
+
+    js.consumer_info = AsyncMock(side_effect=[info(42), info(41), info(52), info(42)])
+    client = SimpleNamespace(jetstream=lambda: js, close=AsyncMock())
+    monkeypatch.setenv("TEST_BROKER", "nats://127.0.0.1")
+    monkeypatch.setattr(nats, "connect", AsyncMock(return_value=client))
+    monkeypatch.setattr(capacity, "asyncio", SimpleNamespace(sleep=AsyncMock()))
+    output = tmp_path / "source.jsonl"
+    result = await capacity.wait_source_window(
+        {"url_env": "TEST_BROKER", "stream": "TEST"},
+        {route: layout},
+        {"a": "wh.hist.batch.task", "b": "wh.hist.batch.task"},
+        stamp,
+        time.monotonic() + 5,
+        output,
+    )
+    assert result
+    rows = [json.loads(line) for line in output.read_text().splitlines()]
+    assert [r["consumers"]["b"]["ack_floor"] for r in rows] == [41, 42]
+    assert js.get_last_msg.await_count == 1
+    client.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_missing_source_route_runs_out_of_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """缺源不允许按无积压签发。"""
+    js = Mock()
+    js.get_last_msg = AsyncMock(side_effect=NotFoundError())
+    js.consumer_info = AsyncMock(
+        return_value=SimpleNamespace(
+            config=SimpleNamespace(filter_subject="wh.hist.batch.task.*"),
+            ack_floor=SimpleNamespace(stream_seq=12),
+            num_pending=0,
+            num_ack_pending=0,
+        )
+    )
+    client = SimpleNamespace(jetstream=lambda: js, close=AsyncMock())
+    monkeypatch.setenv("TEST_BROKER", "nats://127.0.0.1")
+    monkeypatch.setattr(nats, "connect", AsyncMock(return_value=client))
+    monkeypatch.setattr(capacity, "time", SimpleNamespace(monotonic=Mock(side_effect=[0, 1, 1])))
+    result = await capacity.wait_source_window(
+        {"url_env": "TEST_BROKER", "stream": "TEST"},
+        {"wh.hist.batch.task.x": Mock()},
+        {"a": "wh.hist.batch.task"},
+        10,
+        1,
+        tmp_path / "source.jsonl",
+    )
+    assert not result
+    client.close.assert_awaited_once()

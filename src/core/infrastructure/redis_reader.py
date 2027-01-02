@@ -14,10 +14,10 @@ class RedisStateError(ValueError):
     """Redis payload does not satisfy the configured point contract."""
 
 
-def _command(*parts: str) -> bytes:
+def _command(*parts: str | bytes) -> bytes:
     chunks = [f"*{len(parts)}\r\n".encode("ascii")]
     for part in parts:
-        value = part.encode("utf-8")
+        value = part if isinstance(part, bytes) else part.encode("utf-8")
         chunks.extend((f"${len(value)}\r\n".encode("ascii"), value, b"\r\n"))
     return b"".join(chunks)
 
@@ -130,6 +130,15 @@ class RedisReader:
             self._last_keys = tuple(keys)
         # 只复用请求字节，不能跨并发读取借用后一次调用的键或数据。
         request = self._request
+        reader, writer = await self._stream()
+        writer.write(request)
+        await writer.drain()
+        header = await self._line(reader)
+        if not header.startswith(b"*") or int(header[1:]) != len(keys):
+            raise RedisStateError("Redis MGET length mismatch")
+        return [await self._bulk(reader) for _ in keys]
+
+    async def _stream(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         if (
             self._connection is None
             or self._connection[0].at_eof()
@@ -138,10 +147,20 @@ class RedisReader:
             self.close()
             self._connection = await asyncio.open_connection(self._host, self._port)
             await self._select(*self._connection)
-        reader, writer = self._connection
-        writer.write(request)
-        await writer.drain()
-        header = await self._line(reader)
-        if not header.startswith(b"*") or int(header[1:]) != len(keys):
-            raise RedisStateError("Redis MGET length mismatch")
-        return [await self._bulk(reader) for _ in keys]
+        return self._connection
+
+    async def eval_int(self, script: str, keys: tuple[str, ...], *args: str | bytes) -> int:
+        """串行提交写权和设备帧脚本，超时丢弃连接，避免串用回执。"""
+        async with asyncio.timeout(self._timeout):
+            async with self._lock:
+                try:
+                    reader, writer = await self._stream()
+                    writer.write(_command("EVAL", script, str(len(keys)), *keys, *args))
+                    await writer.drain()
+                    reply = await self._line(reader)
+                    if not reply.startswith(b":"):
+                        raise RedisStateError("unexpected Redis script reply")
+                    return int(reply[1:])
+                except BaseException:
+                    self.close()
+                    raise

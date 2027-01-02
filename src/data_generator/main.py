@@ -36,7 +36,7 @@ from data_generator.infrastructure.adapters.inbound.service import (
     GeneratorCommonService,
 )
 from data_generator.infrastructure.adapters.outbound.csv_history import CsvHistoryReader
-from data_generator.infrastructure.adapters.outbound.gateway import GatewayWriter
+from data_generator.infrastructure.adapters.outbound.redis_output import RedisWriter
 from data_generator.infrastructure.runtime_config import (
     generator_plan,
     generator_shared_domain,
@@ -82,11 +82,11 @@ async def serve() -> None:
     credentials = _roles()
     output = settings.service["output"]
     buffer = settings.service["buffer"]
-    writer = GatewayWriter(
-        timeout=float(output["grpc_timeout_seconds"]),
+    writer = RedisWriter(
+        farm=initial.config.data_generator.farm.farm_id,
+        timeout=float(output["write_timeout_seconds"]),
         max_points=int(buffer["max_points_per_batch"]),
         max_inflight=int(output["max_inflight"]),
-        gateway_token_env=str(output["gateway_token_env"]),
     )
 
     runtime = Runtime(

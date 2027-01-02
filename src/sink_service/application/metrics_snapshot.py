@@ -43,7 +43,9 @@ class DeliveryMetricSampler:
         self._snapshot: dict[str, MetricValue] = {}
         self._ready = False
 
-    def capture(self, engines: dict[str, Any], *, reliable: bool) -> None:
+    def capture(
+        self, engines: dict[str, Any], *, reliable: bool, observed_backlogs: set[str] | None = None
+    ) -> None:
         now = time.monotonic()
         utc = datetime.now(UTC)
         timestamp = utc.timestamp()
@@ -129,7 +131,8 @@ class DeliveryMetricSampler:
             if reliable:
                 # Broker visibility is required. UNKNOWN is omission, not zero.
                 if (
-                    engine._backlog is not None
+                    (observed_backlogs is None or delivery_id in observed_backlogs)
+                    and engine._backlog is not None
                     and engine._client is not None
                     and engine._client.is_connected
                 ):

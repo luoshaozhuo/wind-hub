@@ -140,7 +140,6 @@ def change(
                 name: {
                     "restart": "no",
                     "cpus": spec["millicpu"] / 1000,
-                    "mem_limit": spec["memory_bytes"],
                     "labels": {
                         "windhub.manifest": spec["manifest"],
                         "windhub.install_id": install_id,

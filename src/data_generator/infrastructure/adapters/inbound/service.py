@@ -101,7 +101,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 "physical-engine",
                 "random-simulation",
                 "replay",
-                "gateway-output",
+                "redis-output",
                 "current-configuration",
             ],
         )

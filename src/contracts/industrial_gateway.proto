@@ -32,47 +32,6 @@ message ReadVariablesResponse {
   string gateway_id = 1; repeated windhub.common.Sample values = 2;
 }
 
-// Updates Gateway-owned variable state without forwarding industrial commands.
-// A failed item does not roll back independently valid variables.
-message VariableUpdate {
-  string variable_id = 1;
-  windhub.common.ScalarValue value = 2;
-}
-message UpdateVariablesRequest {
-  string gateway_id = 1;
-  repeated VariableUpdate values = 2;
-  // Required per-Generation fencing token, issued by ClaimTargets.
-  string lease_token = 3;
-}
-
-// ACQUIRE atomically claims all named targets in one Gateway.
-// RENEW and RELEASE require the original token and exact owner identity.
-// Lease TTL is bounded server-side; a stale token never authorizes writes.
-message ClaimTargetsRequest {
-  string gateway_id = 1;
-  string owner_id = 2;
-  repeated string variable_ids = 3;
-  string action = 4;
-  string lease_token = 5;
-  uint32 lease_ms = 6;
-}
-message ClaimTargetsResponse {
-  bool accepted = 1;
-  string lease_token = 2;
-  string error_code = 3;
-  string message = 4;
-}
-message VariableUpdateResult {
-  string variable_id = 1;
-  bool success = 2;
-  string error_code = 3;
-  string message = 4;
-}
-message UpdateVariablesResponse {
-  repeated VariableUpdateResult results = 1;
-}
-
-
 service IndustrialGatewayService {
   rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse);
   rpc GetGateway(windhub.common.ObjectId) returns (GetGatewayResponse);
@@ -80,6 +39,4 @@ service IndustrialGatewayService {
   rpc StopGateway(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
   rpc ListVariables(ListVariablesRequest) returns (ListVariablesResponse);
   rpc ReadVariables(ReadVariablesRequest) returns (ReadVariablesResponse);
-  rpc UpdateVariables(UpdateVariablesRequest) returns (UpdateVariablesResponse);
-  rpc ClaimTargets(ClaimTargetsRequest) returns (ClaimTargetsResponse);
 }

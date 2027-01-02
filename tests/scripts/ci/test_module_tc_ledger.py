@@ -305,7 +305,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_out_of_order_sample_never_rolls_back_the_image",
             "tests/sink_service/delivery/test_output_policy.py::test_stale_sample_is_dropped",
             "tests/sink_service/delivery/test_realtime_outlet_faults.py"
-            "::test_lease_expiry_rejects_writes_and_reacquire_rebuilds_the_outlet",
+            "::test_redis_write_timeout_settles_nothing_then_recovers_on_reconnect",
         ),
         "SINK-TC-02": (
             "tests/sink_service/delivery/test_jetstream_dlq_real.py::test_durable_redelivery_retai"
@@ -463,8 +463,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_gi_reports_quality_until_genuine_value",
             "tests/industrial_gateway/variables/test_variable_store.py"
             "::test_update_many_reports_per_item_results_and_keeps_successes",
-            "tests/industrial_gateway/variables/test_variable_leases.py"
-            "::test_batch_preflight_blocks_all_values_before_mutation",
+            "tests/industrial_gateway/modbus/test_register_timing.py"
+            "::test_publish_versions_include_unread_values_but_not_rejected_items",
         ),
         "GW-TC-02": (
             "tests/industrial_gateway/modbus/test_modbus_server_interop.py::test_repeated_multi_wr"
@@ -504,10 +504,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/data_generator/models/test_turbine.py"
             "::test_electrical_energy_balance_active_plus_losses_equals_shaft",
             "tests/data_generator/scenarios/test_batch_contract.py::test_empty_batch_is_rejected",
-            "tests/data_generator/control/test_gateway_writer_token.py"
-            "::test_authenticated_gateway_lease_and_update",
-            "tests/data_generator/scenarios/test_output_backpressure.py"
-            "::test_logical_timeout_is_unknown_and_quarantines_gateway",
+            "tests/cross_module/test_simulation_redis.py::test_exclusive_owner_and_replay",
+            "tests/cross_module/test_simulation_redis.py::test_lost_reply_is_unknown",
         ),
         "DG-TC-02": (
             "tests/data_generator/replay/test_replay_schedule.py::test_unsorted_and_empty_replay_p"
@@ -683,14 +681,14 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "COMMON-TC-01": (
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_registration_exposes_all_nine_common_rpcs[collector]",
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_91",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_89",
             "tests/contracts/test_service_matrix.py"
             "::test_rpc_name_io_types_and_streaming[windhub.common.CommonService.GetMetrics]",
             "tests/contracts/test_message_semantics.py"
             "::test_diagnose_response_expresses_stage_evidence_time_source_limits",
         ),
         "COMMON-TC-02": (
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_91",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_89",
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_get_config_is_typed_and_agrees_with_status[collector]",
             "tests/contracts/test_six_module_common_rpc.py"
@@ -866,7 +864,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "sink_service": {
         "SINK-TC-01": (
-            "tests/cross_module/test_sink_gateway_leases.py",
+            "tests/cross_module/test_simulation_redis.py",
             "tests/sink_service/test_realtime_real_link.py",
             "tests/sink_service/redis/test_redis_ttl.py",
             "tests/sink_service/modbus/test_modbus_output.py",
@@ -950,12 +948,12 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "industrial_gateway": {
         "GW-TC-01": (
-            "tests/cross_module/test_sink_gateway_leases.py",
+            "tests/cross_module/test_simulation_redis.py",
             "tests/industrial_gateway/modbus/test_modbus_server_interop.py",
             "tests/industrial_gateway/ads/test_ads_server_interop.py",
             "tests/industrial_gateway/iec104/test_iec104_server_interop.py",
             "tests/industrial_gateway/variables/test_variable_store.py",
-            "tests/industrial_gateway/variables/test_variable_leases.py",
+            "tests/industrial_gateway/modbus/test_register_timing.py",
         ),
         "GW-TC-02": (
             "tests/commander/execution/test_protocol_process.py",
@@ -965,7 +963,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/industrial_gateway/iec104/test_iec104_server_interop.py",
         ),
         "GW-TC-03": (
-            "tests/cross_module/test_sink_gateway_leases.py",
+            "tests/cross_module/test_simulation_redis.py",
             "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py",
             "tests/industrial_gateway/lifecycle/test_server_lifecycle.py",
             "tests/industrial_gateway/control/test_token_security_schema.py",
@@ -973,19 +971,19 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         "GW-TC-04": (
             "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py",
             "tests/industrial_gateway/lifecycle/test_observability.py",
-            "tests/cross_module/test_sink_gateway_leases.py",
+            "tests/cross_module/test_simulation_redis.py",
             "tests/contracts/test_six_module_common_rpc.py",
         ),
     },
     "data_generator": {
         "DG-TC-01": (
-            "tests/cross_module/test_sink_gateway_leases.py",
+            "tests/cross_module/test_simulation_redis.py",
             "tests/data_generator/scenarios/test_generation_target_ownership.py",
             "tests/data_generator/models/test_bess.py",
             "tests/data_generator/models/test_turbine.py",
             "tests/data_generator/scenarios/test_batch_contract.py",
-            "tests/data_generator/control/test_gateway_writer_token.py",
-            "tests/data_generator/scenarios/test_output_backpressure.py",
+            "tests/cross_module/test_simulation_redis.py",
+            "tests/cross_module/test_simulation_redis.py",
         ),
         "DG-TC-02": (
             "tests/data_generator/replay/test_history_reader.py",

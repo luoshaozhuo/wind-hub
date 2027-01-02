@@ -48,7 +48,7 @@ class DeploymentSettings:
     input_files: tuple[Path, ...] = ()
     enable_evaluator: bool = False
     managed_infrastructure: tuple[tuple[str, str], ...] = ()
-    resource_limits: tuple[tuple[str, int, int], ...] = ()
+    resource_limits: tuple[tuple[str, int], ...] = ()
     docker_context: str = ""
     engine_id: str = ""
     _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
@@ -70,11 +70,10 @@ class DeploymentSettings:
                 or name in _BUSINESS | {"configuration", "cli", "web-server"}
             ):
                 raise DeploymentError("invalid infrastructure role")
-        if len({n for n, _, _ in self.resource_limits}) != len(self.resource_limits) or any(
-            type(cpu) is not int or type(memory) is not int or cpu < 1 or memory < 6 * 1024**2
-            for _, cpu, memory in self.resource_limits
+        if len({n for n, _ in self.resource_limits}) != len(self.resource_limits) or any(
+            type(cpu) is not int or cpu < 1 for _, cpu in self.resource_limits
         ):
-            raise DeploymentError("invalid CPU or memory budget")
+            raise DeploymentError("invalid CPU budget")
         if not self.compose_file.is_absolute():
             raise DeploymentError("Compose file must be absolute")
         paths = (self.compose_file, self.compose_file.parent / ".env", *self.input_files)
