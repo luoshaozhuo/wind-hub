@@ -2607,7 +2607,7 @@ G1 多设备输出必须严格按来源设备与 PointTable 筛选；一个目�
 | `GetServiceRuntimeConfigRequest.service_type/service_id` | 传 `SERVICE_GATEWAY` 和启动 `SERVICE_ID`，仅调用 Configuration RPC | 响应类型、Service ID 或 `oneof config.gateway` 不匹配，拒绝整份候选 |
 | `ServiceRuntimeConfigResponse.config_hash` | 保存唯一全局 View Hash，与本次 DTO 同一 SQLite 读事务 | 必须为 64 位小写十六进制；不得计算第二份模块 Hash 或混合不同快照 |
 | `GatewayRuntimeConfig.service/farm/service_parameters` | 完整服务、Farm、正式 `serv_gateway` 字段；服务 gRPC 与工业网络各有独立地址 | Service/Farm/Task 不一致、权限和必需字段不合法则拒绝，不填隐式默认 |
-| `GatewayRuntimeConfig.tasks[]` | `RuntimeGatewayTask`：`id,gateway_id,device_id,listen_host,listen_port,enabled,effective_enabled,control_parameters,gateway_hostname,gateway_port` | Task ID 唯一、同 Farm、一设备一活动 Server、端口可绑定、`effective_enabled` 不代表 RUNNING |
+| `GatewayRuntimeConfig.tasks[]` | `RuntimeGatewayTask`：`id,gateway_id,device_id,listen_host,listen_port,enabled,effective_enabled,control_parameters` | Task ID 唯一、同 Farm、一设备一活动 Server、端口可绑定、`effective_enabled` 不代表 RUNNING |
 | `RuntimeGatewayTask.control_parameters[]` | Configuration 将 `task_gateway.control` 的源 JSON 装配为 `repeated ScalarField`；Gateway 只解释正式白名单 | 不把 JSON 字符串作为 RPC 字段；拒绝重复控制键、无权限目标、非法地址或没有请求级回调的控制使能 |
 | `GatewayRuntimeConfig.devices[]/point_tables[]` | 闭合 Task 所引用的实际 Device、PointTable、点位数据类型和授权映射 | 缺少依赖、跨 Farm 或与真实协议能力不匹配时全量失败，不用本地 SQLite 补全 |
 

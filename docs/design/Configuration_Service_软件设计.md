@@ -682,7 +682,7 @@ flowchart TD
 
 # 2. 用例视图
 
-**实时供数与验收边界（20270102）。** 按风场、生产者、设备、目标任务冻结来源和变量映射。同一目标变量只允许一个来源。DG 默认连接 redis:6379，逻辑库 2，独立前缀。地址、逻辑库和前缀由部署统一传入，禁止生产者与读端各自推断。Collector 延用配置指定的实时目标。校验启用状态、点表、列序、类型、单位、目标唯一性及正周期。重载时先验证全部映射，失败保留旧配置，成功后废弃旧缓存。禁止把控制令牌当作测量凭据。
+**实时供数与验收边界（20270102）。** 按风场、生产者、设备、目标任务冻结来源和变量映射。同一目标变量只允许一个来源。DG 和 G2 共同使用 `WIND_HUB_DG_REDIS_ENDPOINT`、`WIND_HUB_DG_REDIS_DB` 和 `WIND_HUB_DG_REDIS_PREFIX`，默认依次为 `redis:6379`、`2` 和 `wh:dg`。DG 输出超时列为 `output_write_timeout_s`，场景只绑定设备和目标标识，不再携带网关管理地址。地址、逻辑库和前缀由部署统一传入，禁止生产者与读端各自推断。Collector 延用配置指定的实时目标。校验启用状态、点表、列序、类型、单位、目标唯一性及正周期。重载时先验证全部映射，失败保留旧配置，成功后废弃旧缓存。禁止把控制令牌当作测量凭据。
 
 **总体设计落实。** §4、§5.5、§8.3。配置发布按采集任务解析所属服务和设备组，验证任务、设备、点表、有效期和读写权限。采集源与目标授权独立于历史分发。旧数据库先快照再迁移，来源重复字段与源任务不一致时阻止发布。退役分发目录逐字节保留。验证跨场拒绝、任务复用拒绝、升级回退和未决消息阻断。
 
@@ -1918,8 +1918,7 @@ message RuntimeGatewayTask {
   bool enabled = 6;
   bool effective_enabled = 7;
   repeated ScalarField control_parameters = 8;
-  string gateway_hostname = 9;
-  uint32 gateway_port = 10;
+  reserved 9, 10;
 }
 message RuntimeCommanderTask {
   string id = 1;
@@ -2257,7 +2256,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `RuntimeSinkTarget` | `1: string id`；`2: string target_type`；`3: string hostname`；`4: string ip`；`5: uint32 port`；`6: bool enabled`；`7: repeated ScalarField target_parameters` |
 | `RuntimeCollectorTask` | `1: string id`；`2: string collector_id`；`3: string device_group`；`4: string point_group`；`5: uint32 interval_ms`；`6: bool enabled`；`7: bool effective_enabled`；`8: string model_id`；`9: bool requires_ack` |
 | `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters`；`12: string collector_task_id`；`13: string model_id`；`14: string source_point_group`；`15: bool source_requires_ack`；`16: repeated string device_order` |
-| `RuntimeGatewayTask` | `1: string id`；`2: string gateway_id`；`3: string device_id`；`4: string listen_host`；`5: uint32 listen_port`；`6: bool enabled`；`7: bool effective_enabled`；`8: repeated ScalarField control_parameters`；`9: string gateway_hostname`；`10: uint32 gateway_port` |
+| `RuntimeGatewayTask` | `1: string id`；`2: string gateway_id`；`3: string device_id`；`4: string listen_host`；`5: uint32 listen_port`；`6: bool enabled`；`7: bool effective_enabled`；`8: repeated ScalarField control_parameters`，保留字段号 9、10 |
 | `RuntimeCommanderTask` | `1: string id`；`2: string commander_id`；`3: string device_id`；`7: map<string,string> control_points`；`5: bool enabled`；`6: bool effective_enabled` |
 | `RuntimeGeneratorTask` | `1: string id`；`2: string generator_id`；`3: string scenario_json`；`4: string model_parameters_json`；`5: bool enabled`；`6: bool effective_enabled` |
 | `CollectorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeCollectorTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
@@ -2430,8 +2429,6 @@ Proto3 标量字段在无 `optional` 时不能仅凭默认值判断是否显式�
 | `RuntimeGatewayTask.enabled` (6) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeGatewayTask.effective_enabled` (7) | `bool` | — | 布尔配置意图；`effective_enabled` 为引用闭包与上级使能约束的派生结果，不代表实际 RUNNING | 不以 false 表示通信错误或控制执行完成 |
 | `RuntimeGatewayTask.control_parameters` (8) | `repeated ScalarField` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `RuntimeGatewayTask.gateway_hostname` (9) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
-| `RuntimeGatewayTask.gateway_port` (10) | `uint32` | TCP端口 | 有效端口 1～65535；可为 0 的仅限业务明确声明的未绑定可选场景 | 不可作为网络连接/监听端口时拒绝配置 |
 | `RuntimeCommanderTask.id` (1) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeCommanderTask.commander_id` (2) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
 | `RuntimeCommanderTask.device_id` (3) | `string` | — | 在要求实体身份的位置非空；依具体字段白名单、唯一性和 Farm/Service 引用约束验证 | 不存在 `NOT_FOUND`；非法字段 `INVALID_ARGUMENT`；引用不闭合 `FAILED_PRECONDITION` |
@@ -3374,7 +3371,7 @@ CREATE TABLE serv_data_generator("id" TEXT PRIMARY KEY NOT NULL CHECK(length(tri
 "description" TEXT CHECK(description IS NULL OR length(trim(description))>0),
 "farm_id" TEXT NOT NULL REFERENCES dev_farm("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
 "output_max_inflight" INTEGER NOT NULL CHECK(output_max_inflight>0),
-"output_grpc_timeout_s" REAL NOT NULL CHECK(output_grpc_timeout_s>0),
+"output_write_timeout_s" REAL NOT NULL CHECK(output_write_timeout_s>0),
 "max_points_per_batch" INTEGER NOT NULL CHECK(max_points_per_batch>0),
 "replay_read_batch_size" INTEGER NOT NULL CHECK(replay_read_batch_size>0),
 "diagnose_max_concurrent" INTEGER NOT NULL CHECK(diagnose_max_concurrent>0),
@@ -4530,7 +4527,7 @@ CREATE TRIGGER delivery_catalog_retain BEFORE DELETE ON delivery_catalog BEGIN S
 | `description` | `TEXT` | 否 | — | `—` | 业务说明 |
 | `farm_id` | `TEXT` | 是 | FK | `—` | 所属风场 |
 | `output_max_inflight` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `output_grpc_timeout_s` | `REAL` | 是 | — | `—` | 以秒为单位的配置参数 |
+| `output_write_timeout_s` | `REAL` | 是 | — | `—` | 以秒为单位的配置参数 |
 | `max_points_per_batch` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
 | `replay_read_batch_size` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `diagnose_max_concurrent` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
