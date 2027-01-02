@@ -29,6 +29,7 @@ class CommandRecorder:
     def __init__(self, capacity: int = 8192, *, prefix: str = "commands") -> None:
         self._pending = ROOT / f"{prefix}-{uuid4().hex}.pending"
         self._pending.touch(exist_ok=False)
+        self._prefix = prefix
         self._queue: Queue[tuple[str, dict[str, Any]] | None] = Queue(maxsize=capacity)
         self._failure: Exception | None = None
         self._overflow = False
@@ -59,10 +60,10 @@ class CommandRecorder:
             try:
                 self._queue.put(None, timeout=2)
             except Full as exc:
-                raise RuntimeError("Commander recording stalled") from exc
+                raise RuntimeError(f"{self._prefix} recording stalled") from exc
         self._thread.join(timeout=5)
         if self._thread.is_alive() or self._failure is not None or self._overflow:
-            raise RuntimeError("incomplete Commander recording") from self._failure
+            raise RuntimeError(f"incomplete {self._prefix} recording") from self._failure
         self._pending.unlink()
 
 
@@ -229,9 +230,130 @@ def observe_generator() -> CommandRecorder:
     return recorder
 
 
+def observe_collector() -> CommandRecorder:
+    """在可靠队列接纳后记录原帧。拒收与发布确认独立记录。"""
+    from collector.infrastructure.adapters.outbound.publisher import (
+        CollectorPublisher,
+        _ResizableBatchQueue,
+    )
+
+    recorder = CommandRecorder(prefix="collector")
+    put = _ResizableBatchQueue.put_nowait
+    confirmed = CollectorPublisher._confirmed
+    overflow = CollectorPublisher._overflow
+
+    def enqueue(queue: Any, item: Any, confirmed: bool = False) -> None:
+        put(queue, item, confirmed)
+        if confirmed and item.device_id == "WTG_SIM01":
+            recorder.submit(
+                {
+                    "event": "accepted",
+                    "id": item.batch_id,
+                    "at": item.sample_time,
+                    "payload": item.payload.hex(),
+                    "route": item.route,
+                },
+                "collector.jsonl",
+            )
+
+    def ack(publisher: Any, batch: Any, seconds: float) -> None:
+        confirmed(publisher, batch, seconds)
+        if batch.device_id == "WTG_SIM01":
+            recorder.submit(
+                {"event": "ack", "at": batch.sample_time, "id": batch.batch_id}, "collector.jsonl"
+            )
+
+    def rejected(publisher: Any, lane: str) -> None:
+        overflow(publisher, lane)
+        if lane == "reliable":
+            recorder.submit({"event": "overflow", "ns": time.time_ns()}, "collector.jsonl")
+
+    for target, name, hook in (
+        (_ResizableBatchQueue, "put_nowait", enqueue),
+        (CollectorPublisher, "_confirmed", ack),
+        (CollectorPublisher, "_overflow", rejected),
+    ):
+        recorder.patches.enter_context(patch.object(target, name, hook))
+    return recorder
+
+
+def observe_gateway() -> CommandRecorder:
+    """只读记录 G2 批读返回、实际安装和快速寄存器读使用的快照。"""
+    from core.infrastructure.redis_reader import RedisReader
+    from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
+    from industrial_gateway.infrastructure.redis_input import SimulationInput
+
+    recorder = CommandRecorder(prefix="g2")
+    mget = RedisReader.mget
+    apply = SimulationInput.apply
+    read = DeviceModbusServer._read_registers
+    returned: dict[int, int] = {}
+    installed: dict[int, dict[str, Any]] = {}
+
+    async def fetched(reader: Any, keys: tuple[str, ...]) -> list[bytes | None]:
+        rows = await mget(reader, keys)
+        returned[id(reader)] = time.time_ns()
+        return rows
+
+    def install(instance: Any, name: str, data: bytes | None, now: Any, started: float) -> None:
+        previous = instance.last.get(name)
+        key = id(instance.runtime.instances[name].store)
+        try:
+            apply(instance, name, data, now, started)
+        except Exception:
+            installed.pop(key, None)
+            raise
+        if data is None:
+            installed.pop(key, None)
+        elif previous != instance.last.get(name):
+            owner, sequence, stamp = instance.last[name]
+            entry = {
+                "server": name,
+                "port": getattr(instance.runtime.instances[name].protocol_server, "_port", None),
+                "owner": owner,
+                "sequence": sequence,
+                "source": stamp,
+                "read_ns": returned[id(instance.reader)],
+                "apply_ns": time.time_ns(),
+            }
+            installed[key] = entry
+            recorder.submit(entry, "installed.jsonl")
+
+    def registers(server: Any, unit: int, function: int, address: int, count: int) -> bytes | None:
+        start = time.time_ns()
+        value = read(server, unit, function, address, count)
+        if value is not None and function == 4:
+            recorder.submit(
+                {
+                    **installed.get(id(server._store), {}),
+                    "request_ns": start,
+                    "response_ns": time.time_ns(),
+                    "unit": unit,
+                    "port": server._port,
+                    "address": address,
+                    "count": count,
+                    "payload": value.hex(),
+                },
+                "registers.jsonl",
+            )
+        return value
+
+    for target, name, hook in (
+        (SimulationInput, "apply", install),
+        (RedisReader, "mget", fetched),
+        (DeviceModbusServer, "_read_registers", registers),
+    ):
+        recorder.patches.enter_context(patch.object(target, name, hook))
+    return recorder
+
+
 if __name__ == "__main__":
     with ExitStack() as cleanup:
-        if sys.argv[-1] == "commander":
+        if sys.argv[-1] == "gateway":
+            cleanup.callback(observe_gateway().close)
+        elif sys.argv[-1] == "collector":
+            cleanup.callback(observe_collector().close)
+        elif sys.argv[-1] == "commander":
             cleanup.callback(observe_commands().close)
         elif sys.argv[-1] == "data-generator":
             cleanup.callback(observe_generator().close)

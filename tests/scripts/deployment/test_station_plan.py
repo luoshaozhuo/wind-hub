@@ -525,3 +525,44 @@ async def test_substation_ads_input(tmp_path: Path) -> None:
                 await ADSDriver.close_local()
         finally:
             await listener.stop()
+
+
+def test_functional_steps(tmp_path: Path) -> None:
+    from data_generator.domain.services.station import StationDispatch
+    from scripts.deployment.station_bundle import build, schedule
+
+    actual = StationDispatch(schedule(30, functional_steps=True))
+    baseline = actual.values(0)
+    for key, at in (
+        ("central_active_target", 5),
+        ("central_reactive_target", 9),
+        ("storage_single_enabled", 13),
+    ):
+        assert actual.values(at)[key] != baseline[key]
+        assert actual.values(at + 2)[key] == baseline[key]
+    assert actual.values(25) == actual.values(49.99)
+    assert actual.values(25)["agc_target"] != baseline["agc_target"]
+    assert actual.values(50) == baseline
+    assert StationDispatch(schedule(30)).values(25) == baseline
+    with pytest.raises(ValueError, match="独立功能"):
+        build(tmp_path / "bad", count=2, functional_steps=True)
+    build(
+        tmp_path / "good",
+        count=30,
+        simulate_remote=True,
+        ads_substation=True,
+        functional_steps=True,
+    )
+    for mode in ("dcems", "em"):
+        root = tmp_path / "good" / "candidate" / mode
+        assert json.loads((root / "manifest.json").read_text())["functional_steps"]
+        with sqlite3.connect(root / "configuration.sqlite3") as db:
+            (blob,) = db.execute(
+                "SELECT model_parameters FROM task_data_generator WHERE enabled=1"
+            ).fetchone()
+        (steps,) = [
+            item["parameters"]["dispatch_steps"]
+            for item in json.loads(blob)["models"].values()
+            if "dispatch_steps" in item["parameters"]
+        ]
+        assert steps == schedule(30, functional_steps=True)

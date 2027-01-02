@@ -51,3 +51,19 @@ def test_wait_fixed(sample, monkeypatch):
     assert read.call_count == 2 and read.call_args_list[0] == read.call_args_list[1]
     with pytest.raises(ValueError):
         replay.wait_history(*args, timeout_s=float("nan"))
+
+
+def test_cold_discovery_includes_truncation_and_missing_tail() -> None:
+    from energy_evaluator.domain.services.response import Sample, StepRule
+
+    rule = StepRule(
+        1000, 21000, 20000, 20000, 500, 500, 300, 100000, 1000, 1000, 2000, 5, 15, 0.1, 0.1
+    )
+    rows = [Sample(i * 100000, 200000.0 if 10 <= i < 100 else 0.0, 0.0, 10.0) for i in range(226)]
+    assert replay.discover_steps(rows, rule, 0, 22000000) == {
+        1000000: "TRUNCATED",
+        10000000: "PENDING_TAIL",
+    }
+    assert replay.discover_steps(rows, rule, 0, 1000000) == {}
+    with pytest.raises(ValueError):
+        replay.discover_steps(rows[::-1], rule, 0, 22000000)

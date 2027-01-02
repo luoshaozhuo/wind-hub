@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Callable, Iterator
@@ -16,7 +17,15 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
+from tests.e2e.capacity_coverage import watermark
 from tests.e2e.conftest import docker_inspect, evidence_directory, live_environment, require_token
+from tests.e2e.fault_history import (
+    compare_history,
+    fault_inputs,
+    history_rows,
+    kafka_prefix,
+    slot_bounds,
+)
 from tests.e2e.reconcile import reconcile_fault_slots
 from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import (
@@ -470,6 +479,11 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             container = config[fault]["container"]
             project = config["infrastructure_project"]
             docker_inspect(container, project)
+            if fault == "redis":
+                simulation = config["simulation_redis"]["container"]
+                assert simulation != container
+                docker_inspect(simulation, config["infrastructure_project"])
+                after_seq = asyncio.run(watermark(config["nats"]))
             injected_at = datetime.now(UTC)
             try:
                 _docker("pause", container)
@@ -526,27 +540,46 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         frozen = sample_progress()
         frozen_progress = _progress(frozen)
         window = _DrainWindow(_watermarks(baseline), frozen, drain_start)
+        accepted = None
+        outlets: dict[str, Any] = {}
+        if fault == "redis":
+            left, right = slot_bounds(phase, injected_at, recovered_at)
+            accepted = fault_inputs(
+                config, started.generation_id, after_seq, left, right, evidence_dir
+            )
         while True:
             after = sample_progress()
             window.observe(after)
             tail = _progress(after)
-            durable = _storage(
-                storage_cfg,
-                injected_at - timedelta(seconds=2),
-                recovered_at + timedelta(seconds=2),
-            )
+            if accepted is not None:
+                sql, durable = history_rows(config, left, right, evidence_dir)
+                outlets = {
+                    "sql": compare_history(accepted, sql),
+                    "rpc": compare_history(accepted, durable),
+                }
+            else:
+                durable = _storage(
+                    storage_cfg,
+                    injected_at - timedelta(seconds=2),
+                    recovered_at + timedelta(seconds=2),
+                )
             reconciliation = reconcile_fault_slots(
                 source_during_fault,
                 durable,
+                acquired=accepted,
                 anchor=phase,
                 start=injected_at,
                 end=recovered_at,
                 max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
                 relative_value_error=float(config["tolerance"]["value_relative"]),
             )
+            verified = all(
+                not (r["missing"] or r["extra"] or r["duplicates"]) for r in outlets.values()
+            )
+            within_deadline = time.monotonic() <= window.deadline
             drained = window.first is not None
             if (
-                drained and reconciliation["coverage_fraction"] >= threshold
+                drained and verified and reconciliation["coverage_fraction"] >= threshold
             ) or time.monotonic() >= window.deadline:
                 break
             time.sleep(2)
@@ -578,13 +611,19 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                     "partition_lag": sum(p.lag for p in after.partitions),
                     "source_durable_reconciliation": reconciliation,
                     "approved_min_fraction": threshold,
+                    "durable_outlets": outlets,
+                    "history_within_deadline": within_deadline,
                     "kafka_ack_as_persistence_proof": False,
                 },
                 indent=2,
             ),
             encoding="utf-8",
         )
-        assert drained, _progress(after)
+        assert drained and _prefix_drained(after, window.marks), _progress(after)
+        assert verified, outlets
+        if accepted is not None:
+            assert within_deadline, "故障历史未在排空期限内核实"
+            kafka_prefix(config, evidence_dir, accepted, window.marks, left, right)
         assert after.persisted_points_total >= before.persisted_points_total
         assert (
             not reconciliation["off_grid"] and not reconciliation["duplicate_persisted"]

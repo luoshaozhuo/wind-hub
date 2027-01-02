@@ -115,10 +115,17 @@ def preserve(recordings: Path, directory: Path) -> None:
             shutil.copyfileobj(original, archive)
         with destination.open("rb") as stream:
             hashes[destination.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    (directory / ("partial-digests.json" if incomplete else "digests.json")).write_text(
+        json.dumps(hashes, indent=2)
+    )
     if incomplete:
+        for name in incomplete:
+            marker = recordings / name
+            if marker.is_symlink() or not marker.is_file():
+                raise ValueError("unsafe pending marker")
+            shutil.copyfile(marker, directory / name)
         (directory / "incomplete.json").write_text(json.dumps(incomplete))
         raise RuntimeError(f"incomplete service recordings: {incomplete}")
-    (directory / "digests.json").write_text(json.dumps(hashes, indent=2))
 
 
 def environment(world: Path, run: str, image: str) -> dict[str, str]:
@@ -149,8 +156,12 @@ def environment(world: Path, run: str, image: str) -> dict[str, str]:
     return env
 
 
-def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, Any]:
+def model(
+    env: dict[str, str], recordings: Path, roles: set[str], *, observe: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     """展开生产编排，再仅选取本组服务。命名卷由各自的临时工程管理。"""
+    if not observe <= {"gateway_g2", "collector"} & roles:
+        raise ValueError("invalid observation role")
     config = json.loads(
         docker(
             "compose",
@@ -176,7 +187,7 @@ def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, A
         spec = config["services"][name]
         for key in ("depends_on", "profiles", "container_name"):
             spec.pop(key, None)
-        if role in {"generator", "commander"}:
+        if role in {"generator", "commander"} or role in observe:
             spec["entrypoint"] = ["python", "/observe_runtime.py"]
             spec.setdefault("volumes", []).extend(
                 [
@@ -516,6 +527,21 @@ def wait_config(entry: dict[str, Any], expected: str) -> None:
             raise AssertionError("Configuration live identity differs from test world")
 
 
+def isolate_simulation(services: dict[str, Any]) -> None:
+    """只隔离供数快照。独立服务无业务卷、宿主端口和共用网络别名。"""
+    for role in ("generator", "gateway_g2"):
+        services[role][1]["environment"]["WIND_HUB_DG_REDIS_ENDPOINT"] = "simulation-redis:6379"
+    services["simulation_redis"] = (
+        "simulation-redis",
+        {
+            "image": services["redis"][1]["image"],
+            "networks": {"windhub": {}},
+            "command": ["redis-server", "--save", "", "--appendonly", "no"],
+            "pull_policy": "never",
+        },
+    )
+
+
 def start_group(
     root: Path, project: str, group: dict[str, Any], networks: dict[str, str], cleanup: ExitStack
 ) -> dict[str, Any]:
@@ -625,7 +651,15 @@ def provision(
             env.pop("AR45_EM_ENDPOINT")
         env["G2_DEVICE_IP"] = field + ".10"
         env["G1_PLANT_IP"] = plant + ".10"
-        services = model(env, recordings, roles)
+        isolated = profile in {"business_fault", "full_chain_fault"}
+        services = model(
+            env,
+            recordings,
+            roles,
+            observe=frozenset({"gateway_g2", "collector"}) if isolated else frozenset(),
+        )
+        if isolated:
+            isolate_simulation(services)
         if profile == "storage_quality":
             roles.add("quality_source")
             services["quality_source"] = (
@@ -668,7 +702,7 @@ def provision(
         cleanup.enter_context(patch.dict(os.environ, {}))
         for group, selected in (
             ("config", {"configuration"}),
-            ("infra", set(INFRA)),
+            ("infra", set(INFRA) | ({"simulation_redis"} if isolated else set())),
             ("business", roles - set(INFRA) - {"configuration"}),
         ):
             project = f"windhub-{suite}-{group}-{secrets.token_hex(4)}-{suffix}"
@@ -676,7 +710,7 @@ def provision(
             entries.update(
                 start_group(root, project, {r: services[r] for r in selected}, networks, cleanup)
             )
-            for role in selected - set(INFRA):
+            for role in selected - set(INFRA) - {"simulation_redis"}:
                 entry = entries[role]
                 if entry["image_id"] != image:
                     raise AssertionError("unexpected application image")

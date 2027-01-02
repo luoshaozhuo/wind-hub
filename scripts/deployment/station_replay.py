@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import math
 import time
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from contracts import energy_evaluator_pb2 as ee
 from energy_evaluator.application.use_cases.replay import bounds, required_watermark
+from energy_evaluator.domain.services.response import Sample, StepRule, evaluate_step
 from energy_evaluator.domain.services.tracking import Tracking
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
 from energy_evaluator.infrastructure.adapters.outbound.history import History
@@ -129,3 +132,42 @@ def event_pages(
             raise ValueError("评价分页游标无效")
         tokens.add(token)
         query.page_token = token
+
+
+def discover_steps(
+    rows: Sequence[Sample], rule: StepRule, left_us: int, right_us: int
+) -> dict[int, str]:
+    """按冷读目标独立发现触发点。保留缺失、截断和冲突，不从在线事件反推分母。"""
+    times = [s.at for s in rows]
+    if left_us >= right_us or not rows or any(a >= b for a, b in pairwise(times)):
+        raise ValueError("历史区间为空或时标未严格递增")
+    result = {}
+    for previous, current in pairwise(rows):
+        if (
+            not left_us <= current.at < right_us
+            or previous.target is None
+            or current.target is None
+        ):
+            continue
+        if abs(current.target - previous.target) <= rule.step_min:
+            continue
+        start = current.at
+        first = start - rule.pre_ms * 1000
+        last = start + rule.observe_ms * 1000
+        if first < times[0] or last > times[-1]:
+            result[start] = "MISSING_PREDECESSOR" if first < times[0] else "PENDING_TAIL"
+            continue
+        segment = list(rows[bisect_left(times, first) : bisect_right(times, last)])
+        for edge in (first, last):
+            i = bisect_left(times, edge)
+            if times[i] == edge:
+                continue
+            a, b = rows[i - 1], rows[i]
+            if b.at - a.at <= rule.max_gap_ms * 1000 and all(
+                None not in (sample.target, sample.actual, sample.wind) for sample in (a, b)
+            ):
+                segment.insert(
+                    0 if edge == first else len(segment), Sample(edge, a.target, a.actual, a.wind)
+                )
+        result[start] = evaluate_step(segment, start, rule, ticks_per_ms=1000).status
+    return result

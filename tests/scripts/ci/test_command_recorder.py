@@ -68,3 +68,15 @@ def test_recorder_failure_survives_restart(tmp_path: Path, monkeypatch: pytest.M
     with pytest.raises(RuntimeError, match="incomplete"):
         preserve(tmp_path, tmp_path / "archive")
     assert not (tmp_path / "archive" / "digests.json").exists()
+
+
+def test_interrupted_generator_is_preserved(tmp_path: Path) -> None:
+    archived = tmp_path / "archive"
+    marker = tmp_path / "generator-old.pending"
+    marker.touch()
+    (tmp_path / "old-model.jsonl").write_bytes(b'{"sequence":4}\n{"seq')
+    with pytest.raises(RuntimeError, match="generator-old"):
+        preserve(tmp_path, archived)
+    assert (archived / marker.name).is_file() and marker.exists()
+    assert not (archived / "digests.json").exists()
+    assert "old-model.jsonl.gz" in json.loads((archived / "partial-digests.json").read_text())

@@ -70,10 +70,18 @@ def _writes(path: Path) -> dict[Key, list[Sample]]:
 
 
 def classify(
-    start: int, wire: int, value: bytes, model: list[Sample], reads: list[tuple[int, int, bytes]]
+    start: int,
+    wire: int,
+    value: bytes,
+    model: list[Sample],
+    reads: list[tuple[int, int, bytes]],
+    *,
+    next_accept: int | None = None,
 ) -> tuple[str, int, int, int]:
     """首个模型步必须发生变化，模型之后的有效独立采集与可读时刻均须在窗内。"""
     end = start + WINDOW
+    if next_accept is not None and wire >= next_accept:
+        return "SUPERSEDED", 0, 0, 0
     if not start <= wire < end:
         return "NO_UNIQUE_WRITE", 0, 0, 0
     for (prev, old), (at, new) in pairwise(model):
@@ -85,10 +93,14 @@ def classify(
             return "PREEXISTING", at, 0, 0
         if at >= end:
             return "LATE_MODEL", at, 0, 0
+        if next_accept is not None and at >= next_accept:
+            return "SUPERSEDED", at, 0, 0
         if new != value:
             return "DIFFERENT_NEXT_STEP", at, 0, 0
         for sampled, visible, actual in reads:
             if at <= sampled <= visible and actual == value:
+                if next_accept is not None and visible >= next_accept:
+                    return "SUPERSEDED_READ", at, sampled, visible
                 return ("OBSERVED" if visible < end else "LATE_READ"), at, sampled, visible
         return "NO_READ", at, 0, 0
     return "MISSING_MODEL_BOUNDARY", 0, 0, 0
@@ -176,7 +188,7 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
                     raise ValueError("反馈点重复或时标未推进")
                 present.add(key)
                 steps[key[0], when] = step["sequence"]
-            model[key].append((when, _float(row["value"])))
+                model[key].append((when, _float(row["value"])))
         if present != {(d, p) for (d, _), p in bindings.items() if p in REGISTERS.values()}:
             raise ValueError("模型反馈步与清单不一致")
     layouts = {}
@@ -207,6 +219,31 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
     events: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for event in _lines(obs / "commands.jsonl"):
         events[event["command_id"]].append(event)
+    boundaries: dict[Key, list[tuple[int, str]]] = defaultdict(list)
+    for identity, trace in events.items():
+        for item in trace:
+            if item["state"] == "ACCEPTED":
+                boundaries[item["device_id"], item["point_id"]].append(
+                    (_ns(item["occurred_at"]), identity)
+                )
+    following: dict[str, int] = {}
+    for axis in boundaries.values():
+        for (accepted_at, identity), (later, other) in pairwise(sorted(axis)):
+            following.setdefault(identity, later)
+            if accepted_at == later:
+                following[other] = later
+    applied: dict[tuple[int, int, int], dict[str, Any]] = {}
+    installs = obs / "installed.jsonl"
+    if installs.exists():
+        for record in _lines(installs):
+            if not _ns(record["source"]) <= record["read_ns"] <= record["apply_ns"]:
+                raise ValueError("网关快照时序倒置")
+            if record["port"] is None:
+                continue
+            token_g2 = (record["port"], record["sequence"], _ns(record["source"]))
+            if token_g2 in applied:
+                raise ValueError("同一快照重复安装")
+            applied[token_g2] = record
     used: set[tuple[Key, str, int]] = set()
     for identity, trace in events.items():
         accepted = [x for x in trace if x["state"] == "ACCEPTED"]
@@ -224,7 +261,9 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
             raise ValueError("非风机有功或无功设定")
         matches = [t for t, v in writes[key] if at <= t < at + WINDOW and v == value]
         wire = matches[0] if len(matches) == 1 else 0
-        reason, changed, sampled, visible = classify(at, wire, value, model[key], reads[key])
+        reason, changed, sampled, visible = classify(
+            at, wire, value, model[key], reads[key], next_accept=following.get(identity)
+        )
         if wire:
             tokens = {(key, "wire", wire)}
             if reason == "OBSERVED":
@@ -249,7 +288,7 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
             )
             and all(_ns(x["occurred_at"]) <= _ns(y["occurred_at"]) for x, y in pairwise(trace))
         )
-        installed = reason in {"OBSERVED", "LATE_READ", "NO_READ"} or (
+        installed = reason in {"OBSERVED", "LATE_READ", "NO_READ", "SUPERSEDED_READ"} or (
             reason == "LATE_MODEL" and (changed, value) in model[key]
         )
         first, relation = (
@@ -258,7 +297,17 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
             else (0, "NO_CHANGE_EVIDENCE")
         )
         delivery = deliveries.get((device, steps.get((device, changed), -1))) if installed else None
+        installation = None
+        if delivery and device.startswith("WTG_SIM"):
+            index = int(device.removeprefix("WTG_SIM"))
+            port = 15321 if index == 1 else 15400 + index
+            installation = applied.get((port, delivery["sequence"], _ns(delivery["produced_at"])))
         yield {
+            "installation": installation,
+            "crossed_at": ("sample" if sampled >= following[identity] else "visibility")
+            if reason == "SUPERSEDED_READ"
+            else None,
+            "next_accepted_ns": following.get(identity),
             "first_collector_ns": first,
             "first_relation": relation,
             "gateway": delivery,

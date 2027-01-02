@@ -1,5 +1,7 @@
 """独立反馈只使用目标变化后的新鲜读回。"""
 
+from pathlib import Path
+
 import pytest
 
 from scripts.deployment.station_feedback import WINDOW, Sample, classify
@@ -70,3 +72,35 @@ def test_scoped_event_pages() -> None:
 
     with pytest.raises(ValueError, match="越界"):
         event_pages(invalid, "WTG_SIM01", 100, 200)
+
+
+def test_non_feedback_before_first_binding(tmp_path: "Path") -> None:
+    import json
+
+    from scripts.deployment.station_feedback import audit
+
+    obs = tmp_path / "obs"
+    obs.mkdir()
+    (tmp_path / "clock").write_text('[1,0,"begin"]\n[2,0,"end"]\n')
+    (tmp_path / "generation").write_text(
+        '[0,0,{"accepted":true,"generationId":"g"}]\n'
+        '[3,0,{"accepted":true,"actualState":"STOPPED"}]\n'
+    )
+    (tmp_path / "manifest").write_text('{"feedback":{"points":[]}}')
+    for path in ("obs/slots", "obs/commands.jsonl", "obs/definitions", "gateway_g2.trace", "raw"):
+        (tmp_path / path).touch()
+    step = {
+        "generation_id": "g",
+        "sequence": 1,
+        "points": [{"point_id": "wind_speed", "value": 10}],
+    }
+    (obs / "g-model.jsonl").write_text(json.dumps(step))
+    assert list(audit(tmp_path, tmp_path / "manifest")) == []
+
+
+@pytest.mark.parametrize("next_accept", [110, 150, 190, 200])
+def test_later_command_cannot_supply_feedback(next_accept: int) -> None:
+    reason, _, _, _ = classify(
+        100, 110, b"b", [(90, b"a"), (150, b"b")], [(175, 200, b"b")], next_accept=next_accept
+    )
+    assert reason in {"SUPERSEDED", "SUPERSEDED_READ"}

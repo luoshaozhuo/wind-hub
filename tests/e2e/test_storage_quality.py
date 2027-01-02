@@ -20,6 +20,7 @@ from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
 from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
 from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.fault_history import compare_history, history_rows
 from tests.e2e.test_dcems_control import running_generation
 
 # running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
@@ -138,7 +139,11 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         rows = _quality_rows(manifest, baseline, datetime.now(UTC))
-        if any(row["quality"] == int(PointQuality.GOOD) and row["value_present"] for row in rows):
+        normal = [
+            row for row in rows if row["quality"] == int(PointQuality.GOOD) and row["value_present"]
+        ]
+        if normal:
+            before = normal[-1]["time"]
             break
         time.sleep(1)
     else:
@@ -164,9 +169,30 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
             for item in rows
             if started_at <= item["time"] <= ended_at and item["quality"] == int(QUALITY[quality])
         ]
-        if evidence:
-            break
+        restored = [
+            row
+            for row in rows
+            if row["time"] > ended_at
+            and row["quality"] == int(PointQuality.GOOD)
+            and row["value_present"]
+        ]
+        if evidence and restored:
+            right = restored[0]["time"] + timedelta(microseconds=1)
+            sql, rpc = history_rows(manifest, before, right, evidence_dir)
+            required = {(before, "GOOD"), (restored[0]["time"], "GOOD")} | {
+                (row["time"], quality) for row in evidence
+            }
+            if all(
+                required <= {(r["time"], r["quality"]) for r in output} for output in (sql, rpc)
+            ):
+                comparison = compare_history(rpc, sql)
+                if not any(comparison[k] for k in ("duplicates", "extra", "missing")) and len(
+                    {r["time"] for r in rpc}
+                ) == len(rpc):
+                    break
         time.sleep(2)
+    else:
+        raise AssertionError(f"{quality}: missing same-window GOOD / fault / GOOD at SQL or RPC")
     assert evidence, f"real protocol/collector fault did not produce {quality} in Storage"
     if quality == "NOT_COLLECTED":
         assert all(
@@ -178,6 +204,8 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
                 "quality": quality,
                 "generation_id": running_generation,
                 "fault_role": case["fault_role"],
+                "baseline_good": before.isoformat(),
+                "restored_good": restored[0]["time"].isoformat(),
                 "fault_start": started_at.isoformat(),
                 "fault_end": ended_at.isoformat(),
                 "matches": [

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from datetime import UTC, datetime, timedelta
@@ -13,7 +14,15 @@ import pytest
 
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.e2e.capacity_coverage import watermark
 from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.fault_history import (
+    assert_outage,
+    compare_history,
+    fault_inputs,
+    history_rows,
+    kafka_prefix,
+)
 from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_full_chain_fault import (
     _drained,
@@ -87,11 +96,16 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             baseline = _watermarks(_storage_stats(manifest["storage"]))
             held_seconds = int(manifest["recovery"]["fault_hold_seconds"])
             assert 5 <= held_seconds <= 30
+            if role == "gateway_g2":
+                assert manifest["simulation_redis"]["container"] != manifest["redis"]["container"]
+                after_seq = asyncio.run(watermark(manifest["nats"]))
             injected_at = datetime.now(UTC)
             try:
                 _docker("pause", container)
                 assert docker_inspect(container, project)["State"]["Paused"]
+                paused = datetime.now(UTC)
                 time.sleep(held_seconds)
+                resuming = datetime.now(UTC)
             finally:
                 _recover(container, project)
             recovered_at = datetime.now(UTC)
@@ -149,9 +163,15 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
     truth = [
         row
         for row in _truth(source, started.generation_id, begun)
-        if injected_at <= row["time"] <= recovered_at
+        if injected_at <= row["time"] < recovered_at
     ]
     assert truth, "missing generator truth during business fault"
+    accepted = None
+    outlets: dict[str, Any] = {}
+    if role == "gateway_g2":
+        accepted = fault_inputs(
+            manifest, started.generation_id, after_seq, injected_at, recovered_at, evidence_dir
+        )
     while True:
         stats = _storage_stats(manifest["storage"])
         window.observe(stats)
@@ -168,7 +188,18 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             relative_value_error=float(manifest["tolerance"]["value_relative"]),
         )
         drained = window.first is not None
-        if (drained and not match["missing"]) or time.monotonic() >= window.deadline:
+        complete = not match["missing"]
+        if accepted is not None:
+            sql, queried = history_rows(manifest, injected_at, recovered_at, evidence_dir)
+            outlets = {
+                "sql": compare_history(accepted, sql),
+                "rpc": compare_history(accepted, queried),
+            }
+            complete = all(
+                not (r["missing"] or r["extra"] or r["duplicates"]) for r in outlets.values()
+            )
+        within_deadline = time.monotonic() <= window.deadline
+        if (drained and complete) or not within_deadline:
             break
         time.sleep(2)
     (evidence_dir / f"{role}-persistence.json").write_text(
@@ -182,8 +213,19 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                 "first_prefix_drain": window.first,
                 "tail_prefix_drained": _prefix_drained(stats, window.marks),
                 "source_durable_reconciliation": match,
+                "durable_outlets": outlets,
+                "history_within_deadline": within_deadline,
+                "coverage_basis": "accepted_protocol" if accepted is not None else "source",
+                "pause_confirmed": paused.isoformat(),
+                "resume_requested": resuming.isoformat(),
             },
             indent=2,
         ),
         encoding="utf-8",
     )
+
+    assert drained and _prefix_drained(stats, window.marks), tail
+    if accepted is not None:
+        assert_outage(accepted, paused, resuming)
+        assert complete and within_deadline, outlets
+        kafka_prefix(manifest, evidence_dir, accepted, window.marks, injected_at, recovered_at)

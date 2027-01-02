@@ -48,7 +48,7 @@ _GRID_MODEL = "grid_sim_physical"
 Json = dict[str, Any]
 
 
-def schedule(count: int) -> list[Json]:
+def schedule(count: int, *, functional_steps: bool = False) -> list[Json]:
     """工业调度仿真基准，功率量在场站接口以 kW 和 kvar 表达。"""
     initial: Json = {
         "agc_target": 400.0 * count,
@@ -66,6 +66,19 @@ def schedule(count: int) -> list[Json]:
         "storage_single_enabled": False,
     }
     initial.update({m + "_permit": True for m in ("agc", "avc", "pfr", "inr", "pvr")})
+    if functional_steps:
+        # 独立仿真工况。先使三个升压站输入分别变化并恢复，再留足完整阶跃观察段。
+        return [
+            {"at_s": 0, "values": initial},
+            {"at_s": 5, "values": {"central_active_target": 475.0 * count}},
+            {"at_s": 7, "values": {"central_active_target": 450.0 * count}},
+            {"at_s": 9, "values": {"central_reactive_target": 50.0 * count}},
+            {"at_s": 11, "values": {"central_reactive_target": 40.0 * count}},
+            {"at_s": 13, "values": {"storage_single_enabled": True}},
+            {"at_s": 15, "values": {"storage_single_enabled": False}},
+            {"at_s": 25, "values": {"agc_target": 600.0 * count}},
+            {"at_s": 50, "values": {"agc_target": 400.0 * count}},
+        ]
     return [
         {"at_s": t, "values": row}
         for t, row in [
@@ -658,6 +671,7 @@ def configure(
     *,
     simulate_remote: bool = False,
     ads_substation: bool = False,
+    functional_steps: bool = False,
     internal: frozenset[str] = frozenset(),
     review: str | None = None,
 ) -> tuple[dict[str, object] | None, dict[str, int]]:
@@ -670,7 +684,9 @@ def configure(
         ).fetchone(),
     )
     devices = [f"WTG_SIM{i:02d}" for i in range(1, count + 1)]
-    steps = schedule(count)
+    if functional_steps and (not simulate_remote or not ads_substation or internal):
+        raise ValueError("独立功能工况要求远方模拟、ADS 升压站且不混入内部动作")
+    steps = schedule(count, functional_steps=functional_steps)
     _prepare_points(db, scene, steps)
     db.execute(
         "UPDATE task_gateway SET enabled=0 WHERE gateway_id='gateway-g1' OR device_id='PPC_SIM01'"
@@ -919,6 +935,7 @@ def build(
     root: Path = _ROOT,
     simulate_remote: bool = False,
     ads_substation: bool = False,
+    functional_steps: bool = False,
     internal: frozenset[str] = frozenset(),
     feedback_reviews: dict[str, str] | None = None,
 ) -> None:
@@ -959,6 +976,7 @@ def build(
                             mode == "em",
                             simulate_remote=simulate_remote,
                             ads_substation=ads_substation,
+                            functional_steps=functional_steps,
                             internal=internal,
                             review=feedback_reviews[mode] if feedback_reviews else None,
                         )
@@ -984,6 +1002,7 @@ def build(
                     "disabled_wind_writes": disabled_writes if mode == "dcems" else [],
                     "simulate_remote": simulate_remote,
                     "ads_substation": ads_substation,
+                    "functional_steps": functional_steps,
                     "sha256": {
                         p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                         for p in sorted(folder.iterdir())
@@ -1009,6 +1028,9 @@ def main() -> None:
         help="仅将隔离模拟风机置于远方恒功率模式，不投入控制服务",
     )
     parser.add_argument("--ads-substation", action="store_true", help="仅在仿真场用 ADS 接入升压站")
+    parser.add_argument(
+        "--functional-steps", action="store_true", help="仅隔离场使用升压站变化及稳定阶跃"
+    )
     parser.add_argument("--internal", choices=("PFR", "INR", "PVR"), nargs="+", default=[])
     parser.add_argument(
         "--review-feedback",
@@ -1022,6 +1044,7 @@ def main() -> None:
         count=args.count,
         simulate_remote=args.simulate_remote,
         ads_substation=args.ads_substation,
+        functional_steps=args.functional_steps,
         internal=frozenset(args.internal),
         feedback_reviews=dict(zip(("dcems", "em"), args.review_feedback, strict=True))
         if args.review_feedback
