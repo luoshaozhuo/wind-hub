@@ -515,11 +515,18 @@ class GatewayApplicationRuntime:
     async def watch_sources(self) -> None:
         """每台设备独立切换。读取阻塞时仍按绝对期限撤销监听。"""
 
-        async def switch(name: str, online: bool) -> None:
+        # 限制同刻恢复的监听数量，失源停服不占用恢复名额。
+        starts = asyncio.Semaphore(8)
+
+        async def switch(name: str, online: bool, expected: GatewayInstance) -> None:
+            if self._closing:
+                return
             try:
                 if online:
-                    await self.start_server(name)
-                else:
+                    async with starts:
+                        if not self._closing and self.instances.get(name) is expected:
+                            await self.start_server(name)
+                elif self.instances.get(name) is expected:
                     await self.stop_server(name)
             except Exception:
                 logger.exception("Gateway source transition failed: %s", name)
@@ -537,7 +544,7 @@ class GatewayApplicationRuntime:
                     if (online and state in (ActualState.STOPPED, ActualState.FAILED)) or (
                         not online and state in (ActualState.RUNNING, ActualState.FAILED)
                     ):
-                        tasks[name] = group.create_task(switch(name, online))
+                        tasks[name] = group.create_task(switch(name, online, instance))
                 await asyncio.sleep(0.05)
 
     async def start(self) -> None:
@@ -574,10 +581,17 @@ class GatewayApplicationRuntime:
                 await asyncio.sleep(2.0)
                 pending = {key: task for key, task in pending.items() if not task.done()}
                 for server_id, instance in tuple(self.instances.items()):
-                    if server_id not in pending:
-                        pending[server_id] = group.create_task(
-                            self._check_listener(server_id, instance)
-                        )
+                    if instance.lock.locked() or server_id in pending:
+                        continue
+                    status = instance.lifecycle.status.actual
+                    if status is ActualState.RUNNING:
+                        if instance.protocol_server is None or instance.protocol_server.is_serving:
+                            continue
+                    elif not instance.lifecycle.can_recover:
+                        continue
+                    pending[server_id] = group.create_task(
+                        self._check_listener(server_id, instance)
+                    )
 
     async def _check_listener(self, server_id: str, instance: GatewayInstance) -> None:
         try:

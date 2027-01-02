@@ -26,7 +26,15 @@ from core.application import (
     Quality,
 )
 from core.application.sample_columns import SampleBatchInput, SampleColumns
-from core.domain import Device, DeviceId, PointTable
+from core.domain import (
+    BusinessPointId,
+    Device,
+    DeviceGroupId,
+    DeviceId,
+    DeviceModelId,
+    PointTable,
+    PointTableId,
+)
 from core.domain.point import Point
 from core.domain.value_objects import ConnectionEndpoint, PointAccess, Protocol
 from tests.support.units import RPM_UNIT
@@ -38,22 +46,22 @@ def _device() -> tuple[Device, PointTable, str, str]:
     # 旧 SharedConfigPaths/SharedDocumentLoader YAML 配置闭包已随统一
     # Configuration 设计退役；此处按现行 core.domain 契约直接构造等值夹具。
     table = PointTable(
-        point_table_id="pt_component.0.0",
+        point_table_id=PointTableId("pt_component.0.0"),
         protocol=Protocol(name="modbus"),
         points={
             "p1": Point(
                 point_id="p1",
-                business_point_id="bp_p1",
+                business_point_id=BusinessPointId("bp_p1"),
                 source_unit=RPM_UNIT,
                 access=PointAccess.READ,
             ),
         },
     )
     device = Device(
-        device_id="device_farm-a_1",
-        device_model_id="model_component",
+        device_id=DeviceId("device_farm-a_1"),
+        device_model_id=DeviceModelId("model_component"),
         endpoint=ConnectionEndpoint(host="127.0.0.1", port=1502),
-        device_group_ids=("group_farm-a",),
+        device_group_ids=(DeviceGroupId("group_farm-a"),),
     )
     return device, table, "device_type_component", table.point_table_id
 
@@ -940,14 +948,18 @@ async def test_failed_device_close_preserves_old_worker_for_retry() -> None:
 
 
 @pytest.mark.asyncio
-async def test_connection_failure_publishes_bad_cycle_without_crashing_supervisor() -> None:
+async def test_connection_failure_publishes_bad_cycle_without_crashing_supervisor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from unittest.mock import AsyncMock
 
     from core.application import Quality
 
     device, table, device_type, point_table_id = _device()
     driver = FakeDriver()
-    driver.connect = AsyncMock(side_effect=ConnectionError("injected connection failure"))
+    monkeypatch.setattr(
+        driver, "connect", AsyncMock(side_effect=ConnectionError("injected connection failure"))
+    )
     sink = AsyncMock()
     worker = DeviceWorker(
         DevicePlan(
@@ -1022,13 +1034,13 @@ def _iec104_history_worker(
     device, old_table, device_type, point_table_id = _device()
     first = old_table.points["p1"]
     table = PointTable(
-        point_table_id=point_table_id,
+        point_table_id=old_table.point_table_id,
         protocol=Protocol(name="iec104"),
         points={
             "p1": first,
             "p2": Point(
                 point_id="p2",
-                business_point_id="bp_p2",
+                business_point_id=BusinessPointId("bp_p2"),
                 source_unit=RPM_UNIT,
                 access=PointAccess.READ,
             ),
@@ -1396,3 +1408,56 @@ async def test_inline_admission_is_owned_by_read_until_cancel(monkeypatch, cance
         assert not publisher.received and len(owners) == 1
     else:
         assert len(owners) == 2 and owners[0] is owners[1]
+
+
+@pytest.mark.asyncio
+async def test_early_timer_does_not_open_future_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟首次定时器提前返回，未到计划时刻禁止访问设备。"""
+    from collector.application import acquisition
+
+    worker, driver, _ = _iec104_history_worker(("p1", "p1"))
+    waits: list[float] = []
+    sleep = asyncio.sleep
+
+    async def early(delay: float) -> None:
+        waits.append(delay)
+        if len(waits) > 1:
+            assert driver.reads == 0
+            await sleep(delay)
+
+    monkeypatch.setattr(acquisition, "first_tick_delay", lambda *a, **kw: 0.02)
+    monkeypatch.setattr(asyncio, "sleep", early)
+    await asyncio.wait_for(worker._poll_loop(("p1", "p2")), timeout=0.5)
+    assert len(waits) >= 2 and driver.reads == 1
+
+
+@pytest.mark.asyncio
+async def test_watchdog_rechecks_poll_after_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """等待设备锁期间完成好帧后不再插入一次协议读，主动诊断仍实际探测。"""
+    worker, driver, _ = _iec104_history_worker(("p1", "p2"))
+    probes = 0
+
+    async def health() -> ConnectionHealth:
+        nonlocal probes
+        probes += 1
+        return ConnectionHealth(True)
+
+    monkeypatch.setattr(driver, "health", health)
+    poll = asyncio.create_task(asyncio.sleep(5))
+    worker._poll = poll
+    try:
+        async with worker._lock:
+            waiting = asyncio.create_task(worker._check_health())
+            await asyncio.sleep(0)
+            assert not waiting.done()
+            worker._good_until = time.monotonic() + 1
+        assert await waiting
+        assert probes == 0
+        assert await worker.probe_health(deadline=time.monotonic() + 1)
+        assert probes == 1
+        worker._good_until = 0
+        assert await worker._check_health()
+        assert probes == 2
+    finally:
+        poll.cancel()
+        await asyncio.gather(poll, return_exceptions=True)

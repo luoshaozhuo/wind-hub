@@ -588,7 +588,7 @@ def _gateway(db: sqlite3.Connection, device: str, index: int, *, simulate_remote
         )
     _copy(db, "inst_sink", "gateway_view", id=task, description="G1 " + device)
     db.execute(
-        "INSERT INTO inst_sink_ext_gateway VALUES(?,?,2000,15000,500)",
+        "INSERT INTO inst_sink_ext_gateway(sink_id,gateway_id) VALUES(?,?)",
         (task, "gateway:gw-g1-wtg" if index == 1 else task),
     )
     mapping = [
@@ -740,6 +740,15 @@ def configure(
             entry["device_id"] = device
             if section == "gateways":
                 entry["gateway_id"] = gateway
+            else:
+                # 机组独立积分。WeatherModel 以气象源名称区分可复现的随机序列。
+                reference = f"{_MODEL}_{device}"
+                weather = f"wind-{device}"
+                model = deepcopy(models[_MODEL])
+                scene["weather"][weather] = deepcopy(scene["weather"][model["weather_ref"]])
+                model["weather_ref"] = weather
+                models[reference] = model
+                entry["model_ref"] = reference
             scene[section].append(entry)
     db.execute(
         "UPDATE task_data_generator SET scenario=?,model_parameters=? WHERE id=?",

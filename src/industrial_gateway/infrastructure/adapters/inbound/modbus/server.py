@@ -91,20 +91,34 @@ class DeviceModbusServer:
             area: (
                 group[0].address,
                 len(group),
-                store.float_reader(tuple(m.point_id for m in group)),
+                store.float_bytes_reader(tuple(m.point_id for m in group)),
             )
             for area, group in self._by_area.items()
             if area in {"holding", "input"}
             and group
             and all(
                 m.data_type == "float32"
+                and m.count == 2
                 and m.word_order == "big_endian"
                 and m.address == group[0].address + 2 * i
                 for i, m in enumerate(group)
             )
         }
         blocks: list[list[SimData]] = [[], [], [], []]
+        # 底层模拟器只需地址覆盖，实际读写仍由原始变量映射校验。
+        for area, (base, size, _) in self._float_blocks.items():
+            blocks[_AREAS[area]].append(
+                SimData(
+                    address=base,
+                    count=2 * size,
+                    values=0,
+                    datatype=DataType.REGISTERS,
+                    readonly=area == "input",
+                )
+            )
         for mapping in mappings:
+            if mapping.area in self._float_blocks:
+                continue
             is_bit = mapping.area in {"coil", "discrete_input"}
             blocks[_AREAS[mapping.area]].append(
                 SimData(
@@ -149,11 +163,8 @@ class DeviceModbusServer:
         delta = address - base
         if delta < 0 or delta % 2 or delta + count > size * 2:
             return None
-        values = read(delta // 2, (delta + count) // 2)
-        if values is None:
-            return None
         try:
-            return struct.pack(f">{len(values)}f", *values)
+            return read(delta // 2, (delta + count) // 2)
         except (OverflowError, struct.error):
             return None
 

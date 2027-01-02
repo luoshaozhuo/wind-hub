@@ -1,6 +1,5 @@
 # 仅叠加到 deploy/compose.yaml。外部网络按本轮独占名称预先创建。
 x-limits: &limits
-  cpus: 1
   pids_limit: 512
   restart: "no"
 
@@ -36,11 +35,8 @@ services:
   redis: *limits
   kafka:
     <<: *limits
-    environment:
-      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
   tdengine:
     <<: *limits
-    cpus: ${AR150_TD_CPUS:-4}
   storage:
     stop_grace_period: 30s
     <<: *limits

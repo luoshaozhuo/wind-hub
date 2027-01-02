@@ -142,8 +142,10 @@ def encode_columns(
         and (len(raw_starts) != count or len(raw_sizes) != count)
     ):
         raise ValueError("原始列布局错误")
-    floats = qualities.count("good") == count and all(
-        type(v) is float and math.isfinite(v) for v in values
+    floats = (
+        qualities.count("good") == count
+        and tuple(map(type, values)).count(float) == count
+        and all(map(math.isfinite, cast("Sequence[float]", values)))
     )
     if (
         floats
@@ -340,9 +342,11 @@ def decode_columns(
     if not 0 < ttl <= 2**31 - 1:
         raise ValueError("有效期无效")
     pos = _HEADER.size
-    clocks = []
+    clocks: list[list[datetime | None]] = []
     raw: list[str | None] = [None] * n
     try:
+        # 相同寄存器块共享时标，按帧去重，禁止跨帧保留动态时间。
+        previous: tuple[int, ...] | None = None
         for _ in range(2):
             flag = data[pos]
             pos += 1
@@ -351,16 +355,30 @@ def decode_columns(
             count = n if flag == 2 else flag
             times = struct.unpack_from(f">{count}q", data, pos)
             pos += 8 * count
-            clocks.append(
-                [None] * n
-                if not flag
-                else [None if v == _ABSENT else instant(v) for v in times] * (n if flag == 1 else 1)
-            )
+            if not flag:
+                clocks.append([None] * n)
+            elif previous == times:
+                clocks.append(clocks[0])
+            else:
+                stamps = {v: None if v == _ABSENT else instant(v) for v in dict.fromkeys(times)}
+                clocks.append(
+                    [stamps[times[0]]] * n if flag == 1 else list(map(stamps.__getitem__, times))
+                )
+            previous = times
         flag = data[pos]
         pos += 1
         if flag > 1:
             raise ValueError("未知 RAW 标记")
-        if flag:
+        # 固定四字节原文可整块验证长度头，非等长列继续逐项核验。
+        end = pos + 8 * n
+        if (
+            flag
+            and end <= len(data)
+            and memoryview(data)[pos:end].cast("I")[::2].tobytes() == _SIZE.pack(4) * n
+        ):
+            raw = [word.hex() for (word,) in struct.iter_unpack(">4x4s", data[pos:end])]
+            pos = end
+        elif flag:
             for i in range(n):
                 length = _SIZE.unpack_from(data, pos)[0]
                 pos += 4
@@ -373,10 +391,12 @@ def decode_columns(
     values, quality = decode_values(data[pos:], n)
     identity = origin(route, at)
     stamp = instant(at)
-    if any(isinstance(value, bytes) for value in values):
+    if bytes in map(type, values):
         raise ValueError("RAW 仅允许在扩展中出现")
-    if flag and any(
-        q == "not_collected" and r is not None for q, r in zip(quality, raw, strict=True)
+    if (
+        flag
+        and "not_collected" in quality
+        and any(q == "not_collected" and r is not None for q, r in zip(quality, raw, strict=True))
     ):
         raise ValueError("未采集列不能携带原始字节")
     if mode not in ("realtime", "reliable"):

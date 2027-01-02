@@ -115,6 +115,21 @@ class RuntimeEvent:
     message: str
 
 
+@dataclass(slots=True)
+class _SuccessRun:
+    """固定目标集合的一段连续全成功投递。"""
+
+    results: list[DeliveryResult]
+    counts: tuple[dict[str, int], ...]
+    pending: int = 0
+
+    def flush(self) -> None:
+        if self.pending:
+            for totals in self.counts:
+                totals["SUCCESS"] += self.pending
+            self.pending = 0
+
+
 class Runtime:
     """State transitions and ownership changes share one serialized control lock."""
 
@@ -136,13 +151,11 @@ class Runtime:
         self._lock = asyncio.Lock()
         self._settlement_lock = asyncio.Lock()
         self.last_targets: dict[OutputTarget, DeliveryResult] = {}
-        self.target_counts: dict[OutputTarget, dict[str, int]] = {}
+        self._target_counts: dict[OutputTarget, dict[str, int]] = {}
         self.gateway_counts: dict[str, dict[str, int]] = defaultdict(
             lambda: {"SUCCESS": 0, "FAILED": 0, "UNKNOWN": 0}
         )
-        self._success_counts: dict[
-            str, tuple[list[DeliveryResult], tuple[dict[str, int], ...]]
-        ] = {}
+        self._success_counts: dict[str, _SuccessRun] = {}
         self.last_batch_status = "NONE"
         self.observations: deque[tuple[float, str, float]] = deque(maxlen=4096)
         self.latest_replay_timestamp: datetime | None = None
@@ -161,6 +174,13 @@ class Runtime:
             "missed_output_periods": 0,
             "overwritten_snapshots": 0,
         }
+
+    @property
+    def target_counts(self) -> dict[OutputTarget, dict[str, int]]:
+        """读取前结清同一映射连续成功的逐点计数。"""
+        for cached in self._success_counts.values():
+            cached.flush()
+        return self._target_counts
 
     def record(self, severity: str, source: str, error_code: str, message: str) -> None:
         self.events.append(
@@ -909,20 +929,23 @@ class Runtime:
             cached = self._success_counts.get(gateway)
             if (
                 cached is not None
-                and cached[0] == results
+                and cached.results == results
                 and not logger.isEnabledFor(logging.DEBUG)
             ):
-                for counts in cached[1]:
-                    counts["SUCCESS"] += 1
+                cached.pending += 1
                 self.gateway_counts[gateway]["SUCCESS"] += expected
                 self.counters["attempted"] += expected
                 self.counters["confirmed"] += expected
                 self.last_batch_status = "SUCCESS"
                 return "SUCCESS"
-            self._success_counts.pop(gateway, None)
+            if cached is not None:
+                cached.flush()
+                del self._success_counts[gateway]
         elif self._success_counts:
             for result in results:
-                self._success_counts.pop(result.target.gateway_id, None)
+                cached = self._success_counts.pop(result.target.gateway_id, None)
+                if cached is not None:
+                    cached.flush()
         not_sent = {"TARGET_QUARANTINED", "TARGET_BUSY", "BACKPRESSURE_TIMEOUT"}
         attempted = 0
         lease_lost = False
@@ -935,10 +958,10 @@ class Runtime:
                 attempted += 1
             if result.error_code in {"LEASE_LOST", "LEASE_NOT_HELD"}:
                 lease_lost = True
-            totals = self.target_counts.get(result.target)
+            totals = self._target_counts.get(result.target)
             if totals is None:
                 totals = {"SUCCESS": 0, "FAILED": 0, "UNKNOWN": 0}
-                self.target_counts[result.target] = totals
+                self._target_counts[result.target] = totals
             classification = result.state if result.state in ("SUCCESS", "FAILED") else "UNKNOWN"
             totals[classification] += 1
             self.gateway_counts[result.target.gateway_id][classification] += 1
@@ -979,9 +1002,9 @@ class Runtime:
                 for r in results
             )
         ):
-            self._success_counts[gateway] = (
+            self._success_counts[gateway] = _SuccessRun(
                 results.copy(),
-                tuple(self.target_counts[r.target] for r in results),
+                tuple(self._target_counts[r.target] for r in results),
             )
         self.last_batch_status = status
         # 正常批次已逐项计数，避免默认日志管道背压阻塞同一循环的输入处理。

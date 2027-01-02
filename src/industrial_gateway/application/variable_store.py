@@ -7,6 +7,7 @@ import struct
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import cast
 
 Scalar = bool | int | float | str | bytes
 
@@ -120,6 +121,7 @@ class VariableStore:
 
     def __init__(self, types: dict[str, str], *, revision: str = "") -> None:
         self.revision = revision
+        self._float_frame: tuple[tuple[float, ...], datetime, datetime] | None = None
         self._names: tuple[str, ...] = ()
         self._columns: tuple[_Slot, ...] = ()
         self.source_deadlines: dict[str, datetime] = {}
@@ -127,6 +129,7 @@ class VariableStore:
 
     def seed_from(self, previous: VariableStore) -> None:
         """仅迁移类型兼容的值，不共享可变槽。"""
+        self._float_frame = None
         for name, slot in self._slots.items():
             old = previous._slots.get(name)
             if old is None or old.value is None or old.updated_at is None:
@@ -150,6 +153,7 @@ class VariableStore:
         return not self.source_deadlines or any(now < end for end in self.source_deadlines.values())
 
     def invalidate(self, name: str, now: datetime) -> None:
+        self._float_frame = None
         slot = self._slot(name)
         if slot.expires_at is not None and slot.expires_at > now:
             slot.expires_at = now
@@ -158,12 +162,32 @@ class VariableStore:
     def read(self, variable_id: str) -> VariableSnapshot:
         return self._slot(variable_id).snapshot()
 
-    def float_reader(self, names: tuple[str, ...]) -> Callable[[int, int], list[float] | None]:
+    def float_bytes_reader(self, names: tuple[str, ...]) -> Callable[[int, int], bytes | None]:
         """绑定槽位而非数值，每次读取仍检查当前值和外部时效约束。"""
         slots = tuple(self._slots.get(name) for name in names)
 
-        def read(begin: int, end: int) -> list[float] | None:
+        # 以布局元组的对象身份识别换列，连续分段请求只比较一次列序。
+        layout: tuple[str, ...] | None = None
+        aligned = False
+        pack = struct.Struct(f">{len(names)}f").pack
+        cached: tuple[float, ...] | None = None
+        data = b""
+
+        def read(begin: int, end: int) -> bytes | None:
             now = datetime.now(UTC)
+            frame = self._float_frame
+            nonlocal layout, aligned, cached, data
+            if layout is not self._names:
+                layout = self._names
+                aligned = names == layout
+            if frame is not None and aligned:
+                row, stamp, expiry = frame
+                if not stamp <= now < expiry:
+                    return None
+                if cached is not row:
+                    data = pack(*row)
+                    cached = row
+                return data[4 * begin : 4 * end]
             values: list[float] = []
             for slot in slots[begin:end]:
                 if (
@@ -178,11 +202,12 @@ class VariableStore:
                 ):
                     return None
                 values.append(slot.value)
-            return values
+            return struct.pack(f">{len(values)}f", *values)
 
         return read
 
     def expire_columns(self, now: datetime) -> None:
+        self._float_frame = None
         for slot in self._columns:
             if slot.expires_at is not None and slot.expires_at > now:
                 slot.expires_at = now
@@ -205,6 +230,8 @@ class VariableStore:
             columns = tuple(self._slot(name) for name in names)
             self._names = names
             self._columns = columns
+        self._float_frame = None
+        floats = True
         updated = 0
         for slot, value in zip(self._columns, values, strict=True):
             if slot.updated_at is not None and slot.updated_at >= stamp:
@@ -214,13 +241,21 @@ class VariableStore:
                 or slot.data_type != "float32"
                 or not abs(value) <= _FLOAT32_MAX
             ):
+                floats = False
                 try:
                     validate_value(slot.data_type, value)
                 except (TypeError, ValueError, OverflowError):
                     self.invalidate(slot.success.variable_id, now)
                     continue
-            slot.publish(value, stamp, expiry)
+            slot.value = value
+            slot.updated_at = stamp
+            slot.expires_at = expiry
+            slot.version += 1
+            slot.cached = None
             updated += 1
+        # 仅整列同一时标且全部成功时共享不可变帧，混合质量仍逐槽读取。
+        if floats and updated == len(names) and isinstance(values, tuple):
+            self._float_frame = (cast(tuple[float, ...], values), stamp, expiry)
         return updated
 
     def accept_source(
@@ -233,6 +268,7 @@ class VariableStore:
         if slot.updated_at is not None and slot.updated_at >= stamp:
             return False
         validate_value(slot.data_type, value)
+        self._float_frame = None
         slot.publish(value, stamp, expiry)
         return True
 

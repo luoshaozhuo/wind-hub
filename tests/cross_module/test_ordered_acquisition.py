@@ -3,6 +3,7 @@
 import asyncio
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -204,14 +205,15 @@ async def test_single_publish_dual_consumers(
         assert stored.data == msg.data
         assert b"sample_id" not in msg.data and layout.names[0].encode() not in msg.data
         assert sender.counts["submitted"] == 1
-        batch = frame.decode(
+        columns = frame.decode_columns(
             route, msg.data, layout, mode="reliable", max_samples=500, max_bytes=1048576
         )
+        batch = frame.materialize(columns)
         assert batch.sample_time == stamp
         assert sum(p.quality == "not_collected" for p in batch.samples) == len(layout.names) - int(
             nonempty
         )
-        (encoded,) = await runtime._encode_kafka_wide(batch, batch.samples)
+        encoded = await runtime.encode_history(columns)
         from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 
         storage = reader.get_runtime_config(pb.SERVICE_STORAGE, "storage-main").storage
@@ -230,9 +232,9 @@ async def test_single_publish_dual_consumers(
             )
         names = layout.names
         if subset:
-            assert select_reliable(batch, runtime._selector).items
-            off = batch.model_copy(update={"sample_time": stamp + timedelta(milliseconds=interval)})
-            assert not select_reliable(off, runtime._selector).items
+            assert not select_reliable(columns, runtime._selector).filter_reason
+            off = replace(columns, sample_time=stamp + timedelta(milliseconds=interval))
+            assert select_reliable(off, runtime._selector).filter_reason == "sampling_slot"
             storage = reader.get_runtime_config(pb.SERVICE_STORAGE, "storage-main").storage
             bindings = CurrentStorageResolver.validate_current(
                 storage.devices,
@@ -460,3 +462,58 @@ def test_actual_receipt_preserves_history_without_refreshing_live_data(
             db.execute("SELECT start_ms FROM quality_event WHERE end_ms IS NULL").fetchone()[0]
             == micros(start) // 1000 + 168
         )
+
+
+@pytest.mark.parametrize("width", [30, 500])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_protocol_block_projection(width: int, mixed: bool) -> None:
+    """寄存器块时标和原始数据跨段后仍须与每一列逐项对应。"""
+    import struct
+
+    names = tuple(f"p{i:03}" for i in range(width))
+    layout = frame.Layout("wtg", "dev_" + "a" * 64, "pt_" + "b" * 64, names, "farm", "cc")
+    route = frame.subject("farm", "cc", "task", "wtg")
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    received = [base + timedelta(milliseconds=i // 62) for i in range(width)]
+    source = received.copy()
+    raw: list[bytes | None] = [struct.pack(">f", i) for i in range(width)]
+    quality = ["good"] * width
+    if mixed:
+        source[-1] += timedelta(microseconds=1)
+        raw[-1] = b"ab"
+        quality[-1] = "uncertain"
+    payload = frame.encode_columns(
+        route,
+        frame.binding("farm", "cc", layout.device_config_id),
+        micros(base),
+        micros(base) + 10000,
+        values=[float(i) for i in range(width)],
+        qualities=quality,
+        source=list(source),
+        received=list(received),
+        raw=raw,
+        max_bytes=65536,
+        ttl=500,
+    )
+    result = frame.decode_columns(
+        route, payload, layout, mode="reliable", max_samples=width, max_bytes=65536
+    )
+    assert result.received == tuple(received)
+    assert result.source == tuple(source)
+    assert result.raw == tuple(v.hex() if v else None for v in raw)
+    assert result.qualities == tuple(quality)
+    assert result.values == tuple(float(i) for i in range(width))
+    identity = WideIdentity("farm", layout.device_config_id, "wtg", WideDataLevel.PROTOCOL)
+    record = OrderedRecord(
+        identity,
+        "history",
+        "cc",
+        "task",
+        micros(base),
+        encode_values(result.values, result.qualities),
+    )
+    row = WideRecord.from_ordered(record, names)
+    assert row.values == result.values
+    assert row.quality_bitmap[-1] == (
+        13 if mixed and width == 30 else 213 if mixed else 5 if width == 30 else 85
+    )

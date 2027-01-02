@@ -259,9 +259,7 @@ class HistoryBuffer:
         limit = min(16, max(1, int(self.budget.rate / 10))) if replay and not draining else 128
         while pending and len(self.flight) < limit:
             seq, r = next(iter(pending.items()))
-            # 积压按目标分区分批，正常供数按窗口并行。
-            if replay and self.flight and r.key != next(iter(self.flight.values())).key:
-                break
+            # 回放按原队序取有界窗口，发送端按键与条带分组并逐成员核销。
             pending.popitem(last=False)
             if pending is self.current:
                 self.live_bytes -= r.size

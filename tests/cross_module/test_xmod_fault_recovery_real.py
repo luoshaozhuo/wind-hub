@@ -17,18 +17,20 @@ from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.cross_module.real_nats_observer import (
     collector_stream_last_sequence,
     read_collector_batches_window,
-    read_last_collector_batch,
 )
 from tests.cross_module.real_plc_contract import (
     collector_observation,
     verify_plc_protocol,
     verify_reliable_collector,
 )
-from tests.cross_module.test_xmod_tc_001_003_real import _observe_generation
+from tests.cross_module.test_xmod_tc_001_003_real import (
+    _find_persisted_source_match,
+    _observe_generation,
+)
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_recovery import _docker, _recover
-from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
+from tests.e2e.test_three_exit import _matching, _storage, _tdengine, _truth
 
 pytestmark = [
     pytest.mark.cross_module,
@@ -79,7 +81,8 @@ def _fault_window(
     assert 2 <= duration <= 30, "a real, bounded outage duration must be declared"
     if persistent:
         verify_reliable_collector(manifest, segment)
-    _observe_generation(manifest, segment, persistent=persistent)  # actual baseline
+    else:
+        _observe_generation(manifest, segment, persistent=False)
     # Record the durable sequence fence while NATS is still reachable.
     sequence_fence = collector_stream_last_sequence(segment["nats"]) if persistent else 0
     beginning = datetime.now(UTC)
@@ -91,16 +94,29 @@ def _fault_window(
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         api = dg_rpc.DataGeneratorServiceStub(channel)
         try:
-            try:
-                _docker("pause", container)
-                assert docker_inspect(container, project)["State"]["Paused"]
-                injected_at = datetime.now(UTC)
+            # 历史故障只隔离目标服务。先证明同代链路已通，再划定故障窗。
+            if persistent:
                 started = api.StartGeneration(
                     dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
                     metadata=metadata,
                     timeout=20,
                 )
                 assert started.accepted and started.generation_id
+                _observe_generation(
+                    manifest, segment, persistent=True, shared=(beginning, sequence_fence, started)
+                )
+                sequence_fence = collector_stream_last_sequence(segment["nats"])
+            try:
+                _docker("pause", container)
+                assert docker_inspect(container, project)["State"]["Paused"]
+                injected_at = datetime.now(UTC)
+                if started is None:
+                    started = api.StartGeneration(
+                        dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+                        metadata=metadata,
+                        timeout=20,
+                    )
+                    assert started.accepted and started.generation_id
                 time.sleep(duration)
                 stopped = api.StopGeneration(
                     dg.StopGenerationRequest(generation_id=started.generation_id),
@@ -112,7 +128,7 @@ def _fault_window(
                 truth = [
                     row
                     for row in _truth(generator, started.generation_id, beginning)
-                    if row["time"] >= injected_at
+                    if injected_at <= row["time"]
                     and row["device_id"] == segment["source_device_id"]
                     and row["point_id"] == segment["source_point_id"]
                 ]
@@ -163,55 +179,42 @@ def _fault_window(
     reconciled: dict[str, Any] | None = None
     direct: dict[str, Any] | None = None
     tolerance = segment["tolerance"]
-    threshold = float(recovery["minimum_storage_fraction"]) if persistent else 0.0
-    storage_time_tolerance = _storage_time_tolerance(segment) if persistent else 0.0
-    if persistent:
-        assert 0 < threshold <= 1
+    threshold = float(recovery["minimum_storage_fraction"])
+    storage_time_tolerance = _storage_time_tolerance(segment)
+    assert 0 < threshold <= 1
     # Fault-window identity is derived from accepted JetStream reliable batches,
     # not from the DG physics integrator's internal timestep cadence.
     while time.monotonic() < deadline:
-        if persistent:
-            batch_ids, nats_rows = read_collector_batches_window(
-                segment["nats"],
-                after_sequence=sequence_fence,
-                since=injected_at,
-                until=recovered_at,
-            )
-            nats_rows = [
-                row
-                for row in nats_rows
-                if row["device_id"] == segment["source_device_id"]
-                and row["point_id"] == segment["source_point_id"]
-            ]
-        else:
-            _, nats_rows = read_last_collector_batch(segment["nats"])
-        observed = {"nats": nats_rows}
-        if persistent:
-            observed["tdengine"] = _tdengine(segment["tdengine"])
-            observed["storage_rpc"] = _storage(
-                segment["storage"],
-                beginning - timedelta(seconds=2),
-                datetime.now(UTC) + timedelta(seconds=5),
-            )
-        else:
-            observed["redis"] = _redis(segment["redis"])
-        matched = next(
-            (
-                row
-                for row in truth
-                if all(
-                    _matching(
-                        [row],
-                        values,
-                        seconds=float(tolerance["seconds"]),
-                        relative=float(tolerance["value_relative"]),
-                    )
-                    for values in observed.values()
-                )
-            ),
-            None,
+        batch_ids, nats_rows = read_collector_batches_window(
+            segment["nats"],
+            after_sequence=sequence_fence,
+            since=injected_at,
+            until=recovered_at,
         )
-        if persistent and nats_rows:
+        nats_rows = [
+            row
+            for row in nats_rows
+            if row["device_id"] == segment["source_device_id"]
+            and row["point_id"] == segment["source_point_id"]
+        ]
+        observed = {"nats": nats_rows}
+        observed["tdengine"] = _tdengine(segment["tdengine"])
+        observed["storage_rpc"] = _storage(
+            segment["storage"],
+            beginning - timedelta(seconds=2),
+            datetime.now(UTC) + timedelta(seconds=5),
+        )
+        physical = _find_persisted_source_match(
+            truth,
+            nats_rows,
+            observed["storage_rpc"],
+            observed["tdengine"],
+            source_seconds=float(tolerance["seconds"]),
+            storage_seconds=storage_time_tolerance,
+            relative=float(tolerance["value_relative"]),
+        )
+        matched = physical["sample"] if physical else None
+        if nats_rows:
             reconciled = reconcile_persisted(
                 nats_rows,
                 observed["storage_rpc"],
@@ -235,36 +238,49 @@ def _fault_window(
                 and time.monotonic() >= earliest_settle
             ):
                 break
-        elif not persistent and matched is not None:
-            break
         time.sleep(2)
-    assert (
-        matched is not None
-    ), f"{fault}: no outage-window source sample reached all real endpoints after recovery"
+    assert matched is not None, {
+        "fault": fault,
+        "generation": started.generation_id,
+        "dg_count": len(truth),
+        "dg_to_js": sum(
+            _matching(
+                truth,
+                [row],
+                seconds=float(tolerance["seconds"]),
+                relative=float(tolerance["value_relative"]),
+            )
+            for row in observed["nats"]
+        ),
+        "counts": {k: len(v) for k, v in observed.items()},
+        "rpc": reconciled,
+        "td": direct,
+    }
     evidence: dict[str, Any] = {
         "fault": fault,
         "run_id": manifest["run_id"],
         "generation_id": started.generation_id,
         "fault_start": injected_at.isoformat(),
         "fault_recovered": recovered_at.isoformat(),
+        "matched_sample_id": matched["sample_id"],
+        "matched_batch_id": matched["batch_id"],
         "dg_physics_window_count": len(truth),
         "matched_source_time": matched["time"].isoformat(),
         "matched_source_value": matched["value"],
         "matched_source_quality": matched["quality"],
         "collector_jetstream_batch_ids": batch_ids,
-        "reliable_sample_count": len(observed["nats"]) if persistent else None,
+        "reliable_sample_count": len(observed["nats"]),
         "real_observers": {k: len(v) for k, v in observed.items()},
         "kafka_ack_as_persistence": False,
     }
-    if persistent:
-        assert reconciled is not None, "no accepted reliable JetStream samples in fault window"
-        assert direct is not None, "no direct TDengine reconciliation"
-        assert reconciled["coverage_fraction"] >= threshold, reconciled
-        assert direct["coverage_fraction"] >= threshold, direct
-        evidence["persistence_reconciliation"] = reconciled
-        evidence["tdengine_reconciliation"] = direct
-        evidence["minimum_storage_fraction"] = threshold
-        evidence["storage_time_tolerance_seconds"] = storage_time_tolerance
+    assert reconciled is not None, "no accepted reliable JetStream samples in fault window"
+    assert direct is not None, "no direct TDengine reconciliation"
+    assert reconciled["coverage_fraction"] >= threshold, reconciled
+    assert direct["coverage_fraction"] >= threshold, direct
+    evidence["persistence_reconciliation"] = reconciled
+    evidence["tdengine_reconciliation"] = direct
+    evidence["minimum_storage_fraction"] = threshold
+    evidence["storage_time_tolerance_seconds"] = storage_time_tolerance
     return evidence
 
 

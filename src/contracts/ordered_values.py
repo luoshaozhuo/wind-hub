@@ -6,6 +6,7 @@ import math
 import struct
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 from contracts.quality_bitmap import pack_quality_bitmap, unpack_quality_bitmap
 
@@ -39,6 +40,12 @@ def encode_values(values: Sequence[Scalar], qualities: Sequence[str]) -> bytes:
     count = len(values)
     if not 0 < count <= 100000 or count != len(qualities):
         raise ValueError("测点数量不匹配")
+    if (
+        qualities.count("good") == count
+        and tuple(map(type, values)).count(float) == count
+        and all(map(math.isfinite, cast("Sequence[float]", values)))
+    ):
+        return _HEADER.pack(count, False) + b"\x05" * count + struct.pack(f">{count}d", *values)
     codes = [QUALITIES.index(q) for q in qualities]
     quality_bitmap = b"" if all(q == 1 for q in codes) else pack_quality_bitmap(codes)
     head = _HEADER.pack(count, bool(quality_bitmap)) + quality_bitmap

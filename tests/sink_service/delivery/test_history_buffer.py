@@ -52,3 +52,18 @@ def test_loss_diagnostic_keeps_exact_totals(caplog: pytest.LogCaptureFixture) ->
     assert buf.loss["overflow"] == 5 and buf.dropped_points == 10
     assert len(caplog.records) == 3
     assert "reason=overflow count=4 device=d sample=3" in caplog.messages[-1]
+
+
+def test_replay_groups_keep_unconfirmed_order_and_rate() -> None:
+    buf = HistoryBuffer(Budget(10, 8192, 60, 500, 100))
+    rows = [Record(key, 0, b"x", 1, "d", str(i), 2) for i, key in enumerate((b"a", b"b", b"a"))]
+    for row in rows:
+        assert buf.admit(row, 1, late=True)
+    assert buf.take(2, 2)
+    assert list(buf.flight.values()) == rows
+    buf.finish({1}, replay=True)
+    assert not buf.replay_ready(2.02)
+    assert buf.take(2.04, 2.04)
+    assert list(buf.flight.values()) == rows[::2]
+    buf.finish({0, 1}, replay=True)
+    assert buf.used == 0 and buf.replayed == 3

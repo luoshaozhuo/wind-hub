@@ -148,6 +148,9 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
     gp = generator_plan(dg)
     gen = generator_settings(gp, generator_shared_domain(dg, gp))
     engine = PhysicalEngine(next(iter(gen.scenarios.values())))
+    turbines = [key for key, kind in engine.kinds.items() if kind == "wtg"]
+    assert len(turbines) == len({engine.weather_refs[key] for key in turbines}) == 3
+    assert len({id(engine.models[key]) for key in turbines}) == 3
     g2 = build_gateway_runtime(load(pb.SERVICE_GATEWAY, "gateway-g2"))
     collector = load(pb.SERVICE_COLLECTOR, "collector")
     col = collector_plan(collector.config)
@@ -829,18 +832,18 @@ def test_station_installed_grid_input_overrides_only_its_channel(tmp_path: Path)
     scene = next(iter(settings.scenarios.values()))
     engine = PhysicalEngine(scene)
     dt = float(scene.source["interval_seconds"])
-    assert dt == 0.05
+    assert dt == 0.1
     assert engine.advance(dt, 1)[GRID, "grid_frequency_2"] == 50.0
-    for step, hz, rate in [(2, 50.2, 4), (3, 49.8, -8), (4, 49.825, 0.5), (5, 50.0, 3.5)]:
+    for step, hz, rate in [(2, 50.2, 2), (3, 49.8, -4), (4, 49.825, 0.25), (5, 50.0, 1.75)]:
         engine.set_inputs(GRID, {"grid_frequency_input": hz})
         row = engine.advance(dt, step)
         assert row[GRID, "grid_frequency_2"] == pytest.approx(hz)
         assert row[GRID, "frequency_rocof"] == pytest.approx(rate)
     assert engine.advance(dt, 6)[GRID, "frequency_rocof"] == pytest.approx(0)
-    row = engine.advance(dt, 1360)
+    row = engine.advance(dt, round(68 / dt))
     assert row[GRID, "grid_frequency_2"] == 50
     assert engine.dispatch and engine.dispatch.values(68)["grid_voltage_source"] == 700
-    assert PhysicalEngine(scene).advance(dt, 1360)[GRID, "grid_frequency_2"] == 49.6
+    assert PhysicalEngine(scene).advance(dt, round(68 / dt))[GRID, "grid_frequency_2"] == 49.6
 
 
 @pytest.mark.asyncio

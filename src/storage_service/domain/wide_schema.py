@@ -82,7 +82,10 @@ class WideSchema:
     fingerprint: str
     point_ids: tuple[str, ...] = field(init=False, repr=False, compare=False)
 
+    all_float32: bool = field(init=False, repr=False, compare=False)
+
     def __post_init__(self) -> None:
+        object.__setattr__(self, "all_float32", all(c.sql_type == "FLOAT" for c in self.columns))
         object.__setattr__(self, "point_ids", tuple(column.point_id for column in self.columns))
 
     @classmethod

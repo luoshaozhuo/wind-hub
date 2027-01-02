@@ -141,8 +141,8 @@ async def test_ten_device_warmup_rejection_does_not_freeze_next_cycle(
         await server.stop(0)
 
 
-@pytest.mark.parametrize("mode", ["before", "unproved", "wrong_id", "normal"])
-async def test_single_gateway_receipt_matches_request(mode):
+@pytest.mark.parametrize("mode", ["before", "blocked", "unproved", "wrong_id", "normal"])
+async def test_single_gateway_receipt_matches_request(mode, caplog, monkeypatch):
     from datetime import UTC, datetime, timedelta
     from unittest.mock import AsyncMock
 
@@ -161,10 +161,12 @@ async def test_single_gateway_receipt_matches_request(mode):
         )
     )
     if mode == "before":
-        submit.side_effect = AdmissionUnavailableError("not admitted")
+        submit.side_effect = AdmissionUnavailableError("private diagnostic")
+    if mode == "blocked":
+        submit.side_effect = AdmissionUnavailableError("device unavailable for control")
     if mode == "unproved":
         submit.side_effect = RuntimeError("post-commit failure")
-    peer._submission.submit = submit
+    monkeypatch.setattr(peer._submission, "submit", submit)
     server = grpc.aio.server()
     rpc.add_CommanderServiceServicer_to_server(peer, server)
     port = server.add_insecure_port("127.0.0.1:0")
@@ -189,7 +191,10 @@ async def test_single_gateway_receipt_matches_request(mode):
             else:
                 result = await work
                 assert result.accepted == (mode == "normal")
-                if mode == "before":
+                if mode in ("before", "blocked"):
+                    code = "UNCLASSIFIED" if mode == "before" else "DEVICE_BLOCKED_OR_RELOADING"
+                    assert f"reason={code}" in caplog.text
+                    assert "private diagnostic" not in caplog.text
                     assert result.message == "not admitted StatusCode.FAILED_PRECONDITION"
             submit.assert_awaited_once()
     finally:

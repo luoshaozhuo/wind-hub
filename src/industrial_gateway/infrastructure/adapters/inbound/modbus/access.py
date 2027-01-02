@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import struct
 from collections.abc import Callable
 from contextvars import ContextVar
 from time import monotonic
@@ -16,6 +17,8 @@ from pymodbus.server import ModbusTcpServer
 from pymodbus.server.requesthandler import ServerRequestHandler
 
 from industrial_gateway.application.forwarding import control_deadline
+
+_READ = struct.Struct(">HHHBBHH")
 
 _request_bit_span: ContextVar[tuple[int, int] | None] = ContextVar(
     "gateway_request_bit_span", default=None
@@ -59,8 +62,34 @@ class _GatewayRequestHandler(ServerRequestHandler):
         if self._admit():
             super().callback_connected()
 
+    def _answer_read(self, frame: bytes) -> bool:
+        """仅空闲连接可直接读连续寄存器，不能越过已排队的控制写。"""
+        reader = self._owner.read_registers
+        if (
+            reader is None
+            or len(frame) != _READ.size
+            or self.transport is None
+            or self.recv_buffer
+            or not self._request_queue.empty()
+            or (self._worker is not None and not self._worker.done())
+        ):
+            return False
+        _, protocol, length, unit, function, address, count = _READ.unpack(frame)
+        if protocol or length != 6 or function not in (3, 4):
+            return False
+        data = reader(unit, function, address, count)
+        if data is None:
+            return False
+        cast(asyncio.WriteTransport, self.transport).write(
+            frame[:4] + bytes((0, len(data) + 3, unit, function, len(data))) + data
+        )
+        return True
+
     def datagram_received(self, data: bytes, addr: tuple[Any, ...] | None) -> None:
         if not self._admit():
+            return
+        # 单段整帧无须经过重组缓冲，分段与粘包仍共用顺序解析器。
+        if not self._tcp_pending and self._answer_read(data):
             return
         # 同一批字节共享到达时刻，跨段帧保留首段期限。
         budget = self._owner.write_budget
@@ -85,32 +114,9 @@ class _GatewayRequestHandler(ServerRequestHandler):
                 break
             frame = bytes(self._tcp_pending[:frame_size])
             del self._tcp_pending[:frame_size]
-            # 仅空闲连接可同步应答完整的只读寄存器请求，禁止越过已排队的控制写。
-            reader = self._owner.read_registers
-            if (
-                reader is not None
-                and len(frame) == 12
-                and frame[2:6] == b"\x00\x00\x00\x06"
-                and frame[7] in (3, 4)
-                and self.transport is not None
-                and not self.recv_buffer
-                and self._request_queue.empty()
-                and (self._worker is None or self._worker.done())
-            ):
-                result = reader(
-                    frame[6],
-                    frame[7],
-                    int.from_bytes(frame[8:10], "big"),
-                    int.from_bytes(frame[10:], "big"),
-                )
-                if result is not None:
-                    cast(asyncio.WriteTransport, self.transport).write(
-                        frame[:4]
-                        + bytes((0, len(result) + 3, frame[6], frame[7], len(result)))
-                        + result
-                    )
-                    self._frame_deadline = deadline
-                    continue
+            if self._answer_read(frame):
+                self._frame_deadline = deadline
+                continue
             super().datagram_received(frame, addr)
             self._frame_deadline = deadline
 

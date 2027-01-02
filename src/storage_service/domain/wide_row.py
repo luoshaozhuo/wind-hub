@@ -5,8 +5,10 @@ This module prepares one atomic row; it never merges partial point updates.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
+from typing import cast
 
 from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.wide_record import WideRecord
@@ -40,6 +42,17 @@ def bind_wide_row(record: WideRecord, schema: WideSchema) -> BoundWideRow:
         raise ValueError("wide-row point set/order differs from physical schema")
     if len(record.quality_bitmap) != schema.quality_bytes:
         raise ValueError("wide-row quality bitmap length differs from physical schema")
+    if (
+        schema.all_float32
+        and len(record.values) == len(schema.columns)
+        and tuple(map(type, record.values)).count(float) == len(record.values)
+    ):
+        numeric = cast("tuple[float,...]", record.values)
+        if (
+            all(map(math.isfinite, numeric))
+            and max(map(abs, numeric), default=0.0) <= 3.4028234663852886e38
+        ):
+            return BoundWideRow(record.sample_time_us, numeric, record.quality_bitmap)
     values: list[int | float | bool | str | bytes | None] = []
     for column, source_value in zip(schema.columns, record.values, strict=True):
         value: int | float | bool | str | bytes | None = source_value

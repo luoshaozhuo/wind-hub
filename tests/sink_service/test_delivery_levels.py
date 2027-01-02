@@ -43,8 +43,6 @@ def test_gateway_mappings_are_prepared_by_each_delivery_before_output() -> None:
     target = dto.targets[0]
     target.target_type = "gateway"
     target.target_parameters.add(column="gateway_id").value.string_value = "gateway"
-    target.target_parameters.add(column="lease_ms").value.sint64_value = 6000
-    target.target_parameters.add(column="max_batch_size").value.sint64_value = 10
     other = dto.deliveries.add()
     other.CopyFrom(dto.deliveries[0])
     other.id = other.data_level = "business"

@@ -74,3 +74,50 @@ async def test_new_connection_retries_old_head_without_waiting(monkeypatch):
     finally:
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
+
+
+async def test_busy_route_does_not_block_other_devices(monkeypatch):
+    """首设备未确认时允许跨主题发送，同一设备的第二帧必须等待。"""
+    pub = _publisher("reliable")
+    for key in ("WTG003", "WTG003", "WTG004"):
+        await _publish(pub, key, (_sample(),))
+    first, second, other = pub._queue.pending()
+    client = FakeNatsClient()
+    sent = []
+
+    async def hold(subject, payload, reply, headers):
+        sent.append((headers["Nats-Msg-Id"], reply))
+
+    monkeypatch.setattr(client, "publish", hold)
+    pub._connection = cast(Client, client)
+    pub._closing = True
+    sender = pub._reliable
+    worker = asyncio.create_task(sender.run())
+
+    async def ack(i):
+        await sender.receive(
+            Msg(
+                _client=cast(Client, client),
+                subject=sent[i][1],
+                data=b'{"stream":"WH_HISTORY","seq":%d}' % (i + 1),
+            )
+        )
+
+    try:
+        async with asyncio.timeout(1):
+            while len(sent) < 2:
+                await asyncio.sleep(0.001)
+            assert [entry[0] for entry in sent] == [first.batch_id, other.batch_id]
+            await ack(1)
+            await asyncio.sleep(0)
+            assert pub._queue.pending() == [second]
+            await ack(0)
+            while len(sent) < 3:
+                await asyncio.sleep(0.001)
+            assert sent[2][0] == second.batch_id
+            await ack(2)
+            await pub._queue.join()
+            assert pub.pubacked == 3 and not sender.busy and not sender.used
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)

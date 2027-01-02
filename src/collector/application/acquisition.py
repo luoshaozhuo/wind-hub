@@ -143,7 +143,12 @@ class DeviceWorker:
                 return await asyncio.shield(task)
         finally:
             if task.done():
+                # 读取结束与等待者撤销可能发生在同一次循环，仍须回收迟到异常。
+                if not task.cancelled():
+                    task.exception()
                 self._inflight = None
+            else:
+                task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
 
     async def _settle(self) -> None:
         task = self._inflight
@@ -188,16 +193,7 @@ class DeviceWorker:
                     # Queue health checks behind a bounded read. Sampling _inflight
                     # before acquiring the lock can starve a watchdog at the poll rate.
                     if not self._needs_reconnect and not retry_pending:
-                        if (
-                            self.driver.is_open()
-                            and not (
-                                self.plan.mode == "poll"
-                                and self._poll is not None
-                                and not self._poll.done()
-                                and time.monotonic() < self._good_until
-                            )
-                            and not await self._check_health()
-                        ):
+                        if self.driver.is_open() and not await self._check_health():
                             await self._recover()
                         if (
                             self._inflight is not None and not self._inflight.done()
@@ -324,9 +320,22 @@ class DeviceWorker:
             await self._listener.close()
             self._listener = None
 
+    def _recent_poll(self) -> bool:
+        return (
+            self.plan.mode == "poll"
+            and self._poll is not None
+            and not self._poll.done()
+            and time.monotonic() < self._good_until
+            and not self._needs_reconnect
+            and self.driver.is_open()
+        )
+
     async def _check_health(self) -> bool:
+        if self._recent_poll():
+            return True
         async with self._lock:
-            return await self._health_locked()
+            # 排队期间本轮读取可能刚刚成功，避免紧接着插入冗余探测。
+            return self._recent_poll() or await self._health_locked()
 
     async def _health_locked(self) -> bool:
         if self._inflight is not None and not self._inflight.done():
@@ -552,7 +561,7 @@ class DeviceWorker:
         ) -> None:
             await self._on_samples(values, sample_time=stamp)
             ended = time.monotonic()
-            if skipped or read_finished >= deadline or ended >= deadline:
+            if read_finished < deadline and (skipped or ended >= deadline):
                 logging.getLogger(__name__).warning(
                     "Collector slot device=%s time=%s skipped=%d wake_ms=%.3f "
                     "read_ms=%.3f admission_ms=%.3f late=%s",
@@ -588,15 +597,18 @@ class DeviceWorker:
                 while self.desired_state == "START" and not self._closed:
                     if phase != self.plan.phase_ns or interval != self.plan.interval:
                         phase, interval = self.plan.phase_ns, self.plan.interval
-                        anchor = time.monotonic()
                         delay = first_tick_delay(
                             time.time_ns(), interval, sampling=True, offset_ns=phase
                         )
-                        next_slot = anchor + delay
+                        next_slot = time.monotonic() + delay
                         if delay:
                             await asyncio.sleep(delay)
                             continue
                     started = time.monotonic()
+                    if started < next_slot:
+                        # 毫秒级定时器可能提前唤醒。重新让出事件循环，禁止提前读取。
+                        await asyncio.sleep(max(0.001, next_slot - started))
+                        continue
                     cpu_start = time.thread_time_ns()
                     gc_start = self.telemetry.gc_elapsed_ns if self.telemetry else 0
                     if pending is not None and pending.done():
@@ -658,7 +670,7 @@ class DeviceWorker:
                             "Late acquisition device=%s protocol=%s points=%d sampled_at=%s "
                             "wake_delay_ms=%.3f lock_ms=%.3f setup_ms=%.3f "
                             "io_ms=%.3f decode_ms=%.3f late_ms=%.3f "
-                            "loop_cpu_ms=%.3f gc_ms=%.3f",
+                            "loop_cpu_ms=%.3f gc_ms=%.3f skipped=%d",
                             self.plan.device.device_id,
                             self.plan.point_table.protocol.name,
                             len(point_ids),
@@ -671,6 +683,7 @@ class DeviceWorker:
                             (read_finished - next_slot) * 1000,
                             (time.thread_time_ns() - cpu_start) / 1e6,
                             (gc_end - gc_start) / 1e6,
+                            skipped,
                         )
                         if self.telemetry is not None:
                             self.telemetry.increment("collector.poll.late_reads")

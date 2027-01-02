@@ -10,10 +10,13 @@ v1 语义变化（设计 v1_9 重构，非缺陷）：
 from __future__ import annotations
 
 import math
+import struct
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from industrial_gateway.application.variable_store import (
+    Scalar,
     VariableStore,
     validate_value,
 )
@@ -63,7 +66,7 @@ async def test_unknown_variable_update_raises_without_side_effects() -> None:
         ("bytes", b"\x01", "x", "bytes"),
     ],
 )
-def test_value_validation_boundaries(data_type: str, good: object, bad: object, label: str) -> None:
+def test_value_validation_boundaries(data_type: str, good: Scalar, bad: Scalar, label: str) -> None:
     validate_value(data_type, good)
     with pytest.raises((TypeError, ValueError), match=label):
         validate_value(data_type, bad)
@@ -137,3 +140,19 @@ def test_seed_from_keeps_only_type_compatible_values() -> None:
     removed.seed_from(old)
     with pytest.raises(KeyError):
         removed.read("typed")
+
+
+def test_frame_read_rechecks_slot_invalidation_and_permutation() -> None:
+    store = VariableStore({"a": "float32", "b": "float32"})
+    names = ("a", "b")
+    read = store.float_bytes_reader(names)
+    now = datetime.now(UTC)
+    expiry = now + timedelta(milliseconds=500)
+    assert store.accept_columns(names, (1.0, 2.0), now, expiry, now) == 2
+    assert read(0, 2) == struct.pack(">ff", 1.0, 2.0)
+    store.invalidate("b", now)
+    assert read(0, 2) is None
+    assert read(0, 1) == struct.pack(">f", 1.0)
+    now = datetime.now(UTC)
+    assert store.accept_columns(("b", "a"), (3.0, 4.0), now, expiry, now) == 2
+    assert read(0, 2) == struct.pack(">ff", 4.0, 3.0)

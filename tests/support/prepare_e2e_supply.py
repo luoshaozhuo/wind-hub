@@ -1,8 +1,6 @@
-"""从标准 SQLite 生成隔离的 E2E 三等级/多风机实际仿真供给。
+"""从标准种子生成隔离的分层归档、三出口或独立随机协议供数配置。
 
-每个实例有独立物理风机状态、500 个确定性模型衍生测量通道和真实
-G2 Modbus 服务端口；源数据必须仍经 Collector/Sink/Kafka/Storage。
-该工具永不原位覆盖标准 Seed，也不会制造后端验收数据。
+随机模式只为新增机组注册采集点表及分发，不启动对应的 DG、G2 或控制。
 """
 
 from __future__ import annotations
@@ -137,83 +135,7 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     definition = json.loads(json.dumps(reference))
     definition["controller_mode"] = "local"
 
-    _insert(
-        db,
-        "pt_set",
-        ("id", "name", "description"),
-        (_POINT_SET, _POINT_SET, "Independent 500-channel capacity turbine"),
-    )
-    _insert(
-        db,
-        "pt_table",
-        ("name", "protocol", "description"),
-        (_TABLE, "modbus", "E2E isolated 500-channel physical WTG"),
-    )
-    for index in range(1, _CHANNELS + 1):
-        name = f"cap_sensor_{index:03d}"
-        _insert(
-            db,
-            "pt_business_point",
-            ("name", "dtype", "unit", "description"),
-            (name, "float32", "watt", "Model-derived independent sensor channel"),
-        )
-        _insert(
-            db,
-            "pt_point",
-            (
-                "name",
-                "set_id",
-                "protocol",
-                "raw_dtype",
-                "business_point_name",
-                "raw_unit",
-                "scale",
-                "offset",
-                "description",
-            ),
-            (
-                name,
-                _POINT_SET,
-                "modbus",
-                "float32",
-                name,
-                "watt",
-                1.0,
-                0.0,
-                "WTG physical active power plus deterministic sensor response",
-            ),
-        )
-        _insert(
-            db,
-            "pt_point_ext_modbus",
-            ("point_name", "point_set_id", "register_type", "address", "count", "slave_id"),
-            (name, _POINT_SET, "holding", 20000 + 2 * (index - 1), 2, 1),
-        )
-        _insert(
-            db,
-            "pt_point_group",
-            ("point_name", "point_set_id", "group"),
-            (name, _POINT_SET, "all"),
-        )
-        _insert(
-            db,
-            "pt_point_group",
-            ("point_name", "point_set_id", "group"),
-            (name, _POINT_SET, "acquisition"),
-        )
-        _insert(
-            db,
-            "pt_member",
-            ("table_name", "point_name", "point_set_id"),
-            (_TABLE, name, _POINT_SET),
-        )
-
-    _insert(
-        db,
-        "dev_model",
-        ("id", "name", "device_type", "point_table_name", "description"),
-        (_MODEL, _MODEL, "turbine", _TABLE, "E2E independent physical wind turbine"),
-    )
+    _register_devices(db, count, _CHANNELS, _GATEWAY_HOST)
     scenario: dict[str, Any] = {
         "version": "1.0.0",
         "description": f"{count} independent real WTG models, 500 sampled channels each",
@@ -226,39 +148,6 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         device_id = f"WTG_CAP{index:03d}"
         gateway_id = f"gateway:capacity:{index:03d}"
         port = _GATEWAY_PORT_START + index - 1
-        _insert(
-            db,
-            "inst_device",
-            (
-                "id",
-                "name",
-                "model_id",
-                "farm_id",
-                "protocol",
-                "ip",
-                "port",
-                "enabled",
-                "description",
-            ),
-            (
-                device_id,
-                f"Capacity WTG {index:03d}",
-                _MODEL,
-                _FARM,
-                "modbus",
-                _GATEWAY_HOST,
-                port,
-                1,
-                "Isolated test supply",
-            ),
-        )
-        db.execute("INSERT INTO dev_group_member VALUES (?,?,?)", (_FARM, _GROUP, device_id))
-        _insert(
-            db,
-            "inst_dev_ext_modbus",
-            ("device_id", "slave_id", "word_order", "read_merge_max_gap", "read_plan_cache_size"),
-            (device_id, 1, "big_endian", 8, 128),
-        )
         _insert(
             db,
             "task_gateway",
@@ -356,6 +245,124 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         "output_max_inflight=64, max_points_per_batch=1000 "
         "WHERE id='data-generator'"
     )
+    db.execute("UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'")
+
+
+def _register_devices(db: sqlite3.Connection, count: int, width: int, host: str) -> None:
+    """共用实际点表、设备地址与批量读取配置，保持每台一个独立端口。"""
+    _insert(
+        db,
+        "pt_set",
+        ("id", "name", "description"),
+        (_POINT_SET, _POINT_SET, f"Independent {width}-channel capacity turbine"),
+    )
+    _insert(
+        db,
+        "pt_table",
+        ("name", "protocol", "description"),
+        (_TABLE, "modbus", f"E2E isolated {width}-channel WTG"),
+    )
+    for index in range(1, width + 1):
+        name = f"cap_sensor_{index:03d}"
+        _insert(
+            db,
+            "pt_business_point",
+            ("name", "dtype", "unit", "description"),
+            (name, "float32", "watt", "Independent telemetry channel"),
+        )
+        _insert(
+            db,
+            "pt_point",
+            (
+                "name",
+                "set_id",
+                "protocol",
+                "raw_dtype",
+                "business_point_name",
+                "raw_unit",
+                "scale",
+                "offset",
+                "description",
+            ),
+            (
+                name,
+                _POINT_SET,
+                "modbus",
+                "float32",
+                name,
+                "watt",
+                1.0,
+                0.0,
+                "WTG Modbus measurement",
+            ),
+        )
+        _insert(
+            db,
+            "pt_point_ext_modbus",
+            ("point_name", "point_set_id", "register_type", "address", "count", "slave_id"),
+            (name, _POINT_SET, "holding", 20000 + 2 * (index - 1), 2, 1),
+        )
+        _insert(
+            db,
+            "pt_point_group",
+            ("point_name", "point_set_id", "group"),
+            (name, _POINT_SET, "all"),
+        )
+        _insert(
+            db,
+            "pt_point_group",
+            ("point_name", "point_set_id", "group"),
+            (name, _POINT_SET, "acquisition"),
+        )
+        _insert(
+            db,
+            "pt_member",
+            ("table_name", "point_name", "point_set_id"),
+            (_TABLE, name, _POINT_SET),
+        )
+
+    _insert(
+        db,
+        "dev_model",
+        ("id", "name", "device_type", "point_table_name", "description"),
+        (_MODEL, _MODEL, "turbine", _TABLE, "E2E independent wind turbine"),
+    )
+    for index in range(1, count + 1):
+        device_id = f"WTG_CAP{index:03d}"
+        port = _GATEWAY_PORT_START + index - 1
+        _insert(
+            db,
+            "inst_device",
+            (
+                "id",
+                "name",
+                "model_id",
+                "farm_id",
+                "protocol",
+                "ip",
+                "port",
+                "enabled",
+                "description",
+            ),
+            (
+                device_id,
+                f"Capacity WTG {index:03d}",
+                _MODEL,
+                _FARM,
+                "modbus",
+                host,
+                port,
+                1,
+                "Isolated test supply",
+            ),
+        )
+        db.execute("INSERT INTO dev_group_member VALUES (?,?,?)", (_FARM, _GROUP, device_id))
+        _insert(
+            db,
+            "inst_dev_ext_modbus",
+            ("device_id", "slave_id", "word_order", "read_merge_max_gap", "read_plan_cache_size"),
+            (device_id, 1, "big_endian", 8, 128),
+        )
     db.execute(
         "UPDATE serv_collector SET max_samples_per_batch=1000, "
         "max_batch_bytes=MAX(max_batch_bytes, 1048576), max_workers=64, "
@@ -363,7 +370,6 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         "(SELECT count(*) FROM inst_device WHERE enabled AND farm_id='simulation')) "
         "WHERE id='collector'"
     )
-    db.execute("UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'")
     if (
         db.execute(
             "SELECT COUNT(*) FROM inst_device WHERE model_id=? AND enabled=1", (_MODEL,)
@@ -373,14 +379,53 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         raise ValueError("capacity WTG instance count mismatch")
     if (
         db.execute("SELECT COUNT(*) FROM pt_member WHERE table_name=?", (_TABLE,)).fetchone()[0]
-        != _CHANNELS
+        != width
     ):
         raise ValueError("capacity WTG point-count mismatch")
 
 
-def create(source: Path, output: Path, count: int) -> None:
+def _isolate_random_tasks(db: sqlite3.Connection) -> None:
+    """仅在独立场次副本内退役其他采集任务，移除它们对应的写授权。"""
+    from contracts.configuration_pb2 import DomainPolicy
+
+    for task, model in db.execute(
+        "SELECT id,model_id FROM task_collector WHERE collector_id='collector' "
+        "AND model_id<>? AND enabled AND NOT retired",
+        (_MODEL,),
+    ).fetchall():
+        db.execute(
+            "UPDATE task_delivery SET enabled=0,retired=1 "
+            "WHERE collector_task_id=? AND NOT retired",
+            (task,),
+        )
+        db.execute("UPDATE task_collector SET enabled=0,retired=1 WHERE id=?", (task,))
+        for key, raw in db.execute(
+            "SELECT id,payload FROM serv_domain_policy WHERE farm_id=? AND kind='binding'",
+            (_FARM,),
+        ).fetchall():
+            binding = DomainPolicy.FromString(raw).binding_spec
+            if (binding.consumer, binding.access, binding.resource_id) == (
+                "collector",
+                "write",
+                f"rt-{model}",
+            ):
+                db.execute("DELETE FROM serv_domain_policy WHERE id=?", (key,))
+
+
+def create(
+    source: Path,
+    output: Path,
+    count: int,
+    *,
+    random_host: str | None = None,
+    fields: int = _CHANNELS,
+) -> None:
     """先复制到独立临时库，事务验证通过后才发布测试数据库。"""
-    if count not in _COUNTS:
+    if random_host is not None:
+        from tests.support.fast_random_plc import validate
+
+        validate(count, fields, random_host)
+    elif fields != _CHANNELS or count not in _COUNTS:
         raise ValueError(f"approved device counts: {_COUNTS}")
     source = source.resolve(strict=True)
     output = output.absolute()
@@ -403,9 +448,13 @@ def create(source: Path, output: Path, count: int) -> None:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
             try:
-                # 三等级测试与规模容量测试采用独立运行库和工况：
-                # 30×500×10 Hz 的容量分母只计一个 PROTOCOL Delivery。
-                if count == 0:
+                if random_host is not None:
+                    from tests.support.simulation_tasks import publish_simulation
+
+                    _register_devices(db, count, fields, random_host)
+                    publish_simulation(db, interval=100, only_model=_MODEL)
+                    _isolate_random_tasks(db)
+                elif count == 0:
                     _levels(db)
                 else:
                     _fleet(db, count)
@@ -431,12 +480,20 @@ def main() -> int:
         "--source", type=Path, default=_ROOT / "deploy/windhub_configuration.sqlite3"
     )
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--devices", type=int, required=True, choices=_COUNTS)
+    parser.add_argument("--devices", type=int, required=True)
+    parser.add_argument("--random-host", help="独立随机源所在隔离网络的 IPv4 地址")
+    parser.add_argument("--fields", type=int, choices=(30, 500), default=_CHANNELS)
     options = parser.parse_args()
-    create(options.source, options.output, options.devices)
+    create(
+        options.source,
+        options.output,
+        options.devices,
+        random_host=options.random_host,
+        fields=options.fields,
+    )
     print(
         f"E2E supply ready: {options.output} ({options.devices} turbines, "
-        f"{_CHANNELS if options.devices else 0} points/device, "
+        f"{options.fields if options.devices else 0} points/device, "
         f"{'3' if options.devices == 0 else '1'} storage levels)"
     )
     return 0

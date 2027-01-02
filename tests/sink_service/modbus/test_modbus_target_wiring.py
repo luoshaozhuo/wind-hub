@@ -50,9 +50,7 @@ async def test_modbus_delivery_from_runtime_dto_starts_a_real_server() -> None:
             assert outcome.delivered == (0,)
             response = await client.read_holding_registers(0, count=2, device_id=UNIT)
             assert not response.isError(), response
-            assert list(response.registers) == list(  # type: ignore[attr-defined]
-                struct.unpack(">HH", struct.pack(">f", -12.5))
-            )
+            assert list(response.registers) == list(struct.unpack(">HH", struct.pack(">f", -12.5)))
         finally:
             client.close()
     finally:
@@ -167,9 +165,6 @@ def test_gateway_realtime_is_owned_by_gateway() -> None:
     parameters.extend(
         [
             field("gateway_id", "gateway-g1"),
-            field("write_timeout_ms", 1000),
-            field("lease_ms", 5000),
-            field("max_batch_size", 100),
         ]
     )
     runtime = CurrentSinkRealtime(source)

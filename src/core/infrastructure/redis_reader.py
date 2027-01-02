@@ -8,18 +8,11 @@ from collections.abc import Sequence
 
 from contracts.redis_frame import Result, prepare, project
 from core.configuration.redis_layout import ReadLayouts
+from core.infrastructure.redis_wire import redis_command
 
 
 class RedisStateError(ValueError):
     """Redis payload does not satisfy the configured point contract."""
-
-
-def _command(*parts: str | bytes) -> bytes:
-    chunks = [f"*{len(parts)}\r\n".encode("ascii")]
-    for part in parts:
-        value = part if isinstance(part, bytes) else part.encode("utf-8")
-        chunks.extend((f"${len(value)}\r\n".encode("ascii"), value, b"\r\n"))
-    return b"".join(chunks)
 
 
 class RedisReader:
@@ -69,12 +62,12 @@ class RedisReader:
     async def _select(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """认证和逻辑库选择均为连接级状态，失败时禁止回落到默认库。"""
         if self._password is not None:
-            writer.write(_command("AUTH", self._password))
+            writer.write(redis_command("AUTH", self._password))
             await writer.drain()
             if await self._line(reader) != b"+OK":
                 raise RedisStateError("Redis authentication failed")
         if self._db_index:
-            writer.write(_command("SELECT", str(self._db_index)))
+            writer.write(redis_command("SELECT", str(self._db_index)))
             await writer.drain()
             if await self._line(reader) != b"+OK":
                 raise RedisStateError("Redis database selection failed")
@@ -88,7 +81,7 @@ class RedisReader:
         reader, writer = await asyncio.open_connection(self._host, self._port)
         try:
             await self._select(reader, writer)
-            writer.write(_command("PING"))
+            writer.write(redis_command("PING"))
             await writer.drain()
             if await self._line(reader) != b"+PONG":
                 raise RedisStateError("Redis did not acknowledge PING")
@@ -126,7 +119,7 @@ class RedisReader:
         if keys != self._last_keys:
             if len(set(keys)) != len(keys):
                 raise RedisStateError("duplicate or invalid Redis point selection")
-            self._request = _command("MGET", *keys)
+            self._request = redis_command("MGET", *keys)
             self._last_keys = tuple(keys)
         # 只复用请求字节，不能跨并发读取借用后一次调用的键或数据。
         request = self._request
@@ -155,7 +148,7 @@ class RedisReader:
             async with self._lock:
                 try:
                     reader, writer = await self._stream()
-                    writer.write(_command("EVAL", script, str(len(keys)), *keys, *args))
+                    writer.write(redis_command("EVAL", script, str(len(keys)), *keys, *args))
                     await writer.drain()
                     reply = await self._line(reader)
                     if not reply.startswith(b":"):

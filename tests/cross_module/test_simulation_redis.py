@@ -103,6 +103,7 @@ async def test_generator_ack_and_independent_modbus_observation(simulation):
     source = SimulationInput(runtime, "f")
     await runtime.start()
     listener = runtime.instances[name].protocol_server
+    assert listener is not None
     assert not listener.is_serving
     await writer.claim(scenario, "one")
     tasks = [asyncio.create_task(runtime.watch_sources()), asyncio.create_task(source.run())]
@@ -124,6 +125,9 @@ async def test_generator_ack_and_independent_modbus_observation(simulation):
             await wait(False)
             await asyncio.sleep(0.03)
             assert not client.connected
+        assert isinstance(runtime.observability, GatewayObservability)
+        assert runtime.observability.counters[name, "update_batches_total"] == 2
+        assert len(runtime.observability._latencies[name]) == 2
         await runtime.stop_requested(name, config.revision)
         assert (await writer.send(scenario, frame(3)))[0].state == "SUCCESS"
         await asyncio.sleep(0.25)

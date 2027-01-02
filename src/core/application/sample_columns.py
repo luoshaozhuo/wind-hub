@@ -6,7 +6,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from functools import lru_cache
-from typing import overload
+from typing import cast, overload
 
 from core.application.protocol_contract import ProtocolSample
 from core.domain.sample_value import PointScalar, Quality
@@ -87,8 +87,8 @@ class SampleColumns:
 
     def earliest(self, fallback: datetime) -> datetime:
         first = self.received[0]
-        if first is not None and self.received.count(first) == len(self.received):
-            return first
+        if first is not None and None not in self.received:
+            return min(cast("list[datetime]", self.received))
         return min((t for t in self.received if t is not None), default=fallback)
 
     def diagnostic(self, name: str) -> ProtocolSample:

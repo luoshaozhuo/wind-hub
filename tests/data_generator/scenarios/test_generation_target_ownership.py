@@ -415,3 +415,24 @@ async def test_success_keeps_counters_without_info_per_batch(
     with caplog.at_level(logging.DEBUG):
         await runtime._emit(generation, 2, datetime.now(UTC), {("d", "p"): 2.0})
     assert caplog.text.count("delivery batch SUCCESS") == 1
+
+
+async def test_target_totals_flush_on_read_and_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import UTC, datetime
+
+    target = OutputTarget("gw", "p")
+    scenario = _scenario("plant", "d", target)
+    runtime, writer = _runtime(scenario)
+    generation = GenerationState("gen", scenario, runtime.settings)
+    states = iter(("SUCCESS", "SUCCESS", "SUCCESS", "FAILED"))
+
+    async def send(source: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        return [DeliveryResult(target, next(states))]
+
+    monkeypatch.setattr(writer, "send", send, raising=False)
+    for seq in range(1, 5):
+        await runtime._emit(generation, seq, datetime.now(UTC), {("d", "p"): 1.0})
+        if seq == 2:
+            assert runtime.target_counts[target]["SUCCESS"] == 2
+    assert runtime.target_counts[target] == {"SUCCESS": 3, "FAILED": 1, "UNKNOWN": 0}
+    assert runtime.counters["confirmed"] == 3 and runtime.counters["failed"] == 1

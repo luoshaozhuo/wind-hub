@@ -212,15 +212,16 @@ class ReliableSender:
                 and count < lim.send_slice_frames
                 and (not count or time.monotonic() - start < lim.slice_us / 1e6)
             ):
-                frame = q.peek(end)
-                if (
-                    frame is None
-                    or self.used + len(frame.payload) > lim.max_inflight_bytes
-                    or frame.batch_id in self.pending
-                    or frame.route in self.busy
-                ):
+                frame = q.take_reliable(
+                    end,
+                    self.busy,
+                    self.pending,
+                    lim.max_inflight_bytes - self.used,
+                    lim.send_slice_frames,
+                )
+                if frame is None:
                     break
-                item = Pending(await q.get(True), time.monotonic())
+                item = Pending(frame, time.monotonic())
                 self.pending[frame.batch_id] = item
                 self.busy.add(frame.route)
                 self.used += len(frame.payload)

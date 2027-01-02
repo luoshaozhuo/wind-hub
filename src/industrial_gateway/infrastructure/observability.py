@@ -99,7 +99,7 @@ class GatewayObservability:
         self._trim()
 
     def latency(self, gateway_id: str, duration_ms: float) -> None:
-        """Record the completed gRPC update batch response time."""
+        """记录从 Redis 批读起点到设备有效更新完成的耗时。"""
         insort(self._latencies.setdefault(gateway_id, []), duration_ms)
         self.samples.append((monotonic(), gateway_id, "update_latency_ms_p99", duration_ms))
         self._trim()

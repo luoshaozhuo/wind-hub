@@ -106,8 +106,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
             port INTEGER,enabled INTEGER,description TEXT
         );
         CREATE TABLE inst_sink_ext_gateway(
-            sink_id TEXT PRIMARY KEY,gateway_id TEXT,write_timeout_ms INTEGER,
-            lease_ms INTEGER,max_batch_size INTEGER,
+            sink_id TEXT PRIMARY KEY,gateway_id TEXT,
             FOREIGN KEY(sink_id) REFERENCES inst_sink(id)
         );
         CREATE TABLE task_delivery(
@@ -146,7 +145,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
         INSERT INTO inst_sink VALUES
             ('meter-g1','gateway','gateway-g1',NULL,50073,1,'G1 meter');
         INSERT INTO inst_sink_ext_gateway VALUES
-            ('meter-g1','gateway:gw-g1-wtg',3000,12000,100);
+            ('meter-g1','gateway:gw-g1-wtg');
         """
     )
     vendor_points = ("emsPowAct", "ctrlActPow", *(f"vendor_{i}" for i in range(47)))

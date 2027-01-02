@@ -22,7 +22,6 @@ class Turbine:
     """Three pitch states; aerodynamic energy drives the shared rotor inertia."""
 
     def __init__(self, params: Mapping[str, object]) -> None:
-        self.p = params
         validate_positive_parameters(
             params,
             "rated_power_w",
@@ -83,6 +82,40 @@ class Turbine:
             if cp > 16 / 27 or (self.cp_curve and lam <= self.cp_curve[-1][0]):
                 raise GeneratorError("nonmonotonic or nonphysical turbine Cp curve")
             self.cp_curve.append((lam, cp))
+        # 在配置生效时解析常量，模型步进只读取本代的数值快照。
+        self.p = {
+            key: require_number(params, key)
+            for key in (
+                "converter_efficiency",
+                "cp_opt",
+                "cut_in_speed_m_s",
+                "cut_out_speed_m_s",
+                "gear_ratio",
+                "generator_efficiency",
+                "generator_inertia_kg_m2",
+                "lambda_opt",
+                "max_generator_torque_nm",
+                "max_rotor_speed_rad_s",
+                "pitch_power_gain_rad_w",
+                "pitch_rate_rad_s",
+                "pitch_speed_gain_s",
+                "pitch_tau_s",
+                "rated_apparent_power_va",
+                "rated_power_w",
+                "rated_rotor_speed_rad_s",
+                "rotor_inertia_kg_m2",
+                "rotor_radius_m",
+                "shaft_damping_nm_s_rad",
+                "torque_tau_s",
+                "yaw_rate_rad_s",
+                "yaw_tau_s",
+            )
+        }
+        self.p["reactive_tau_s"] = get_optional_number(params, "reactive_tau_s", 0.5)
+        self.p["thermal_capacity_j_per_k"] = get_optional_number(
+            params, "thermal_capacity_j_per_k", 1000000.0
+        )
+        self.p["cooling_w_per_k"] = get_optional_number(params, "cooling_w_per_k", 1000.0)
         rated = require_number(params, "rated_rotor_speed_rad_s")
         radius = require_number(params, "rotor_radius_m")
         rho = get_optional_number(params, "reference_air_density_kg_m3", 1.225)
@@ -143,30 +176,26 @@ class Turbine:
         self, dt: float, weather: Weather, controls: Mapping[str, float], voltage: float
     ) -> dict[str, float | int]:
         p = self.p
-        n = require_number(p, "gear_ratio")
-        eta = require_number(p, "generator_efficiency") * require_number(p, "converter_efficiency")
-        rated = require_number(p, "rated_power_w")
-        rotor_max = require_number(p, "max_rotor_speed_rad_s")
+        n = p["gear_ratio"]
+        eta = p["generator_efficiency"] * p["converter_efficiency"]
+        rated = p["rated_power_w"]
+        rotor_max = p["max_rotor_speed_rad_s"]
         yaw_delta = (weather.wind_direction - self.yaw + math.pi) % (2 * math.pi) - math.pi
         yaw_rate = clamp(
-            yaw_delta / require_number(p, "yaw_tau_s"),
-            -require_number(p, "yaw_rate_rad_s"),
-            require_number(p, "yaw_rate_rad_s"),
+            yaw_delta / p["yaw_tau_s"],
+            -p["yaw_rate_rad_s"],
+            p["yaw_rate_rad_s"],
         )
         self.yaw = (self.yaw + dt * yaw_rate + math.pi) % (2 * math.pi) - math.pi
         yaw_err = (weather.wind_direction - self.yaw + math.pi) % (2 * math.pi) - math.pi
         wind = weather.wind_speed * max(0, math.cos(yaw_err))
-        radius = require_number(p, "rotor_radius_m")
+        radius = p["rotor_radius_m"]
         lam = self.omega * radius / max(wind, 0.01)
         cp = self._cp(lam, sum(self.pitch) / 3)
         pa = 0.5 * weather.air_density * math.pi * radius**2 * cp * wind**3
-        wind_ok = (
-            require_number(p, "cut_in_speed_m_s")
-            <= weather.wind_speed
-            < require_number(p, "cut_out_speed_m_s")
-        )
+        wind_ok = p["cut_in_speed_m_s"] <= weather.wind_speed < p["cut_out_speed_m_s"]
         # A cut-out or overspeed trip is latched for the Generation's lifetime.
-        if weather.wind_speed >= require_number(p, "cut_out_speed_m_s") or self.omega > rotor_max:
+        if weather.wind_speed >= p["cut_out_speed_m_s"] or self.omega > rotor_max:
             self.fault = 1
         active = wind_ok and bool(controls.get("_grid_connected", 1)) and not self.fault
         # 调度上限采用同一风况、偏航、叶尖速比下解除限桨后的潜力。
@@ -182,7 +211,7 @@ class Turbine:
         available = min(
             rated,
             unpitched_power * eta,
-            require_number(p, "max_generator_torque_nm") * n * self.omega * eta,
+            p["max_generator_torque_nm"] * n * self.omega * eta,
         )
         captured = min(rated, pa * eta) if active else 0.0
         mode_value = controls.get("control_mode", 0)
@@ -192,34 +221,26 @@ class Turbine:
         demand = clamp(float(controls.get("active_power_setpoint", rated)), 0, rated)
         limit = clamp(float(controls.get("power_limit_setpoint", rated)), 0, rated)
         requested = captured if mode == 0 else min(captured, demand if mode == 1 else limit)
-        inertia = require_number(p, "rotor_inertia_kg_m2") + n**2 * require_number(
-            p, "generator_inertia_kg_m2"
-        )
+        inertia = p["rotor_inertia_kg_m2"] + n**2 * p["generator_inertia_kg_m2"]
         if mode == 0:
             k_opt = (
-                weather.air_density
-                * math.pi
-                * radius**5
-                * require_number(p, "cp_opt")
-                / (2 * require_number(p, "lambda_opt") ** 3)
+                weather.air_density * math.pi * radius**5 * p["cp_opt"] / (2 * p["lambda_opt"] ** 3)
             )
             torque_target = k_opt * self.omega**2 / n
         else:
             # 仅在高于额定转速时回收多余动能。转矩不能一直紧随气动输入，
             # 否则变桨卸载时电磁转矩也同步减小，阵风累积的转动能无法释放。
-            rated_speed = require_number(p, "rated_rotor_speed_rad_s")
+            rated_speed = p["rated_rotor_speed_rad_s"]
             excess = 0.5 * inertia * max(0.0, self.omega**2 - rated_speed**2)
-            reserve = eta * excess / max(dt, require_number(p, "torque_tau_s"))
+            reserve = eta * excess / max(dt, p["torque_tau_s"])
             commanded_power = demand if mode == 1 else limit
             # 低于额定转速时，转子可以短暂吸收变桨滞后产生的富余气动能。
             # 达到额定转速即停止蓄能，保留原超速卸载及保护逻辑。
             room = 0.5 * inertia * max(0.0, rated_speed**2 - self.omega**2)
-            absorb = eta * room / max(dt, require_number(p, "torque_tau_s"))
+            absorb = eta * room / max(dt, p["torque_tau_s"])
             electrical = clamp(commanded_power, max(0.0, captured - absorb), captured + reserve)
             torque_target = electrical / max(eta * n * self.omega, 0.01)
-        torque_cap = min(
-            require_number(p, "max_generator_torque_nm"), rated / max(eta * n * self.omega, 0.01)
-        )
+        torque_cap = min(p["max_generator_torque_nm"], rated / max(eta * n * self.omega, 0.01))
         if not active or self.fault:
             torque_target = 0.0
         self.torque = clamp(
@@ -227,7 +248,7 @@ class Turbine:
                 self.torque,
                 clamp(torque_target, 0, torque_cap),
                 dt,
-                require_number(p, "torque_tau_s"),
+                p["torque_tau_s"],
             ),
             0,
             torque_cap,
@@ -235,10 +256,8 @@ class Turbine:
         if mode == 0:
             pitch_target = clamp(
                 self.min_pitch
-                + require_number(p, "pitch_speed_gain_s")
-                * max(0, self.omega - require_number(p, "rated_rotor_speed_rad_s"))
-                + require_number(p, "pitch_power_gain_rad_w", minimum=0)
-                * max(0, eta * pa - requested),
+                + p["pitch_speed_gain_s"] * max(0, self.omega - p["rated_rotor_speed_rad_s"])
+                + p["pitch_power_gain_rad_w"] * max(0, eta * pa - requested),
                 self.min_pitch,
                 self.feather,
             )
@@ -255,11 +274,11 @@ class Turbine:
             equilibrium_power = commanded_power / eta
             fraction = clamp(equilibrium_power / max(unpitched_power, 1.0), 0, 1)
             # 反算桨距只平衡稳态功率。阵风中额定转矩受限，须保留转速反馈。
-            speed_error = max(0.0, self.omega - require_number(p, "rated_rotor_speed_rad_s"))
+            speed_error = max(0.0, self.omega - p["rated_rotor_speed_rad_s"])
             pitch_target = clamp(
                 self.min_pitch
                 + (self.feather - self.min_pitch) * (1 - fraction)
-                + require_number(p, "pitch_speed_gain_s") * speed_error,
+                + p["pitch_speed_gain_s"] * speed_error,
                 self.min_pitch,
                 self.feather,
             )
@@ -268,14 +287,14 @@ class Turbine:
         rates = []
         for i, beta in enumerate(self.pitch):
             rate = clamp(
-                (pitch_target - beta) / require_number(p, "pitch_tau_s"),
-                -require_number(p, "pitch_rate_rad_s"),
-                require_number(p, "pitch_rate_rad_s"),
+                (pitch_target - beta) / p["pitch_tau_s"],
+                -p["pitch_rate_rad_s"],
+                p["pitch_rate_rad_s"],
             )
             self.pitch[i] = clamp(beta + dt * rate, self.min_pitch, self.feather)
             rates.append(rate)
         ta = pa / self.omega if self.omega > 0.01 and active else 0.0
-        damping = require_number(p, "shaft_damping_nm_s_rad", minimum=0)
+        damping = p["shaft_damping_nm_s_rad"]
         old_omega = self.omega
         # A stopped rotor cannot be driven into negative speed by numerical torque lag.
         max_stopping_torque = max(0.0, (ta - damping * old_omega + inertia * old_omega / dt) / n)
@@ -307,18 +326,16 @@ class Turbine:
         if power > rated * (1 + 1e-9):
             raise GeneratorError("turbine torque actuator violated electrical power rating")
         self.last_power = power
-        q_bound = math.sqrt(max(0, require_number(p, "rated_apparent_power_va") ** 2 - power**2))
+        q_bound = math.sqrt(max(0, p["rated_apparent_power_va"] ** 2 - power**2))
         q_target = clamp(float(controls.get("reactive_power_setpoint", 0)), -q_bound, q_bound)
         self.reactive = clamp(
-            calculate_first_order_response(
-                self.reactive, q_target, dt, get_optional_number(p, "reactive_tau_s", 0.5)
-            ),
+            calculate_first_order_response(self.reactive, q_target, dt, p["reactive_tau_s"]),
             -q_bound,
             q_bound,
         )
         loss = (1 - eta) * self.torque * n * self.omega
-        heat_capacity = get_optional_number(p, "thermal_capacity_j_per_k", 1000000.0)
-        cooling = get_optional_number(p, "cooling_w_per_k", 1000.0)
+        heat_capacity = p["thermal_capacity_j_per_k"]
+        cooling = p["cooling_w_per_k"]
         if heat_capacity <= 0 or cooling < 0:
             raise GeneratorError("invalid turbine thermal parameters")
         self.temperature += (

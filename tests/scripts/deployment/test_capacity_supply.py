@@ -66,3 +66,53 @@ def test_capacity_power_sources(tmp_path: Path, count: int) -> None:
         (0, "sim_active_power__wtg_sim", ""),
         (0, "emsPowAct", "w_to_kw"),
     ]
+
+
+@pytest.mark.parametrize("count,width", [(200, 500), (100, 500), (66, 500), (200, 30)])
+def test_random_source_is_independent(tmp_path: Path, count: int, width: int) -> None:
+    from collector.infrastructure.runtime_config import collector_plan
+
+    output = tmp_path / "random.db"
+    create(
+        Path(__file__).resolve().parents[3] / "deploy/windhub_configuration.sqlite3",
+        output,
+        count,
+        random_host="127.0.0.1",
+        fields=width,
+    )
+    reader = ConfigurationReader(output)
+    dto = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
+    devices = collector_plan(dto).devices
+    assert len(devices) == count
+    assert {d.device.endpoint.port for d in devices} == set(range(16000, 16000 + count))
+    assert all(
+        d.device.endpoint.host == "127.0.0.1"
+        and len(d.point_ids) == width
+        and d.interval == 0.1
+        and d.task_id == "simulation:wtg_capacity"
+        for d in devices
+    )
+    assert {r.task_id for r in dto.collector.redis_sources} == {"simulation:wtg_capacity"}
+    for kind, name in ((pb.SERVICE_SINK, "sink-main"), (pb.SERVICE_STORAGE, "storage-main")):
+        assert reader.get_runtime_config(kind, name).config_hash == dto.config_hash
+    with sqlite3.connect(output) as db:
+        assert not db.execute(
+            "SELECT 1 FROM task_gateway WHERE device_id LIKE 'WTG_CAP%'"
+        ).fetchall()
+        assert not db.execute(
+            "SELECT 1 FROM task_data_generator WHERE id LIKE '%:capacity-%'"
+        ).fetchall()
+        assert db.execute(
+            "SELECT COUNT(*) FROM task_delivery WHERE enabled AND NOT retired "
+            "AND collector_task_id='simulation:wtg_capacity' AND sink_id='history_kafka'"
+        ).fetchone() == (1,)
+
+
+@pytest.mark.parametrize(
+    "count,width,host", [(30, 500, "127.0.0.1"), (66, 30, "127.0.0.1"), (200, 30, "0.0.0.0")]
+)
+def test_invalid_random_source_is_rejected(count: int, width: int, host: str) -> None:
+    from tests.support.fast_random_plc import validate
+
+    with pytest.raises(ValueError):
+        validate(count, width, host)

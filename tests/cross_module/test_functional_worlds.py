@@ -829,8 +829,11 @@ def test_clock_window_separates_rate_and_padding(tmp_path: Path) -> None:
 def test_simulation_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.support import functional_environment as env
 
-    assert env.resources(62 << 30, 20, "functional") == {"AR150_TD_CPUS": 4}
-    assert env.resources(62 << 30, 20, "baseline") == {"AR150_TD_CPUS": 2}
+    for profile in ("baseline", "functional", "comparison"):
+        assert env.resources(62 << 30, 20, profile) == {
+            "ENGINE_MEMORY_BYTES": 62 << 30,
+            "ENGINE_CPUS": 20,
+        }
     commands = []
 
     def invoke(*args: str) -> str:

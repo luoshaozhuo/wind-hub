@@ -2,6 +2,7 @@
 
 import struct
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import pytest
 
@@ -59,3 +60,57 @@ def test_scalar_oneof_preserves_types() -> None:
     invalid.double_value = float("nan")
     with pytest.raises(ValueError):
         decode_scalar(invalid)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("area,function", [("holding", 3), ("input", 4)])
+async def test_dense_area_keeps_tail_access_and_rejects_partial_reads(
+    area: Literal["holding", "input"], function: int
+) -> None:
+    import asyncio
+
+    names = tuple(f"p{i}" for i in range(500))
+    store = VariableStore(dict.fromkeys(names, "float32"))
+    store.publish_batch([(name, float(i)) for i, name in enumerate(names)])
+    port = free_port()
+    server = DeviceModbusServer(
+        host="127.0.0.1",
+        port=port,
+        unit_id=1,
+        mappings=tuple(
+            RegisterMapping("dev", name, area, 20000 + 2 * i, "float32")
+            for i, name in enumerate(names)
+        ),
+        store=store,
+        allowed_writes=frozenset(),
+    )
+    for _ in range(2):
+        await server.start()
+        try:
+            async with asyncio.timeout(3):
+                reader, writer = await asyncio.open_connection("127.0.0.1", port)
+                try:
+                    pack = struct.Struct(">HHHBBHH").pack
+                    first = pack(9, 0, 6, 1, function, 20000, 2)
+                    second = pack(10, 0, 6, 1, function, 20002, 2)
+                    writer.write(first[:5])
+                    await asyncio.sleep(0.01)
+                    writer.write(first[5:] + second)
+                    expected = struct.pack(">HHHBBBf", 9, 0, 7, 1, function, 4, 0.0)
+                    expected += struct.pack(">HHHBBBf", 10, 0, 7, 1, function, 4, 1.0)
+                    assert await reader.readexactly(26) == expected
+                    for tid, addr in enumerate((20998, 20997, 21000), 1):
+                        writer.write(struct.pack(">HHHBBHH", tid, 0, 6, 1, function, addr, 2))
+                        header = await reader.readexactly(7)
+                        tx, protocol, size, unit = struct.unpack(">HHHB", header)
+                        assert (tx, protocol, unit) == (tid, 0, 1)
+                        data = await reader.readexactly(size - 1)
+                        if tid == 1:
+                            assert data == struct.pack(">BBf", function, 4, 499.0)
+                        else:
+                            assert data == bytes((function | 128, 2))
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+        finally:
+            await server.stop()

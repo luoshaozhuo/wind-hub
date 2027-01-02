@@ -89,6 +89,7 @@ class _HistoryColumns:
     device_config_id: str
     point_table_id: str
     projection: HistoricalPointTable | None
+    full_float: bool
 
 
 class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
@@ -479,7 +480,14 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             else None
         )
         return _HistoryColumns(
-            physical_points, point_types, tuple(point_types), device_config_id, table_id, projection
+            physical_points,
+            point_types,
+            tuple(point_types),
+            device_config_id,
+            table_id,
+            projection,
+            physical_points == point_types.keys()
+            and all(t in ("float32", "float64") for t in point_types.values()),
         )
 
     def _preload(self, device_config_id: str, point_table_id: str) -> None:
@@ -519,9 +527,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             and binding.device_config_id == columns.device_config_id
             and binding.point_table_id == columns.point_table_id
             and binding.names == columns.layout.names
-            and binding.physical == binding.types.keys()
+            and binding.full_float
             and self._sources[key] == (columns.device_id, columns.device_type, columns.wind_farm_id)
-            and all(t in ("float32", "float64") for t in binding.types.values())
             and all(type(v) is float and abs(v) <= 3.4028234663852886e38 for v in columns.values)
         ):
             payload = ordered_payload(

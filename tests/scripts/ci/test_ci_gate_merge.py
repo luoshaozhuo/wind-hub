@@ -245,7 +245,7 @@ def test_data_generator_change_selects_its_suite_and_static_gates(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     selected, labels, _ = _selected_paths(
-        monkeypatch, capsys, "src/data_generator/application/output_coordinator.py"
+        monkeypatch, capsys, "src/data_generator/application/output_mapping.py"
     )
     assert "tests/data_generator" in selected
     assert {"ruff", "mypy", "import-linter", "affected-tests"}.issubset(set(labels))

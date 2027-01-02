@@ -11,10 +11,10 @@ def docker(*args: str) -> str:
 
 
 def resources(memory: int, cpus: int, profile: str) -> dict[str, int]:
-    cores = {"baseline": 2, "functional": 4, "comparison": 4}[profile]
-    if cpus < cores * 2:
-        raise ValueError("insufficient engine CPU for selected profile")
-    return {"AR150_TD_CPUS": cores}
+    """仅记录宿主资源，不按测试档位限制容器。"""
+    if profile not in {"baseline", "functional", "comparison"}:
+        raise ValueError("unknown simulation profile")
+    return {"ENGINE_MEMORY_BYTES": memory, "ENGINE_CPUS": cpus}
 
 
 def inventory(projects: list[str], networks: list[str]) -> dict[str, list[str]]:

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import time
 from collections import deque
+from collections.abc import Container
 from datetime import UTC, datetime
 from heapq import merge
 from typing import TYPE_CHECKING, Any, Literal
@@ -55,6 +56,27 @@ class _ResizableBatchQueue:
     def peek(self, end: int) -> PackedFrame | None:
         lane = self._lanes[1]
         return lane[0][1] if lane and lane[0][0] <= end else None
+
+    def take_reliable(
+        self,
+        end: int,
+        busy: set[str],
+        pending: Container[str],
+        available: int,
+        scan_limit: int,
+    ) -> PackedFrame | None:
+        """仅跳过等待确认的主题。限制单次扫描，保持同主题、轮次和字节边界。"""
+        lane = self._lanes[1]
+        for index, (sequence, frame) in enumerate(lane):
+            if sequence > end or index >= scan_limit:
+                break
+            if frame.route in busy:
+                continue
+            if frame.batch_id in pending or len(frame.payload) > available:
+                break
+            del lane[index]
+            return frame
+        return None
 
     def discard_live(self) -> None:
         self._lanes[0].popleft()

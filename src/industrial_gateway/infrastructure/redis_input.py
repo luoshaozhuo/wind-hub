@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import math
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 
 from contracts import configuration_pb2 as pb
 from contracts.ordered_values import instant
@@ -17,6 +19,15 @@ from core.infrastructure import simulation_frame
 from core.infrastructure.redis_reader import RedisReader
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
+
+
+async def _next_slot(planned: float, period: float) -> float:
+    """只等待原基准的下一个有效槽，超期不连续追读。"""
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    planned += max(1, math.floor((now - planned) / period)) * period
+    await asyncio.sleep(max(0.0, planned - now))
+    return planned
 
 
 class GatewayInput:
@@ -90,6 +101,7 @@ class GatewayInput:
         )
 
     async def poll(self) -> None:
+        started = monotonic()
         rows = await self.reader.read_points(self.keys)
         now = datetime.now(UTC)
         updated = 0
@@ -129,6 +141,7 @@ class GatewayInput:
             (self.store.read(name).expires_at or now for _, name, _, _ in self.targets), default=now
         )
         if updated:
+            self.runtime.observability.latency(self.server, (monotonic() - started) * 1000)
             self.runtime.observability.record(self.server, "update_batches_total")
             self.runtime.observability.record(self.server, "updated_variables_total", updated)
         self._report("redis_invalid" if invalid else "redis_incomplete" if incomplete else "")
@@ -143,14 +156,14 @@ class GatewayInput:
             )
 
     async def run(self) -> None:
+        start = asyncio.get_running_loop().time()
         try:
             while True:
-                start = asyncio.get_running_loop().time()
                 try:
                     await self.poll()
                 except (OSError, ValueError, asyncio.IncompleteReadError):
                     self._report("redis_read_error")
-                await asyncio.sleep(max(0, self.period + start - asyncio.get_running_loop().time()))
+                start = await _next_slot(start, self.period)
         finally:
             self.reader.close()
 
@@ -168,7 +181,7 @@ class SimulationInput:
         for instance in runtime.instances.values():
             instance.store.source_deadlines["dg"] = datetime.min.replace(tzinfo=UTC)
 
-    def apply(self, name: str, data: bytes | None, now: datetime) -> None:
+    def apply(self, name: str, data: bytes | None, now: datetime, started: float) -> None:
         store = self.runtime.instances[name].store
         if data is None:
             if name in self.previous:
@@ -199,28 +212,34 @@ class SimulationInput:
         self.previous[name] = data
         self.last[name] = (frame.owner, frame.sequence, stamp)
         store.source_deadlines["dg"] = expiry
+        self.runtime.observability.latency(name, (monotonic() - started) * 1000)
         self.runtime.observability.record(name, "update_batches_total")
         self.runtime.observability.record(name, "updated_variables_total", updated)
 
     async def poll(self) -> None:
         if not self.keys:
             return
+        started = monotonic()
         rows = await self.reader.mget(self.keys)
-        for name, data in zip(self.servers, rows, strict=True):
+        # 整个设备在同一轮内安装，设备间为协议收发和失效检查让出执行权。
+        release_at = monotonic() + 0.002
+        for index, (name, data) in enumerate(zip(self.servers, rows, strict=True)):
+            if index and index % 8 == 0 and monotonic() >= release_at:
+                await asyncio.sleep(0)
+                release_at = monotonic() + 0.002
             try:
-                self.apply(name, data, datetime.now(UTC))
+                self.apply(name, data, datetime.now(UTC), started)
             except (KeyError, ValueError, TypeError, OverflowError, OSError):
                 self.runtime.instances[name].store.expire_columns(datetime.now(UTC))
                 self.runtime.instances[name].store.source_deadlines["dg"] = datetime.now(UTC)
                 self.previous.pop(name, None)
 
     async def run(self) -> None:
-        loop = asyncio.get_running_loop()
+        start = asyncio.get_running_loop().time()
         try:
             while True:
-                start = loop.time()
                 with contextlib.suppress(OSError, ValueError, EOFError):
                     await self.poll()
-                await asyncio.sleep(max(0, start + 0.1 - loop.time()))
+                start = await _next_slot(start, 0.1)
         finally:
             self.reader.close()

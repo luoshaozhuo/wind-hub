@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from time import perf_counter, time_ns
@@ -334,6 +335,19 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             AdmissionExpiredError,
         ) as exc:
             fingerprint = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+            if isinstance(exc, AdmissionUnavailableError):
+                # 单笔控制仅输出固定原因及请求标识摘要，不记录命令值或任意异常文本。
+                reason = {
+                    "device unavailable for control": "DEVICE_BLOCKED_OR_RELOADING",
+                    "dispatcher unavailable": "DISPATCHER_UNAVAILABLE",
+                    "invalid time-bound control scope": "INVALID_CONTROL_SCOPE",
+                    "admission closed while checking permission": "ADMISSION_CLOSED",
+                }.get(str(exc), "UNCLASSIFIED")
+                logging.getLogger(__name__).warning(
+                    "Commander admission denied request_sha256=%s reason=%s",
+                    hashlib.sha256(request.request_id.encode()).hexdigest(),
+                    reason,
+                )
             context.set_trailing_metadata((("windhub-admission-denied", fingerprint),))
             await self._boundary.invalid(context, exc)
         except Exception as exc:

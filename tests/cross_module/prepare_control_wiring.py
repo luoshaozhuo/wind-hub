@@ -308,24 +308,14 @@ def _clone_feedback_delivery(
         )
     elif tuple(sink) != desired_sink:
         raise ValueError(f"conflicting G1 Sink target: {sink_id}")
-    original = _row(db, "SELECT * FROM inst_sink_ext_gateway WHERE sink_id=?", target["id"])
-    expected_ext = (
-        sink_id,
-        gateway_task_id,
-        original["write_timeout_ms"],
-        original["lease_ms"],
-        original["max_batch_size"],
-    )
+    expected_ext = (sink_id, gateway_task_id)
     ext = db.execute(
-        "SELECT sink_id,gateway_id,write_timeout_ms,lease_ms,max_batch_size "
-        "FROM inst_sink_ext_gateway WHERE sink_id=?",
+        "SELECT sink_id,gateway_id " "FROM inst_sink_ext_gateway WHERE sink_id=?",
         (sink_id,),
     ).fetchone()
     if ext is None:
         db.execute(
-            "INSERT INTO inst_sink_ext_gateway "
-            "(sink_id,gateway_id,write_timeout_ms,lease_ms,max_batch_size) "
-            "VALUES (?,?,?,?,?)",
+            "INSERT INTO inst_sink_ext_gateway " "(sink_id,gateway_id) " "VALUES (?,?)",
             expected_ext,
         )
     elif tuple(ext) != expected_ext:
