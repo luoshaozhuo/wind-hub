@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import struct
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -93,6 +94,35 @@ def classify(
     return "MISSING_MODEL_BOUNDARY", 0, 0, 0
 
 
+def first_sample(slots: list[int], changed: int, accepted: int, sampled: int) -> tuple[int, str]:
+    """首个受理帧与首个相符帧分开，缺观察证据不能推断设备返回旧值。"""
+    pos = bisect_left(slots, changed)
+    if not changed or pos == len(slots):
+        return 0, "NO_SLOT"
+    first = slots[pos]
+    if first >= accepted + WINDOW:
+        return first, "FIRST_LATE"
+    if not sampled:
+        return first, "NO_MATCH"
+    if sampled < first:
+        raise ValueError("相符帧缺少首采记录")
+    return first, "FIRST_MATCH" if first == sampled else "LATER_MATCH"
+
+
+def _slots(path: Path) -> dict[str, list[int]]:
+    slots: dict[str, list[int]] = defaultdict(list)
+    with path.open() as stream:
+        for line in stream:
+            parts = line.split()
+            if parts and parts[0] == "accept":
+                rows = slots[parts[1]]
+                at = int(parts[2]) * 1000
+                if rows and at <= rows[-1]:
+                    raise ValueError("同一设备受理帧时标未推进")
+                rows.append(at)
+    return slots
+
+
 def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
     """输入单次运行目录和同场绑定。保留全部窗内受理，不外推上游计划。"""
     begin, finish = _lines(folder / "clock")
@@ -109,6 +139,20 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
         raise ValueError("计量窗不属于单一运行代")
     generation = launched[2]["generationId"]
     obs = folder / "obs"
+    slots = _slots(obs / "slots")
+    deliveries: dict[tuple[str, int], dict[str, Any]] = {}
+    evidence = obs / f"{generation}-gateway.jsonl"
+    if evidence.exists():
+        for entry in _lines(evidence):
+            token = (entry["device_id"], entry["sequence"])
+            if (
+                entry["generation_id"] != generation
+                or token in deliveries
+                or not _ns(entry["produced_at"]) <= entry["started_ns"] <= entry["returned_ns"]
+            ):
+                raise ValueError("分发凭证跨代、重复或时标倒置")
+            deliveries[token] = entry
+    steps: dict[tuple[str, int], int] = {}
     bindings: dict[Key, str] = {}
     for item in json.loads(manifest.read_text())["feedback"]["points"]:
         key = item["device"], item["role"].removeprefix("feedback:")
@@ -131,7 +175,8 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
                 if key in present or (model[key] and when <= model[key][-1][0]):
                     raise ValueError("反馈点重复或时标未推进")
                 present.add(key)
-                model[key].append((when, _float(row["value"])))
+                steps[key[0], when] = step["sequence"]
+            model[key].append((when, _float(row["value"])))
         if present != {(d, p) for (d, _), p in bindings.items() if p in REGISTERS.values()}:
             raise ValueError("模型反馈步与清单不一致")
     layouts = {}
@@ -204,7 +249,19 @@ def audit(folder: Path, manifest: Path) -> Iterator[dict[str, Any]]:
             )
             and all(_ns(x["occurred_at"]) <= _ns(y["occurred_at"]) for x, y in pairwise(trace))
         )
+        installed = reason in {"OBSERVED", "LATE_READ", "NO_READ"} or (
+            reason == "LATE_MODEL" and (changed, value) in model[key]
+        )
+        first, relation = (
+            first_sample(slots[device], changed, at, sampled)
+            if installed
+            else (0, "NO_CHANGE_EVIDENCE")
+        )
+        delivery = deliveries.get((device, steps.get((device, changed), -1))) if installed else None
         yield {
+            "first_collector_ns": first,
+            "first_relation": relation,
+            "gateway": delivery,
             "generation": generation,
             "command_id": identity,
             "request_id": command["request_id"],

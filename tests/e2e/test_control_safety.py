@@ -42,6 +42,7 @@ from tests.e2e.test_dcems_control import (
 )
 from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import _dcems, _sql, _truth
+from tests.support.gateway_trace import gateway_frames
 
 # running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
 __all__ = ["running_generation"]
@@ -575,8 +576,7 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                         else None,
                     }
                 )
-    trace = evidence_dir / "stamp.jsonl"
-    observed_rows = _observer_rows(trace) if trace.exists() else []
+    observed_rows = gateway_frames(config)
     sent = _paused_writes(observed_rows, case, issued_at, resume_requested_at)
     target_frames = [
         {k: row[k] for k in ("time", "function", "register", "words")}

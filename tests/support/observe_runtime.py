@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import runpy
 import sys
+import time
 from contextlib import ExitStack
 from pathlib import Path
 from queue import Full, Queue
@@ -198,7 +199,28 @@ def observe_generator() -> CommandRecorder:
             )
         else:
             capture(batch, "delivery")
-        return await deliver(runtime, generation, batch, *args, **kwargs)
+        if not isinstance(batch, DeviceFrame):
+            return await deliver(runtime, generation, batch, *args, **kwargs)
+        # 交接时标与返回结果分列。返回成功不能代替客户端实际读回。
+        started = time.time_ns()
+        status = "INTERRUPTED"
+        try:
+            status = await deliver(runtime, generation, batch, *args, **kwargs)
+            return status
+        finally:
+            enqueue(
+                f"{batch.source_id}-gateway.jsonl",
+                {
+                    "probe": "gateway",
+                    "generation_id": batch.source_id,
+                    "device_id": batch.device_id,
+                    "sequence": batch.sequence,
+                    "produced_at": batch.produced_at.isoformat(),
+                    "started_ns": started,
+                    "returned_ns": time.time_ns(),
+                    "status": status,
+                },
+            )
 
     recorder.patches.enter_context(patch.object(Runtime, "_install_inputs", installing))
     recorder.patches.enter_context(patch.object(PhysicalEngine, "advance_state", computed))

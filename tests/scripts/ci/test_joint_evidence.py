@@ -376,18 +376,16 @@ def test_outage_observation_needs_continuous_scoped_history(
     after = writes if scenario == "lost" else [*writes, anchor]
     recover = Mock()
 
+    monkeypatch.setenv("WIND_HUB_G1_TRACE_DIR", str(tmp_path))
+    monkeypatch.setattr(safety, "_wait_single_ready", Mock())
+    config["dcems"] = {"plant_ip": "a"}
+    trace = tmp_path / "test-gateway_g1.trace"
+    trace.touch()
+
     def issue(*args: Any) -> dict[str, str]:
         if scenario != "unsent":
-            (tmp_path / "stamp.jsonl").write_text(
-                json.dumps(
-                    {
-                        "time": datetime.now(UTC).timestamp(),
-                        "function": 16,
-                        "register": 41557,
-                        "words": "42480000",
-                    }
-                )
-                + "\n"
+            trace.write_text(
+                f"{time.time_ns()} 1 a b 99 15021 1 24 00010000000b0110a25500020442480000\n"
             )
         if scenario in {"timeout", "unsent"}:
             raise TimeoutError
@@ -430,7 +428,7 @@ def test_outage_observation_needs_continuous_scoped_history(
 
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_paused_generator_timeout_still_checks_receipt(
-    confirmed: bool, monkeypatch: pytest.MonkeyPatch
+    confirmed: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from unittest.mock import Mock
 
@@ -461,10 +459,11 @@ def test_paused_generator_timeout_still_checks_receipt(
     monkeypatch.setattr(safety, "_docker", Mock())
     monkeypatch.setattr(safety, "_login", Mock())
     monkeypatch.setattr(safety, "docker_inspect", lambda *_: {"State": {"Paused": True}})
+    monkeypatch.setattr(safety, "_wait_single_ready", Mock())
     reason = "unexecuted physical command" if confirmed else "timed out"
     with pytest.raises(AssertionError, match=reason):
         safety.test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
-            config, "generation"
+            tmp_path, config, "generation"
         )
     send.assert_called_once()
     settle.assert_called_once_with(config["commander"], "r", ingress=config["gateway_g1"])

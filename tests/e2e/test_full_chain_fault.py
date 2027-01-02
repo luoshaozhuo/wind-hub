@@ -28,6 +28,7 @@ from tests.e2e.test_three_exit import (
     _tdengine,
     _truth,
 )
+from tests.support.gateway_trace import live_reads
 
 pytestmark = [
     pytest.mark.e2e,
@@ -218,13 +219,16 @@ def _repeat_proof(
         for name, rows in outlets.items()
     }
     candidates = [r for r in truth if not first or r["time"] > first["source"]]
-    match = _one_source_at_every_exit(candidates, fresh, tolerance)
+    # 同批历史可能一次带回多个时标。首证从最早可证的样本开始，避免吞掉次证。
+    match = _one_source_at_every_exit(
+        sorted(candidates, key=lambda r: r["time"], reverse=True), fresh, tolerance
+    )
     if not match:
         return False
     repeated = bool(first)
     first["source"] = match["time"]
     for name, rows in fresh.items():
-        first[name] = max(
+        first[name] = min(
             r["time"]
             for r in rows
             if _matching(
@@ -258,7 +262,7 @@ def _check_freshness(
     rows: list[dict[str, Any]],
     limit: timedelta,
 ) -> None:
-    """在判定前保存时标，分辨最新返回行在查询开始时是否已超龄。"""
+    """按真实协议读回匹配的源时间判定实时年龄，历史查询单独留证。"""
     newest = max((row["time"] for row in rows), default=None)
     record = {
         "redis_at": redis_at.isoformat(),
@@ -271,6 +275,8 @@ def _check_freshness(
         "age_at_end_s": (checked - newest).total_seconds() if newest else None,
         "limit_s": limit.total_seconds(),
         "rows": len(rows),
+        "protocol_read": rows[-1].get("wire") if rows else None,
+        "source_candidates": rows[-1].get("candidates") if rows else None,
     }
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record) + "\n")
@@ -370,12 +376,22 @@ def _wait_common(
                         timedelta(0) <= started - redis_at < timedelta(milliseconds=500)
                     ), "Redis stale after recovery"
                     tail = _dcems(config["dcems"], since=since, transition=transition)
+                    assert tail and max(r["time"] for r in tail) <= datetime.now(
+                        UTC
+                    ), "missing or future DCEMS history"
+                    cutoff = max(since, transition.last_invalid or since)
+                    actual = live_reads(
+                        config,
+                        _truth(config["generator"], generation_id, cutoff),
+                        cutoff,
+                        datetime.now(UTC),
+                    )
                     _check_freshness(
                         diagnostic.with_suffix(".freshness.jsonl"),
                         redis_at=redis_at,
                         started=started,
                         checked=datetime.now(UTC),
-                        rows=tail,
+                        rows=actual,
                         limit=timedelta(seconds=float(tolerance["seconds"])),
                     )
                     remaining = deadline - time.monotonic()

@@ -350,3 +350,98 @@ def test_storage_supply_owns_only_pv_and_battery(tmp_path: Path) -> None:
     control = params["models"][ppc["model_ref"]]["parameters"]
     assert set(control["participating_device_ids"]) == {"PV_SIM01", "BESS_SIM01"}
     assert set(control["allocation_weights"]) == {"PV_SIM01", "BESS_SIM01"}
+
+
+def test_native_gateway_sources_are_active(tmp_path: Path) -> None:
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+    from core.application.runtime_config_model import ConfigSource
+    from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
+
+    world = world_for(
+        tmp_path, "common", field="192.168.84", plant="192.168.85", native_outlets=True
+    )
+    path = world / "configuration.sqlite3"
+    response = ConfigurationReader(path).get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g1")
+    servers = build_gateway_runtime(ConfigSource(response.config_hash, response)).servers
+    assert {(item.protocol, item.settings.listen_port) for item in servers.values()} == {
+        ("modbus", 15021),
+        ("iec104", 15022),
+        ("ads", 15023),
+    }
+    with closing(sqlite3.connect(path)) as db:
+        rows = db.execute(
+            "SELECT target_mappings FROM task_delivery_view JOIN inst_sink_ext_gateway "
+            "USING(sink_id) WHERE effective_enabled AND NOT retired"
+        ).fetchall()
+        assert len(rows) == 3
+        assert {m["source_device_id"] for (raw,) in rows for m in json.loads(raw)} == {
+            "WTG_SIM01",
+            "WTG_I104_SIM",
+            "WTG_ADS_SIM",
+        }
+
+
+def test_control_safety_retains_physical_response(tmp_path: Path) -> None:
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+    from core.application.runtime_config_model import ConfigSource
+    from data_generator.application.physical_engine import PhysicalEngine
+    from data_generator.application.settings import generator_settings
+    from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
+
+    path = world_for(tmp_path, "control_safety") / "configuration.sqlite3"
+    response = ConfigurationReader(path).get_runtime_config(
+        cfg.SERVICE_DATA_GENERATOR, "data-generator"
+    )
+    source = ConfigSource(response.config_hash, response)
+    plan = generator_plan(source)
+    settings = generator_settings(plan, generator_shared_domain(source, plan))
+    for target in (400000, 450000):
+        engine = PhysicalEngine(next(iter(settings.scenarios.values())))
+        engine.set_inputs("WTG_SIM01", {"control_mode": 1.0})
+        for step in range(1, 384):
+            if step == 183:
+                engine.set_inputs("WTG_SIM01", {"active_power_setpoint": float(target)})
+            power = engine.advance_state(0.1, step)["WTG_SIM01"]["active_power"]
+            if step == 183:
+                assert power != target
+            if step >= 330:
+                assert abs(power - target) <= 2000
+
+
+@pytest.mark.asyncio
+async def test_quality_proxy_never_replays_after_forward(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import AsyncMock, Mock
+
+    from hat.drivers import iec104
+
+    from tests.support import qualification_quality as proxy
+
+    client = Mock(is_open=True, async_close=AsyncMock())
+    request = wire.InterrogationMsg(
+        is_test=False,
+        originator_address=0,
+        asdu_address=1,
+        request=20,
+        is_negative_confirm=False,
+        cause=wire.CommandReqCause.ACTIVATION,
+    )
+    client.receive = AsyncMock(return_value=[request])
+    source = Mock(
+        send=AsyncMock(),
+        receive=AsyncMock(side_effect=ConnectionRefusedError),
+        async_close=AsyncMock(),
+    )
+    connect = AsyncMock(side_effect=[ConnectionRefusedError, ConnectionRefusedError, source])
+    monkeypatch.setattr(iec104, "connect", connect)
+    with pytest.raises(ConnectionRefusedError):
+        await proxy.session(client)
+    assert connect.await_count == 3
+    source.send.assert_awaited_once_with([request])
+    source.async_close.assert_awaited_once()
+    client.async_close.assert_awaited_once()

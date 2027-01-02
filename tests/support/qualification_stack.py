@@ -117,7 +117,7 @@ def preserve(recordings: Path, directory: Path) -> None:
             hashes[destination.name] = hashlib.file_digest(stream, "sha256").hexdigest()
     if incomplete:
         (directory / "incomplete.json").write_text(json.dumps(incomplete))
-        raise RuntimeError("incomplete Commander recording")
+        raise RuntimeError(f"incomplete service recordings: {incomplete}")
     (directory / "digests.json").write_text(json.dumps(hashes, indent=2))
 
 
@@ -232,6 +232,48 @@ def _storage_sources(conn: sqlite3.Connection) -> None:
     )
 
 
+def _native_outlets(db: sqlite3.Connection) -> None:
+    """只读仿真场使用原生协议，厂商场保留其实际 Modbus 目录。"""
+    from configuration_service.offline import delivery_catalog
+
+    disabled = json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []})
+    for suffix, device in (("", "WTG_SIM01"), ("-iec104", "WTG_I104_SIM"), ("-ads", "WTG_ADS_SIM")):
+        task = "gateway:gw-g1-wtg" + suffix
+        if suffix:
+            db.execute(
+                "UPDATE task_gateway SET device_id=?,control=? WHERE id=?", (device, disabled, task)
+            )
+        else:
+            db.execute("UPDATE task_gateway SET control=? WHERE id=?", (disabled, task))
+        rows = db.execute(
+            "SELECT * FROM task_delivery WHERE retired=0 AND sink_id IN "
+            "(SELECT sink_id FROM inst_sink_ext_gateway WHERE gateway_id=?)",
+            (task,),
+        )
+        (item,) = rows.fetchall()
+        data = dict(zip((col[0] for col in rows.description), item, strict=True))
+        if {x["source_device_id"] for x in json.loads(data["target_mappings"])} != {device}:
+            raise ValueError("native output source mismatch")
+        db.execute("UPDATE task_delivery SET enabled=0,retired=1 WHERE id=?", (data["id"],))
+        data["id"] += "-native"
+        data["enabled"] = 1
+        if suffix:
+            data["target_mappings"] = json.dumps(
+                [
+                    {
+                        "source_device_id": device,
+                        "source_point_id": "active_power",
+                        "variable_id": "active_power",
+                    }
+                ]
+            )
+        db.execute(
+            "INSERT INTO task_delivery VALUES (" + ",".join("?" for _ in data) + ")",
+            tuple(data.values()),
+        )
+    delivery_catalog(db, register=True)
+
+
 def world_for(
     root: Path,
     profile: str,
@@ -239,7 +281,10 @@ def world_for(
     *,
     field: str = "192.168.40",
     plant: str = "192.168.50",
+    native_outlets: bool = False,
 ) -> Path:
+    if native_outlets and profile != "common":
+        raise ValueError("native outlets require isolated common profile")
     world = root / "world"
     if profile == "control_matrix":
         from scripts.deployment.station_bundle import build as build_station
@@ -315,9 +360,24 @@ def world_for(
             conn.execute(
                 "UPDATE task_gateway SET control=? WHERE id=?", (json.dumps(control), task)
             )
+        if profile == "control_safety":
+            # 并发仲裁场固定可用风能，保留叶片、惯量、转矩和全部保护的真实响应。
+            task = "data-generator-sim:wind-plant-physical"
+            (raw,) = conn.execute(
+                "SELECT scenario FROM task_data_generator WHERE id=? AND enabled=1", (task,)
+            ).fetchone()
+            scene = json.loads(raw)
+            scene["weather"]["site-a"]["wind"].update(
+                wind_speed_mean=10.0, turbulence_intensity=0.0, wind_direction=0.0
+            )
+            conn.execute(
+                "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(scene), task)
+            )
         if profile == "common":
             conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
             conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
+            if native_outlets:
+                _native_outlets(conn)
         if profile == "energy_manager_loop":
             # 单机回路不部署 G1。保留历史任务，只退役无接收端的网关分发，
             # 否则实时进程等待 G1 超时，连同一进程的 Redis 输出也无法启动。
@@ -504,7 +564,9 @@ def start_group(
 
 
 @contextmanager
-def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, Any]]:
+def provision(
+    suite: str, profile: str, count: int = 0, *, native_outlets: bool = False
+) -> Iterator[dict[str, Any]]:
     """配置、基础设施和业务分属独立工程。异常时也仅清理当前轮资源。"""
     from tests.support.qualification_cases import cases
     from tests.support.qualification_vendor import (
@@ -545,7 +607,9 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         plant = project_scope(suite, profile)[1] if vendor_name else "192.168.50"
         if "gateway_g1" in roles and not vendor_name:
             networks["plant_control"], plant = reserve_network(run, cleanup, "plant_control", plant)
-        world = world_for(root, profile, count, field=field, plant=plant)
+        world = world_for(
+            root, profile, count, field=field, plant=plant, native_outlets=native_outlets
+        )
         expected = (world / "config_hash.txt").read_text().strip()
         recordings = root / "recordings"
         recordings.mkdir()

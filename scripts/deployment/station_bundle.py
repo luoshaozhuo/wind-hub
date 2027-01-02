@@ -657,6 +657,7 @@ def configure(
     managed: bool,
     *,
     simulate_remote: bool = False,
+    ads_substation: bool = False,
     internal: frozenset[str] = frozenset(),
     review: str | None = None,
 ) -> tuple[dict[str, object] | None, dict[str, int]]:
@@ -692,7 +693,7 @@ def configure(
     if managed and "PVR" in internal:
         # 内部动作专项用刚性电源，独立施加电压阶跃，避免负载压升遮蔽退出。
         models[_GRID_MODEL]["parameters"].update(grid_r_ohm=0.0, grid_x_ohm=0.0)
-    split_sources(db, scene, models)
+    split_sources(db, scene, models, ads_substation=ads_substation)
     first = "gateway-sim:gw-wtg-sim01"
     ctrl = json.loads(
         db.execute("SELECT control FROM task_gateway WHERE id=?", (first,)).fetchone()[0]
@@ -917,6 +918,7 @@ def build(
     count: int,
     root: Path = _ROOT,
     simulate_remote: bool = False,
+    ads_substation: bool = False,
     internal: frozenset[str] = frozenset(),
     feedback_reviews: dict[str, str] | None = None,
 ) -> None:
@@ -956,6 +958,7 @@ def build(
                             count,
                             mode == "em",
                             simulate_remote=simulate_remote,
+                            ads_substation=ads_substation,
                             internal=internal,
                             review=feedback_reviews[mode] if feedback_reviews else None,
                         )
@@ -980,6 +983,7 @@ def build(
                     "initial_control": False,
                     "disabled_wind_writes": disabled_writes if mode == "dcems" else [],
                     "simulate_remote": simulate_remote,
+                    "ads_substation": ads_substation,
                     "sha256": {
                         p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                         for p in sorted(folder.iterdir())
@@ -1004,6 +1008,7 @@ def main() -> None:
         action="store_true",
         help="仅将隔离模拟风机置于远方恒功率模式，不投入控制服务",
     )
+    parser.add_argument("--ads-substation", action="store_true", help="仅在仿真场用 ADS 接入升压站")
     parser.add_argument("--internal", choices=("PFR", "INR", "PVR"), nargs="+", default=[])
     parser.add_argument(
         "--review-feedback",
@@ -1016,6 +1021,7 @@ def main() -> None:
         args.output,
         count=args.count,
         simulate_remote=args.simulate_remote,
+        ads_substation=args.ads_substation,
         internal=frozenset(args.internal),
         feedback_reviews=dict(zip(("dcems", "em"), args.review_feedback, strict=True))
         if args.review_feedback

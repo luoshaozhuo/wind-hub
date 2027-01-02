@@ -32,3 +32,41 @@ def test_stale_wrong_value_and_negative_latency_are_not_feedback() -> None:
         classify(100, 110, b"b", model, [(101, 210, b"b"), (300, 200, b"b"), (301, 310, b"a")])[0]
         == "NO_READ"
     )
+
+
+def test_first_sample_is_distinct_from_first_match() -> None:
+    from scripts.deployment.station_feedback import first_sample
+
+    slots = [100, 200, WINDOW + 100]
+    assert first_sample(slots, 150, 100, WINDOW + 100) == (200, "LATER_MATCH")
+    assert first_sample(slots, 201, 100, WINDOW + 100) == (WINDOW + 100, "FIRST_LATE")
+    assert first_sample(slots, 101, 100, 200) == (200, "FIRST_MATCH")
+    assert first_sample(slots, 101, 100, 0) == (200, "NO_MATCH")
+    assert first_sample([], 101, 100, 200) == (0, "NO_SLOT")
+
+
+def test_scoped_event_pages() -> None:
+    from contracts import energy_evaluator_pb2 as ee
+    from scripts.deployment.station_replay import event_pages
+
+    def fetch(query: ee.EventQuery) -> ee.EventPage:
+        assert query.scope.window.start.ToMicroseconds() == 100
+        assert query.scope.window.end.ToMicroseconds() == 200
+        last = bool(query.page_token)
+        page = ee.EventPage(snapshot="s", total=2, next_page_token="" if last else "second")
+        event = page.items.add(target_id="WTG_SIM01")
+        event.key.farm_id = "simulation"
+        event.key.result_id = "b" if last else "a"
+        event.window.start.FromMicroseconds(199 if last else 100)
+        return page
+
+    assert len(event_pages(fetch, "WTG_SIM01", 100, 200)) == 2
+
+    def invalid(query: ee.EventQuery) -> ee.EventPage:
+        page = fetch(query)
+        if query.page_token:
+            page.items[0].window.start.FromMicroseconds(200)
+        return page
+
+    with pytest.raises(ValueError, match="越界"):
+        event_pages(invalid, "WTG_SIM01", 100, 200)

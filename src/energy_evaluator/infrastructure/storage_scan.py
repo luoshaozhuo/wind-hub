@@ -357,6 +357,17 @@ class Scanner:
                 and latest["retry"] > now
                 and until < (start // MINUTE + 1) * MINUTE
             )
+            # 未闭合分钟的尾部会跟着系统时钟移动。先对刚提交的待定边界补读一次，
+            # 仍无证据时保留原判定，下轮继续扩展；跨分钟优先完整扫完上一分钟。
+            if (
+                latest is not None
+                and start == latest["first"]
+                and latest["status"] == "PENDING"
+                and latest["reason"] in ("WATERMARK", "OBSERVATION")
+                and latest["checked"] <= latest["last"] + plan.timing.late_ms * 1000
+                and latest["last"] < until < (start // MINUTE + 1) * MINUTE
+            ):
+                until = latest["last"]
             if start < until:
                 jobs.append(
                     Scan(
@@ -418,7 +429,20 @@ class Scanner:
                 return
             if report.status == "COMPLETE":
                 self.tasks.progress(task, job.right // 1000)
-            elif state.state == "WAITING":
+            elif (
+                state.state == "WAITING"
+                and not self.tasks.ledger.db.execute(
+                    "SELECT 1 FROM ee_coverage WHERE farm=? AND task=? AND target=? "
+                    "AND binding_hash=? AND first>? LIMIT 1",
+                    (
+                        job.binding.snapshot.basis.farm_id,
+                        task,
+                        job.target,
+                        job.binding_hash,
+                        job.left,
+                    ),
+                ).fetchone()
+            ):
                 state.reason = (
                     f"{report.status}:{report.reason}" if report.reason else report.status
                 )
@@ -460,6 +484,8 @@ class Scanner:
                 retry = now + 2_000_000
             rev = 1
             if prev:
+                if prev["last"] > job.right:
+                    return False
                 rev = prev["revision"]
                 if (
                     prev["status"] == "COMPLETE"

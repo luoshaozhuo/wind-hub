@@ -26,16 +26,24 @@ def group(device: str) -> str:
     return "station_" + device.lower() if device in SOURCES else "grid_sim"
 
 
-def split_sources(db: sqlite3.Connection, scene: dict[str, Any], models: dict[str, Any]) -> None:
+def split_sources(
+    db: sqlite3.Connection,
+    scene: dict[str, Any],
+    models: dict[str, Any],
+    *,
+    ads_substation: bool = False,
+) -> None:
     """从调度时序生成独立装置，保留原并网点的物理模型。"""
     grid = next(x for x in scene["devices"] if x["device_id"] == GRID)
     route = next(x for x in scene["gateways"] if x["device_id"] == GRID)
     db.execute("UPDATE inst_device SET name='并网点测量' WHERE id=?", (GRID,))
     for index, (device, protocol) in enumerate(SOURCES.items(), 1):
+        if ads_substation and device == "SUB01":
+            protocol = "ads"
         model = group(device)
         table = protocol + "_" + model
         gateway = "gateway-sim:" + device.lower()
-        port = 15700 + index
+        port = 48898 if protocol == "ads" else 15700 + index
         db.execute("INSERT INTO pt_set VALUES(?,?,?)", (model, model, device))
         db.execute("INSERT INTO pt_table VALUES(?,?,?)", (table, protocol, device))
         db.execute(
@@ -44,10 +52,20 @@ def split_sources(db: sqlite3.Connection, scene: dict[str, Any], models: dict[st
         )
         db.execute(
             "INSERT INTO inst_device VALUES(?,?,?,'simulation',?,'192.168.40.10',?,1,?)",
-            (device, device, model, protocol, port, device),
+            (device, device, model, protocol, 851 if protocol == "ads" else port, device),
         )
         db.execute("INSERT INTO dev_group_member VALUES('simulation','simulation',?)", (device,))
-        if protocol == "modbus":
+        if protocol == "ads":
+            db.execute(
+                "INSERT INTO inst_dev_ext_ads VALUES(?,'192.168.40.10.1.1','3',0,NULL,NULL)",
+                (device,),
+            )
+            for dtype, width, label in (("bool", 1, "BOOL"), ("float32", 4, "REAL")):
+                db.execute(
+                    "INSERT OR IGNORE INTO meta_protocol_datatype VALUES('ads',?,?,?)",
+                    (dtype, width, label),
+                )
+        elif protocol == "modbus":
             db.execute(
                 "INSERT INTO inst_dev_ext_modbus VALUES(?,1,'little_endian',8,32)", (device,)
             )
@@ -79,7 +97,12 @@ def split_sources(db: sqlite3.Connection, scene: dict[str, Any], models: dict[st
                 "WHERE name=? AND set_id='grid_sim'",
                 (model, protocol, key),
             )
-            if protocol == "modbus":
+            if protocol == "ads":
+                db.execute(
+                    "INSERT INTO pt_point_ext_ads VALUES(?,?,?,NULL,NULL)",
+                    (key, model, "MAIN." + key),
+                )
+            elif protocol == "modbus":
                 db.execute(
                     "INSERT INTO pt_point_ext_modbus VALUES(?,?,?,?,?,?)",
                     (key, model, reg, addr, width, slave),

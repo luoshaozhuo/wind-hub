@@ -450,7 +450,7 @@ async def test_termination_requires_execution_proof(applied: bool) -> None:
         await server.stop()
 
 
-@pytest.mark.parametrize("confirmation", ["act_con", "act_term"])
+@pytest.mark.parametrize("confirmation", ["act_con", "act_term", "default"])
 @pytest.mark.parametrize("mode", ["direct", "select_execute"])
 async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmation: str) -> None:
     from types import SimpleNamespace
@@ -487,7 +487,7 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
             "ioa": 2001,
             "type": "C_SE_NC_1",
             "command_mode": mode,
-            "confirmation": confirmation,
+            **({} if confirmation == "default" else {"confirmation": confirmation}),
         },
     )
     resolved = SimpleNamespace(protocol="iec104", variables={"p": variable}, settings=settings)
@@ -505,7 +505,7 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
         ioa=2001,
         type_id="C_SE_NC_1",
         command_mode=mode,
-        confirmation=confirmation,
+        **({} if confirmation == "default" else {"confirmation": confirmation}),
     )
     driver = IEC104Driver(ConnectionEndpoint("127.0.0.1", port), make_table("iec104", point), {})
     instance.lifecycle.request_start()
@@ -524,14 +524,14 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
             runtime.protocol_result = applied
             result = await driver.write_one(ProtocolWrite("p", value))
             assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
-            assert result.termination_confirmed == (confirmation == "act_term")
+            assert result.termination_confirmed == (confirmation != "act_con")
             accept.assert_awaited_once()
             call = accept.await_args
             assert call is not None
             command = call.args[0]
             assert command.value == value and command.point_id == "p"
             assert command.request_id == write_ids(runtime)[index]
-            assert applied.await_count == int(confirmation == "act_term")
+            assert applied.await_count == int(confirmation != "act_con")
         if mode == "select_execute":
 
             async def revoke() -> None:

@@ -33,7 +33,17 @@ def measurement(message: Any, mode: str) -> Any:
 
 async def session(client: iec104.Connection) -> None:
     try:
-        source = await iec104.connect(net.TcpAddress(FIELD + ".10", 2404))
+        # 只在首次总召转发前容忍 G2 监听启动竞态，已转发的请求禁止重发。
+        addr = net.TcpAddress(FIELD + ".10", 2404)
+        async with asyncio.timeout(2):
+            while client.is_open:
+                try:
+                    source = await iec104.connect(addr)
+                    break
+                except ConnectionRefusedError:
+                    await asyncio.sleep(0.1)
+            else:
+                return
         try:
             while client.is_open:
                 for request in await client.receive():

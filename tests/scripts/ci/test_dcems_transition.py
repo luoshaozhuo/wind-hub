@@ -215,6 +215,9 @@ def test_confirmation_at_deadline_still_checks_current_dcems(
     monkeypatch.setattr(
         fault, "_dcems", lambda *a, **kw: [{"time": now - timedelta(milliseconds=5326)}]
     )
+    monkeypatch.setattr(
+        fault, "live_reads", lambda *args: [{"time": now - timedelta(milliseconds=5326)}]
+    )
     config = {
         "generator": {},
         "redis": {},
@@ -236,3 +239,20 @@ def test_batch_visibility_keeps_all_source_times(sql: SimpleNamespace, tmp_path:
     assert first["rows"] == 0 and first["age_s"] is None
     assert last["source_times"] == [(T + timedelta(seconds=i)).isoformat() for i in range(10)]
     assert last["newest"] == last["source_times"][-1]
+
+
+def test_batch_visibility_does_not_consume_second_proof(tmp_path: Path) -> None:
+    """首轮已出现整批数据时，后续独立轮询仍须比首证严格推进。"""
+    rows = [
+        exits._sample(v, T + timedelta(seconds=v), "GOOD", device_id="a", point_id="p")
+        for v in (1, 2)
+    ]
+    outlets = dict.fromkeys(("dcems", "redis", "tdengine", "storage_rpc"), rows)
+    window = exits._DcemsWindow(tmp_path / "quality")
+    first: dict[str, datetime] = {}
+    tol = {"seconds": 3, "value_relative": 0.005}
+    assert not _repeat_proof(rows, outlets, tol, first, window)
+    assert first["source"] == rows[0]["time"]
+    assert not _repeat_proof(rows[:1], outlets, tol, first, window)
+    assert _repeat_proof(rows, outlets, tol, first, window)
+    assert window.confirmed == rows[1]["time"]

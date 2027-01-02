@@ -1,12 +1,13 @@
-"""十机仿真跟踪回放的只读供数检查。计量窗固定，辅助样本不延长事件归属。"""
+"""仿真场跟踪回放的只读供数检查。计量窗固定，辅助样本不延长事件归属。"""
 
 from __future__ import annotations
 
 import math
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from contracts import energy_evaluator_pb2 as ee
 from energy_evaluator.application.use_cases.replay import bounds, required_watermark
 from energy_evaluator.domain.services.tracking import Tracking
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
@@ -83,3 +84,48 @@ def wait_history(
         if remaining <= 0 or all(r.status == "READY" for r in results.values()):
             return list(results.values())
         time.sleep(min(interval_s, remaining))
+
+
+def event_pages(
+    fetch: Callable[[ee.EventQuery], ee.EventPage], device: str, left_us: int, right_us: int
+) -> list[ee.EventPage]:
+    """查询仿真场单机半开触发窗口，拒绝交叉快照、重复事件和截断页。"""
+    if not device or left_us >= right_us:
+        raise ValueError("无效的评价事件范围")
+    query = ee.EventQuery(page_size=100)
+    query.scope.farm_id = "simulation"
+    query.scope.target_scope = "DEVICE"
+    query.scope.target_ids.append(device)
+    query.scope.window.start.FromMicroseconds(left_us)
+    query.scope.window.end.FromMicroseconds(right_us)
+    pages: list[ee.EventPage] = []
+    seen: set[str] = set()
+    tokens: set[str] = set()
+    while True:
+        page = fetch(query)
+        if not page.snapshot or (
+            pages and (page.snapshot != pages[0].snapshot or page.total != pages[0].total)
+        ):
+            raise ValueError("评价分页快照改变")
+        pages.append(page)
+        for item in page.items:
+            key = item.key.result_id
+            if (
+                item.key.farm_id != "simulation"
+                or item.target_id != device
+                or not key
+                or key in seen
+                or not item.window.HasField("start")
+                or not left_us <= item.window.start.ToMicroseconds() < right_us
+            ):
+                raise ValueError("重复或越界的评价事件")
+            seen.add(key)
+        token = page.next_page_token
+        if not token:
+            if len(seen) != page.total:
+                raise ValueError("评价事件未读全")
+            return pages
+        if token in tokens or not page.items or len(seen) >= page.total:
+            raise ValueError("评价分页游标无效")
+        tokens.add(token)
+        query.page_token = token

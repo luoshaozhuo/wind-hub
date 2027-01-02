@@ -121,6 +121,7 @@ def vendor_resources(project: str, world: Path, prefix: str, profile: str) -> di
         "image_id": server["Image"],
         "compose_project": project,
         "plant_id": network["Id"],
+        "plant_ip": networks[plant]["IPAddress"],
         "database": os.environ[prefix + "DCEMS_DATABASE"],
         "user_env": prefix + "DCEMS_DB_USER",
         "db_password_env": prefix + "DCEMS_DB_PASSWORD",

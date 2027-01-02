@@ -189,7 +189,7 @@ class DeviceIEC104Server:
                 type_id=kind,
                 data_type=variable.data_type,
                 select_execute=mode == "select_execute",
-                terminate=confirmation == "act_term",
+                terminate=kind not in _MONITOR_TYPES and confirmation != "act_con",
             )
             self._bindings[key] = binding
             if kind in _MONITOR_TYPES:

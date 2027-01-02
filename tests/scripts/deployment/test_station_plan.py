@@ -463,3 +463,65 @@ def test_station_dispatch_semantics(tmp_path: Path, remote: bool) -> None:
                     "wtg_reactive_blocked",
                 ):
                     assert task.control_points[point] == "discrete"
+
+
+@pytest.mark.asyncio
+async def test_substation_ads_input(tmp_path: Path) -> None:
+    from unittest.mock import AsyncMock
+
+    from collector.infrastructure.runtime_config import collector_plan
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+    from core.application.runtime_config_model import ConfigSource
+    from core.application.settings import ADSLocalConfig
+    from core.domain import ConnectionEndpoint
+    from core.infrastructure.protocol.ads import ADSDriver
+    from industrial_gateway.application.variable_store import VariableStore
+    from industrial_gateway.infrastructure.adapters.inbound.ads.server import DeviceAdsServer
+    from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
+    from scripts.deployment.station_bundle import build
+
+    root = tmp_path / "plant"
+    build(root, count=1, simulate_remote=True, ads_substation=True)
+    for scene in ("dcems", "em"):
+        reader = ConfigurationReader(root / "candidate" / scene / "configuration.sqlite3")
+        resp = reader.get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g2")
+        server = build_gateway_runtime(ConfigSource(resp.config_hash, resp)).servers[
+            "gateway-sim:sub01"
+        ]
+        assert server.protocol == "ads" and server.ams_net_id and server.ams_port == 851
+        assert server.settings.listen_port == 48898
+        collector = collector_plan(reader.get_runtime_config(cfg.SERVICE_COLLECTOR, "collector"))
+        assert sum(str(v.device.device_id) == "SUB01" for v in collector.devices) == 1
+        host = "127.0.0.57"
+        store = VariableStore({k: v.data_type for k, v in server.variables.items()})
+        listener = DeviceAdsServer(
+            host=host,
+            port=48898,
+            target_net_id=server.ams_net_id,
+            ams_port=server.ams_port,
+            variables=server.variables,
+            store=store,
+            on_write=AsyncMock(),
+            allowed_writes=frozenset(),
+        )
+        (planned,) = (v for v in collector.devices if str(v.device.device_id) == "SUB01")
+        driver = ADSDriver(
+            ConnectionEndpoint(host, 851), planned.point_table, planned.device.protocol_options
+        )
+        await listener.start()
+        try:
+            await ADSDriver.initialize_local(ADSLocalConfig("127.0.0.1.1.1", "127.0.0.1"))
+            try:
+                await driver.connect()
+                name = next(k for k, v in server.variables.items() if v.data_type == "float32")
+                for value in (123.5, 321.25):
+                    await store.update(name, value)
+                    assert (await driver.read_one(name)).diagnostic(name).value == value
+            finally:
+                await driver.close()
+                await ADSDriver.close_local()
+        finally:
+            await listener.stop()
