@@ -976,6 +976,8 @@ flowchart TD
 
 未确认记录保留在 Kafka；对 UNKNOWN 原生 I/O 必须维持隔离和可恢复证据。
 
+启动期间取消时，先收回连接启动与停止监听任务。gRPC 服务创建后即纳入清理，绑定失败和启动取消均须显式停止。已提交的 gRPC 启动操作先完成或返回异常，再停止服务。重复取消不得中断清理。任一清理步骤失败仍须执行后续释放并报告异常。
+
 ## 4.3 运行时执行单元与任务映射
 
 <p class="table-caption">表 4-1 Storage 任务、组件及资源归属</p>
@@ -1565,7 +1567,7 @@ service StorageService {
 | GetServiceInfo | 服务身份、运行纪元 | 无业务写入 |
 | GetServiceStatus | 实际运行/依赖、已生效全局 Hash | 无依赖不得 READY |
 | GetCapabilities | 已具备的能力 | 未验证备份不能声明支持 |
-| GetMetrics | Kafka lag、行/点/写入、缓冲和延迟 | 单位分开、窗口有界 |
+| GetMetrics | 当前进程的持久化点数、行数、已确认记录数、写入未知及模式冲突次数，当前缓冲行数和字节数 | 空作用域或 service，window_ms 仅接受 0，各项使用同一采样时刻并标注单位。分区积压通过 GetStorageStats 查询 |
 | GetEvents | 任务、阻断及错误事件 | 授权脱敏 |
 | Diagnose | Configuration/Kafka/TDengine 只读检查 | 不写表/不 ACK |
 | GetConfig | 最后成功应用的类型化 DTO/Hash | 候选不得冒充活动配置 |
