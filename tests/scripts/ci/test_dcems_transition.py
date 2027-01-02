@@ -223,3 +223,16 @@ def test_confirmation_at_deadline_still_checks_current_dcems(
     }
     with pytest.raises(AssertionError, match="DCEMS stale after recovery"):
         fault._wait_common(config, "g", since, 30, tmp_path / "trace.json", recovery=True)
+
+
+def test_batch_visibility_keeps_all_source_times(sql: SimpleNamespace, tmp_path: Path) -> None:
+    """首查无行和次查批量出现分别取证，不用查询结束时间刷新旧样本。"""
+    window = exits._DcemsWindow(tmp_path / "control.jsonl")
+    assert not exits._dcems(CFG, since=T, transition=window)
+    sql.stdout = "".join(_row(i, "7", "GOOD") for i in range(9, -2, -1))
+    assert len(exits._dcems(CFG, since=T, transition=window)) == 10
+    path = tmp_path / "control.queries.jsonl"
+    first, last = map(json.loads, path.read_text().splitlines())
+    assert first["rows"] == 0 and first["age_s"] is None
+    assert last["source_times"] == [(T + timedelta(seconds=i)).isoformat() for i in range(10)]
+    assert last["newest"] == last["source_times"][-1]

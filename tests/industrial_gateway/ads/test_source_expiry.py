@@ -2,6 +2,7 @@
 
 import asyncio
 import struct
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -12,7 +13,8 @@ from tests.industrial_gateway.protocol_helpers import WriteCapture, free_port
 
 
 @pytest.mark.asyncio
-async def test_expired_source_blocks_ads_and_rearms_equal_notification() -> None:
+@pytest.mark.parametrize("absolute", (True, False))
+async def test_expired_source_blocks_ads_and_rearms_equal_notification(absolute: bool) -> None:
     port = free_port()
     store = VariableStore({"p": "float32"})
     server = DeviceAdsServer(
@@ -24,7 +26,7 @@ async def test_expired_source_blocks_ads_and_rearms_equal_notification() -> None
         store=store,
         on_write=WriteCapture(),
         allowed_writes=frozenset(),
-        read_stale_after_ms=250,
+        read_stale_after_ms=1000 if absolute else 250,
     )
     await server.start()
     try:
@@ -55,7 +57,16 @@ async def test_expired_source_blocks_ads_and_rearms_equal_notification() -> None
                 await writer.drain()
                 return await receive(command)
 
-            await store.update("p", 7.0)
+            async def publish() -> None:
+                if absolute:
+                    now = datetime.now(UTC)
+                    assert store.accept_source(
+                        "p", 7.0, now, now + timedelta(milliseconds=500), now
+                    )
+                else:
+                    await store.update("p", 7.0)
+
+            await publish()
             read = struct.pack("<III", 0x4020, 0, 4)
             assert await send(2, read) == struct.pack("<IIf", 0, 4, 7)
             name = b"MAIN.p\0"
@@ -65,10 +76,10 @@ async def test_expired_source_blocks_ads_and_rearms_equal_notification() -> None
                 :4
             ] == bytes(4)
             assert (await receive(8))[-4:] == struct.pack("<f", 7)
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(0.56 if absolute else 0.35)
             for request in (read, struct.pack("<I", 0xF005) + handle + struct.pack("<I", 4)):
                 assert await send(2, request) == struct.pack("<II", 0x707, 0)
-            await store.update("p", 7.0)
+            await publish()
             assert (await receive(8))[-4:] == struct.pack("<f", 7)
         finally:
             writer.close()

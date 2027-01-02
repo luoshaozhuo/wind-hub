@@ -5,9 +5,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import grpc
 import pytest
 from google.protobuf.any_pb2 import Any as ProtobufAny
 
+from contracts import commander_pb2_grpc as commander_rpc
+from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config_pb
 from tests.e2e import test_dcems_control
 
@@ -34,7 +37,7 @@ def _install(
 ) -> None:
     monkeypatch.setenv("WIND_HUB_INT_G1_TOKEN", "g" * 40)
     monkeypatch.setenv("WIND_HUB_INT_COMMANDER_TOKEN", "c" * 40)
-    monkeypatch.setattr(test_dcems_control.grpc, "insecure_channel", Channel)
+    monkeypatch.setattr(grpc, "insecure_channel", Channel)
 
     class CommonStub:
         def __init__(self, channel: Channel) -> None:
@@ -43,7 +46,7 @@ def _install(
         def GetConfig(self, *_args: Any, **_kwargs: Any) -> SimpleNamespace:  # noqa: N802
             return SimpleNamespace(config_hash=responses[self.endpoint])
 
-    monkeypatch.setattr(test_dcems_control.common_rpc, "CommonServiceStub", CommonStub)
+    monkeypatch.setattr(common_rpc, "CommonServiceStub", CommonStub)
 
 
 def _roles() -> tuple[dict[str, str], dict[str, str]]:
@@ -80,7 +83,7 @@ def test_request_result_uses_original_gateway_caller(
     """CLI 可查询服务，但不能冒充 Gateway 查询其隔离的 request_id。"""
     monkeypatch.setenv("WIND_HUB_INT_GATEWAY_QUERY", "g" * 40)
     monkeypatch.setenv("WIND_HUB_INT_COMMANDER_CLI", "c" * 40)
-    monkeypatch.setattr(test_dcems_control.grpc, "insecure_channel", Channel)
+    monkeypatch.setattr(grpc, "insecure_channel", Channel)
     seen: list[tuple[tuple[str, str], ...]] = []
 
     class CommanderStub:
@@ -91,7 +94,7 @@ def test_request_result_uses_original_gateway_caller(
             seen.append(kwargs["metadata"])
             return SimpleNamespace(state="SUCCEEDED", request_id="g1-original-request")
 
-    monkeypatch.setattr(test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub)
+    monkeypatch.setattr(commander_rpc, "CommanderServiceStub", CommanderStub)
     returned = test_dcems_control._settled(
         {
             "endpoint": "127.0.0.1:53052",
@@ -104,12 +107,14 @@ def test_request_result_uses_original_gateway_caller(
     assert seen == [(("authorization", f"Bearer {'g' * 40}"),)]
 
 
+@pytest.mark.parametrize("availability", ("BLOCKED", "DISABLED", "CONFIGURED"))
 def test_gateway_caller_preflight_pins_active_commander_revision(
+    availability: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("WIND_HUB_INT_GATEWAY_QUERY", "g" * 40)
     monkeypatch.setenv("WIND_HUB_INT_COMMANDER_CLI", "c" * 40)
-    monkeypatch.setattr(test_dcems_control.grpc, "insecure_channel", Channel)
+    monkeypatch.setattr(grpc, "insecure_channel", Channel)
     dto = config_pb.CommanderRuntimeConfig()
     dto.service.port = 53052
     payload = ProtobufAny()
@@ -129,19 +134,31 @@ def test_gateway_caller_preflight_pins_active_commander_revision(
 
         def GetDevice(self, *_args: Any, **kwargs: Any) -> SimpleNamespace:  # noqa: N802
             assert kwargs["metadata"] == (("authorization", f"Bearer {'g' * 40}"),)
-            return SimpleNamespace(device=SimpleNamespace(device_id="WTG_SIM01", revision=_HASH))
+            return SimpleNamespace(
+                device=SimpleNamespace(
+                    device_id="WTG_SIM01", revision=_HASH, availability=availability
+                )
+            )
 
-    monkeypatch.setattr(test_dcems_control.common_rpc, "CommonServiceStub", CommonStub)
-    monkeypatch.setattr(test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub)
-    port = test_dcems_control._require_commander_gateway_query(
-        {
-            "endpoint": "127.0.0.1:53052",
-            "token_env": "WIND_HUB_INT_COMMANDER_CLI",
-            "gateway_query_token_env": "WIND_HUB_INT_GATEWAY_QUERY",
-        },
-        "WTG_SIM01",
-        _HASH,
-    )
+    monkeypatch.setattr(common_rpc, "CommonServiceStub", CommonStub)
+    monkeypatch.setattr(commander_rpc, "CommanderServiceStub", CommanderStub)
+
+    def query() -> int:
+        return test_dcems_control._require_commander_gateway_query(
+            {
+                "endpoint": "127.0.0.1:53052",
+                "token_env": "WIND_HUB_INT_COMMANDER_CLI",
+                "gateway_query_token_env": "WIND_HUB_INT_GATEWAY_QUERY",
+            },
+            "WTG_SIM01",
+            _HASH,
+        )
+
+    if availability != "CONFIGURED":
+        with pytest.raises(AssertionError, match=f"availability={availability}"):
+            query()
+        return
+    port = query()
     assert port == 53052
 
 

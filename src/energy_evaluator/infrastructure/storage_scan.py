@@ -408,6 +408,22 @@ class Scanner:
         return report.status != "UNAVAILABLE"
 
     def save(self, job: Scan, report: Segment, now: int) -> None:
+        """覆盖提交后才回写原任务；换代、停止或前态失效时丢弃过期进度。"""
+        if not self._commit(job, report, now):
+            return
+        task = job.binding.snapshot.task.id
+        with self.tasks.ledger.lock:
+            state = self.tasks.states.get(task)
+            if state is not job.task_state or not state.requested or self.revision != job.revision:
+                return
+            if report.status == "COMPLETE":
+                self.tasks.progress(task, job.right // 1000)
+            elif state.state == "WAITING":
+                state.reason = (
+                    f"{report.status}:{report.reason}" if report.reason else report.status
+                )
+
+    def _commit(self, job: Scan, report: Segment, now: int) -> bool:
         snap = job.binding.snapshot
         task = snap.task.id
         farm = snap.basis.farm_id
@@ -417,7 +433,7 @@ class Scanner:
             # 进度更新会改写时间戳。启停和配置替换才会换掉任务状态对象。
             state = self.tasks.states.get(task)
             if state is not job.task_state or not state.requested or self.revision != job.revision:
-                return
+                return False
             if isinstance(job.binding.plan, Continuous) and not job.blocked:
                 prior = db.execute(
                     "SELECT state FROM ee_coverage WHERE farm=? AND task=? "
@@ -425,7 +441,7 @@ class Scanner:
                     key,
                 ).fetchone()
                 if prior and (not prior["state"] or prior["state"] != job.prior):
-                    return
+                    return False
             prev = db.execute(
                 "SELECT * FROM ee_coverage WHERE farm=? AND task=? "
                 "AND target=? AND binding_hash=? AND first=?",
@@ -457,7 +473,7 @@ class Scanner:
                         "AND target=? AND binding_hash=? AND first=?",
                         (retry, *key),
                     )
-                    return
+                    return False
                 if (
                     prev["fingerprint"] == report.fingerprint
                     and prev["status"] == report.status
@@ -468,7 +484,7 @@ class Scanner:
                         "AND target=? AND binding_hash=? AND first=?",
                         (now, retry, *key),
                     )
-                    return
+                    return True
                 previous = dict(prev)
                 if report.status == "COMPLETE" and prev["state"] and report.state != prev["state"]:
                     self._invalidate(db, job, farm, task, now)
@@ -514,8 +530,7 @@ class Scanner:
             self._events(db, job, report)
         self.processed += report.samples
         self.peak = max(self.peak, report.samples)
-        if report.status == "COMPLETE":
-            self.tasks.progress(task, job.right // 1000)
+        return True
 
     @staticmethod
     def _invalidate(db: sqlite3.Connection, job: Scan, farm: str, task: str, now: int) -> None:

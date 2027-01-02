@@ -61,7 +61,8 @@ def physical_history(live_e2e: dict[str, Any]) -> Iterator[tuple[str, datetime]]
                 source = _truth(config, started.generation_id, started_at)
                 observed = _storage(
                     live_e2e["storage"],
-                    started_at - timedelta(seconds=3),
+                    # 同一栈的前一代可能仍有同值历史，预热只能使用本轮启动后的采样。
+                    started_at,
                     started_at + timedelta(minutes=3),
                 )
                 if (

@@ -107,6 +107,7 @@ def committed_progress(status: State, at: int) -> None:
         return
     if status.state != "RUNNING":
         status.state = "RUNNING"
+        status.reason = ""
         status.changed_ms = now_ms()
     if status.watermark_ms is None or status.watermark_ms < at:
         status.watermark_ms = at

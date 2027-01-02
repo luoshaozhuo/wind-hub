@@ -511,6 +511,15 @@ async def test_required_measurement_and_rejection_evidence(env: _Env) -> None:
         good = await client.read_input_registers(0, count=2, device_id=UNIT)
         assert not good.isError() and good.registers == [0, 0]
         assert not events
+        await asyncio.sleep(0.51)
+        expired = await client.read_input_registers(0, count=2, device_id=UNIT)
+        assert expired.isError() and expired.exception_code == ExcCodes.DEVICE_FAILURE
+        fresh = datetime.now(UTC)
+        assert env.store.accept_source(
+            "analog_in", 0.0, fresh, fresh + timedelta(milliseconds=500), fresh
+        )
+        restored = await client.read_input_registers(0, count=2, device_id=UNIT)
+        assert not restored.isError() and restored.registers == [0, 0]
         partial = await client.write_register(1, 1, device_id=UNIT)
         assert partial.isError() and len(events) == 1 and "reason=partial" in events[0]
         assert env.store.read("setpoint").value is None

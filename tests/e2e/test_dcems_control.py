@@ -197,6 +197,10 @@ def _require_commander_gateway_query(
     assert (
         device.device_id == device_id and device.revision == expected_hash
     ), "BLOCKED: Gateway caller cannot read the current Commander target"
+    assert device.availability == "CONFIGURED", (
+        f"BLOCKED: Commander target {device_id} availability={device.availability} "
+        f"revision={device.revision}"
+    )
     assert 1 <= current.service.port <= 65535
     return int(current.service.port)
 

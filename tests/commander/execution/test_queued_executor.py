@@ -496,7 +496,7 @@ async def test_connect_timeout_is_not_sent_but_retains_resources(control) -> Non
     await asyncio.sleep(0.02)
 
 
-async def test_quiesce_drains_device_then_rejects_with_reloading_error(control) -> None:
+async def test_quiesce_drains_device_then_rejects_with_reloading_error(control, caplog) -> None:
     gate = asyncio.Event()
     release = asyncio.Event()
 
@@ -518,6 +518,8 @@ async def test_quiesce_drains_device_then_rejects_with_reloading_error(control) 
     # quiesce 期间新受理直接失败（fail-fast，不入队）。
     with pytest.raises(RuntimeError):
         await executor.accept([make_spec("p2")], request_id=f"req-qe-{uuid4().hex}", caller_id="op")
+    assert "blocked=False reloading=True" in caplog.text
+    assert "request_sha256=" in caplog.text and "device_sha256=" in caplog.text
     release.set()
     assert await asyncio.wait_for(quiesce, timeout=2.0) == frozenset()
     result = await wait_for_result(executor, first[0], timeout=2.0)

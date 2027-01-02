@@ -29,6 +29,14 @@ class AdmissionUnavailableError(RuntimeError):
     """整批在登记前遇到停机、换代或设备隔离。"""
 
 
+class DeviceUnavailableError(AdmissionUnavailableError):
+    """在同一准入临界区内标识首个不可用设备，不在异常正文中泄漏标识。"""
+
+    def __init__(self, device_id: str) -> None:
+        super().__init__("device unavailable for control")
+        self.device_id = device_id
+
+
 class AdmissionExpiredError(ValueError):
     """至少一点在接纳前已过期。"""
 
@@ -58,7 +66,7 @@ def check_capacity(
         if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
             raise AdmissionExpiredError("expires_at is in the past")
         if spec.device_id in reloading or spec.device_id in blocked:
-            raise AdmissionUnavailableError("device unavailable for control")
+            raise DeviceUnavailableError(spec.device_id)
         if not authorize(spec):
             raise AdmissionDeniedError("command device/point/config reference is not authorized")
         # Reject invalid values before admitting them to the in-memory journal.

@@ -544,3 +544,39 @@ async def test_repeated_setpoints_over_real_gateway_socket(mode: str, confirmati
     finally:
         await driver.close()
         await listener.stop()
+
+
+@pytest.mark.asyncio
+async def test_interrogation_respects_source_deadline(env: _Env) -> None:
+    """总召逐点核验失源，旧帧重读不得恢复有效位。"""
+    from datetime import UTC, datetime, timedelta
+
+    conn = await env.connect()
+    try:
+
+        async def invalid() -> bool:
+            messages = await _gi_messages(conn)
+            (measurement,) = [
+                msg
+                for msg in messages
+                if isinstance(msg, iec101.DataMsg)
+                and msg.cause is iec101.DataResCause.INTERROGATED_STATION
+                and msg.io_address == 101
+            ]
+            return bool(measurement.data.quality.invalid)
+
+        stamp = datetime.now(UTC)
+        expiry = stamp + timedelta(milliseconds=500)
+        assert env.store.accept_source("meas", 7.5, stamp, expiry, stamp)
+        assert not await invalid()
+        await asyncio.sleep(0.51)
+        now = datetime.now(UTC)
+        assert not env.store.accept_source("meas", 7.5, stamp, expiry, now)
+        assert await invalid()
+        fresh = datetime.now(UTC)
+        assert env.store.accept_source(
+            "meas", 7.5, fresh, fresh + timedelta(milliseconds=500), fresh
+        )
+        assert not await invalid()
+    finally:
+        await conn.async_close()

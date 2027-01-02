@@ -177,6 +177,21 @@ class _DcemsWindow:
         self.confirmed: datetime | None = None
         self.first_good: datetime | None = None
 
+    def observe_query(self, started: datetime, finished: datetime, rows: list[list[str]]) -> None:
+        """连续保留查询边界和源时标，区分采样间距与批量可见，不推定内部提交时刻。"""
+        times = sorted({_timestamp(row[2]) for row in rows})
+        newest = times[-1] if times else None
+        record = {
+            "query_started": started.isoformat(),
+            "query_finished": finished.isoformat(),
+            "rows": len(rows),
+            "newest": newest.isoformat() if newest else None,
+            "age_s": (finished - newest).total_seconds() if newest else None,
+            "source_times": [stamp.isoformat() for stamp in times],
+        }
+        with self.path.with_suffix(".queries.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+
     def record(self, instant: datetime, state: str) -> None:
         if state == "GOOD" and self.first_good is not None:
             return
@@ -217,6 +232,7 @@ def _dcems(
         "PGPASSWORD": password,
         "PGOPTIONS": "-c default_transaction_read_only=on",
     }
+    started = datetime.now(UTC)
     result = subprocess.run(
         [
             "docker",
@@ -245,6 +261,7 @@ def _dcems(
         timeout=30,
         env=environment,
     )
+    finished = datetime.now(UTC)
     rows = [line.split("\t") for line in result.stdout.splitlines() if line]
     assert all(
         len(row) == 5 for row in rows
@@ -254,6 +271,8 @@ def _dcems(
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
+    if transition is not None:
+        transition.observe_query(started, finished, rows)
     samples = []
     for device, point, stamp, raw, quality in rows:
         instant = _timestamp(stamp)

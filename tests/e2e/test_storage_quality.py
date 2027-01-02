@@ -133,6 +133,17 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
             value,
         )
 
+    # 冷启动断连也会产生 BAD。先确认本轮正常样本落库，再完整施加故障。
+    baseline = datetime.now(UTC)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        rows = _quality_rows(manifest, baseline, datetime.now(UTC))
+        if any(row["quality"] == int(PointQuality.GOOD) and row["value_present"] for row in rows):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("missing persisted GOOD baseline before quality injection")
+
     try:
         switch(quality)
         started_at = datetime.now(UTC)

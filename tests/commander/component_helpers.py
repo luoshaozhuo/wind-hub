@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from commander.application.control import CommandControl
+from commander.application.ports.write import WriteSession
 from commander.application.queued_executor import QueuedExecutor
 from commander.domain.command import AcceptedCommand, CommandResult, CommandSpec
 from core.application.protocol_contract import (
@@ -113,7 +114,7 @@ async def wait_for_result(
 
 def build_executor(
     control: CommandControl,
-    sessions: Mapping[str, FakeSession],
+    sessions: Mapping[str, WriteSession],
     **kwargs: Any,
 ) -> QueuedExecutor:
     return QueuedExecutor(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import time
 from collections import defaultdict, deque
@@ -15,6 +16,7 @@ from typing import Any
 from commander.application.admission import (
     AdmissionFullError,
     AdmissionUnavailableError,
+    DeviceUnavailableError,
     check_capacity,
     replay,
 )
@@ -255,16 +257,33 @@ class QueuedExecutor:
                 await self._writer.check_operation(item, caller_id)
             if self._closed or self._fatal or not self._storage_admission_open:
                 raise AdmissionUnavailableError("admission closed while checking permission")
-            writes = check_capacity(
-                commands,
-                self._occupancy,
-                self._device_batch_limit,
-                self._global_batch_limit - self._reservations,
-                self._reloading,
-                self._blocked,
-                self._authorize,
-                self._prepare_write,
-            )
+            try:
+                writes = check_capacity(
+                    commands,
+                    self._occupancy,
+                    self._device_batch_limit,
+                    self._global_batch_limit - self._reservations,
+                    self._reloading,
+                    self._blocked,
+                    self._authorize,
+                    self._prepare_write,
+                )
+            except DeviceUnavailableError as exc:
+                # 退出临界区前取证，避免事后查询混入下一次换代。
+                device = exc.device_id
+                logger.warning(
+                    "Commander admission snapshot request_sha256=%s device_sha256=%s "
+                    "blocked=%s reloading=%s recovered=%s closing=%s pending=%d native=%d",
+                    hashlib.sha256(request_id.encode()).hexdigest(),
+                    hashlib.sha256(device.encode()).hexdigest(),
+                    device in self._blocked,
+                    device in self._reloading,
+                    device in self._recovered_blocked,
+                    device in self._closing_connections,
+                    len(self._evidence.pending.get(device, ())),
+                    len(self._native_by_device.get(device, ())),
+                )
+                raise
             loop = asyncio.get_running_loop()
             started = time.monotonic()
             # 已授权的有时限连续设定复用内存受理，独立网关请求不复用 EM 组批槽。

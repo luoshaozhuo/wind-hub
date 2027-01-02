@@ -37,6 +37,7 @@ from tests.e2e.test_dcems_control import (
     _route,
     _settled,
     _verify_route,
+    _wait_single_ready,
     running_generation,
 )
 from tests.e2e.test_recovery import _docker, _recover
@@ -276,6 +277,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
 ) -> None:
     config = live_e2e
     case = config["control_safety"]["CTRL-07"]
+    _wait_single_ready(config, running_generation, evidence_dir / "ctrl07-ready.jsonl")
     assert "max_applied" not in case, "BLOCKED: obsolete CTRL-07 manifest"
     dcems = config["dcems"]
     gateway = config["gateway_g1"]
@@ -510,6 +512,7 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
 ) -> None:
     config = live_e2e
     case = config["control_safety"]["CTRL-08"]
+    _wait_single_ready(config, running_generation, evidence_dir / "ctrl08-ready.jsonl")
     assert (
         type(case.get("vendor_register")) is int and 0 <= case["vendor_register"] <= 65535
     ), "BLOCKED: missing scoped FC16 register"
@@ -634,11 +637,13 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
 
 
 def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
+    evidence_dir: Path,
     live_e2e: dict[str, Any],
     running_generation: str,
 ) -> None:
     config = live_e2e
     case = config["control_safety"]["CTRL-09"]
+    _wait_single_ready(config, running_generation, evidence_dir / "ctrl09-ready.jsonl")
     dcems = config["dcems"]
     gateway = config["gateway_g1"]
     generator = config["generator"]

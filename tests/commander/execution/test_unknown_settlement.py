@@ -5,7 +5,12 @@ from __future__ import annotations
 import pytest
 
 from commander.domain.command import CommandOutcome, CommandState
-from tests.commander.component_helpers import FakeSession, build_executor, make_spec
+from tests.commander.component_helpers import (
+    FakeSession,
+    build_executor,
+    make_spec,
+    wait_for_result,
+)
 
 pytestmark = pytest.mark.module
 
@@ -77,7 +82,7 @@ async def test_recovered_unknown_becomes_io_settled_only_after_release(control) 
     assert not await executor.close()
 
 
-async def test_blocked_recovered_device_rejects_new_control_until_released(control) -> None:
+async def test_blocked_recovered_device_rejects_new_control_until_released(control, caplog) -> None:
     ids = await _unfinished(control)
     session = _QuerySession()
     executor = build_executor(
@@ -85,15 +90,17 @@ async def test_blocked_recovered_device_rejects_new_control_until_released(contr
     )
     with pytest.raises(RuntimeError, match="device unavailable"):
         await executor.accept([make_spec()], request_id="conflict", caller_id="op")
+    assert "blocked=True reloading=False recovered=True" in caplog.text
+    assert "conflict" not in caplog.text
     (other,) = await executor.accept([make_spec(device="WT02")], request_id="other", caller_id="op")
-    assert (await executor.wait(other.command_id)).state == CommandState.SUCCEEDED
+    assert (await wait_for_result(executor, other)).state == CommandState.SUCCEEDED
     assert not await executor.isolate_device("WT01")
     session.confirmed.update(ids)
     assert await executor.isolate_device("WT01")
     old = await executor.accept([make_spec(), make_spec("q")], request_id="old", caller_id="op")
     assert tuple(c.command_id for c in old) == ids
     (new,) = await executor.accept([make_spec()], request_id="new", caller_id="op")
-    assert (await executor.wait(new.command_id)).state == CommandState.SUCCEEDED
+    assert (await wait_for_result(executor, new)).state == CommandState.SUCCEEDED
     assert session.one_calls == ["setpoint"]
     assert not await executor.close()
 
@@ -155,13 +162,13 @@ async def test_late_original_protocol_response_isolation(control, mode):
     try:
         (first,) = await executor.accept([make_spec()], caller_id="gateway", request_id="old")
         await asyncio.wait_for(entered.wait(), 2)
-        old = await executor.wait(first.command_id)
+        old = await wait_for_result(executor, first)
         assert old.state is CommandState.UNKNOWN
         assert executor.blocked_devices() == {"WT01"}
         (other,) = await executor.accept(
             [make_spec(device="WT02")], caller_id="gateway", request_id="unrelated"
         )
-        assert (await executor.wait(other.command_id)).state is CommandState.SUCCEEDED
+        assert (await wait_for_result(executor, other)).state is CommandState.SUCCEEDED
         assert not executor.io_settled(first.command_id, CommandState.UNKNOWN, None)
         release.set()
         async with asyncio.timeout(2):
@@ -175,7 +182,7 @@ async def test_late_original_protocol_response_isolation(control, mode):
         if mode in {"late_ack", "ads"}:
             assert not executor.blocked_devices()
             (new,) = await executor.accept([make_spec()], caller_id="gateway", request_id="fresh")
-            assert (await executor.wait(new.command_id)).state is CommandState.SUCCEEDED
+            assert (await wait_for_result(executor, new)).state is CommandState.SUCCEEDED
             assert raw.one_calls == ["setpoint", "setpoint"]
         else:
             assert executor.blocked_devices() == {"WT01"}
@@ -208,7 +215,7 @@ async def test_prepared_write_reused_without_replaying_request(control):
         specs = (make_spec("P"), make_spec("Q", value=-2.0))
         commands = await executor.accept(specs, caller_id="energy_manager", request_id="pq")
         for command in commands:
-            assert (await executor.wait(command.command_id)).state is CommandState.SUCCEEDED
+            assert (await wait_for_result(executor, command)).state is CommandState.SUCCEEDED
         replay = await executor.accept(specs, caller_id="energy_manager", request_id="pq")
         assert replay == commands
         assert len(prepared) == len(sent) == 2

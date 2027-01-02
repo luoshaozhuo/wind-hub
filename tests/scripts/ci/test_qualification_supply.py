@@ -332,3 +332,21 @@ def test_channel_timeout_identifies_role(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(stack, "docker", lambda *_: "exited exit=1 oom=false")
     with pytest.raises(TimeoutError, match=r"role=storage .*state=exited exit=1 oom=false"):
         stack.wait_channel("storage", {"container": "lab", "endpoint": "127.0.0.1:0"}, timeout=0.05)
+
+
+def test_storage_supply_owns_only_pv_and_battery(tmp_path: Path) -> None:
+    """存储恢复场的光储由 PPC 分配，风机仍由原控制者独立控制。"""
+    root = world_for(tmp_path, "storage")
+    with closing(sqlite3.connect(root / "configuration.sqlite3")) as db:
+        (row,) = db.execute(
+            "SELECT scenario, model_parameters FROM task_data_generator WHERE enabled=1"
+        ).fetchall()
+    scenario, params = map(json.loads, row)
+    for key in ("devices", "gateways"):
+        ids = [item["device_id"] for item in scenario[key]]
+        for name in ("WTG_SIM01", "PV_SIM01", "BESS_SIM01", "PPC_SIM01"):
+            assert ids.count(name) == 1
+    ppc = next(x for x in scenario["devices"] if x["device_id"] == "PPC_SIM01")
+    control = params["models"][ppc["model_ref"]]["parameters"]
+    assert set(control["participating_device_ids"]) == {"PV_SIM01", "BESS_SIM01"}
+    assert set(control["allocation_weights"]) == {"PV_SIM01", "BESS_SIM01"}

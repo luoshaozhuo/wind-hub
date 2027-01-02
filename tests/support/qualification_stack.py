@@ -200,6 +200,38 @@ def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, A
     return services
 
 
+def _storage_sources(conn: sqlite3.Connection) -> None:
+    """补齐存储恢复场中已启用、但 EM 单机夹具未供数的三个仿真设备。"""
+    query = "SELECT scenario,model_parameters FROM task_data_generator WHERE enabled=1"
+    (current,) = conn.execute(query).fetchall()
+    scenario, params = map(json.loads, current)
+    seed = ROOT / "deploy/windhub_configuration.sqlite3"
+    with closing(sqlite3.connect(f"{seed.as_uri()}?mode=ro", uri=True)) as source:
+        (original,) = source.execute(query).fetchall()
+    full, models = map(json.loads, original)
+    missing = {"PV_SIM01", "BESS_SIM01", "PPC_SIM01"}
+    for key in ("devices", "gateways"):
+        rows = [row for row in full[key] if row["device_id"] in missing]
+        if {row["device_id"] for row in rows} != missing or any(
+            row["device_id"] in missing for row in scenario[key]
+        ):
+            raise ValueError("unexpected storage simulation topology")
+        scenario[key].extend(rows)
+    for device in scenario["devices"]:
+        if device["device_id"] in missing:
+            model = device["model_ref"]
+            params["models"][model] = models["models"][model]
+            if device["device_id"] == "PPC_SIM01":
+                # 原单机仍由本地控制，只让新增的光储参与 PPC 分配。
+                controller = params["models"][model]["parameters"]
+                controller["participating_device_ids"].remove("WTG_SIM01")
+                del controller["allocation_weights"]["WTG_SIM01"]
+    conn.execute(
+        "UPDATE task_data_generator SET scenario=?,model_parameters=? WHERE enabled=1",
+        (json.dumps(scenario), json.dumps(params)),
+    )
+
+
 def world_for(
     root: Path,
     profile: str,
@@ -294,6 +326,8 @@ def world_for(
                 "WHERE enabled=1 AND retired=0 AND delivery_mode='realtime' "
                 "AND sink_id IN (SELECT sink_id FROM inst_sink_ext_gateway)"
             )
+        if profile == "storage":
+            _storage_sources(conn)
         if profile == "storage_levels":
             from tests.support.prepare_e2e_supply import _levels
 
@@ -313,7 +347,11 @@ def world_for(
                     f"UPDATE {table} SET {column}=replace({column},?,?) WHERE {column} LIKE ?",
                     (old + ".", new + ".", old + ".%"),
                 )
-        if profile == "storage_quality" or field != "192.168.40" or plant != "192.168.50":
+        if (
+            profile in {"storage", "storage_quality"}
+            or field != "192.168.40"
+            or plant != "192.168.50"
+        ):
             from scripts.deployment.rebind import rebind
 
             rebind(conn, "-quality" if profile == "storage_quality" else "-field")

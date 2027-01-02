@@ -108,6 +108,13 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
             _wait_single_ready(
                 int_segment, started.generation_id, int_evidence_dir / f"{protocol}-ready.jsonl"
             )
+            # 厂商就绪期间可能发生隔离或换代。仅复查，不解锁、不重发。
+            assert (
+                _require_commander_gateway_query(
+                    commander, generator["device_id"], int_manifest["config_hash"]
+                )
+                == commander_port
+            )
             before = {event.event_id for event in _events(ingress, "protocol write event")}
             issued_at = datetime.now(UTC)
             target = float(dcems["command_value_kw"])
