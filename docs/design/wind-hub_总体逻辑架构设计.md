@@ -1197,6 +1197,8 @@ Industrial Gateway 的 G1、G2 是同一套代码的不同配置角色，共用�
 
 ## 8.7 共载下的调度与责任边界
 
+**跨模块运行证据。** Commander、工业网关、EM、DG、Collector 和 EE 分别对本环节的原始事实负责。观察器按场站、运行代、设备和点位分组，保留计划身份、原始事件时刻和首次观察时刻。协议没有携带命令标识时，值和时间仅提供候选关联。一个物理事件不得核销多笔请求。不得在控制或采集任务内执行跨服务对账。
+
 **适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Deployment。
 
 高频服务按同一单调时钟度量周期唤醒、连续同步计算、队列驻留、驱动调用和确认。协程调用可能同步返回。消费循环按处理预算主动让出，恢复后复核代次和停止状态。分片不改变事务边界，已观察、已持久化和已提交分别记账。通过按分区连续位点合并确认来减少往返，任何合并都不得跨过未决责任。
