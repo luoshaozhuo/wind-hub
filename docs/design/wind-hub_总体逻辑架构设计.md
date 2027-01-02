@@ -1,7 +1,5 @@
 <h1 class="title">wind-hub 总体逻辑架构设计</h1>
 
-<p class="subtitle">20270102 · 总体逻辑架构设计</p>
-
 <style>
 body {
   font-family: "Microsoft YaHei";
@@ -167,16 +165,13 @@ pre code {
   - 5.5 统一接口契约与代码组织
   - 5.6 模块设计书的落实要求
   - 5.7 运行状态、故障隔离与恢复边界
-- 6. 测试与验收
-  - 6.1 设计与验收追溯
-  - 6.2 用例与验收条件
-  - 6.3 测试分类、目录与责任
-  - 6.4 功能验收
-  - 6.5 性能与可靠性量化及能力探索
-  - 6.6 执行证据与验收裁决
-  - 6.7 自动一致性门禁
-  - 6.8 审查依据与证据
-  - 6.9 模块独立裁决
+- 6. 共性机制与模块责任
+  - 6.1 强制适用矩阵
+  - 6.2 时钟、相位与业务截止
+  - 6.3 配置代次、快照与执行资源
+  - 6.4 实时设备帧与失效传播
+  - 6.5 交付责任与背压
+  - 6.6 资源与观测口径
 - 7. 命名规则
   - 7.1 通用标识符与文件
   - 7.2 函数、类与接口
@@ -188,7 +183,7 @@ pre code {
   - 8.3 内存、数据组织、计算与垃圾回收
   - 8.4 任务调度、队列、通信与故障隔离
   - 8.5 连接生命周期与安全复用
-  - 8.6 运行监测与验收
+  - 8.6 运行监测与超限处置
   - 8.7 共载下的调度与责任边界
 
 # 1. 设计定位与系统边界
@@ -199,7 +194,7 @@ pre code {
 
 每台设备每周期只采集一次。分组确定设备范围，型号确定协议及点表。采集任务限定组、型号、点集和周期。一个采集任务可关联多个分发任务。
 
-分发任务独占 `data_level` 和 `delivery_mode`。一个 Collector 发布一份数据，实时 Sink 订阅 Core NATS，可靠 Sink 从同一主题的 JetStream 独立消费。仅实时路径不必等待持久确认。统一采集不改变控制与命令归档责任。
+采集任务对授权目标直接提交 Redis 实时设备帧。G1、独立 Modbus 出口及其他实时读者按映射读取。历史经 JetStream 独立投递，Sink 按分发任务投影并写入 Kafka。获准的旁路观测经 `wh.live.batch.{task_id}.{device_id}` 发送，不占用历史确认窗口。
 
 默认部署在独立卷中启动 2.4 任务库和一个统一采集实例。控制写入、独立反馈与并网点响应分别判定，不能以任一项推导其余两项。运行中未决交付按原代际逐条核对，原始记录和围栏保留至正式结算。
 
@@ -227,15 +222,13 @@ Core 提供协议与基础技术能力。各运行模块独立进程、按统一
 | Configuration | SQLite 源表、运行配置装配和配置管理 | Configuration 设计 |
 | Core | 工业协议 Client、通信与通用技术能力 | Core 设计 |
 | 部署 | Compose、Ubuntu 环境、镜像及工业网络 | 容器化部署设计 |
-| 完整联测 | 真实跨模块路径、依赖和证据 | 系统集成与生产验收测试设计及本文第 6 章 |
+| 完整联测 | 真实跨模块路径、依赖和证据 | 系统集成与生产验收测试设计第 14 章 |
 
 ---
 
 **控制执行与验证边界。** Commander 负责写入和协议应答，业务发起方负责确有必要的状态验证。Collector 提供独立采集，EM 使用实时测量闭环，EE 使用 Storage 历史评价。测试侧可独立核对模型执行，生产控制禁止依赖模型查询。
 
 # 2. 系统架构和角色
-
-**实时供数与验收边界（20270102）。** 调试场数据依次经过 DG、独立 Redis 数据区、G2、工业协议、Collector、实时 Redis 数据区和 G1。真实现场由 Collector 与 Commander 直连 PLC。仅测量使用覆盖写，G1 到 Commander、协议写入 G2 及 G2 到 DG 的模型输入保留独立控制事务。DG 输出、采集和 Gateway 读取默认周期均为 100 ms，EM 保持 200 ms。Redis 默认有效期 500 ms，Gateway 从失效或恢复起 500 ms 内完成通信切换。所有容器取消内存硬上限，保留原 CPU 配额和内部有界容量。
 
 **适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
@@ -245,11 +238,9 @@ EM 直接经 Commander 调节，DCEMS 通过 G1 接入，两者按控制权互�
 
 两场共用现场源模型。调试时由 Data Generator 经 G2 代替现场装置，Collector 将实时快照写入 Redis，将可靠帧发布至 JetStream。DCEMS 经 G1 的 Modbus 读取，EM 读取同源实时分发。控制经 Commander 返回设备。执行截止覆盖安装，控制证据完整性独立裁决，禁止以直接注入业务目标代替现场链路。
 
-**验收约定**
+**控制权归属**
 
-开发软件验收、现场互操作与生产放行分别出具结论。常规测试从本次候选自动准备运行清单，软件对端完成协议资格。外部双摘要与独立复核保留在准入阶段。未取得放行授权时仍需跑完所有可执行测试，原始运行失败不可被后续汇总抹去。
-
-控制权按场景独占。DCEMS 经同一 G1 读写，EM 读取三机与共用并网点。两者独立验收，另执行联合试验。跨主机验收须绑定各自引擎、镜像、网络和实例身份。
+控制权按场景独占。DCEMS 经同一 G1 读写，EM 读取三机与共用并网点。跨主机调用绑定场站、运行实例和授权身份。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -334,7 +325,7 @@ flowchart LR
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-    DG["Data Generator / 现场设备"] --> G2["源 G2 / 协议采集入口"]
+    DG["Data Generator"] --> R2["Redis 仿真区"] --> G2["源 G2 / 协议采集入口"]
     G2 --> COL["Collector"]
     COL --> N["JetStream"]
     N --> SI["Sink"]
@@ -420,7 +411,7 @@ Redis 最新值不能证明连续覆盖。控制归属按同版本控制归档�
 
 **周期控制分工。** EM 根据 Collector 的有效采样判断通信可用性，按控制权和设备约束分配。静态绑定随配置准备，运行期每批携带预期修订。Commander 对实际受理和写入负责。普通目标刷新下槽生效，安全撤权和快动作优先，禁止以旧在线状态掩盖已知失效。
 
-**时效责任。** 每个采集任务按协议配置选择周期读取、监听或订阅。可靠发布策略不得改变现场协议行为。Redis 断链不阻塞采集和可靠发布，JetStream 故障不阻塞实时更新。联合试验按同源设备、任务、采集时刻核对 Redis、DCEMS、TDengine 三端，缺失单列。Gateway 或 Web 重读不得重置有效期，控制末端复核独立反馈。
+**时效责任。** 每个采集任务按协议配置选择周期读取、监听或订阅。可靠发布策略不得改变现场协议行为。Redis 断链不阻塞采集和可靠发布，JetStream 故障不阻塞实时更新。Gateway 或 Web 重读不得重置有效期，控制末端复核独立反馈。
 
 ## 3.2 业务时标与交付边界
 
@@ -756,7 +747,7 @@ flowchart TB
 
 **适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App。
 
-各模块设计规定模块业务能力、专用 RPC、Common 真实返回值来源及 UR–UC–TC 验收设计，不再逐项复制公共消息字段号。对于工业数据和控制交互，逐一关联 **DFD 数据流 → 用例 → Application Port → Adapter → 测试场景**；模块变更同步修改相关规范和调用方。
+模块规定业务能力、专用 RPC 和 Common 返回值来源。工业数据和控制交互按数据流、用例、应用端口、适配器逐层关联。验收映射见《系统集成与生产验收测试设计》第 6 章。
 
 各模块按第 8 章逐条判定实时性和共享资源约束，并在相关技术专题中列明适用路径、预算、超限处置及验证依据。
 
@@ -777,287 +768,159 @@ flowchart TB
 
 **替换原则。** 同步替换生产调用、配置源、运行视图、生成物、部署默认值、运维入口、测试与判据。只保留一套现行实现，不设置模式开关、旧格式读取、隐式迁移或别名。已有历史任务、现场协议标识、数据解释所需身份和未决证据必须保留。旧审计结论不得按新设计回写。
 
-# 6. 测试与验收
+# 6. 共性机制与模块责任
 
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+## 6.1 强制适用矩阵
 
-**周期与时效。** 轮询周期、通信超时和业务数据有效期独立。正常 5 Hz、10 Hz 采集分别按 Collector 的 COL-PR-01 逐台、逐主窗验证准时率至少 99.9%。全机同轮统计不能替代逐台裁决。容量试验的源覆盖率按对应工况另行核算。
+服务集合包括 Configuration、DG、Gateway、Collector、Commander、Sink、Storage、EM、EE 和 Web Server。实时组包括 DG、Gateway、Collector、Commander 和 EM。下表按业务路径生效，条件列仅在所列功能启用时生效。未列出的模块不承担该行责任。Core 与 Common 提供实现和契约，不作为独立进程。
 
-跨周期的有效读取保留实际时标，不追补已关闭时隙。实时出口、控制与评价依据各自的质量、新鲜度和连续性要求裁决。接纳后的可靠交付、控制安全及故障恢复不适用采集时限的容差。独立服务的启动对象冻结和自动回收遵循 Core 第 1.3 节。
+<p class="table-caption">表 6-1 共性机制、执行主体与边界</p>
 
-**落实记录。** 每个模块列明总体条款、适用路径、状态所有者、裁剪依据和验证用例。共享组件同时在宿主业务周期取证。无法观测的行为记为未验证。设计冻结和生产签署分别绑定提交与设计摘要。
+| 目的与依据 | 强制模块 | 条件适用 | 不适用或可选项 |
+|---|---|---|---|
+| 依赖单向化 5.2 | Configuration、Commander、Gateway、Sink、Storage、EM、EE | DG、Collector、Deployment 按端口裁剪，Web Server 按业务能力分层 | CLI 命令、Web App 组件、Core 与契约库各自组织 |
+| 异步任务收敛 5.7、8.4 | 服务集合 | CLI 长订阅、Web App 页面订阅在退出时取消 | 同步库不接管调用者的循环 |
+| 固定周期 6.2 | DG、Gateway、Collector、EM | EE 在线推进、Sink 周期输出按各自计划 | 外部发令、主动通知不强加采样槽 |
+| 隔离后台工作 8.4 | 实时组、Sink | EE 回放、Storage 查询、Web Server 导出与在线业务共载时 | 独立离线转换可同步 |
+| 区分时标与耗时 6.2 | 服务集合、Core | CLI、Web App 呈现跨服务时间时使用 UTC 来源 | 浏览器本地时钟不可裁决控制超时 |
+| 布局和对象复用 6.3 | 实时组、Sink、Storage、EE | Web Server 高频订阅 | 配置编辑不持有运行缓冲 |
+| 批量编解码 6.3 | DG、Gateway、Collector、Sink、Storage、EE | EM 批读，Web Server 批查 | 单条离散控制不拼批等候 |
+| 循环与 GC 6.3 | 实时组、Sink | Storage、EE、Web Server 高频 Python 任务 | 不约束线程外部库、浏览器和数据库引擎 |
+| 实时帧 6.4 | DG、Collector、Gateway、Core | EM 输入、Commander 联锁、Web Server 查询、Sink 独立出口按授权读取 | EE 生产评价走 Storage |
+| 质量与截止 6.4 | 实时组 | Sink、Web Server、Web App 展示或转发实时量时 | 历史查询不续鲜 |
+| 双通道 6.4、6.5 | Collector、Gateway、Sink、Storage | Web Server 同时展示当前与历史时分源 | DG 快照无可靠归档责任 |
+| 顺序与确认 6.5 | Collector、Sink、Storage | EE 持久化评价结果时独立确认 | Redis 最新值不核销历史 |
+| 业务幂等 6.5 | Sink、Storage、EE | Commander、DG 对有副作用请求按控制身份去重 | 同值新采样保留 |
+| 背压 6.5、8.2 | 服务集合 | CLI、Web App 订阅或流式导出时限制驻留量 | 一次性调用不强制建队列 |
+| 控制权限和时限 6.2 | Gateway、EM、Commander、DG | Web Server、CLI 受权操作时传递原身份与期限 | Web App 不直连 PLC |
+| 会话与连接 8.5 | 服务集合、Core | CLI 流式调用、Web App 长连接 | 无状态转换不建池 |
+| 运行记录 3.4、6.6 | 实时组、Sink、Storage、EE | Configuration、Web Server、CLI 接入记录生产端时 | Web App 不持有消息账户 |
+| 资源约束 8.2、6.6 | Deployment、服务集合 | CLI 渲染、Web Server 管理、Web App 展示资源时 | 外部 PLC 资源不受容器管理 |
+| 启停恢复 5.7 | 服务集合 | CLI、Web Server 编排时遵守依赖顺序 | Deployment 随调用者结束 |
+| 受保护调用 5.5 | 服务集合、CLI | Web App 经 Web Server 登录态访问 | 本地纯函数不持有令牌 |
+| 配置代次 4、6.3 | Configuration、Deployment、服务集合 | CLI、Web App 编辑时携带基准身份 | 已归档数据使用原布局 |
 
-## 6.1 设计与验收追溯
+## 6.2 时钟、相位与业务截止
 
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+用单调时钟确定基准 $t_0$。周期 $T$ 内共有 $N$ 个均匀错峰设备，按稳定身份排序，序号 $i$ 从零开始。$k$ 为槽号，$t_{i,k}$ 为计划时刻，$t_{i,k}^{\mathrm{act}}$ 为实际唤醒时刻。相位向下取整至纳秒。
 
-**生产验收依据。** [系统集成与生产验收测试设计](wind-hub_系统集成与生产验收测试设计.md)定义全系统放行条件。所有独立运行进程、共享库、浏览器入口和部署拓扑须按实际职责分别举证。对同一能力，实现范围不得反向缩减正式设计。跨管理机互斥与单管理机多引擎独立裁决。软件设备模型与现场硬件分别授予资格。
+$$
+t_{i,k}=t_0+kT+\frac{iT}{N},\qquad
+\Delta t_{i,k}=t_{i,k}^{\mathrm{act}}-t_{i,k}.
+$$
 
-模块设计书定义原始需求（UR）、完整业务用例（UC）、场景分支（SC）、独立测试用例（TC）及可观察验收谓词。UR–UC、UC–TC 为多对多，原则是尽量少的 UC 覆盖全部 UR、尽量少的 TC 覆盖全部 UC/SC。测试实现再落实 nodeid、Fixture 和 Marker，不以测试函数数目衡量设计覆盖。
+配置、连接和常驻任务就绪后仅首次用 UTC 对齐。同步批共用基准和槽号，采用零设备偏移。跨进程先计算全局相位再分片。迟到按原基准选槽，超期计缺，不以完成时刻重置起点。
+
+<p class="table-caption">表 6-2 周期输入、输出与未决处理</p>
+
+| 路径 | 触发与输出 | 迟到、未决与恢复 |
+|---|---|---|
+| DG 模型和供数 | 默认 100 ms，同一步共享生成时标 | 只补必要状态演进，按设备覆盖未发快照，在途保持不可变 |
+| Gateway 读源 | 默认 100 ms，批读后逐设备安装 | 迟到跳过过期轮，独立检查截止。无效或恢复后 500 ms 内完成通信切换 |
+| Collector 主动采集 | 默认 100 ms，取任务周期。10 Hz 首槽基准偏移四分之一周期 | 未读槽不补造，保留计划身份、实际接收时标和质量 |
+| EM 连续控制 | 200 ms 内完成计算与提交 | 必需输入无效则当前周期停发。上一批未决不阻塞新批，过期即弃 |
+| Commander 执行 | 从受理到协议实际发出严格小于 100 ms，且早于原命令截止 | 协议发出前再校验，结果未知按原身份隔离，禁止自动补发 |
+| 离散操作 | 事件驱动，写前保全安全责任 | 未决阻止冲突操作，重启恢复责任，不重放动作 |
+| 可靠历史 | 按发布周期调度已受理帧 | 可延后投递，不可越序、覆盖或按实时截止抛弃 |
+| 运行记录 | 异步成批发送 | 满载计丢弃，主业务不等待 |
+
+DCEMS 自主发令。采集、计算、协议写出和独立反馈各有独立起止点。协议回执不代表物理执行，独立反馈的 100 ms 匹配窗口只用于诊断。
+
+## 6.3 配置代次、快照与执行资源
+
+<p class="table-caption">表 6-3 资源所有权与释放条件</p>
+
+| 阶段 | 持有者与输入 | 输出与约束 |
+|---|---|---|
+| 构建 | 配置消费者读取完整 DTO、Hash 和权限 | 编译类型、偏移、映射、读计划、常量与批布局。冲突拒绝整代 |
+| 激活 | 运行管理器预热连接，建立常驻任务 | 单次切换可见引用。失败保留活动配置，旧回调只结算原代 |
+| 周期 | 设备任务独占可变工作区 | 同序列批量编解码，固定布局不逐点查名。跨任务传不可变快照 |
+| 在途 | 发送、读取或持久化任务借用缓冲 | 最后一个借用者完成或取消并收敛后方可复用。超时不等于释放 |
+| 切换 | 原代停止受理并等待在途退出 | 布局或权限变更重建索引、连接和缓存。不可安全切换则拒绝热装载 |
+| 退出 | 服务取消周期生产，保留可靠排空任务 | 收拢任务、释放会话和写权、关闭线程。未决责任显式返回 |
+
+Python 服务以 asyncio 为基础。Linux 下 G2 和 Collector 可用已安装且兼容驱动的 uvloop，依赖不可用时用标准循环。线程隔离阻塞库，进程用于可独立分片的持续计算，分片共享既定 CPU 总额。锁内仅交换状态，不跨网络、文件或数据库等待。
+
+仅在单线程启动且尚未装入可重配对象时允许冻结稳定对象。大批初始化后的全代回收安排在受理前。运行期保持自动 GC，按单服务分配速率、长尾和堆增长调整阈值，错开维护。常驻内存增长时检查引用、缓存和未决任务，禁止以停用 GC 隐藏泄漏。
+
+## 6.4 实时设备帧与失效传播
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-    UR["原始需求 UR"] --> UC["业务用例 UC"]
-    UC --> SC["场景分支 SC：主路径 / 异常 / 边界 / 恢复"]
-    SC --> TC["独立 TC：工况、输入、执行、验收判据"]
-    TC --> E["测试实现、执行证据与裁决"]
-    TECH["接口、配置、算法与运行契约"] --> TC
+    D["DG"] -->|"原子快照"| S["Redis 仿真区"]
+    S --> G["G2"]
+    G -->|"工业协议"| C["Collector"]
+    P["现场 PLC"] -->|"工业协议"| C
+    C --> R["Redis 采集区"]
+    R --> A["G1、EM 与授权读者"]
+    C --> J["JetStream"]
+    J --> K["Sink"]
+    K --> F["Kafka"]
+    F --> T["Storage 与 TDengine"]
+    T --> E["EE"]
 ```
 
-<p class="figure-caption">图 6-1 从设计需求到执行证据的追溯关系</p>
+<p class="figure-caption">图 6-1 测量与可靠历史的数据流</p>
 
-<p class="table-caption">表 6-1 各类成果的唯一责任</p>
+<p class="table-caption">表 6-4 两类实时帧的身份与原子边界</p>
 
-| 成果 | 定义位置 | 最小内容 |
+| 属性 | DG → G2 | Collector → 授权读者 |
 |---|---|---|
-| UR | 模块设计第 1 章 | 功能、输入、输出、规则、异常、质量约束及来源编号 |
-| UC、SC | 模块设计第 2 章 | 一项业务目标可含多个场景；分支具有稳定标识及前后置条件 |
-| 验收谓词 | 模块设计测试与验收章 | 受测输入、实际观测、正确结果、禁止行为与证据需求 |
-| TC 测试设计 | 模块设计第 10 章及系统集成与生产验收测试设计 | 独立编号、覆盖 UC/SC、输入、执行、判据与证据；可多对多 |
-| 测试实现 | 测试源码和执行矩阵 | 测试函数/参数化 nodeid、断言、Fixture、Marker |
-| 测试记录 | 验收报告 | 源码/Schema 版本和全局 `config_hash`、环境、观测数据、日志及 PASS/FAIL 等裁决 |
+| 空间 | 默认 redis:6379、DB 2、前缀 wh:dg | 资源授权指定实例、逻辑库、前缀。风场与采集者由配置域约束 |
+| 键 | 前缀、转义风场、转义 Server 以冒号连接 | 前缀、转义采集任务、转义设备以冒号连接，分发不重复写 |
+| 载荷 | MessagePack 顺序为 owner、sequence、stamp_us、names、values | 设备头、布局身份、时间、值和质量，由 contracts.redis_frame 定义 |
+| 写权 | 目标集合原子认领，令牌、递增序号和时标联合判定 | 服务写授权与会话代次限定，设备门控合并质量 |
+| 确认 | Lua 成功回复才计提交，断链未知单列 | 流水写入不逐帧等待回执，不将套接字发送等同独立可读 |
+| 重启 | 无竞争时恢复写权，异主拒绝，等新帧 | 重建授权和会话，恢复脚本，只提交仍有效的新帧 |
 
-同一测试可覆盖多个 UC/SC；一个 UC 亦可由多个测试覆盖。覆盖按**需求和场景分支**计算，不按 UC 或测试函数数量推断。接口、时序、设备安全和数据正确性的专项约束必须能映射到相应场景或补充专项验收谓词。
+原始生成或采样时刻为 $t_{\mathrm{s}}$，判断时刻为 $t$，均采用 UTC。有效读还要求身份、布局、来源和质量均合格。
 
-## 6.2 用例与验收条件
+$$
+0\le t-t_{\mathrm{s}}<500\,\mathrm{ms}.
+$$
 
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
+绝对到期时间随设备更新原子提交。未来、倒退、乱序、重放和过期帧均不得续鲜。同值新采样按新身份处理。读失败不延长截止，过期、缺源或无效质量不得输出 GOOD。管理面和健康设备继续服务，人工 STOP 优先于自动恢复。
 
-<p class="table-caption">表 6-2 模块设计书的用例验收矩阵</p>
+## 6.5 交付责任与背压
 
-| 字段 | 填写规则 |
-|---|---|
-| UR／UC／SC／TC | 关联需求、业务用例、场景及独立 TC；UR–UC、UC–TC 多对多 |
-| 前置条件与输入 | 配置、运行态、外部依赖、样本、故障注入条件 |
-| 观察对象 | RPC 实际响应、消息、设备反馈、持久化结果、资源或运行状态 |
-| 验收谓词 | 可确定的数值关系、状态、不变量、误差界限或拒绝/恢复结果 |
-| 证据 | 日志、指标、数据读回、抓包、配置快照、追踪 ID 及时间范围 |
-| 试验类型 | 功能、性能、可靠性；一个 TC 可以参数化覆盖多个 SC，逐工况设判据 |
+<p class="table-caption">表 6-5 责任转移与恢复</p>
 
-模块设计书须以双向矩阵证明 UR–UC–TC 对全部正常、异常、边界和恢复工况的覆盖；对于未能确定预期业务结果的场景，需求本身尚未闭合。**设计覆盖、测试实现、实际执行、测试通过四个状态分别统计**，不能用已有映射替代测试结果。
-
-## 6.3 测试分类、目录与责任
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-<p class="table-caption">表 6-3 二维 pytest Marker</p>
-
-| 维度 | Marker | 判定依据 |
+| 状态 | 判定 | 未完成时的所有者 |
 |---|---|---|
-| 范围 | `unit` | 纯逻辑、局部对象或算法；允许受控替身 |
-| 范围 | `module` | 一个模块的完整业务行为及对外接口 |
-| 范围 | `cross_module` | 两个及以上正式模块真实协同 |
-| 范围 | `e2e` | 真实源至规定终点，独立终点读回与关联证据 |
-| 目标 | `functional` | 功能、契约、边界及权限 |
-| 目标 | `performance` | 时延、吞吐、并发、容量和资源消耗 |
-| 目标 | `reliability` | 故障、恢复、长稳、一致性和控制安全 |
+| 已接收 | 取得输入字节或请求 | 接收端负责校验，尚可拒收 |
+| 已受理 | 身份合法且已占用有界容量 | 受理端保留原始身份，不能静默淘汰 |
+| 已提交 | 目标完成约定写入 | 发送端在取得有效回执前保留未知责任 |
+| 已确认 | 匹配原请求的有效确认到达 | 本跳释放容量，不代表下游完成 |
+| 已完成 | 业务终点满足持久化或执行条件 | 保留业务幂等身份及终态 |
 
-每个可收集的测试实例恰有一个范围 Marker 和一个目标 Marker。协议、网络、真实设备等使用辅助 Marker；Marker 负责分类，目录负责测试归属，两者不相互替代。
+每队列同时限制数量、字节、在途和等待时间。实时快照按设备保最新，可靠队列满时显式拒收新输入。停止受理后继续排空。内存缓存不保证进程强杀或掉电恢复。
 
-<p class="table-caption">表 6-4 测试目录归属</p>
+<p class="table-caption">表 6-6 历史交付边界</p>
 
-| 目录 | 归属与组织要求 |
-|---|---|
-| `tests/<module>/unit/` | 各模块单元测试，按算法、类或最小独立行为组织 |
-| `tests/<module>/test_<use_case>.py` | 单模块业务用例仅需一个测试文件时，直接置于模块目录 |
-| `tests/<module>/uc_<use_case>/` | 同一业务用例需要多个文件时建立，按实际场景拆分，不为单文件建立空目录 |
-| `tests/cross_module/` | 两个及以上正式模块之间的真实协同测试，按业务链或协作对象组织 |
-| `tests/e2e/` | 完整端到端链路，按数据通路、控制闭环与验收场景组织 |
-| `tests/tools/` | 通用工具、脚本及测试辅助工具本身的功能验证 |
-| `tests/fixtures/` | 跨多个模块或测试范围复用的 Fixture、环境和数据准备；模块私有 Fixture 留在所属模块内 |
+| 模块 | 输入与输出 | 确认与异常 |
+|---|---|---|
+| Collector | 设备采样 → wh.hist.batch.{task_id}.{device_id} | 默认缓存 15 分钟，默认每秒发布。同主题仅一帧未确认，PubAck 核销 |
+| Sink | 可靠帧 → Kafka 历史投影 | 同设备保序，跨设备有界并发。所需投影全部成功或冲突持久隔离后方可确认源 |
+| Storage | 分区记录 → TDengine | 原设备与采样时标幂等，持久化后只推进连续完成前缀 |
+| EE | 分设备历史水位 → 事件 | 以业务身份去重，未越过尾部水位不得声明完整 |
 
-统一目录结构（示例文件名用于标识测试职责）：
+回执不明、去重索引淘汰或进程重启允许重复交付。同身份异内容不可按重复成功处理。慢消费者隔离并暴露最老未决年龄，持续积压时限制准入，不能扩大缓存替代处理能力。
 
-```text
-tests/
-├── collector/
-│   ├── unit/
-│   │   ├── test_point_conversion.py
-│   │   └── test_quality_rules.py
-│   ├── uc_collect_device_data/
-│   │   ├── test_normal.py
-│   │   ├── test_exceptions.py
-│   │   ├── test_performance.py
-│   │   └── test_reliability.py
-│   └── test_manage_collection_tasks.py
-├── commander/
-│   ├── unit/
-│   ├── uc_execute_commands/
-│   │   ├── test_normal.py
-│   │   ├── test_exceptions.py
-│   │   └── test_reliability.py
-│   └── test_query_command_results.py
-├── energy_manager/
-│   ├── unit/
-│   │   ├── test_control_target.py
-│   │   └── test_power_allocation.py
-│   ├── uc_power_control/
-│   │   ├── test_normal.py
-│   │   ├── test_exceptions.py
-│   │   ├── test_performance.py
-│   │   └── test_reliability.py
-│   └── test_manage_control_service.py
-├── cross_module/
-│   ├── collector_sink/
-│   ├── energy_manager_commander/
-│   └── configuration_services/
-├── e2e/
-│   ├── test_data_pipeline.py
-│   ├── test_control_loop.py
-│   └── test_reliability.py
-├── tools/
-│   └── test_configuration_seed.py
-└── fixtures/
-    ├── configuration.py
-    ├── industrial_protocol.py
-    └── environment.py
-```
+## 6.6 资源与观测口径
 
-模块测试统一位于 `tests/<module>/`，包括 `contracts`、`core` 和业务模块；不再将测试分散在 `src/<module>/t/` 或 `scripts/t/`。
+**供数边界。** Data Generator 与工业网关承担独立设备仿真及控制响应。每台设备的模型、气象源、命令状态和反馈单独维护，字段由真实业务映射决定。Collector 通过生产协议适配器独立连接 PLC。独立随机协议源仅在隔离网络承担信道与存储负载，不能提供物理响应证据。Configuration 与 Deployment 负责隔离设备地址、服务身份和配置代次。两类供数均不得直写业务末端。
 
-实际不存在的模块、用例或通用 Fixture 目录无需预建。模块私有 Fixture 使用本模块 `conftest.py` 或局部 `fixtures/`，跨作用域复用才提升至顶层 `tests/fixtures/`；避免共享 Fixture 隐式改变不相关用例。
+<p class="table-caption">表 6-7 资源管理与指标语义</p>
 
-业务用例目录只在需要多个文件时建立；其内部可按正常、异常、性能、可靠性场景区分文件，但**不要求为所有测试目标建立文件**。单元测试统一放 `unit/`，不按历史版本、开发阶段或 `current_*` 建目录。`deploy/` 不复制生产源码形成 `deploy/src/`。
-
-目录迁移时同步修改测试导入、`conftest.py` 作用域及 Fixture 引用、pytest 收集路径、Marker 注册、测试矩阵、CI/GitHub Actions 和相关文档；测试迁移不得减少原有断言、场景覆盖或真实链路验收范围。目录是目标规范，不以修改文档代表实现已符合设计。
-
-## 6.4 功能验收
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-<p class="table-caption">表 6-5 功能验收条件</p>
-
-| 类别 | 验收原则 |
-|---|---|
-| 数值计算 | 已定义输入得到确定输出；给出误差界限、单位、零值及非有限值处理 |
-| 接口 | 严格按正式 Proto 输入输出、状态码与副作用裁决；Common 字段只在 Common 接口设计定义 |
-| 状态转换 | 合法状态可达、非法转换被拒绝，业务受理不等于最终执行 |
-| 异常与恢复 | 每条适用异常分支有独立触发条件及可观测拒绝、降级或恢复结果 |
-| 数据与控制安全 | 质量、时序、设备身份和授权不变量始终成立；失败不得伪报成功 |
-| 配置服务寻址 | 冷启动与 Reload 经固定 hostname；DNS 失败时无有效配置不得 READY、Reload 保留旧配置及 Hash；服务重启并更换 IP 后名称不变，恢复解析与连接后可成功查询，不依赖旧 IP |
-| EnergyEvaluator | 连续样本缺口可见，试验与生产隔离，复算可重复，跳过缺证条款且保留原因，任何支路不产生控制写入 |
-| Web Server | 无 Configuration 时能编辑和部署，发布与加载逐项对账，授权隔离，部署后显式启动，失败可追查 |
-| EnergyManager | 目标计算可复算，设备状态/可控边界可信，P/Q 共同可行；逐机指令和 Commander 结果可关联 |
-
-功能可定量时应直接给出数值、单位、允许误差、输入规模及测量口径；不可用“及时”“正确”“高效”等词代替可核查的判据。
-
-## 6.5 性能与可靠性量化及能力探索
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-符合 8.1 任一条件的路径，按 8.6 选择正常、过载、故障与恢复场景，核对模块资源预算及其对其他业务的影响。
-
-性能和可靠性要求**尽可能定量**。有明确生产工况、调度周期、设备容量或已批准服务等级目标时，应列出数值、测量窗口和合格条件；尚无可信阈值时，不编造目标，也不以反复调参直至达到任意数值作为验收义务。
-
-<p class="table-caption">表 6-6 性能与可靠性的两类判据</p>
-
-| 类型 | 需求设计 | 测试执行 | 输出裁决 |
-|---|---|---|---|
-| 已冻结定量目标 | 指标、单位、工况、采样窗、分位数/统计方法、误差与边界 | 在指定条件下测量并比较 | `TARGET_PASS` / `TARGET_FAIL` |
-| 尚无可信目标 | 明确指标与工况、测量时间预算、试验范围及停止规则 | 有限次阶梯负载、边界探索和必要瓶颈优化 | `MEASURED`，报告已验证上限、失效边界及限制 |
-| 可靠性硬约束 | 禁止错误设备动作、越权、来源处置前 ACK、越过未落库位点、静默丢失、资源未安全释放 | 故障注入及恢复验证 | 不变量成立与否直接决定合格性 |
-| 恢复时间尚无 SLA | 定义故障模型、注入持续时间、检测和恢复时间测点 | 受控故障测试记录检测/恢复用时和影响 | `MEASURED`，不虚构恢复秒数 |
-
-能力探索采用以下闭环，每轮测量和优化均计入**事先约定的总时间预算**；预算由测试计划依据环境、规模及重要性确定，不在通用规范中硬编码统一小时数。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A["确定工况、指标、正确性约束和时间预算"] --> B["测量基线并记录环境"]
-    B --> C["阶梯提高负载；记录时延、积压与资源"]
-    C --> D{"出现失败或资源/时间边界?"}
-    D -->|否| C
-    D -->|是| E["记录最高合格负载和首次失效条件"]
-    E --> F{"预算内存在明确可修复瓶颈?"}
-    F -->|是| G["实施有依据的局部优化并复测"]
-    G --> E
-    F -->|否| H["报告能力曲线、边界、瓶颈和未完成项"]
-```
-
-<p class="figure-caption">图 6-2 有时间预算的能力探测与优化流程</p>
-
-能力报告至少提供工况与硬件/软件环境、测试总时长、阶梯负载、吞吐、P50/P95/P99、CPU/RSS、积压和错误率；记载最高**已验证持续满足正确性及资源约束**的负载和首次观察到的失效条件。
-
-若未探测到失败边界，明确报告“未触及上限”，不得把最高测试负载称为物理极限。性能改善不得牺牲安全和可靠性；若存在正式业务周期等硬约束，仍按硬约束验收，不能被 `MEASURED` 代替。
-
-在风电采集链，30 台 $\times$ 500 点 $\times$ 10 Hz 为已定义的业务工况；100 台及 300 台可用于扩展与超载探索，但不得未经实测提升为通用保证值。EnergyManager 应分别记录控制周期、计算、分配、提交、订阅及可靠性恢复的观测分布，正式周期上限以其需求定义为准。
-
-**EM 场站实时控制。** 百台独立设备每 200 ms 完成一次双通道分配及下发。控制周期不等待上轮连续设定回执，跨设备并发，同设备串行。连续绝对设定允许内存受理和异步历史记录，常规非幂等操作保持持久受理。不得在重启后重放控制。采集容量与此目标分别验证。
-
-## 6.6 执行证据与验收裁决
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-<p class="table-caption">表 6-7 验收执行记录与判定</p>
-
-| 项目 | 内容 |
-|---|---|
-| 执行身份 | UR/UC/SC、测试 ID、准确的 pytest nodeid/参数组 |
-| 版本 | 生产 SHA、测试 SHA、镜像摘要、Proto/Schema 版本、全局配置 Hash 与 Seed 文件摘要 |
-| 条件 | 硬件、容器、网络、真实依赖、负载、故障条件、测量时窗 |
-| 结果 | 预期谓词、真实观测值、日志/抓包/数据库或设备独立读回 |
-| 总账状态 | `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN`、事前批准并说明依据的 `NOT_APPLICABLE` |
-| 性能专项状态 | `MEASURED`、`TARGET_PASS`、`TARGET_FAIL`、`INVALID_MEASUREMENT` |
-
-`MEASURED` 表示测量有效且已报告能力，不等于生产目标合格。`BLOCKED`、`NOT_RUN`、跳过和无有效证据均不能计入 PASS。验收分母来源于设计需求及适用场景，不能由现有测试文件反向裁减。
-
-模拟环境完整 E2E 遵守 `NO_MOCK_FULL_CHAIN`：真实 Data Generator/G2、Collector、NATS、Sink、Redis/G1/Kafka、Storage、TDengine 及适用的 EE、Web Server 管理与评价分支、DCEMS、EnergyManager、Commander 控制分支必须由真实服务与通信构成。
-
-以同一源事件关联真实末端、控制执行与设备/模型反馈，禁止直接向中间件注入代替业务链路，也禁止以协议客户端模拟 DCEMS 后声称 Vendor 全链路通过。
-
-软件生产资格要求真实 ADS/AMS 软件通信。独立运行的 ADS 服务进程可作为协议对端，不要求 TwinCAT PLC 实机。硬件兼容性验证单列，未执行时标明不在软件资格范围内，不计为通过。不得据此免除真实 INT、D12 和适用的全链路验证。
-
-Commander 异常恢复以旧命令零重发、旧写收敛前禁止冲突控制、收敛后按当前条件受理新请求为验收目标。实例独占、权限、设备隔离及追溯仍须实测。
-
-## 6.7 自动一致性门禁
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-    D["设计 UR / UC / SC / 验收谓词"] --> V["覆盖映射检查"]
-    T["pytest 收集 / Marker / 参数化 nodeid"] --> V
-    C["Proto、生成物、配置与调用方"] --> S["静态与契约检查"]
-    V --> R["执行功能、性能、可靠性测试"]
-    S --> R
-    R --> E["证据与验收总账"]
-```
-
-<p class="figure-caption">图 6-3 设计、契约与可执行测试的一致性门禁</p>
-
-门禁核对适用 UR/UC/SC 无遗漏、验收谓词可判定、测试映射可定位、二维 Marker 唯一、pytest 全量收集，以及 Protobuf 字段号、生成物、调用方、配置和测试的一致性。所有必要测试实际执行且通过才可裁定总体验收通过；被环境阻塞时保留分母并明确未验证范围。
-
----
-
-**跨模块责任。** 进程退出、来源确认、目标交付和历史持久化分别判定。正常退出只可移交有持久证据的责任，未知项须保留。控制侧沿用原请求及单调调度事实，评价侧分别证明区间覆盖和独立事件，禁止以观测计数替代交付证据。
-
-## 6.8 审查依据与证据
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-<p class="table-caption">表 6-8 审查依据与证据</p>
-
-| 判定对象 | 规范来源 | 复核材料 |
-| --- | --- | --- |
-| 职责、依赖、资源 | 总体设计及模块视图 | 调用方向、资源所有者、关闭顺序 |
-| 公共 RPC 与模块接口 | 公共接口设计及服务契约 | 描述符、注册、授权、调用方与错误分支 |
-| 任务和配置 | 配置设计及模块参数表 | 输入、运行投影、实际生效值与失败回退 |
-| 业务正确性 | 模块需求与用例 | 正常、越界、异常、重入和恢复 |
-| 系统准入 | 系统集成与生产验收测试设计 | 独立分母、原始证据与逐项结论 |
-
-审计结论、候选身份、执行日志和差异说明独立归档。设计中的条款须能脱离提交历史单独判读。
-
-## 6.9 模块独立裁决
-
-**适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
-
-**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；
-
-本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；
-
-系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+| 对象 | 统计边界 | 超限与不可用 |
+|---|---|---|
+| CPU | 保持各实例原配额，记录使用量、限流与周期预算 | 单核饱和先批量、错峰、复用，再按独立设备分片。优先保护安全执行 |
+| 内存 | 全部容器不设内存硬上限及配套交换限制。监测 RSS、匿名页、文件缓存、交换、OOM、GC | 应用预算独立有效。优先限制查询和后台工作，可靠满载拒收 |
+| 记录 | 生产者写入实例、代次、UTC 与业务身份，独立任务按数量、字节及时间批送 | 失败计数，禁止阻塞业务或代替业务确认 |
+| 累计量 | 同一实例同一代次、计数不回退且单调时间推进才计算差分 | 重启或缺样重建基准，禁止补零 |
+| 瞬时与窗口量 | 队深取当前值，窗口按统一边界汇总原样本 | 未上报显示不可用，不沿用上一代快照 |
+| 链路 | 分列计划、实际采样、入队、发布、接收、处理、确认、持久化 | 各阶段独立计量，保留业务身份，不能跨层相减推定丢失 |
 
 # 7. 命名规则
 
@@ -1150,13 +1013,10 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 **适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、数据库及生成工具。
 
-<p class="table-caption">表 7-5 测试、接口和生成文件命名</p>
+<p class="table-caption">表 7-5 接口和生成文件命名</p>
 
 | 对象 | 规则 | 示例 |
 |---|---|---|
-| 功能测试 | `test_<subject>.py` 或 `test_<subject>_<condition>.py` | `test_control_cycle.py` |
-| 性能测量 | `<subject>_benchmark.py`；测试函数可由 pytest 收集 | `allocation_benchmark.py` |
-| Fixture | `conftest.py` 或 `<resource>_fixtures.py` | `gateway_fixtures.py` |
 | Proto 源文件 | 全部在 `src/contracts/`；公共为 `common.proto` | `src/contracts/energy_manager.proto` |
 | 模块专用 Proto | `import "contracts/common.proto";` 复用公共消息 | `windhub.common.Empty` |
 | 生成代码 | 统一位于 `src/contracts/`，保留生成器命名 | `common_pb2.py` |
@@ -1189,7 +1049,7 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 | 持有长连接、订阅、设备会话、异步回调或可跨周期存活的在途操作 | 资源归属、失效判定、关闭顺序和迟到结果处理 | 8.4、8.5 |
 | 与上述路径共用事件循环、进程堆、线程池、锁、连接池、磁盘或配额，可能挤占关键资源 | 竞争点、隔离措施、过载降级及对主业务的影响 | 8.2～8.6 |
 
-命中条件的路径都要按 8.6 给出验收依据。表中重点条款用于定位设计内容。模块只采用与风险对应的措施，无须统一引入内存池、独立进程或额外连接。完全独立且资源有界的离线工具、静态页面和低频管理操作可在模块设计书中简述不适用理由。新增常驻任务、改变额定规模、共享方式或恢复策略时重新判定。
+命中条件的路径都要按 8.6 明确监测口径。表中重点条款用于定位设计内容。模块只采用与风险对应的措施，无须统一引入内存池、独立进程或额外连接。完全独立且资源有界的离线工具、静态页面和低频管理操作可在模块设计书中简述不适用理由。新增常驻任务、改变额定规模、共享方式或恢复策略时重新判定。
 
 <p class="table-caption">表 8-2 现有模块的应用指引</p>
 
@@ -1208,11 +1068,11 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 **适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Deployment、CLI、Web App。
 
-模块设计书在相关技术专题中为每条适用路径填写表 8-3 所列内容，沿用第 5 章的状态所有权和第 6 章的需求、用例及测试编号。复用公共组件时引用其约束，并填写本模块的实际参数和共享范围。
+模块设计书在相关技术专题中为每条适用路径填写表 8-3 所列内容，沿用第 5 章的状态所有权和第 6 章的运行、用例及测试编号。复用公共组件时引用其约束，并填写本模块的实际参数和共享范围。
 
 <p class="table-caption">表 8-3 模块设计书必填内容</p>
 
-| 项目 | 设计时填写 | 验收时核对 |
+| 项目 | 设计时填写 | 运行时观察 |
 |---|---|---|
 | 负载与归属 | 入口、出口、责任模块、风场、设备数、点数、频率、突发量、故障持续时间 | 计划分母、有效配置、实际负载和进程配额 |
 | 时间预算 | 源时标、周期、绝对截止、各段最大等待、重试范围、过期动作 | 从源到可见或完成的逐笔时间线，单独列队列与在途时间 |
@@ -1226,7 +1086,7 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 
 ## 8.3 内存、数据组织、计算与垃圾回收
 
-**周期负载分散。** Collector 对同一计划中等周期的主动轮询按稳定身份均匀分相。Core 提供首槽对齐，Collector 维持单调时钟绝对槽，启动、重连和配置切换均不得形成集中追补。多进程对同一计划分工时先定全局相位，再按相位序号交错分配。Redis 连接探测也应分相。Gateway、Commander 和 EnergyManager 的控制窗口、安全联锁和独立反馈时限不随采集相位顺延。
+**周期负载分散。** Collector 对同一计划中等周期的主动轮询按稳定身份均匀分相。Core 提供首槽对齐，Collector 维持单调时钟绝对槽，启动、重连和配置切换均不得形成集中追补。一个 Collector 实例由一个异步采集进程执行。定时器唤醒后复核单调时钟，提前唤醒则重新等待，获取设备锁后只启动仍开放的槽。Redis 连接探测也应分相。Gateway、Commander 和 EnergyManager 的控制窗口、安全联锁和独立反馈时限不随采集相位顺延。
 
 **时效关键路径的强制约束。** Collector、EnergyManager、Industrial Gateway、Commander 以及被调用的 Core、Contracts 共同执行。EM 控制周期 200 ms，采集可达 10 Hz，实时有效期自采样起 500 ms，Commander 受理至协议实际发出须严格小于 100 ms 并满足更早的命令截止时间，独立回采仅用于观测反馈延迟。以下要求适用于正常高频路径，协议事务、诊断、故障隔离、可靠核销和跨线程所有权转移分别验证。
 
@@ -1241,9 +1101,9 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 | H07 | 定长反复使用的缓冲及工作区预分配，异步批次有界移交，禁止提前覆盖或跨代复用 |
 | H08 | 内部时标用整数或带时区时刻，禁止高频格式化再解析。文本限定在外部接口 |
 | H09 | 实时快照失败不补发，控制过期不执行，未决可靠数据不得丢弃 |
-| H10 | 禁止关闭 GC、放宽时间窗、改变预期或减少分母 |
-| H11 | 逐场记录分配、回收、事件循环调度、缺槽、背压和独立可读时标。探针开销与正式指标分列 |
-| H12 | 恢复已淘汰机制前必须给出原因、同条件对照、风险及设计变更。通过单元测试不能替代时效验收 |
+| H10 | 运行期保持自动回收。控制和供数都按原始截止判定 |
+| H11 | 分列事件循环停顿、回收、缺槽、背压及独立可读时刻 |
+| H12 | 超预算时先隔离后台任务，控制权限和可靠确认条件不变 |
 
 Core 与 Collector 之间的连续设备采集采用按冻结点序组织的列缓冲。协议适配器直接填写值、质量、源时标、接收时标和必要的原始字节。Collector 在同一次采集中从这些列分别生成可靠载荷与实时视图。两路共享协议解码结果，禁止生成逐点样本对象后再拆列，禁止为实时投影反解刚生成的可靠帧。诊断、主动单读和外部接口仍按各自契约交付。
 
@@ -1265,6 +1125,10 @@ Core 与 Collector 之间的连续设备采集采用按冻结点序组织的列�
 
 ## 8.4 任务调度、队列、通信与故障隔离
 
+**跨模块时序责任。** Core 和 Collector 仅用 UTC 对齐首槽，周期推进使用单调时钟。协议首个有效接收时刻、采样时刻、发布时刻和独立读端可见时刻分别保留。Collector、Gateway、Commander、EnergyManager 和 Web Server 按各自职责检查来源、代次和时效，禁止用后到时刻刷新旧数据。设备级锁只保护同一会话。等待锁后复核连接、配置与健康状态，主动诊断不得由历史成功值代答。
+
+**可靠数据责任。** Collector、Sink 和 Storage 必须区分受理、发送、代理确认、持久化和消费位点提交。一个设备的确认等待不应串行化全部设备。跨设备调度须有界，同主题保持顺序。在途和缓冲责任按实际核销释放。设备与任务身份、采样时标、值、质量和数据等级随链路保持可追溯。Storage 查询可晚于实时链路，最终水位和持久化结果必须一致。
+
 **适用模块。** Configuration、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Core、Web App、CLI。
 
 **双通道隔离。** Collector 常驻设备任务直接提交实时快照，正常路径不逐帧建任务或等回执。仅通信层负责连接、健康检测和异常处理。可靠通道由常驻发布任务负责，发送与核销各自按数量或持续时间让行。队满显式拒收并记录缺口，已受理可靠消息仅在有效确认或可靠转移后释放。正常停机逾期不得签署成功。
@@ -1285,7 +1149,7 @@ Core 与 Collector 之间的连续设备采集采用按冻结点序组织的列�
 
 **通信优化。** 健康连接按 8.5 复用。协议及设备支持且不改变动作语义时，才可合并请求或批量传输。批次受条数、字节和剩余时间限制，不为凑批错过期限。写入前再次核验授权、目标、代次与截止时间。已送达但结果不明的写入保留 `UNKNOWN`，禁止自动重发。
 
-**资源隔离与故障降级。** 优先按设备、任务和物理目标隔离。业务路径只做有界快照和交接，辅助通道自行异步编码、批量发送、退避和恢复。独立协程仍可能共享事件循环，独立线程仍可能共享进程堆。若共载复测仍出现共同停顿，按实测瓶颈调整分片、执行线程、进程或资源配额。故障期间优先限制诊断、导出和历史追赶，保留必要保护、授权与确认能力。
+**资源隔离与故障降级。** 优先按设备、任务和物理目标隔离。业务路径只做有界快照和交接，辅助通道自行异步编码、批量发送、退避和恢复。独立协程仍可能共享事件循环，独立线程仍可能共享进程堆。出现共同停顿时，在总配额内调整分片和任务隔离。故障期间优先限制诊断、导出和历史追赶，保留必要保护、授权与确认能力。
 
 ## 8.5 连接生命周期与安全复用
 
@@ -1311,7 +1175,7 @@ Industrial Gateway 的 G1、G2 是同一套代码的不同配置角色，共用�
 
 **连接故障。** Redis 读者按目标、凭据、逻辑库和配置代复用连接，串行配对请求与响应。超时、取消、协议错误和授权改变时废弃连接，禁止将迟到回复配给新请求。无应答写连接必须独立验证授权、脚本和写入能力。发送字节与实际可读分别统计。
 
-## 8.6 运行监测与验收
+## 8.6 运行监测与超限处置
 
 **适用模块。** Configuration、Deployment、Core、Contracts、CLI、Collector、Sink、Storage、Industrial Gateway、Data Generator、Commander、EnergyManager、EnergyEvaluator、Web Server、Web App、测试工具。
 
@@ -1327,9 +1191,9 @@ Industrial Gateway 的 G1、G2 是同一套代码的不同配置角色，共用�
 | 进程重启、设备任务重启、监听停顿与配置切换 | 旧连接、待接入请求、半帧、迟到回调和旧缓存均不能污染新代，资源归属唯一 |
 | 历史追赶、正常停机和异常退出 | 记录各通道积压、净消化速率、未决责任、退出码及恢复差集，未越过未确认位点 |
 
-控制共用资源出现长尾时，应对齐同周期各设备和各轴的排队、发帧与应答，关联事件循环停顿、垃圾回收起止、处理器限流及下游服务时间。时间重叠用于定位线索，采用隔离复现、单因素对照及反向复测验证原因。另以真实超期输入验证安全拒绝仍然有效。
+控制共用资源出现长尾时，应对齐同周期各设备和各轴的排队、发帧与应答，关联事件循环停顿、垃圾回收起止、处理器限流及下游服务时间。时间重叠仅提供定位线索。超期命令始终拒绝执行。
 
-模块设计书须给出适用条款、资源预算、超限行为、恢复依据和对应测试编号。未达到已冻结目标按第 6 章裁决，未测量或未取得证据的项目不得宣称通过。具体批量、分片大小、线程数和缓存容量由模块依据实测确定，不把单场试验参数作为全系统默认值。
+服务公开资源预算、超限行为、恢复条件及当前责任水位。
 
 ## 8.7 共载下的调度与责任边界
 
@@ -1337,7 +1201,7 @@ Industrial Gateway 的 G1、G2 是同一套代码的不同配置角色，共用�
 
 高频服务按同一单调时钟度量周期唤醒、连续同步计算、队列驻留、驱动调用和确认。协程调用可能同步返回。消费循环按处理预算主动让出，恢复后复核代次和停止状态。分片不改变事务边界，已观察、已持久化和已提交分别记账。通过按分区连续位点合并确认来减少往返，任何合并都不得跨过未决责任。
 
-同一统计窗口只扫描一次，窗口计数与进程累计计数分开。多设备共用时间边界。总体分位数按全体样本计算。正常批次优先使用计数器，默认日志不得逐批同步输出成功详情。超时、拒绝、状态改变、授权故障仍留证。故障试验对齐主循环停顿、回收暂停、进程限流及外部应答，跨线程累计限流时间不得解释为单次连续停顿。
+同一统计窗口只扫描一次，窗口计数与进程累计计数分开。多设备共用时间边界。总体分位数按全体样本计算。正常批次优先使用计数器，默认日志不得逐批同步输出成功详情。超时、拒绝、状态改变、授权故障仍留证。
 
 **资源隔离。** 控制调度、实时供数与可靠归档分别记录排队和执行耗时。批量归档、历史查询及诊断输出不得占用下一控制槽。资源分配依据部署环境实测，不在业务代码中绑定处理器编号。
 

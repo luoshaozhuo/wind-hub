@@ -1,7 +1,5 @@
 <h1 class="title">Industrial Gateway 软件设计</h1>
 
-<p class="subtitle">20270102 · Industrial Gateway 软件设计</p>
-
 <style>
 body {
   font-family: "Microsoft YaHei";
@@ -152,48 +150,6 @@ pre code {
 
 - 1. 软件需求
   - 1.1 原始需求
-    - 1.1.1 UR-01 网关数据更新
-      - 1.1.1.1 基本信息与触发方式
-      - 1.1.1.2 业务流程
-      - 1.1.1.3 业务规则
-      - 1.1.1.4 关键约束
-      - 1.1.1.5 可配置参数
-      - 1.1.1.6 异常及处理
-    - 1.1.2 UR-02 工业协议 Server 运行管理
-      - 1.1.2.1 基本信息与触发方式
-      - 1.1.2.2 业务流程
-      - 1.1.2.3 业务规则
-      - 1.1.2.4 关键约束
-      - 1.1.2.5 可配置参数
-      - 1.1.2.6 异常及处理
-    - 1.1.3 UR-03 指令写入监听与映射转发
-      - 1.1.3.1 基本信息与触发方式
-      - 1.1.3.2 业务流程
-      - 1.1.3.3 业务规则
-      - 1.1.3.4 关键约束
-      - 1.1.3.5 可配置参数
-      - 1.1.3.6 异常及处理
-    - 1.1.4 UR-04 gRPC 接口实现
-      - 1.1.4.1 基本信息与触发方式
-      - 1.1.4.2 业务流程
-      - 1.1.4.3 业务规则
-      - 1.1.4.4 关键约束
-      - 1.1.4.5 可配置参数
-      - 1.1.4.6 异常及处理
-    - 1.1.5 UR-05 网关配置获取与显式 Reload
-      - 1.1.5.1 基本信息与触发方式
-      - 1.1.5.2 业务流程
-      - 1.1.5.3 业务规则
-      - 1.1.5.4 关键约束
-      - 1.1.5.5 可配置参数
-      - 1.1.5.6 异常及处理
-    - 1.1.6 UR-06 模块生命周期与故障恢复
-      - 1.1.6.1 基本信息与触发方式
-      - 1.1.6.2 业务流程
-      - 1.1.6.3 业务规则
-      - 1.1.6.4 关键约束
-      - 1.1.6.5 可配置参数
-      - 1.1.6.6 异常及处理
   - 1.2 功能需求
   - 1.3 性能需求
   - 1.4 可靠性需求
@@ -203,26 +159,10 @@ pre code {
 - 2. 用例视图
   - 2.1 系统上下文图
   - 2.2 业务场景与完整用例
-    - 2.2.1 UC-01 协议服务和设备状态可见
-    - 2.2.2 UC-02 工业客户端控制写事件安全转发
-    - 2.2.3 UC-03 实例、生命周期和配置安全管理
-    - 2.2.4 UC-04 诊断、监视与指标
   - 2.3 关键业务交互
-    - 2.3.1 GW-SC-001 Redis 设备帧输入并对工业客户端可见
-    - 2.3.2 GW-SC-002 启动并保持协议 Server 正常运行
-    - 2.3.3 GW-SC-003 工业客户端指令写入并转发 Commander
-    - 2.3.4 GW-SC-004 查询网关实例、变量与运行状态
-    - 2.3.5 GW-SC-005 获取配置并安全 Reload 网关
-    - 2.3.6 GW-SC-006 诊断 Gateway 数据、协议和控制链路
-    - 2.3.7 GW-SC-007 查看网关运行指标
-    - 2.3.8 GW-SC-008 管理网关实例生命周期及故障恢复
   - 2.4 用例覆盖检查
-    - 2.4.1 细化场景测试条件与验收证据
-      - 2.4.1.1 既有场景测试条目及验收契约
-    - 2.4.2 需求、用例与异常双向覆盖核查
 - 3. 逻辑视图
   - 3.1 模块设计（含 Level 1 DFD）
-    - 3.1.1 Level 1 DFD 与组件责任
   - 3.2 领域数据模型
   - 3.3 状态机
   - 3.4 错误类设计
@@ -232,15 +172,13 @@ pre code {
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
-    - 4.2.1 冷启动流程
-    - 4.2.2 退出流程
   - 4.3 运行时执行单元与任务映射
   - 4.4 并发、同步与调度
   - 4.5 资源管理与故障恢复
   - 4.6 G2 并发与切换
 - 5. 开发视图
   - 5.1 工程目录结构
-  - 5.2 分层职责及对应测试
+  - 5.2 分层职责与协作边界
   - 5.3 静态依赖方向与端口实现
   - 5.4 运行时组件与源码责任映射
   - 5.5 裁剪与一致性要求
@@ -251,15 +189,11 @@ pre code {
 - 7. 对外接口与通信契约
   - 7.1 接口分类与责任
   - 7.2 专用接口契约
-    - 7.2.1 Commander 出站控制与结果查询契约
-    - 7.2.2 专用 RPC 消息字段与枚举完整基线
-    - 7.2.3 专用 RPC 全字段约束与副作用
   - 7.3 公共接口实现和错误映射
-    - 7.3.1 错误与身份
   - 7.4 关键接口时序
   - 7.5 RPC 生成对象的唯一持有边界（规范性）
   - 7.6 同目标捕获顺序与并行执行边界（规范性）
-  - 7.7 冻结基础契约核对（规范性）
+  - 7.7 基础契约
   - 7.8 正式接口契约与职责边界
   - 7.9 字段语义与控制执行边界
   - 7.10 G1 普通命令身份
@@ -270,49 +204,15 @@ pre code {
   - 8.3 转发与失效边界
   - 8.4 数据模型与生效约束
   - 8.5 工业 Server 外部适配与集成契约
-    - 8.5.1 工业协议 Server 适配能力
-    - 8.5.2 数据和控制地址映射
-    - 8.5.3 资源及安全边界
-    - 8.5.4 故障和运行状态
-    - 8.5.5 固定协议库的 API 与资源收敛
   - 8.6 安全、可观测性与运行指标
-    - 8.6.1 认证和授权
-    - 8.6.2 日志与事件
-    - 8.6.3 指标口径
-    - 8.6.4 诊断、健康与证据
-    - 8.6.5 指标与诊断
   - 8.7 运行状态与故障恢复
   - 8.8 IEC104 命令处理
   - 8.9 统计快照与协议隔离
 - 9. 配置设计
   - 9.1 Service 配置
-    - 9.1.1 配置权威及资源模型
   - 9.2 业务配置
-    - 9.2.1 配置与工业控制独立边界
-    - 9.2.2 输出、测点与身份映射
   - 9.3 配置模型与完整性
-    - 9.3.1 冷启动及 RuntimeConfig
-    - 9.3.2 显式 Reload 与来源隔离
-    - 9.3.3 故障恢复与验收
-    - 9.3.4 类型化 DTO 及安全应用契约
-- 10. 测试与验收
-  - 10.1 测试范围与环境
-  - 10.2 用例测试与验收
-    - 10.2.1 TC-01 协议服务与设备状态可见
-    - 10.2.2 TC-02 现场工业指令安全转发
-    - 10.2.3 TC-03 实例、生命周期与配置管理
-    - 10.2.4 TC-04 诊断、监视与指标
-  - 10.3 非功能验收与能力探索
-  - 10.4 需求—用例—测试用例追溯矩阵
-  - 10.5 验收结果与证据要求
-  - 10.6 测试工况及执行证据细化
-    - 10.6.1 范围、目标及实际接口边界
-    - 10.6.2 模块测试文件与二维 Marker
-    - 10.6.3 System 场景追溯矩阵
-      - 10.6.3.1 关键契约的 System 场景补充
-    - 10.6.4 执行命令与质量门禁
-      - 10.6.4.1 内部 gRPC 适配范围
-    - 10.6.5 需求与接口验收补充矩阵
+- 10. 设计约束与适用范围
 
 # 1. 软件需求
 
@@ -362,7 +262,6 @@ Gateway 管理实际工业协议 Server；上游变量更新与工业客户端�
 #### 1.1.1.6 异常及处理
 
 记录失源、拒收和恢复时间。源恢复只接受新的有效帧，人工停止的服务保持关闭。
-
 
 ### 1.1.2 UR-02 工业协议 Server 运行管理
 
@@ -510,7 +409,7 @@ G2 只消费工业协议写入，不拥有 Commander 短期查询语义。提交
 
 若要求 ACK 前可靠接收与崩溃不丢失，必须另立需求，不能声称具备此保证。
 
-**R03-04 协议库准入。** 不能在协议处理路径区分 gRPC 注入与真实客户端写入，或仅能观察值变化而非每次写请求的库，不允许启用 Commander 控制映射。支持写事件但不支持写前拒绝的库可按尽力交付运行，必须对使用方说明可能 ACK 成功而控制未转发。
+**R03-04 协议库准入。** 不能在协议处理路径区分 Redis 读源与真实客户端写入，或仅能观察值变化而非每次写请求的库，不允许启用 Commander 控制映射。支持写事件但不支持写前拒绝的库可按尽力交付运行，必须对使用方说明可能 ACK 成功而控制未转发。
 
 **算例 R03-A。** 两次向同一字段写入 50.0，回调均成功到达且转发容量充足时产生两个事件并各提交一次；第二次提交超时无命令 ID，则第二次记录 UNKNOWN、不自动重发。若队列已满，协议库仍可能已 ACK，本次事件记过载且不承诺到达 Commander。
 
@@ -527,7 +426,7 @@ G2 只消费工业协议写入，不拥有 Commander 短期查询语义。提交
 
 #### 1.1.3.5 可配置参数
 
-可写点映射、设备权限、目标 Commander、控制租约和期限由已生效配置约束。
+可写点映射、设备权限、目标 Commander、控制来源授权和期限由已生效配置约束。
 
 #### 1.1.3.6 异常及处理
 
@@ -594,7 +493,6 @@ IndustrialGatewayService 六项。合计十五项 RPC，其中十四项 Unary、
 
 辅助映射校验可使用 `ListDevices`、`GetDevice`、`ListPoints`。这些方法属于出站客户端，不属于 Gateway Server。
 
-
 **统一 gRPC 接口需求（UR-04）：** 本需求同时覆盖 `CommonService` 九项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`、`Watch`）和 `IndustrialGatewayService` 的模块专属 RPC。
 
 公共请求/响应字段仅引用冻结 Common 接口设计第 5 章；专属接口按本设计第 7 章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置、全局 Hash、加载时间；
@@ -607,7 +505,7 @@ IndustrialGatewayService 六项。合计十五项 RPC，其中十四项 Unary、
 
 | 约束类别 | 可验证要求 |
 |---|---|
-| 接口 | 14 项 Unary 和 1 项 Watch 服务端流。所有启用的副作用接口须核验身份认证、授权、点表身份及租约 |
+| 接口 | 14 项 Unary 和 1 项 Watch 服务端流。所有启用的副作用接口须核验身份认证、授权、点表身份及来源授权 |
 | 容量与错误 | 请求体最大值建议 2 MiB，单服务活跃 RPC 建议默认 64，默认期限 5000 ms；超限明确拒绝，不以截断数据伪报成功。 |
 | 资源安全 | 客户端断连不能回滚已持久化事实；停止 RPC 不等于未完成 I/O 安全结束。 |
 
@@ -681,7 +579,7 @@ flowchart TD
 | R-02 | G1 负责 DCEMS 工业测量输出和控制入口，G2 负责现场/仿真设备协议空间；Task、网络及变量身份隔离 |
 | R-03 | Gateway 不读取本地正式配置快照、不维护 Candidate/Deployment 发布、不接收 NATS 配置广播 |
 | R-04 | 已捕获写入事件必须按原映射与同一控制请求身份完成；Reload 不能使旧 I/O 改写新目标 |
-| R-05 | 监听器、来源绑定、Fencing 及实际控制资源在设备边界统一串行协调；静态变更返回 `RESTART_REQUIRED` |
+| R-05 | 监听器、来源绑定、代次隔离 及实际控制资源在设备边界统一串行协调；静态变更返回 `RESTART_REQUIRED` |
 | R-06 | 配置提交、服务实际生效、协议 ACK 和模型执行完成属于不同状态，不得混淆 |
 
 #### 1.1.5.4 关键约束
@@ -797,7 +695,7 @@ Configuration 自身的 `CommonService.ReloadConfig` 只处理其引导配置，
 
 | ID | 测量口径 | 来源 |
 |---|---|---|
-| GW-PR-01 | 实测合法注入吞吐、每变量更新至工业可读 P50/P95/P99、协议客户端数、设备 Server 数；有规定硬阈值则优先适用 | UR-01/02 |
+| GW-PR-01 | 实测有效帧安装吞吐、每变量更新至工业可读 P50/P95/P99、协议客户端数、设备 Server 数；有规定硬阈值则优先适用 | UR-01/02 |
 | GW-PR-02 | 测量真实工业写回调捕获至 Commander 提交时延、同目标 FIFO、队列水位和拒绝/丢弃/UNKNOWN 比率 | UR-03 |
 | GW-PR-03 | 测量 Reload/停止 Server 的 Socket/回调/线程收敛时延、Watch 首帧/GAP 与诊断窗口耗时 | UR-04/05/06 |
 
@@ -819,8 +717,8 @@ Configuration 自身的 `CommonService.ReloadConfig` 只处理其引导配置，
 
 | ID | 规则与判据 | UR |
 |---|---|---|
-| GW-SR-01 | gRPC 读、写、诊断、租约、配置和实例控制按真实 Bearer 身份和最小权限授权；秘密不入日志 | UR-01/04/05 |
-| GW-SR-02 | Gateway 不承担最终控制准入、Fencing 和幂等，不直接向真实 PLC 写控制；全部现场控制指令经 Commander | UR-02/03 |
+| GW-SR-01 | gRPC 读、写、诊断、来源授权、配置和实例控制按真实 Bearer 身份和最小权限授权；秘密不入日志 | UR-01/04/05 |
+| GW-SR-02 | Gateway 不承担最终控制准入、代次隔离 和幂等，不直接向真实 PLC 写控制；全部现场控制指令经 Commander | UR-02/03 |
 | GW-SR-03 | G1/G2 的任务、设备和工业网络各自隔离；跨 Farm、重复 Server/Device、跨设备目标映射拒绝 | UR-02/05 |
 | GW-SR-04 | 对未知 Server 写回调能力一律禁用控制映射；IEC104 Select 不重复执行；不可用协议能力不得宣称已验收 | UR-03 |
 
@@ -847,31 +745,21 @@ Configuration 自身的 `CommonService.ReloadConfig` 只处理其引导配置，
 | UR-05 | FR-05、RR-04、SR-03、CR-03 | UC-03 / TC-03 |
 | UR-06 | FR-06、PR-03、RR-02/05、CR-01 | UC-03 / TC-03 |
 
-全部六项 UR 的异常及恢复在第 2.4 节及第 10.4 节映射到上述四个 UC/TC；同一 TC 可验证多项需求，分类需求不得凭功能场景的成功自动视作通过。
-
-分类需求按表 1-27 及第 10.4 节对应的 UR/UC/TC 追溯矩阵验收，具体协议/控制工况在第 2.3 节定义，不保留第二套易漂移的旧 UC 索引。
+全部六项 UR 的异常及恢复在第 2.4 节及《系统集成与生产验收测试设计》第 6.3.15 节映射到上述四个 UC/TC；同一 TC 可验证多项需求，分类需求不得凭功能场景的成功自动视作通过。
 
 **控制执行与验证边界。** G1 仅转发有权请求并返回约定阶段的应答。受理、执行及设备状态分开。G2 同一设备按协议约束排序，不同设备独立。模拟写入返回协议结果，模型安装记录不参与 Commander 写入裁决。
 
 # 2. 用例视图
 
-**实时供数与验收边界（20270102）。** G1 读取 Collector，G2 读取 DG，共用按设备控制的离线与恢复机制。默认每 100 ms 批读，数据到期立即拒绝提供旧值。自源实际无效或重新有效起 500 ms 内完成切换，包含轮询和协议启停。超时检查独立于读操作，不额外等待一秒。首次无数据不开放服务。失效关闭对应监听和已建连接，保留管理面及读取任务。恢复须安装新数据后重开协议会话。独立端口按设备处理，共享地址不得影响其他逻辑设备。
-
 同值新采样可以续鲜，协议轮询、控制写入和重复读帧均不能续鲜。单点异常只影响对应数据，整设备失源才断开。人工停用优先。旧代回调不得唤醒已停用对象。控制失效时拒绝新请求，不重放未决命令。用真实 Modbus、ADS、IEC104 客户端核对冷启动、断源、重连、同值和单机隔离。
 
-**批量变量写入。** 按批核对来源授权和设备作用域，复用稳定映射，在变量存储内批量加锁更新，保持逐点结果、输入顺序及质量语义。禁止跨租约复用失效对象。G1 每次新控制使用独立的 `gw-{unix_ns}-{uuid4.hex}` 身份和明确截止，权限、方向和重试防护由 Commander 再核验。
-
-**总体设计落实。** §3.2、§5.7、§8.3～8.5。G1 从 Redis 读取授权协议值，先核验采集任务、设备和变量写入权，再批量更新遥测。按设备复用统一更新时间但不得延后源截止；重复读取不递增版本，不延长有效期。控制点与 DG 写入隔离。G2 继续承接仿真。验证并发读写、旧样本、坏质量、权限撤销和协议回读。
+**批量安装。** 只在设备边界内安装有效列，控制请求独立生成身份和截止时间。
 
 **协议服务边界。** G1 只将获准的上游控制转给 Commander。G2 以现场设备协议接收控制，按本地设备映射校验地址、类型、单位和写权限，生成仅限本次设备输入的内部标识，提交给当前 DG。
 
 它不回送 Commander，不要求主站进行管理调用。选择不写入。要求 `ACT_TERM` 时仅在本连接对应输入确实生效后发送终止；停止、切换、拒绝或未知不得伪造完成。
 
 G2 将原命令的绝对截止随 UpdateVariables 的 x-windhub-expires-ns 元数据传递，单位为 UTC 纳秒。预检、写入和排队共享预算。明确过期与传输未知分开，确认未知不得补写。G1 仅以 Modbus 对接 DCEMS，保留来源设备、变量、单位、缩放与事务身份。
-
-**验收约定**
-
-独立客户端通过三协议核对路由、写回调、断连和去重。ADS 软件互操作须实测符号、批量读写和通知注册与取消。运行、协议就绪及业务可用分别记录。设备控制映射只对已验证的能力开放，硬件资格单列。
 
 ## 2.1 系统上下文图
 
@@ -880,10 +768,10 @@ G1 从 Collector 的 Redis 区读取，向 DCEMS 提供 Modbus。停机先阻止
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-    DG["Data Generator / 现场模型"] -->|"模型数据与设备状态"| G2["Gateway G2 / 现场协议 Server"]
+    DG["Data Generator"] --> R2["Redis 仿真区"] --> G2["Gateway G2"]
     G2 -->|"现场工业协议读取"| COL["Collector"]
-    COL -->|"真实 NATS 采集链"| SINK["Delivery / Sink"]
-    SINK -->|"G1 测量映射输出（Modbus / 正式注入）"| G1["Gateway G1 / 厂站控制协议 Server"]
+    COL --> R1["Redis 采集区"]
+    R1 --> G1["Gateway G1"]
     G1 <-->|"工业测量读取 / 控制写入"| DC["DCEMS / AGC / AVC 工业客户端"]
     G1 -->|"仅真实控制映射写事件"| CMD["Commander"]
     CMD -->|"工业协议写入"| G2
@@ -896,9 +784,9 @@ flowchart TB
 
 <p class="figure-caption">图 2-1 Gateway 系统上下文图</p>
 
-图中 G1/G2 是独立 Service/工业网口。Sink 向 G1 的 Modbus 写入仅允许进入**测量地址空间**，不能映射为 Commander 控制事件；
+G1 与 G2 使用独立的协议监听和 Redis 读取计划。
 
-来自 DCEMS 的已授权**控制地址**真实写请求才进入受控转发。Data Generator→G2→Collector 与 Sink→G1 是不同的输入/输出路径。
+DCEMS 对授权控制地址的真实写请求进入 Commander。测量刷新不产生控制事件。
 
 Gateway 不绕过 Commander，也不以协议 ACK 假定设备功率达到目标。完整用例以第 2.2 节四项 GW-UC 为准。
 
@@ -919,7 +807,7 @@ Gateway 不绕过 Commander，也不以协议 ACK 假定设备功率达到目标
 
 | 属性 | 完整业务用例 |
 |---|---|
-| 触发 | Sink/Generator 数据注入、独立工业客户端读请求、Server 生命周期 |
+| 触发 | Redis 新帧、独立工业客户端读请求、Server 生命周期 |
 | 主路径 | Configuration DTO 绑定一设备一 Server → 读取有效 Redis 帧 → 更新协议变量存储 → 原生 Server 暴露设备真实变量 |
 | 异常恢复 | 非法点/类型、未授权、断线或 STOP，拒绝污染有效状态；更新本身不触发 Commander，恢复后可独立读取 |
 | 追溯 | UR-01/02/04；GW-SC-001/002；GW-TC-01 |
@@ -942,7 +830,7 @@ Gateway 不绕过 Commander，也不以协议 ACK 假定设备功率达到目标
 | 属性 | 完整业务用例 |
 |---|---|
 | 触发 | 冷启动、StartGateway/StopGateway、显式 Reload、故障重启 |
-| 主路径 | 校验全 DTO/全局 Hash、设备与 Server 一对一 → 建立/关闭监听 → 保护旧 来源绑定 和在途回调 → 原子活动配置切换 |
+| 主路径 | 校验全 DTO/全局 Hash、设备与 Server 一对一 → 建立/关闭监听 → 保护原来源映射 和在途回调 → 原子活动配置切换 |
 | 异常恢复 | 端口冲突、配置非法、旧 I/O/来源绑定 无法收敛时旧 Hash 不变并报告 FAILED/RESTART_REQUIRED，STOP 不由 Watchdog 复活 |
 | 追溯 | UR-02/05/06；GW-SC-002/005/008；GW-TC-03 |
 
@@ -953,7 +841,7 @@ Gateway 不绕过 Commander，也不以协议 ACK 假定设备功率达到目标
 | 属性 | 完整业务用例 |
 |---|---|
 | 触发 | 授权运维调用 Common/专属查询、Watch |
-| 主路径 | 真实 Server、数据注入和 Commander 分段诊断 → 返回指标、事件与 Watch 真实状态首帧/变化 |
+| 主路径 | 真实 Server、设备帧安装和 Commander 分段诊断 → 返回指标、事件与 Watch 真实状态首帧/变化 |
 | 异常恢复 | 无权、空窗口、证据不足、慢订阅 GAP 如实返回；诊断不可写现场 PLC，重连必须显式重新订阅 |
 | 追溯 | UR-04；GW-SC-004/006/007；GW-TC-04 |
 
@@ -970,22 +858,22 @@ Gateway 不绕过 Commander，也不以协议 ACK 假定设备功率达到目标
 
 <p class="table-caption">表 2-7 归并业务目标、细化场景及异常覆盖（原始需求异常、明确 SC 分支）</p>
 
-| 原始需求异常 | 明确 SC 分支 | 验收观察 |
-|---|---|---|
-| `GW-UR01-E01` | `GW-SC-001-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR01-E02` | `GW-SC-001-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR02-E01` | `GW-SC-002-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR02-E02` | `GW-SC-002-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR03-E01` | `GW-SC-003-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR03-E02` | `GW-SC-003-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR04-E01` | `GW-SC-004-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR04-E02` | `GW-SC-004-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR05-E01` | `GW-SC-005-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR05-E02` | `GW-SC-005-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR04-DIAG-E01` | `GW-SC-006-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR04-DIAG-E02` | `GW-SC-006-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR04-MET-E01` | `GW-SC-007-E01` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
-| `GW-UR04-MET-E02` | `GW-SC-007-E02` | 输入、协议结果、拒绝/UNKNOWN、安全恢复 |
+| 原始需求异常 | 明确 SC 分支 |
+|---|---|
+| `GW-UR01-E01` | `GW-SC-001-E01` |
+| `GW-UR01-E02` | `GW-SC-001-E02` |
+| `GW-UR02-E01` | `GW-SC-002-E01` |
+| `GW-UR02-E02` | `GW-SC-002-E02` |
+| `GW-UR03-E01` | `GW-SC-003-E01` |
+| `GW-UR03-E02` | `GW-SC-003-E02` |
+| `GW-UR04-E01` | `GW-SC-004-E01` |
+| `GW-UR04-E02` | `GW-SC-004-E02` |
+| `GW-UR05-E01` | `GW-SC-005-E01` |
+| `GW-UR05-E02` | `GW-SC-005-E02` |
+| `GW-UR04-DIAG-E01` | `GW-SC-006-E01` |
+| `GW-UR04-DIAG-E02` | `GW-SC-006-E02` |
+| `GW-UR04-MET-E01` | `GW-SC-007-E01` |
+| `GW-UR04-MET-E02` | `GW-SC-007-E02` |
 
 ## 2.3 关键业务交互
 
@@ -1010,12 +898,12 @@ flowchart TD
 | 参与者 | Data Generator、Collector |
 | 业务目标 | 合法项更新 Gateway 当前值并由真实工业协议客户端读取 |
 | 前置条件 | Gateway 字段已配置，上游获授权；只允许读取已绑定的数据区；Protocol Server 可停止 |
-| 主要异常 | 字段不存在、单项类型错误、服务未就绪、RPC 超时 |
+| 主要异常 | 字段不存在、单项类型错误、服务未就绪、读取超时 |
 | 后置条件 | 有效项成功、无效项失败且互不回滚；不触发 Commander |
 | 关联需求 | UR-01、UR-04 |
 | GW-SC-001-S01 主流程 | 多项合法更新全部成功，并通过协议端验证 |
-| GW-SC-001-S02 关键边界 | 空请求、重复字段整批拒绝、合法项与非法值混合、租约申领/续期/释放、只读/command 字段、Server 停止时更新；完整变量不撕裂 |
-| GW-SC-001-S03 异常与恢复 | 不存在字段、类型错误、单项失败、冲突/过期/旧代令牌、Apply 失效及进程重启、并发更新与连接中断后的可见状态 |
+| GW-SC-001-S02 关键边界 | 拒绝空帧、重复列与过期帧。单点类型错误单独失效。人工停止时保持监听关闭 |
+| GW-SC-001-S03 异常与恢复 | 断链不续鲜，重连后按来源水位接受有效新帧 |
 
 ### 2.3.2 GW-SC-002 启动并保持协议 Server 正常运行
 
@@ -1137,7 +1025,7 @@ flowchart TD
 | 参与者 | CLI、Configuration、Industrial Gateway |
 | 目标 | 当前有效配置生效且不破坏在途控制请求 |
 | 前置条件 | 当前 Service/Task/设备/协议点表闭包合法 |
-| 主要异常 | 不合法映射、端口冲突、旧控制未收敛、来源绑定 或 Fencing 失效 |
+| 主要异常 | 不合法映射、端口冲突、旧控制未收敛、来源绑定 或 代次隔离 失效 |
 | GW-SC-005-S01 | 显式 Reload，实际协议资源与配置 hash 对账 |
 | GW-SC-005-S02 | 旧映射事件按捕获版本收敛，静态参数要求重启 |
 | GW-SC-005-S03 | 校验或切换失败保留旧运行态，逐设备报告 |
@@ -1149,7 +1037,7 @@ flowchart TD
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     A["选择 Gateway 与诊断范围"] --> B["认证并检查配置及健康证据"]
-        B --> C["检查注入到 Server 的数据链路"]
+        B --> C["检查帧安装到 Server 的数据链路"]
         C --> D["检查协议 Endpoint 和会话证据"]
         D --> E["检查指令映射和 Commander 通信证据"]
         E --> F{"全部要求的阶段均有充分证据？"}
@@ -1164,12 +1052,12 @@ flowchart TD
 | 要素 | 内容 |
 |---|---|
 | 参与者 | 授权 CLI、运维平台 |
-| 业务目标 | 定位 gRPC 注入、Protocol Server 和 Commander 转发链路异常 |
+| 业务目标 | 定位 Redis 读源、Protocol Server 和 Commander 转发链路异常 |
 | 前置条件 | 指定诊断目标、阶段和期限，拥有诊断权限 |
 | 主要异常 | 阶段超时、Server 不可达、映射错误、证据不足、Commander 失联、权限拒绝 |
 | 后置条件 | 返回逐阶段状态和证据，无法证实的阶段标为 UNKNOWN/PARTIAL；不向真实 PLC 下发诊断控制 |
 | 关联需求 | UR-04 |
-| GW-SC-006-S01 主流程 | 分阶段诊断数据注入、协议服务、控制映射可达性 |
+| GW-SC-006-S01 主流程 | 分阶段诊断设备帧安装、协议服务、控制映射可达性 |
 | GW-SC-006-S02 关键边界 | 仅部分阶段可诊断、无有效历史证据、检查范围为空 |
 | GW-SC-006-S03 异常与恢复 | 阶段超时、权限拒绝、Endpoint 中断、Commander 不可达 |
 
@@ -1235,46 +1123,11 @@ flowchart TD
 | GW-SC-008-S02 关键边界 | 多 Server 实例、部分 Endpoint 故障、在途事件持有旧映射 |
 | GW-SC-008-S03 异常与恢复 | 监听失败、端口冲突、异常退出及转发丢失边界、UNKNOWN 防重发 |
 
-第 10 章依据本章全部 24 个 `UC-xx-Syy` 规定场景建立 System Test 映射；一个场景中并列的操作、异常和边界必须分别参数化，不得以单一主路径替代。
+《系统集成与生产验收测试设计》第 6.3.15 节依据本章全部 24 个 `UC-xx-Syy` 规定场景建立 System Test 映射；一个场景中并列的操作、异常和边界必须分别参数化，不得以单一主路径替代。
 
 ## 2.4 用例覆盖检查
 
-### 2.4.1 细化场景测试条件与验收证据
-
-<p class="table-caption">表 2-16 用例视图</p>
-
-| 用例 | 输入与约束 | 可观察输出 |
-|---|---|---|
-| 冷启动 | `SERVICE_ID`、`CONFIGURATION_ENDPOINT`；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 作为工业协议边界，通过 `task_gateway` 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。 |
-| 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
-| 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
-| 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
-
-#### 2.4.1.1 既有场景测试条目及验收契约
-
-本表定义可验证业务行为而按业务契约确定测试。每项必须映射有效测试与验收条件；先确定测试负载、故障模型与可复现测量方式；性能目标按实际测量、业务需求和安全余量确定，不强制在首轮测量前指定 CPU/RSS/时延阈值，遵守总体设计第 5 章。
-
-<p class="table-caption">表 2-17 业务用例及测试用例追溯与验收条件</p>
-
-| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
-|---|---|---|---|---|---|---|---|---|---|
-| GW-UC-001 | GW-TC-001-01 | G1/G2 隔离 | 网络和变量映射 | 分别在 G1 `plant_control` 与 G2 `device_field` 访问工业接口 | 跨角色访问或相同变量重用不能绕过隔离 | 容器/端口/变量空间与冻结 G1/G2 角色一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-002 | GW-TC-002-01 | ADS Server | 句柄通知并发 | 使用真实 ADS 客户端执行 read、write、notification 与断连 | 错误 handle、越界长度和不允许控制写入必须拒绝 | 真实客户端逐点比对 ADS 值、时间与通知次数 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-003 | GW-TC-003-01 | IEC104 Server | GI、读和命令 | 使用 IEC104 真客户端总召、读、Select/Execute 和重连 | 错误 COT、非法 ASDU、Select 阶段不能重复真实控制 | GI 数据、质量、确认与真实执行结果一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-004 | GW-TC-004-01 | MODBUS Server | 批量读写 | 使用严格 Modbus 客户端对 FC03/04/06/16 与边界地址读写 | 非法功能码/地址必须返回正确 exception | 按寄存器和线圈逐点核验值和端序 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-005 | GW-TC-005-01 | 控制捕获转发 | 授权与故障 | 将 G1 控制请求经 Commander 转发到目标 G2 并读取 DG | 未授权命令、错设备和仅有 ACK 不得报告物理成功 | 命令状态、转发日志和 DG 物理反馈关联一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-006 | GW-TC-006-01 | 故障恢复 | 断链多客户端；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 并发真实协议客户端断连、强制重启和重连；记录注入、检测、恢复起止时间及故障前中后数据 | 不得串线、残留变量占用或旧 lease 生效 | 连接、任务、资源释放与恢复后真实读回一致；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
-| GW-UC-007 | GW-TC-007-01 | 模拟变量注入接口 | 合法设备/变量和值与非法身份 | 调用 gRPC 模拟变量更新 | 无效变量或未授权禁止写入 | 按设备变量读取值、质量与时间；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-008 | GW-TC-008-01 | FC15/FC16 独立转发 | 连续多线圈/多寄存器写入 | 发送 Modbus FC15/FC16 多点命令 | 单点越界不应变成错误设备写入 | 按每个目标变量核对请求与执行终局；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-009 | GW-TC-009-01 | IEC104 Select 不重复执行 | Select-before-operate、重复 Select | 发送选择/执行与重试 | Select 阶段不得真实下发两次 | 实际下发次数与命令阶段一致；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-010 | GW-TC-010-01 | UNKNOWN/REJECTED 结算 | 超时、拒绝与无法证实的执行；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 注入响应丢失与拒绝；记录注入、检测、恢复起止时间及故障前中后数据 | 不能将 ACK 或超时认作执行成功 | Command 状态和独立回读对应；用独立观测校验业务终局；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
-| GW-UC-011 | GW-TC-011-01 | 厂站/现场空间隔离 | G1、G2、设备身份与网络 | 访问跨角色变量与控制接口 | 不能由 G2 伪装厂站控制入口 | 角色、设备、Farm 分隔无越权；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-| GW-UC-012 | GW-TC-012-01 | gRPC 变量批接口 | 合法/非法变量和批范围 | 调用现有 gRPC 批量读写及变量状态接口，并对并发请求进行独立核验；协议订阅只由 ADS 等工业协议接口验收 | 无效变量/越界批必须拒绝 | 逐变量状态、质量和顺序可复核；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
-
-TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实证完备后才可建立正式映射。性能先实测、后由业务需求批准能力目标，不制造数值门槛。
-
-### 2.4.2 需求、用例与异常双向覆盖核查
+### 2.4.1 需求、用例与异常双向覆盖核查
 
 <p class="table-caption">表 2-18 归并需求—用例—异常覆盖矩阵</p>
 
@@ -1287,7 +1140,7 @@ TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实�
 | UR-05 | GW-SC-005 | 配置获取与 Reload 原子切换 |
 | UR-06 | GW-SC-008 | 进程生命周期与故障恢复 |
 
-本表是第 1 章六项 UR 与第 2 章正式场景的双向覆盖索引；异常 ID 必须与原始 UR 和第 10.4 节对应，不能仅以正常流程代替异常验收。
+本表是第 1 章六项 UR 与第 2 章正式场景的双向覆盖索引；异常 ID 必须与原始 UR 和《系统集成与生产验收测试设计》第 6.3.15 节对应，不能仅以正常流程代替异常验收。
 
 # 3. 逻辑视图
 
@@ -1298,12 +1151,12 @@ TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实�
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-    UP["Sink /<br/>Generator<br/>上游数据与<br/>来源绑定"] -->|"F01 合法注入"| P1["P1<br/>Variable<br/>Store /<br/>来源绑定<br/>Manager"]
+    UP["Redis 仿真区或采集区"] -->|"F01 设备帧"| P1["P1 VariableStore"]
     C["Configuration<br/>DTO 与<br/>Hash"] -->|"F02 配置闭包"| P2["P2<br/>Configuration<br/>Manager"]
     P2 -->|"合法监听和<br/>映射"| P3["P3<br/>Protocol<br/>Server<br/>Manager"]
     P1 -->|"最新有效变量"| P3
-    P3 <-->|"F03 协议读<br/>写帧与响应"| E["工业客户端<br/>（含 G1<br/>Sink 测量<br/>写入）"]
-    P3 -->|"只对测量空<br/>间写入更新<br/>当前值"| P1
+    P3 <-->|"F03 协议读写与响应"| E["工业客户端"]
+    P4 -->|"授权模型控制"| DG["Data Generator"]
     P3 -->|"只有合法控<br/>制映射的写<br/>事件"| P4["P4 Control<br/>Forwarder"]
     P2 -->|"设备/点表<br/>捕获时身份"| P4
     P4 -->|"F04 受控提交"| CM["Commander"]
@@ -1311,7 +1164,7 @@ flowchart TB
     O["CLI / 运维"] -->|"F06 管理与<br/>诊断请求"| P5["P5<br/>Management/Observability"]
     P5 -->|"合法生命周<br/>期与<br/>Reload<br/>请求"| P2
     P5 -->|"Server<br/>管理请求及<br/>状态数据"| P3
-    P1 -->|"变量与租约<br/>状态"| P5
+    P1 -->|"变量与来源授权<br/>状态"| P5
     P3 -->|"协议监听与<br/>质量"| P5
     P4 -->|"转发结果"| P5
     P5 -->|"F07 状态、<br/>诊断、指标<br/>与事件"| O
@@ -1323,23 +1176,23 @@ flowchart TB
 
 | 组件 | 输入 | 输出 | 核心职责 | 持有状态 | 责任边界 |
 |---|---|---|---|---|---|
-| P1 VariableStore / 来源绑定Manager | 上游变量、来源绑定及协议测量写入 | 当前值和租约结果 | 变量唯一权威、目标申领及合法更新 | 变量值、Owner、令牌、有效期 | 测量更新不生成 Commander 控制 |
+| P1 VariableStore | Redis 帧与列映射 | 最新有效值、质量与时标 | 设备内同步安装 | 源水位与字段截止 | 读源与控制分离 |
 | P2 ConfigurationManager | 同事务 DTO、全局 Hash 和 Reload | Server/变量映射 | 完整校验及原子生效 | 活动配置及映射身份 | 不读业务 YAML、不直接改 SQLite |
 | P3 ProtocolServerManager | 监听配置、当前值、工业帧 | 读应答、真实控制写事件 | 协议 Server 会话与回调分发 | 监听、连接、回调、在途 I/O | 工业 Server 不由 Core Client 冒充 |
 | P4 ControlForwarder | 映射允许的写事件、设备修订 | Commander 提交及结果 | FIFO、幂等身份与结果跟踪 | 队列、在途请求、UNKNOWN | 不盲重发、不把 ACK 当执行完成 |
 | P5 Management/Observability | 公共/专用 RPC、真实组件状态 | 管理响应、指标、事件及诊断 | 管理面协调和只读观测 | 有界事件与订阅缓冲 | 诊断不触发控制或其他副作用 |
 
-F01/F02/F03/F04/F05/F06/F07 在两级 DFD 中保持相同外部数据流身份（Sink 向 G1 的 Modbus 测量写入走 F03，正式 gRPC 变量注入走 F01）：P1 为租约及当前测量权威；
+F01 只安装测量，F03 中的控制写经权限和当前映射校验后交给 P4。
 
-P2 为配置安全切换；P3 为真实协议 Server；P4 只转发合法控制地址的写事件；P5 统一管理请求与状态响应。**F03 的测量写入只更新 P1，绝不进入 P4**；
+P2 持有活动配置，P3 管理监听与会话，P5 提供独立管理面。
 
 同一帧的控制点必须依据冻结映射显式筛选并受 Commander 授权。
 
 ## 3.2 领域数据模型
 
-变量写入租约由 Application 的唯一 `Variable来源绑定s` 权威对象管理。claim/update 均按变量粒度、所有者和 fencing token 执行原子校验；
+每个 Server 对应独立 VariableStore，配置固定来源和列映射。只有所属事件循环可以发布新值。
 
-服务中不得保留第二套 `Target来源绑定Registry` 或按 Gateway ID 的平行租约状态。取消、租约到期或 UNKNOWN 不构成外部 I/O 已安全完成的证明，必须遵守正式隔离与恢复裁决。
+配置切换后，迟到的源帧与控制回执不得写入新实例。
 
 <p class="table-caption">表 3-2 核心对象与一致性</p>
 
@@ -1381,7 +1234,7 @@ stateDiagram-v2
 | 错误 | 输出和禁止行为 | 恢复条件 |
 |---|---|---|
 | 配置/设备绑定非法 | 拒绝 Server 启动或 Reload，不形成错误设备映射 | 类型化配置和监听资源核验通过 |
-| 未授权或旧 来源绑定/Fencing | 拒绝变量更新或控制写入，不能转发 | 获得合法权限和新代际 |
+| 未授权或原来源映射/代次隔离 | 拒绝变量更新或控制写入，不能转发 | 获得合法权限和新代际 |
 | 工业 Server 监听失败 | Server 非 READY，不能伪装客户端成功 | 旧监听确认释放及新监听就绪 |
 | Commander 超时 UNKNOWN | 保留不确定状态，禁止盲目重发或报告 APPLIED | Commander 可核验结果或明确安全隔离 |
 | 内存队列满、原生 I/O 未收敛 | 过载拒绝或保持占用，不提前释放资源 | 额度、I/O 与责任完成可证明 |
@@ -1424,9 +1277,9 @@ flowchart TB
 
 G1 将当前有效的现场控制转送 Commander，G2 提供模拟设备协议端点。真实设备场景允许 Commander、Collector 直接连 PLC。
 
-只维护当前测点、必要的有界请求身份、连接及事务状态。配置重载与单机启停由管理锁串行，单机启停只排他占用本机租约和实例。巡检任务每个监听器最多一个。
+只维护当前测点、必要的有界请求身份、连接及事务状态。配置重载与单机启停由管理锁串行，单机启停只排他占用本机来源授权和实例。巡检任务每个监听器最多一个。
 
-迟到响应须受原请求、代次和租约约束，不得跨实例更新。重连后仅转发新有效请求，保留 Modbus、ADS、IEC104 的应答与异常语义。
+迟到响应须受原请求、代次和来源授权约束，不得跨实例更新。重连后仅转发新有效请求，保留 Modbus、ADS、IEC104 的应答与异常语义。
 
 协议读写默认不产生高频运行记录。保持工业协议安全与实时转发，禁止历史补发、断点恢复及业务持久化。
 
@@ -1482,7 +1335,7 @@ flowchart TD
     D -->|合法| G["校验 Service/Farm/Task/Device/PointTable 和 G1/G2 工业网络"]
     G --> H{"一设备一 Server、Endpoint 互斥、协议能力满足？"}
     H -->|否| F
-    H -->|是| I["装配 VariableStore/来源绑定Manager 和真实 ProtocolServer Adapter"]
+    H -->|是| I["装配 VariableStore/来源映射 和真实 ProtocolServer Adapter"]
     I --> J["启动有效 enabled Task 的 Server、RPC、Metrics/Watch"]
     J --> K{"监听/原生线程/依赖实际就绪？"}
     K -->|否| L["报告实际故障；已创建资源按宿主所有权关闭或隔离"]
@@ -1499,7 +1352,7 @@ Server 监听地址来自当前 `task_gateway.listen_host/listen_port`，与设�
 
 自动恢复只针对当前有效持久许可与本进程 START 意图的 Server，且须先确认旧原生 Socket、线程与写回调安全收敛。
 
-进程重启后重新读取全局配置，并使旧 来源绑定 Token 全部失效；未持久化的变量值和内存转发队列不承诺恢复，未知现场控制由 Commander 作保守裁决，Gateway 不重发。已在途写事件保留捕获时的设备/映射身份，配置切换不得重解释。
+重启后重新加载配置，首个合格帧到达前不开放对应设备。
 
 ### 4.2.2 退出流程
 
@@ -1567,7 +1420,7 @@ flowchart LR
     subgraph P["Gateway Service 进程（G1/G2 分别独立）"]
         subgraph E["MainThread / asyncio EventLoop"]
             RPC["Inbound gRPC Tasks / infrastructure.adapters.inbound"]
-            STORE["来源绑定Manager + VariableStore / domain + application"]
+            STORE["来源映射 + VariableStore / domain + application"]
             OBS["Metrics + Watch Tasks / application.observability"]
         end
         subgraph N["协议库原生 I/O 线程与 Reactor（按库能力配置）"]
@@ -1582,7 +1435,7 @@ flowchart LR
     OBS --> RPC
 ```
 
-<p class="figure-caption">图 4-5 Gateway 进程内 Event Loop、协议线程与业务协程所有权 · 租约、变量与观测</p>
+<p class="figure-caption">图 4-5 Gateway 进程内 Event Loop、协议线程与业务协程所有权 · 来源授权、变量与观测</p>
 
 <p class="table-caption">表 4-1 运行时执行单元及停止边界</p>
 
@@ -1599,9 +1452,19 @@ G1 与 G2 使用相同源码和隔离配置，但并非同一进程的两个角�
 
 ## 4.4 并发、同步与调度
 
+| G2 操作 | 进入条件 | 同步边界与失效 |
+|---|---|---|
+| 设备帧安装 | 写权、时标、序号和有效期均成立 | 同一设备内不挂起，累计安装耗时达到 2 ms 时在设备组边界让出，每 8 台复核一次。单点异常不撤销其余有效点 |
+| 失源与恢复 | 时标越界立即拒绝读，来源失效时撤销监听 | 停止不排在恢复之后。恢复最多并发 8 台，取得名额后复核实例、停机意图和来源截止。健康监听巡检不派生任务 |
+| 响应缓存 | 整帧同序、全部为有效 float32 | 当前帧首次读取按大端编码整列，分段取不可变字节。每次读取复核时效，换帧或局部失效停止命中。每个读者最多持有一帧 |
+| 寄存器地址布局 | 完整连续且每点两寄存器的大端浮点区 | 每区只创建一个连续地址块，保留原映射逐点检查访问边界和权限。空洞、混合区与位区独立建模 |
+| 连续寄存器读 | 无写权限、无附加读期限、同序大端 float32、无排队事务 | 完整单段只读请求可原位解析，半帧和粘包按到达顺序重组。控制事务未决时禁止旁路应答。每个请求复核设备与帧绝对期限。布局身份一致时复用已核对的列序，内容更新不复用旧值 |
+| 列序变化或部分失效 | 映射切换、外部单点更新、缺列或异常值 | 解除快照引用，按当前槽位检查。越界、半个变量、混合类型交协议通用路径 |
+| 进程回收 | 初始化完成，监听尚未投入 | 按总体第 6.3 节管理启动对象。运行期保留自动分代回收，读请求内不触发主动全量回收 |
+
 ADS 服务在建立地址映射时冻结按组号和偏移排序的索引。连续读取先定位范围，再校验起始地址、跨度和每个变量边界，禁止读取未授权地址。
 
-每个变量的值更新和协议端读取必须同步保证不撕裂；不同变量不保证请求级快照。转发通道默认容量 1024，Commander 在途上限 16；
+每个变量的值更新和协议端读取必须同步保证不撕裂；不同变量不保证请求级快照。进入关闭状态后撤销未执行的来源恢复请求，不重新绑定监听端口。转发通道默认容量 1024，Commander 在途上限 16；
 
 每个控制目标的捕获顺序应保持，跨目标可并发。满载计为过载，且该控制转发可能丢失，不对客户端协议 ACK 追加未经库验证的含义。
 
@@ -1628,9 +1491,9 @@ sequenceDiagram
 
 ## 4.5 资源管理与故障恢复
 
-**重启与租约。** 通信暂时中断只允许原持有人按原令牌续租探测。权威租约失效后原 Generation 停止输出，不得复用旧令牌、重发未知批次或绕过互斥。
+**连接恢复。** 保留读源任务和管理面，按源截止独立撤销协议会话。
 
-先确认在途调用终结及旧权属释放，再经授权显式启动新 Generation，重新核对变量、申请全部租约、回读模式及远控状态。核验三协议读数重新有效和下游持续推进。分别记录自动重连与显式重启。
+新数据通过校验且设备仍有运行意图时才恢复监听。
 
 <p class="table-caption">表 4-2 失败与恢复裁决</p>
 
@@ -1647,15 +1510,27 @@ sequenceDiagram
 
 ## 4.6 G2 并发与切换
 
+按[总体设计](wind-hub_总体逻辑架构设计.md)第 6.2～6.4、8.5 节执行。
+
+<p class="table-caption">表 4.6-A 读源与协议生命周期</p>
+
+| 环节 | 本模块输入、处理与输出 |
+|---|---|
+| G1 | 按授权采集任务和设备批读，编译转换与目标映射。新鲜度以原采样时间为准。合法控制写独立转发 Commander |
+| G2 | 按风场和 Server 批读仿真区。相同字节跳过，换主先失效原列。映射改变重新编译，单台坏帧不阻断其余设备 |
+| 调度 | 单调时钟固定基准，跨设备分段让出循环。整台安装期间不挂起。同序浮点列全部成功且共用同一有效期时可共享不可变快照。单点失效、换列或外部更新后逐槽复核。协议读取逐次检查来源和字段截止 |
+| 失效 | 首帧前不开放。到期立即拒绝旧值，独立监视任务关闭受影响监听及会话，保留管理和读源任务 |
+| 恢复 | 安装有效新帧后重新监听，共享端口按逻辑设备隔离。人工 STOP 优先，恢复前复核运行代次 |
+
 同一网关实例内同设备写入串行，跨设备允许并行。重复请求共享执行结果，不重复安装。排队出列重新核对原始截止。重载及停止与在途写互斥，取消 RPC 等待不释放尚未收束的执行所有权。切换后旧配置请求不得进入新设备映射。
 
 # 5. 开发视图
 
 ## 5.1 工程目录结构
 
-租约与变量写入资格在同一设备的同步边界复核。撤销、失效或代次变化后的写入必须拒绝，旧持有者的迟到释放不得清除新租约。协议读写失败与资格拒绝分别记录。
+控制写与配置切换在同一设备边界核对代次，迟到回调仅结算原请求。
 
-变量租约冲突与写入资格使用本地规则。应用层持有设备锁并协调租约，协议适配器负责实际读写。旧代不得继续写入。
+协议层处理 I/O，应用层决定变量归属与控制准入。
 
 下面列示 Gateway 源文件，设计责任以第 5.2～5.5 节为准；不得新增占位目录。
 
@@ -1670,12 +1545,10 @@ src/industrial_gateway/
 │   ├── forwarding.py
 │   ├── runtime.py
 │   ├── simulation.py
-│   ├── variable_leases.py
 │   └── variable_store.py
 ├── domain/
 │   ├── entities/
 │   │   ├── __init__.py
-│   │   ├── lease.py
 │   │   └── server_lifecycle.py
 │   └── __init__.py
 ├── infrastructure/
@@ -1719,7 +1592,7 @@ src/industrial_gateway/
 └── main.py
 ```
 
-Gateway Application 管理协议 Server 及变量状态、租约和控制事件编排；它的 `application/ports/` 是外部依赖的业务抽象。
+Gateway Application 管理协议 Server 及变量状态、来源授权和控制事件编排；它的 `application/ports/` 是外部依赖的业务抽象。
 
 G1 转交 Commander。G2 按协议请求与授权映射调用 DG 模型输入接口，Redis 更新不生成控制事件。
 
@@ -1729,21 +1602,21 @@ G1 转交 Commander。G2 按协议请求与授权映射调用 DG 模型输入接
 
 实现迁移须同时消除内部函数名的版本后缀，更新所有调用方，不创建旧版兼容模块。只有真实需要持久化时才创建 persistence；不得为统一形式增设空实现。
 
-Gateway 来源绑定 `Variable来源绑定s` 及 Claim/Update 的原子业务规则位于 `application/variable_leases.py`；
+读源适配在 infrastructure/redis_input.py，变量及有效期归 application/variable_store.py。
 
-gRPC 入站仅将请求转换为 Application 数据，Modbus/协议适配器只负责真实 I/O，不在 Infrastructure 重复维护租约裁决。
+入站 gRPC 仅负责管理、查询及契约转换。
 
 Gateway `CommandForwarder` 的有序队列、deadline、状态（ACCEPTED/REJECTED/UNKNOWN）、同目标 FIFO、撤销与请求修订缓存由 `application/forwarding.py` 管理，依赖应用层 `CommanderClientPort`。
 
 Infrastructure 的 `adapters/outbound/forwarder.py` 负责具体 `CommanderRpcClient` 构造和 gRPC 状态码到明确拒绝/不确定结果的转换；不将具体 gRPC 异常类型作为 Application 契约。
 
-## 5.2 分层职责及对应测试
+## 5.2 分层职责与协作边界
 
 <p class="table-caption">表 5-1 工业网关分层代码和测试责任</p>
 
 | 层次 / 代码目录 | 业务责任 | 对应 TC |
 |---|---|---|
-| `domain/` | Gateway/Device/Variable/来源绑定/WriteEvent 身份、状态、不变量、Fencing 代次检查 | GW-TC-01/02 |
+| `domain/` | Gateway/Device/Variable/来源绑定/WriteEvent 身份、状态、不变量、代次隔离 代次检查 | GW-TC-01/02 |
 | `application/` | Server 运行计划、上游更新、控制事件一次提交、显式 Reload 与事件资源所有权 | GW-TC-01～03 |
 | `application/ports/` | `ProtocolServerPort`、`CommanderClientPort`、`GeneratorInputPort` 的真实输入输出语义 | GW-TC-01/02 |
 | `infrastructure/adapters/inbound/` | gRPC 公共/专属入口、真实 Modbus/IEC104/ADS Server，拒绝不支持的事件回调 | GW-TC-01～04 |
@@ -1773,7 +1646,7 @@ Gateway 不导入 Commander 应用层业务模块，不在自身定义目标 Pro
 |---|---|---|---|
 | Gateway main / assembly | Bootstrap/配置服务 Client/Server 注册 | 进程拥有事件循环、RPC Server 与配置快照 | GW-TC-03 |
 | ProtocolServerManager | 每任务真实协议 Server 绑定与健康，原生监听关闭 | 每 Server 独占 Endpoint/Device，STOP 后 Watchdog 不重启 | GW-TC-01/03 |
-| VariableStore / 来源绑定Manager | 点表身份、寄存器值、租约与原子多目标申领 | 同变量原子读写；重启旧 Token 全部无效 | GW-TC-01/03 |
+| VariableStore | 字段值、类型、版本及有效期 | 每台设备同步安装，读取时复核截止 | GW-TC-01/03 |
 | RequestWriteBridge | 工业 Server 的请求级写回调与封存映射 | 原生线程回调有界线程安全入队，不阻塞协议 Server | GW-TC-02 |
 | CommanderForwarder | 目标 FIFO、幂等键传播、超时与 UNKNOWN | 本进程有界内存队列；故障不重发旧写 | GW-TC-02 |
 | CommonObservability / Watch | gRPC、阶段诊断、运行指标和订阅 | 不阻塞 Server I/O 或转发；取消清理订阅 | GW-TC-04 |
@@ -1796,7 +1669,7 @@ flowchart TB
         P["工业协议 Server 监听端口"]
         G --- P
     end
-    UP["Collector / Data Generator"] -->|"gRPC"| G
+    UP["Redis 采集区与仿真区"] -->|"MGET"| G
     OPS["CLI"] -->|"内部 gRPC"| G
     EMS["AGC / AVC / DC-EMS"] <-->|"Modbus TCP / IEC 104 等"| P
     G -->|"内部 gRPC"| CM["Commander"]
@@ -1809,7 +1682,7 @@ flowchart TB
 
 | 区域 | 通信 | 约束 |
 |---|---|---|
-| 上游数据服务 → Gateway | gRPC 数据注入 | 认证、限流及字段权限；不产生控制事件 |
+| Redis → Gateway | 授权设备键批读 | 核对映射与时标，不产生控制事件 |
 | 工业客户端 ↔ Protocol Server | 标准工业协议 TCP 会话 | 端口、地址、会话权限与网络隔离按协议配置 |
 | Gateway ↔ Commander | gRPC 控制提交及状态查询 | 与物理 PLC 完全隔离，不直接操作 PLC |
 | CLI → Gateway | gRPC 运维接口 | 配置、诊断和指标受授权控制 |
@@ -1819,7 +1692,7 @@ Gateway Server 监听端点必须来自专属 Service 配置，公共设备 Endp
 
 ## 6.2 配置、资源和故障域
 
-G1 与 G2 为独立工业网络、进程、Task/设备身份和配置闭包；Gateway 宿主管理协议 Server 和可观测真实变量，Core 只提供客户端基础 Driver，Commander 负责最终控制授权与 Fencing。Configuration 是唯一配置权威，安全切换才改变活动全局 Hash。
+G1 与 G2 为独立工业网络、进程、Task/设备身份和配置闭包；Gateway 宿主管理协议 Server 和可观测真实变量，Core 只提供客户端基础 Driver，Commander 负责最终控制授权与 代次隔离。Configuration 是唯一配置权威，安全切换才改变活动全局 Hash。
 
 ## 6.3 场站与路由
 
@@ -1848,8 +1721,6 @@ G1 与 G2 为独立工业网络、进程、Task/设备身份和配置闭包；Ga
 隔离远方调试另映射启动、停机、惯量有功、惯量模式及无功闭锁状态写入。启动和停机为真值触发，惯量模式 1 投入、0 退出。厂商自动无功路径在满足条件时写 0 解除闭锁。
 
 复位线圈为保留地址，变化率为只读参数（kW/min），两者均不转发。通用写入口不能证明算法使用了该命令。实际执行必须独立核对设定反馈和量测。
-
-**原生接入验证。** 对实际交付包先验证 Edge 采集能把 G1 读值送到场站算法实际使用的对象。一次调频设备的动作位不代表目标已绑定。分别核实工业读值、内部选源、厂商计算、真实下发及独立反馈。若目标对象不可绑定，明确列出不支持的变量和原因，禁止以 Web 写入、直接改库、填充缓存或未验证的地址代替。其他设备继续验证。
 
 **Core 及工业 Server 边界：**冻结《Core 软件设计》规定工业协议客户端驱动、Session/ProtocolPort、映射、原生 I/O 安全关闭及三协议客户端选型（`pyads`、`pymodbus`、`hat-drivers`）。
 
@@ -1895,7 +1766,6 @@ Common 公共消息只引用其唯一正式设计，不复制定义。实现须�
 syntax = "proto3";
 package windhub.gateway;
 import "contracts/common.proto";
-import "google/protobuf/timestamp.proto";
 message ListGatewaysRequest {
   string filter = 1; uint32 page_size = 2; string page_token = 3;
 }
@@ -1927,7 +1797,6 @@ message ReadVariablesResponse {
   string gateway_id = 1; repeated windhub.common.Sample values = 2;
 }
 
-
 service IndustrialGatewayService {
   rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse);
   rpc GetGateway(windhub.common.ObjectId) returns (GetGatewayResponse);
@@ -1935,8 +1804,6 @@ service IndustrialGatewayService {
   rpc StopGateway(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
   rpc ListVariables(ListVariablesRequest) returns (ListVariablesResponse);
   rpc ReadVariables(ReadVariablesRequest) returns (ReadVariablesResponse);
-
-
 }
 ```
 
@@ -1950,7 +1817,6 @@ service IndustrialGatewayService {
 | StopGateway | `OperationRequest` → `OperationResult` | 实例停止；不停止服务进程 |
 | ListVariables | `ListVariablesRequest` → `ListVariablesResponse` | 变量类型、可读写和 AddressField[] |
 | ReadVariables | `ReadVariablesRequest` → `ReadVariablesResponse` | 当前值，Sample.value 可缺失；非 PLC 现场读 |
-
 
 ### 7.2.1 Commander 出站控制与结果查询契约
 
@@ -1971,7 +1837,6 @@ service IndustrialGatewayService {
 | `ListVariables` | `ListVariablesRequest` | `ListVariablesResponse` |
 | `ReadVariables` | `ReadVariablesRequest` | `ReadVariablesResponse` |
 
-
 <p class="table-caption">表 7-5 专用消息全量字段编号与 Wire 类型（与本章 Protobuf 代码一致）</p>
 
 | 消息 | 字段号、类型及名称 |
@@ -1985,7 +1850,6 @@ service IndustrialGatewayService {
 | `ListVariablesResponse` | `1: repeated Variable variables`；`2: string next_page_token` |
 | `ReadVariablesRequest` | `1: string gateway_id`；`2: repeated string variable_ids` |
 | `ReadVariablesResponse` | `1: string gateway_id`；`2: repeated windhub.common.Sample values` |
-
 
 <p class="table-caption">表 7-6 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
 
@@ -2031,7 +1895,6 @@ service IndustrialGatewayService {
 | `ReadVariablesResponse.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `ReadVariablesResponse.values` (2) | `repeated windhub.common.Sample` | — | 只读取 Gateway Store 当前真实值，Common.Sample 的 value 可缺失，质量与时标不能伪造；不是现场 PLC 主动读；零元素仅在此消息业务允许空列表时合法 | 返回必须来自真实状态；不可把默认值当已执行 |
 
-
 ## 7.3 公共接口实现和错误映射
 
 Gateway 的 Common 九项方法只引用 Common 公共契约 线协议字段；本节规定 Gateway 自身的实际数据来源与错误口径，且 G1/G2 不得为兼容便利而返回未经实现的功能。
@@ -2043,7 +1906,7 @@ Gateway 的 Common 九项方法只引用 Common 公共契约 线协议字段；�
 | `GetServiceInfo` | 当前 Gateway 服务进程、角色 G1/G2、版本、启动时间、`runtime_instance_id` | 进程与网关业务对象身份分离，重启实际实例身份变化 | 不读取 PLC 作为服务身份，不伪造其他网关身份 |
 | `GetServiceStatus` | 真实监听 Server、会话、依赖 Commander/Configuration、已应用 DTO 与全局 Hash | 进程健康和工业 Server 读写可用性分开报告；`WAIT_CONFIG` 时不能 READY | 配置失败保留旧已生效 Hash，故障依赖真实报告 |
 | `GetCapabilities` | 实际已注册 Common/专用 RPC、协议 Server 适配器和 G1/G2 能力 | Client 协议驱动的能力不可冒充 Server 支持 | 不支持的 ADS/Modbus/IEC104 类型和 RPC 不宣称支持 |
-| `GetMetrics` | 真实租约数量、有效变量数、Server I/O、写事件、Commander 受理/失败/UNKNOWN、订阅与队列计数 | 按 scope/window_ms 返回含单位与采样时间的真实 Metric；无数据省略 | 非法窗口拒绝；不为满足查询增加业务读取/控制 |
+| `GetMetrics` | 真实来源授权数量、有效变量数、Server I/O、写事件、Commander 受理/失败/UNKNOWN、订阅与队列计数 | 按 scope/window_ms 返回含单位与采样时间的真实 Metric；无数据省略 | 非法窗口拒绝；不为满足查询增加业务读取/控制 |
 | `GetEvents` | 生命周期、配置切换、来源绑定 冲突/过期、映射错误、协议 Server 故障、Commander 结果等事件 | 按权限、时间、过滤、分页返回实际记录；不宣称跨重启永久完整 | 敏感令牌、现场地址和凭据脱敏，查询无副作用 |
 | `Diagnose` | 本机网络监听、协议 Server、映射、Configuration/Commander 依赖和真实资源状态 | 返回检查阶段与证据；未执行阶段 UNKNOWN | 诊断不可模拟工业控制写入、创建来源绑定或复位隔离 |
 | `GetConfig` | 最后安全生效的 GatewayRuntimeConfig 类型化 DTO、活动全局 Hash 和生效时间 | 不返回候选/异常配置，不返回 来源绑定 token 和私有凭据 | 未有安全生效配置 `FAILED_PRECONDITION`，脱敏输出 |
@@ -2115,19 +1978,14 @@ sequenceDiagram
 
 所有 generated `*_pb2`、`*_pb2_grpc` 的运行时引用只允许出现在 `infrastructure/grpc/` 及既有 Contracts 生成目录；
 
-不得由 `assembly`、`runtime`、`config/snapshots`、`variable_leases`、`observability` 或 `commander/forwarder` 直接持有。
+不得由 `assembly`、`runtime`、`config/snapshots`、`observability` 或 `commander/forwarder` 直接持有。
 
 内部边界使用不可变或受控的普通 Python 对象，gRPC adapter 对照冻结 本设计第 7 章与正式 Proto 负责双向字段映射。
-
 
 - 运行配置由 Configuration.GetServiceRuntimeConfig 获取，目标 CommonService.ReloadConfig 执行安全生效；CommonService.GetConfig 返回最后成功生效的类型化配置，GetServiceStatus 报告相同的全局 `config_hash`；不提供旧配置快照与发布接口。
 - `GetMetrics/GetEvents`：采集器保留普通计量及事件数据；Common gRPC adapter 将时间戳、单位、分页以及空快照映射为原 Proto，不能因重构改变九指标含义或事件排序。
 - `Diagnose`：仅作 RPC 响应装配的诊断适配器直接放在 `infrastructure/grpc/diagnostics.py`，不执行现场写入。
 - 转发器：同目标 FIFO 队列/事件状态机与 Commander gRPC 客户端分离，`CommanderRpcClient` 独占 Proto 编码、通道和 Stub。转发器保留失败语义分类与 UNKNOWN 禁止盲重试。
-
-**验收要求**：执行 `tests/core/architecture/test_rpc_boundary.py`，所有跨越 Domain/Application/Infrastructure/Contracts 依赖方向的越界点必须清零，不得增加白名单、忽略规则或保留旧模块别名；
-
-真实 Gateway gRPC 请求/响应必须做字节字段与业务语义回归，并复测全部全部工业协议 Server、Diagnose、Metrics、配置快照与并发转发验收工况。
 
 内部数据对象变动引起的测试 Fixture/直接调用变化应由测试侧据此调整，但不允许放宽正式 RPC 的断言。
 
@@ -2141,10 +1999,9 @@ Gateway 在 `capture()` 将事件放入全局有界队列后，以该队列的**
 
 取消等待前驱的 worker 不得取消前驱自身的完成凭证。超时、断开与 UNKNOWN 不得盲重提。
 
-## 7.7 冻结基础契约核对（规范性）
+## 7.7 基础契约
 
-本设计第 7.2 节定义的六项专用 RPC 与正式 Common 九项公共 RPC 共同构成目标接口；实现必须以正式契约对照生成 Stub、服务端注册、所有调用方和独立测试，不得因源码已有范围而缩减接口设计。
-
+本设计第 7.2 节定义的六项专用 RPC 与正式 Common 九项公共 RPC 共同构成目标接口；Stub、服务端注册和调用方使用同一份 Proto。
 
 **工业客户端写入路径**：协议 Server 以请求级写事件为准，而非变量值变化；同值重复写必须保留不同事件。IEC104 Select 阶段不转发，仅有效 Execute 阶段允许提交。
 
@@ -2155,7 +2012,6 @@ Gateway 对每个请求生成且保存独立 `request_id`，使用 Commander Sub
 Core 协议 Client Driver 不代替此处的协议 Server。
 
 配置切换须丢弃旧来源缓存。验收逐项覆盖同值重复控制、IEC104 选择与执行、过期、单机隔离及恢复。
-
 
 ## 7.8 正式接口契约与职责边界
 
@@ -2171,7 +2027,6 @@ Configuration 的查询/CRUD 入口独立，不得把资源配置维护并入业
 
 | RPC / 核心字段 | 类型/单位 | 规则及目标来源 | 失败、副作用 |
 |---|---|---|---|
-
 
 | 工业协议写事件 | 地址、值、来源及映射修订 | IEC104 Select不等于Execute，Modbus 多点逐点捕获 | 协议 ACK不等于Commander APPLIED，UNKNOWN 不自动重发 |
 
@@ -2211,15 +2066,15 @@ G1 和 G2 共用监听、会话失效和 Core 时标机制。按总体设计第 
 
 Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRPC 更新不要求 Server 运行，Protocol Server 启动时装载最新内存值；
 
-Server 库自有数据区若无法共享，则必须在每个已成功字段更新后同步到库的数据存储接口。**同一个变量的完整解码值不可撕裂；不同变量没有批量事务保证。** 租约授权在逐项写入前按整批预检，预检失败不允许任何字段更新；租约本身不提供跨变量原子提交。
+Server 库自有数据区若无法共享，则必须在每个已成功字段更新后同步到库的数据存储接口。**同一个变量的完整解码值不可撕裂；不同变量没有批量事务保证。** 来源授权授权在逐项写入前按整批预检，预检失败不允许任何字段更新；来源授权本身不提供跨变量原子提交。
 
 ## 8.2 写入事件及映射语义
 
-实际工业协议客户端的每次合法写请求都作为独立事件；同值重复写不合并。gRPC 注入不是工业协议写事件。映射仅限当前 Server 对应设备，捕获时固定映射修订版本。
+实际工业协议客户端的每次合法写请求都作为独立事件；同值重复写不合并。Redis 安装不产生工业写事件。映射仅限当前 Server 对应设备，捕获时固定映射修订版本。
 
 无映射写入完全交给协议库处理。Modbus FC15/FC16 的一次合法请求如跨越多个映射控制点，**按各点独立更新及转发**：每个被映射点捕获一个事件并尝试一次 Commander 提交，不提供这些控制点之间的原子性，也不保证 Commander 全部受理。
 
-不得将 FC15/FC16 的协议响应解释为现场多命令原子成功。IEC 104 Select 不得作为实际 Execute 控制重复下发；协议细节见第 10 章。
+不得将 FC15/FC16 的协议响应解释为现场多命令原子成功。IEC 104 Select 不得作为实际 Execute 控制重复下发；协议细节见《系统集成与生产验收测试设计》第 6.3.15 节。
 
 **关键协议/部署约束：**
 
@@ -2247,7 +2102,7 @@ Service/Task/Device 必须同 Farm。管理 gRPC 经 bridge，工业监听绑定
 
 **关键协议/部署约束：**
 
-G1 上游 ACK 只说明接收。Commander 以工业写应答及独立采集分别裁决，模型真实执行只用于独立测试。
+G1 上游 ACK 只说明接收。Commander 以工业写应答及独立采集分别裁决，模型内部状态不得作为设备独立回采。
 
 ## 8.4 数据模型与生效约束
 
@@ -2315,7 +2170,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 ### 8.6.1 认证和授权
 
-Gateway gRPC 通过受信身份认证和权限控制区分读、配置、数据注入、启停和诊断权限；工业协议侧依赖协议自身安全能力以及现场网络隔离。控制映射默认关闭，只有明确配置且协议回调能力通过验收才可开启。Gateway 不直接访问真实 PLC，不把诊断当作真实控制探针。
+Gateway gRPC 通过受信身份认证和权限控制区分读、配置、启停和诊断权限；工业协议侧依赖协议自身安全能力以及现场网络隔离。控制映射默认关闭，只有明确配置且协议回调能力通过验收才可开启。Gateway 不直接访问真实 PLC，不把诊断当作真实控制探针。
 
 ### 8.6.2 日志与事件
 
@@ -2369,7 +2224,7 @@ J --> K
 
 **R07-01 统计单位与计数时机。** 指标按 Gateway 实例记录，数据批次、变量条数和工业协议写入事件不得混为同一单位。
 
-`update_batches_total` 按收到并完成处理的上游请求计次；`updated_variables_total` 只计返回 success=true 的变量项数；
+`update_batches_total` 按至少安装一项有效更新的设备批次计次；`updated_variables_total` 只计实际安装的变量项数，重读不增加计数；
 
 `client_writes_total` 计每次合法工业客户端字段写入事件（相同值重复写入分别计）；`forward_accepted_total` 只计 Commander 权威接受的提交；
 
@@ -2403,7 +2258,7 @@ $$
 
 $\lambda_v$ 单位为条/秒；覆盖时长为 0 时无效，覆盖时长大于 0 且无成功更新时为 0。
 
-**R07-03 P99。** 仅使用有明确完成结果的上游批次响应耗时，单位毫秒；将窗口内 $n>0$ 个样本升序排列为 $d_{(1)},\ldots,d_{(n)}$，采用最近秩定义：
+**R07-03 P99。** 按设备取单调时钟从发起 Redis 批读到该设备有效更新完成的耗时。共享批读使用同一起点，重复帧、全坏帧和失败不进入分位数。单位毫秒；将窗口内 $n>0$ 个样本升序排列为 $d_{(1)},\ldots,d_{(n)}$，采用最近秩定义：
 
 $$
 Q_{0.99}=d_{(\lceil 0.99n\rceil)}
@@ -2413,7 +2268,7 @@ $$
 
 没有耗时样本时不输出 P99；不得用零冒充。
 
-**R07-04 统计快照及封闭指标集合。** 必选 9 项：`update_batches_total`（Counter，次）、`updated_variables_total`（Counter，条）、`client_writes_total`（Counter，次）、`forward_accepted_total`（Counter，次）、`forward_unknown_total`（Counter，次）、`updated_variables_rate_per_second`（Gauge，条/秒）、`update_latency_ms_p99`（Gauge，毫秒）、`control_events_pending`（Gauge，条）、`metrics_covered_ms`（Gauge，毫秒）。
+**R07-04 统计快照及封闭指标集合。** 封闭集合共 9 项：`update_batches_total`（Counter，次）、`updated_variables_total`（Counter，条）、`client_writes_total`（Counter，次）、`forward_accepted_total`（Counter，次）、`forward_unknown_total`（Counter，次）、`updated_variables_rate_per_second`（Gauge，条/秒）、`update_latency_ms_p99`（Gauge，毫秒）、`control_events_pending`（Gauge，条）、`metrics_covered_ms`（Gauge，毫秒）。
 
 统计来源分别为批次提交边界、协议库请求级回调、Commander 回执和内存未终结转发记录。计数器进程重启后以新纪元初始化为 0，窗口清空；
 
@@ -2495,7 +2350,7 @@ H --> I
 
 ### 8.6.5 指标与诊断
 
-协议连接/断链、单设备最新样本年龄、非法地址、字序/类型异常、控制写拒绝、目标更新结果、工业请求与执行延迟、租约数量。
+协议连接/断链、单设备最新样本年龄、非法地址、字序/类型异常、控制写拒绝、目标更新结果、工业请求与执行延迟、来源授权数量。
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
@@ -2593,10 +2448,9 @@ G1 多设备输出必须严格按来源设备与 PointTable 筛选；一个目�
 
 先验证映射与来源，停止受影响的旧读取任务和会话，清空旧快照再激活。失败保留旧代或显式隔离。
 
-
 ### 9.3.3 故障恢复与验收
 
-验证 G1/G2 独立容器、独立设备模型、变更前后 Gateway 数据源、Sink 自动恢复、DCEMS G1 Modbus TCP、Commander 实际执行与设备回读。DCEMS 内部缺陷标记 `BLOCKED_VENDOR`，不修改其源程序或镜像，也不虚报跨系统成功。
+配置按角色隔离网络与读源权限，来源失效只影响对应设备。
 
 ### 9.3.4 类型化 DTO 及安全应用契约
 
@@ -2613,7 +2467,7 @@ G1 多设备输出必须严格按来源设备与 PointTable 筛选；一个目�
 
 **原子提交：**整个 `GatewayRuntimeConfig` 是唯一应用单元。单个 Reload 持有全局串行锁，先验证完整 DTO 与 Hash，再准备所有受影响设备的资源，禁止旧 Generation 捕获新事件；
 
-必须核实旧监听、Callback、来源绑定 和同目标在途控制已收敛或安全隔离，才能一次切换活动快照及全局 Hash。任何资源准备/收敛失败均不允许半份配置生效。
+必须核实旧监听、Callback、来源绑定和同目标在途控制已收敛或安全隔离，才能一次切换活动快照及全局 Hash。任何资源准备/收敛失败均不允许半份配置生效。
 
 相同 Hash 返回 `RELOAD_UNCHANGED`；新 Hash 但本模块 DTO 不变时，可只更新生效 Hash/加载时刻而不重建 Server，返回 `RELOAD_APPLIED`；
 
@@ -2625,289 +2479,6 @@ G1 多设备输出必须严格按来源设备与 PointTable 筛选；一个目�
 
 业务对象 `revision` 不等于全局配置 Hash。Configuration 自身的 Common Reload 只作用于其引导配置，不能替代 Gateway 的显式 Reload。
 
-# 10. 测试与验收
+# 10. 设计约束与适用范围
 
-**独立验证。** 使用无管理凭据的独立协议主站发送正确帧、错误地址、过期选择、重复同值和撤权请求。G1 不回送入站测量，G2 不调用 Commander。核查每次有效写的协议响应及输入效果，模拟执行标识不得充当现场身份。
-
-## 10.1 测试范围与环境
-
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 G1/G2 Gateway 进程、正式 gRPC、实际协议 Server/Client、Redis 数据源与有效期；
-
-Collector、Sink、Commander、DG、DCEMS 等外部业务模块使用符合正式接口的替身。Core 工业协议实现必须真实，工业协议测量采用独立客户端或符合协议的模拟设备。
-
-**系统测试责任边界**：Gateway 与 Commander/Sink/DG/DCEMS 等真实业务模块之间的整体互操作归跨模块/E2E；Gateway 自身的监听、协议操作、租约围栏、过期 token 拒绝与资源收敛仍是模块验收必测。
-
-**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/industrial_gateway/` 的 unit/module 范围执行；
-
-形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；
-
-本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
-
-## 10.2 用例测试与验收
-
-每个归并后的 `GW-UC` 只设一个完整验收表，覆盖其所有 `GW-SC` 正常、边界、异常与恢复分支；以下测试是**设计验收要求**，不代表执行通过。可在一张表内将 ADS、Modbus TCP、IEC104、G1/G2 与协议 Server 能力参数化，不创造逐异常的独立 TC。
-
-### 10.2.1 TC-01 协议服务与设备状态可见
-
-<p class="table-caption">表 10-1 GW-UC-01 完整用例测试与验收</p>
-
-| 字段 | 必需工况与判据 |
-|---|---|
-| 用例及关联需求 | **GW-UC-01：协议服务与设备状态可见**；UR-01、UR-02、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 |
-| 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
-| 工况与输入 | 正常、重复、过期、断源、错代和恢复，另含非法地址与单点异常 |
-| 执行步骤 | 分别停止 DG 和 Collector，阻断 Redis，用独立协议客户端观察目标设备及未受影响设备 |
-| 独立证据 | 源时标、失效边界、会话断开及新会话首个有效响应 |
-| 验收判据 | 不续期旧值，500 ms 内完成失效或恢复切换，不误停其他设备 |
-
-
-| 证据与结果 | 请求/响应与 WatchFrame、真实协议收发、业务日志/外部真值、全局 Hash、环境与源码 SHA、故障注入时标；**`NOT_RUN`** |
-
-### 10.2.2 TC-02 现场工业指令安全转发
-
-<p class="table-caption">表 10-2 GW-UC-02 完整用例测试与验收</p>
-
-| 字段 | 必需工况与判据 |
-|---|---|
-| 用例及关联需求 | **GW-UC-02：现场工业指令安全转发**；UR-02、UR-03、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 |
-| 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
-| 工况与输入 | 同值重复写、FC15/FC16 多控制点、IEC104 Select/Execute、无控制映射、旧 lease/Fencing、队列拥塞、Commander 失联及 UNKNOWN；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
-| 执行步骤 | 1）分别用独立 Modbus TCP、IEC104/ADS（仅在能力真实可用时）工业客户端产生可区分 `request_id` 的控制写，捕获原生请求级写事件、地址和映射身份；2）对同值重复写两次、FC15/16 混合多控制点、IEC104 Select/Execute 检查事件数量、逐目标 FIFO、无隐式批量原子性；3）让真实 Commander 返回明确拒绝、ACCEPTED、PENDING、APPLIED、UNKNOWN，检查三层成功语义、Event ID 和独立设备/模型反馈；4）注入队列满、RPC 写后失联、旧事件迟到、回调不支持、旧代，必须拒绝启用或报告 OVERLOADED/UNKNOWN，不能自动更换 ID 重试；5）恢复后按原 ID 查询，不重复提交已知来源事件。 |
-| 执行与观测 | 独立工业协议客户端提交真实写请求，观测 Server 请求级回调、Gateway 捕获 `event_id`、Commander 原 `request_id` 与最终结果；故障注入后检查同目标 FIFO 与恢复 |
-| 验收判据 | 每次合法写请求单独留痕；一映射点最多一次 Commander 提交；ACK、ACCEPTED、APPLIED/UNKNOWN 三层不混淆；无新 ID 盲目重发、不暗示跨点原子；异常须具备确定拒绝/UNKNOWN、禁止副作用及恢复证据 |
-| 证据与结果 | 请求/响应与 WatchFrame、真实协议收发、业务日志/外部真值、全局 Hash、环境与源码 SHA、故障注入时标；**`NOT_RUN`** |
-
-### 10.2.3 TC-03 实例、生命周期与配置管理
-
-<p class="table-caption">表 10-3 GW-UC-03 完整用例测试与验收</p>
-
-| 字段 | 必需工况与判据 |
-|---|---|
-| 用例及关联需求 | **GW-UC-03：实例、生命周期与配置管理**；UR-02、UR-05、UR-06 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 |
-| 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
-| 工况与输入 | 冷启动、禁用与显式 STOP、重启、配置服务失联、同/异 Hash Reload（含全局 Hash 改变而本模块 DTO 不变）、跨 Farm 非法引用、端口静态修改、两设备中一设备资源切换失败、旧 Session/来源绑定 未收敛；正常、异常、恢复均需实测 |
-| 执行步骤 | 1）使用合法/非法 GatewayRuntimeConfig 启动两个独立的 G1/G2 进程，检查 Compose Service ID 与 plant_control/device_field 网络隔离；2）用 StartGateway/StopGateway 触发成功、重复、禁用和端口占用场景，核对实际 Server Socket、回调和 Watchdog STOP 门禁；3）由 Configuration 产生同 Hash、无关 View 更新、非法映射和需要换工业监听的配置，显式 Reload 并核对 UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED；4）在回调/来源绑定/旧 I/O 在途时并发 Reload/停止，验证旧全局 Hash 及活动映射整体保持或一次安全切换；5）强制中止和重启，证明旧 来源绑定 Token 失效、旧事件不重发、资源真实关闭/隔离。 |
-| 执行与观测 | 通过 CLI/正式 gRPC 和 Configuration 同事务 DTO+全局 Hash 启停及 Reload，观察实际 Socket/Session/映射及 `last_reload_result`，注入旧端口占用 |
-| 验收判据 | 同 Hash UNCHANGED；仅无关 View 变化时 Hash 可 APPLIED 且 Server 不无故重建；合法整体切换 APPLIED；任一设备失败必须 FAILED/RESTART_REQUIRED 且活动 DTO/Hash 整体不变；未收敛 I/O 不重入、STOP 不复活；拒绝、UNKNOWN 与恢复具有实际证据 |
-| 证据与结果 | 请求/响应与 WatchFrame、真实协议收发、业务日志/外部真值、全局 Hash、环境与源码 SHA、故障注入时标；**`NOT_RUN`** |
-
-### 10.2.4 TC-04 诊断、监视与指标
-
-<p class="table-caption">表 10-4 GW-UC-04 完整用例测试与验收</p>
-
-| 字段 | 必需工况与判据 |
-|---|---|
-| 用例及关联需求 | **GW-UC-04：诊断、监视与指标**；UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 |
-| 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
-| 工况与输入 | 九项 Common RPC、六项专用 RPC；Watch 首帧、状态变化、权限与错误 Filter、慢消费 Gap；空指标、诊断超时、诊断不写现场；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
-| 执行步骤 | 1）在真实 Gateway 服务上逐项调用九项 Common 及六项专属 RPC，分别核对读、状态与真实注册 Descriptor；2）通过 GetConfig/GetServiceStatus/Watch 验证活动全局 Hash、可信首帧、状态变化、sequence 与 Gap；3）以已知样本/连接事件计算 Metrics 时间窗的分母、P95/P99，并验证无数据不伪造 0；4）对注入链、Protocol Server、Commander 出站链执行分阶段 Diagnose，核对 timeout、UNKNOWN 和真实证据；5）制造无权、非法请求、错误 Topic、慢 Watch 及取消并核对有界回收与绝不触发工业设备写操作。 |
-| 执行与观测 | 以真实 gRPC Client 调用全部公共/专用方法并建立 Watch；分别断开 NATS、工业协议 Client、Commander 与 Configuration，对照真实状态/日志/指标 |
-| 验收判据 | Watch 的强类型 status、每条流内 sequence 从 1 严格递增（含 Gap）、`runtime_instance_id` 与 GetServiceInfo 一致，取消及资源回收符合 Common；无证据指标不报零、Diagnose 不写现场；权限、超时及异常恢复有实际证据 |
-| 证据与结果 | 请求/响应与 WatchFrame、真实协议收发、业务日志/外部真值、全局 Hash、环境与源码 SHA、故障注入时标；**`NOT_RUN`** |
-
-## 10.3 非功能验收与能力探索
-
-非功能需求来源为 GW-PR-01～03、GW-RR-01～05 及相关安全边界。独立测试首先记录硬件 CPU/内存/内核、容器与虚拟网络、协议库/服务版本、G1/G2 实际网络、目标设备与点表、源码和测试 SHA，以及采样真值与故障注入时刻。
-
-<p class="table-caption">表 10-5 工业网关非功能场景与测量方法</p>
-
-| 测量对象 | 固定测试口径 | 执行及验收 |
-|---|---|---|
-| 数据注入到工业读回 | 逐步增加 Server 数、活跃工业 Client 数、点数及注入频率，测量更新 收到至真实 Modbus/IEC104 等 Client 读回 P50/P95/P99、漏更新和实际值一致率 | 先单 Server/单客户端基线，再参考 1/5/10/20/50 Server 阶梯（仅参考，不是性能承诺）；无租约和非法项须零越权更新 |
-| 工业写事件至 Commander | 真实工业客户端写入（包括 FC15/FC16 和重复同值）、请求级回调、每目标 FIFO、队列长度和状态分布 | 测事件捕获至 Commander 提交的 P50/P95/P99；队列满、失联及 UNKNOWN 要逐事件留证据，不重发不丢身份 |
-| 生命周期和配置收敛 | 多 Server 冷启动、显式 Stop、Reload 同/异 Hash、端口占用、旧回调未结束 | 测达到 READY、关闭 Socket/Thread、完成安全切换或报告 ISOLATED/RESTART_REQUIRED 的时间；禁止混用新旧 DTO/Hash |
-| 观测与资源 | 指标窗口按正式 DTO，记录 CPU 峰值/RSS、RPC/线程/Socket 水位、Watch 首帧/GAP 和订阅取消后残留 | 无证据 Gauge 不伪 0，诊断零现场写入，必须保持业务流与周期任务有界并发 |
-| 抗故障 | 在注入、控制转发、Reload、退出期间分别断开 NATS/Commander/Configuration、工业客户端连接及底层 Server | 按 TC-01～04 逐项判定拒绝、UNKNOWN、恢复与零非法控制；正确性/安全性优先于吞吐 |
-
-**测量方法：**每档先预热 30 s、观察不少于 300 s，至少独立重复 3 次；记录 P50/P95/P99、失败数与分母、峰值资源、波动范围及首次不合格阶梯，故障注入独立记录前后窗口。负载档位、时间和重复次数可由独立测试环境约束修订，但必须在执行前固定并记录，不能只保留最好一次。
-
-**受限能力探索：**既有业务、法规、协议或安全硬阈值必须优先满足，不得以探索结果降级替代。若无可信数值阈值，先建立功能正确的实测基线，最多两轮明确区别的实现/优化迭代，或针对性编码优化累计不超过 2 小时，以先达到者为限；
-
-记录预算、可复现稳定能力上限和瓶颈。探索只能冻结测试环境下的稳定能力，不代表所有部署环境达标。真实互操作缺失标 BLOCKED/NOT_RUN，不以 Mock 伪造通过。
-
-## 10.4 需求—用例—测试用例追溯矩阵
-
-<p class="table-caption">表 10-6 Gateway 分类需求的验收与证据归属</p>
-
-| 需求类别和 ID | 关键场景 | TC | 强制验收边界 |
-|---|---|---|---|
-| FR-01、PR-01、RR-01、SR-01、CR-03 | GW-SC-001/002 | TC-01 | 真实客户端读值、租约原子申领、无 gRPC 注入触发控制 |
-| FR-02、PR-03、RR-02/05、SR-03、CR-01 | GW-SC-002/008 | TC-01/03 | 一设备一 Server、STOP 门禁、监听/回调安全回收 |
-| FR-03、PR-02、RR-03、SR-02/04 | GW-SC-003 | TC-02 | 请求级写回调、FIFO、UNKNOWN、Commander 真实结果 |
-| FR-04、SR-01、CR-02 | GW-SC-004/006/007 | TC-04 | 九项 Common/六项专属 RPC、Watch、Metrics、Diagnose |
-| FR-05、RR-04、CR-03 | GW-SC-005 | TC-03 | DTO/Hash 同事务、Reload 四态、旧快照和 来源绑定 生效安全 |
-| FR-06、RR-05、CR-01 | GW-SC-008 | TC-03 | 启停/异常恢复真实资源终结与有界重试 |
-
-<p class="table-caption">表 10-7 异常与恢复的具体 TC 归属</p>
-
-| 原始异常 | 细化 SC | TC | 失败与恢复动作 |
-|---|---|---|---|
-| GW-UR01-E01/E02 | GW-SC-001-E01/E02 | TC-01 | 类型/映射不合法及并发 来源绑定 失效拒绝，恢复时不污染旧点值 |
-| GW-UR02-E01/E02 | GW-SC-002-E01/E02 | TC-01/03 | 端点冲突/旧 Server 未关拒绝，合法 START 才恢复 |
-| GW-UR03-E01/E02 | GW-SC-003-E01/E02 | TC-02 | 无请求级回调/Commander 不明结果不能伪报成功，不自动重发 |
-| GW-UR04-E01/E02、GW-UR04-DIAG-E01/E02、GW-UR04-MET-E01/E02 | GW-SC-004/006/007 | TC-04 | 全部接口真实鉴权，诊断无写，指标空窗不伪 0 |
-| GW-UR05-E01/E02 | GW-SC-005-E01/E02 | TC-03 | Reload 失败保留旧活动配置/全局 Hash，旧 来源绑定 不生效 |
-| GW-UR06-E01/E02 | GW-SC-008-E01/E02 | TC-03 | 依赖不可用不 READY，在途 I/O 未结清保守隔离 |
-
-<p class="table-caption">表 10-8 GW-UC 需求与异常覆盖</p>
-
-| 完整用例 | 关联 UR | 需覆盖原始异常 | 验收主表 |
-|---|---|---|---|
-| GW-UC-01 | UR-01、UR-02、UR-04 | GW-UR01-E01/E02、GW-UR02-E01/E02、GW-UR04-E01/E02 | 表 10-1 |
-| GW-UC-02 | UR-02、UR-03、UR-04 | GW-UR02-E01/E02、GW-UR03-E01/E02、GW-UR04-E01/E02 | 表 10-2 |
-| GW-UC-03 | UR-02、UR-05、UR-06 | GW-UR02-E01/E02、GW-UR05-E01/E02、GW-UR06-E01（无配置/依赖拒绝 READY）、GW-UR06-E02（未结束 I/O 停机不盲重发），均以 GW-SC-008 的原始条件与恢复验证 | 表 10-3 |
-| GW-UC-04 | UR-04 | GW-UR04-E01/E02、GW-UR04-DIAG-E01/E02、GW-UR04-MET-E01/E02 | 表 10-4 |
-
-本表为多对多覆盖索引；每条异常按第 1 章的完整条件而非仅 ID 验收，并以第 2 章 `GW-SC` 对应分支交叉校验。不以细化 SC 或测试文件数量扩大正式 UC 分母。
-
-## 10.5 验收结果与证据要求
-
-对每个 UC 的正常、边界、异常与恢复工况分别提交真实结果、协议互操作记录、配置 DTO 与全局 Hash、源码/测试 SHA、完整命令、执行环境和缺失原因。
-
-使用 PASS/FAIL/BLOCKED/NOT_RUN；没有真实 Server 写事件回调能力不得宣称控制路径通过；DCEMS 上游外部缺陷仅标清外部阻塞，不修改外部仓库，不掩盖 wind-hub 本身缺陷。
-
-独立裁决按[总体设计](wind-hub_总体逻辑架构设计.md)第 6 章和[系统验收设计](wind-hub_系统集成与生产验收测试设计.md)第 6、16 章执行。
-
-## 10.6 测试工况及执行证据细化
-
-**技术工况归属：**本节保留请求级写入、租约、协议互操作与并发故障的详细可执行工况，全部归属第 2.2 节四项 UC 和第 10.2 节四项 TC，不额外增加用例。
-
-### 10.6.1 范围、目标及实际接口边界
-
-网关模块专属测试归属 `src/industrial_gateway/t/` 并依功能域组织，正式范围 Marker 仅使用 `unit/module`，目标 Marker 仅使用 `functional/performance/reliability`；
-
-与其他模块真实协同的完整测试归属 `tests/cross_module/`，DCEMS/三出口完整闭环归属 `tests/e2e/`。
-
-Gateway 需要通过真实独立进程、真实 gRPC 与工业协议端点验证输入、输出、超时、租约、控制事件与 Command/模型实际执行结果。不得用 Mock 代替实际 Modbus/IEC104/ADS 网络读回或外部控制闭环的真实证据。
-
-### 10.6.2 模块测试文件与二维 Marker
-
-<p class="table-caption">表 10-9 网关业务功能测试候选矩阵</p>
-
-| 测试文件名 | module | functional | 场景 Marker | 测试说明 |
-|---|---|---|---|---|
-| `test_variable_store.py` | unit | functional | variable | 字段状态、完整变量写入与读取 |
-| `test_variable_leases.py` | unit | reliability | lease | 多来源绑定、原子性、过期、fencing、不同可信主体同 owner/token 不得续期、释放或写入 |
-| `test_server_lifecycle.py` | unit | reliability | lifecycle | 期望/实际状态及恢复策略 |
-| `test_observability.py` | unit | functional | metrics | 指标事件和健康状态 |
-| `test_forwarder.py` | module | reliability | command | Commander 终态分类、明确拒绝、UNKNOWN、无重试 |
-| `test_grpc_gateways.py` | module | functional | grpc | 网关 RPC、状态和分页 |
-| `test_grpc_updates_and_claims.py` | module | reliability | lease | 真实 grpc.aio 注入、租约和重复目标 |
-| `test_claims_reload_and_rpc_lifecycle.py` | module | reliability | reload | Reload 对租约失效、RPC 生命周期 |
-| `test_config_snapshots.py` | module | functional | config | 当前 SQLite 配置、显式 Reload 与端口变化重启裁决 |
-| 令牌与网络隔离专项测试（令牌权限相关测试节点待核验） | module | reliability | authorization | 访问令牌、角色权限及对外监听限制 |
-| `test_observability_rpc.py` | module | functional | metrics | RPC 指标、事件和诊断 |
-| `test_command_outcomes.py` | module | reliability | command | 真实 Commander RPC 终态和业务拒绝 |
-| `test_modbus_matrix.py` | module | functional | modbus | FC01～FC16、FC15/16 跨点及请求级转发 |
-| `test_claims_restart.py` | module | reliability | restart | 进程重启后租约不可复用 |
-| `test_config_churn.py` | module | reliability | reload | 多轮配置热更与实例隔离 |
-| `test_fifty_devices.py` | module | performance | scale | 50 设备 Server 与子进程生命周期 |
-| `test_modbus_framing.py` | module | functional | framing | 半包、分帧、溢出、错误 Unit |
-| `test_process_lifecycle.py` | module | reliability | lifecycle | 进程启动停止及资源释放 |
-| `test_watchdog_recovery.py` | module | reliability | watchdog | 故障恢复与显式 STOP 不复活 |
-| `test_injection_load.py` | module | performance | injection | 10 Hz、500 点、5 Server 性能 |
-
-上述测试文件路径为**设计候选与正式业务场景映射**，实际 nodeid、所在路径、Marker 注册及执行状态必须按当前测试源码 `pytest --collect-only` 独立核实。模块测试按用例 UC 和协议能力收集，性能与可靠性不按单独阶段树分类。
-
-### 10.6.3 System 场景追溯矩阵
-
-下表覆盖第 2 章的正式 UC 与规定场景，标识为**场景追溯目标**而非测试函数名。测试实际执行状态必须以受测源码身份、实际 pytest 收集清单和独立验收证据为准；不能把设计矩阵直接当作已通过的测试结果。
-
-<p class="table-caption">表 10-10 System Test 全场景映射</p>
-
-| UR | UC / 场景 | 技术契约 | 测试文件 / 测试标识 | 层级 Marker | 专题 Marker | 场景 Marker | 验证与预期结果 |
-|---|---|---|---|---|---|---|---|
-| UR-01、UR-04 | GW-SC-001-S01 | 7.2、8.1 | `test_modbus_matrix.py / test_grpc_updates_and_claims.py` | `module` | `functional` | `normal` | 多项合法注入并经真实协议客户端读取；验证相应协议／gRPC 对外结果及副作用 |
-| UR-01、UR-04 | GW-SC-001-S02 | 7.2、8.1 | `test_modbus_matrix.py / test_grpc_updates_and_claims.py` | `module` | `functional` | `exception` | 空请求、重复字段整批拒绝、租约冲突、混合合法/非法项、多寄存器完整性；验证相应协议／gRPC 对外结果及副作用 |
-| UR-01、UR-04 | GW-SC-001-S03 | 7.2、8.1 | `test_modbus_matrix.py / test_grpc_updates_and_claims.py` | `module` | `reliability` | `exception` | 非法字段、混合成功失败、Server 停止、并发更新；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02 | GW-SC-002-S01 | 7.2、8.1 | `test_modbus_matrix.py / test_grpc_updates_and_claims.py` | `module` | `functional` | `normal` | 真实工业客户端建连、读取、写入并获得标准响应；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02 | GW-SC-002-S02 | 7.2、8.1 | `test_modbus_matrix.py / test_grpc_updates_and_claims.py` | `module` | `functional` | `exception` | 不同站号、地址边界、数据类型、无映射普通写入；协议支持时的主动上送；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02 | GW-SC-002-S03 | 7.2、8.1 | `test_modbus_matrix.py / test_grpc_updates_and_claims.py` | `module` | `reliability` | `exception` | 非法功能码、客户端断连、数据失效、上送中断与恢复；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02、UR-03 | GW-SC-003-S01 | 7.3、8.2 | `test_command_outcomes.py / test_modbus_matrix.py` | `module` | `reliability` | `normal` | 真实客户端对映射指令写入，写入事件捕获并提交 Commander 一次；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02、UR-03 | GW-SC-003-S02 | 7.3、8.2 | `test_command_outcomes.py / test_modbus_matrix.py` | `module` | `reliability` | `exception` | 同值连续两次、无映射、FC15/FC16 跨多个控制点逐点转发（非原子）、并发及旧映射版本的在途事件；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02、UR-03 | GW-SC-003-S03 | 7.3、8.2 | `test_command_outcomes.py / test_modbus_matrix.py` | `module` | `reliability` | `exception` | 事件通道拥塞、Commander 失联/拒绝/UNKNOWN、ACK 后崩溃丢失风险；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-004-S01 | 7.1、8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `functional` | `normal` | 查询实例、Endpoint、变量列表和当前变量值；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-004-S02 | 7.1、8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `functional` | `exception` | 空列表、批量变量与质量/时间、未初始化值、分页；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-004-S03 | 7.1、8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 对象缺失、未就绪、访问拒绝、部分失败；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-05 | GW-SC-005-S01 | 9.2～9.3 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `functional` | `normal` | Configuration 当前配置提交、CLI 显式 Reload；验证实际设备映射及运行结果；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-05 | GW-SC-005-S02 | 9.2～9.3 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `functional` | `exception` | 非默认设备实例及点表引用、协议无写回调、Endpoint 静态参数变化及在途 I/O 隔离；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-05 | GW-SC-005-S03 | 9.2～9.3 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 配置关联对象缺失、不可用设备、无效协议映射、Configuration 断联或安全切换失败、在途事件持有旧映射快照；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-006-S01 | 8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `normal` | 分阶段诊断数据注入、协议服务、控制映射可达性；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-006-S02 | 8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 仅部分阶段可诊断、无有效历史证据、检查范围为空；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-006-S03 | 8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 阶段超时、权限拒绝、Endpoint 中断、Commander 不可达；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-007-S01 | 8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `normal` | 查询瞬时量、累计量、窗口指标及其采样时间；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-007-S02 | 8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `exception` | 空统计窗口、分页/容量上限、重启导致计数重置；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04 | GW-SC-007-S03 | 8.6 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `exception` | 统计采集失败、窗口非法、无权限、连接断开；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02、UR-03、UR-05 | GW-SC-008-S01 | 4.2、8.2、10 | `test_process_lifecycle.py / test_watchdog_recovery.py` | `module` | `functional` | `normal` | 正常启动、就绪、停止及重启；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02、UR-03、UR-05 | GW-SC-008-S02 | 4.2、8.2、10 | `test_process_lifecycle.py / test_watchdog_recovery.py` | `module` | `functional` | `exception` | 多 Server 实例、部分 Endpoint 故障、在途事件持有旧映射；验证相应协议／gRPC 对外结果及副作用 |
-| UR-02、UR-03、UR-05 | GW-SC-008-S03 | 4.2、8.2、10 | `test_process_lifecycle.py / test_watchdog_recovery.py` | `module` | `reliability` | `exception` | 监听失败、端口冲突、异常退出及转发丢失边界、UNKNOWN 防重发；验证相应协议／gRPC 对外结果及副作用 |
-
-执行环境需包含独立 Gateway 进程、真实 Modbus Protocol Server 与协议客户端、真实 gRPC 通信链路；
-
-Commander 对端使用隔离受控服务，不得向生产 PLC 发送测试控制。IEC104 为独立扩展，只有进入实现验收范围后才开展完整主动上送 System Test；
-
-未实施时标记 `NOT_RUN`，不得宣称已支持。所有测试结果按真实执行证据记录，不得把场景映射等同通过。
-
-#### 10.6.3.1 关键契约的 System 场景补充
-
-<p class="table-caption">表 10-11 1:1 设备绑定、独立数据更新与写入事件场景</p>
-
-| UR / UC | 必测情形 | 测试标识 | 预期结果 |
-|---|---|---|---|
-| UR-01 / GW-SC-001-S02 | Server 已 STOP、客户端未连接，gRPC 更新协议侧只读字段 | `test_gateway_update_when_stopped` | 更新成功；下一次启动后读到最新值；Commander 调用数 0 |
-| UR-01 / GW-SC-001-S02 | gRPC 更新协议侧 command 字段 | `test_gateway_update_command_no_forward` | 字段值更新成功；Commander 调用数 0 |
-| UR-02 / GW-SC-002-S02 | 一个 Server 配置多台实际设备或重复 `device_id` 绑定 | `test_gateway_single_device_binding` | Push 配置拒绝，活动 Server 设备绑定数严格为 1 |
-| UR-05 / GW-SC-005-S02 | Configuration 当前运行配置选择非默认设备身份 | 待实际 pytest nodeid 核验 | 按声明的 Service/Task/设备及点表关联校验运行身份 |
-| UR-05 / GW-SC-005-S03 | Configuration 当前运行配置引用缺失或非法 | `test_gateway_config_missing_identity`（nodeid 待核验） | 显式 Reload 拒绝，原运行配置保持有效 |
-| UR-02 / GW-SC-008-S03 | Server 异常退出、desired START 与手动 STOP | `test_gateway_server_restart_policy` | START 自动恢复；STOP 不自动恢复；无重复监听 |
-| UR-03 / GW-SC-003-S02 | 同一工业客户端连续两次写入相同命令值 | `test_gateway_repeat_same_value_write` | 产生两个不同写入事件，分别依映射处理 |
-| UR-03 / GW-SC-003-S03 | 已映射控制跨设备目标与 请求级写回调能力缺失 | `test_gateway_control_mapping_guard` | 配置拒绝；不能让无请求级写回调的控制字段正常启用 |
-| UR-01 / GW-SC-001-S03 | 部分点无效 | 单点质量隔离 | 其他点仍可用 |
-| UR-01 / GW-SC-001-S03 | 多寄存器变量更新与同时读取 | `test_gateway_no_torn_variable_read` | 单变量读值无新旧寄存器撕裂；不同变量不要求原子快照 |
-| UR-01 / GW-SC-001-S02 | 旧代数据 | 写入代次核对 | 旧代不可覆盖当前设备 |
-| UR-01 / GW-SC-001-S02 | token 伪造、过期或未覆盖请求全部目标 | `test_gateway_requires_matching_lease_for_full_batch` | 全批拒绝，零变量改变；已合法占用的无关目标不受影响 |
-
-标识用于设计追溯。验收报告须将标识映射到具体执行节点，不能以示例替代执行证据。
-
-### 10.6.4 执行命令与质量门禁
-
-```bash
-# 模块完整测试与按范围执行
-pytest src/industrial_gateway/t
-python -m pytest src/industrial_gateway/t -m 'module and functional' -q
-# 专题/场景筛选（标记注册后使用）
-python -m pytest src/industrial_gateway/t -m 'module and functional' -q
-ruff check src/industrial_gateway src/industrial_gateway/t
-ruff format --check src/industrial_gateway src/industrial_gateway/t
-mypy src/industrial_gateway
-lint-imports
-```
-
-上述命令用于后续变更复测。
-
-#### 10.6.4.1 内部 gRPC 适配范围
-
-遵从《wind-hub 总体逻辑架构设计》§4.5 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。
-
-实现不得引入与冻结安全边界冲突的跨模块 mTLS 或双向证书依赖。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
-
-### 10.6.5 需求与接口验收补充矩阵
-
-<p class="table-caption">表 10-12 归并需求—测试验收矩阵</p>
-
-| 需求/场景 | 设计测试 | 验收判据 | 执行状态（独立验收填写） |
-|---|---|---|---|
-| UR-01 / GW-SC-001 | 数据映射更新与异常质量（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |
-| UR-02 / GW-SC-002/008 | 协议 Server 启停和安全连接（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |
-| UR-03 / GW-SC-003 | 命令写入及 Commander 闭环（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |
-| UR-04 / GW-SC-004/006/007 | 统一 gRPC、诊断指标及异常（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |
-| UR-05 / GW-SC-005 | 配置获取与 Reload 原子切换（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |
-| UR-06 / GW-SC-008 | 进程生命周期与故障恢复（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |
-| Common 接口 | 参数化验证九项目标 RPC（含 Watch 强类型 `service.status`、首帧/变化/Gap/取消及权限）；`GetConfig` 与 `ReloadConfig` 实际生效配置及全局 Hash 一致 | 正式 Proto、Stub、服务端注册及全部客户端一致，且不将候选配置冒充生效 | 由独立契约验收记录 |
-| 生命周期 | 正常启停、并发重启、依赖失效及在途任务恢复 | 不伪报 READY；未结算操作无非法重试；资源所有权一致 | 由独立验收填写 |
-
-验收报告分别列出被测身份、pytest nodeid 与原始证据。设计矩阵本身不构成通过证明。
+读源与协议生命周期见本设计第 4.6 节。共性机制的强制对象和条件见[总体设计](wind-hub_总体逻辑架构设计.md)第 6.1 节。模块用例与判据见[系统集成与生产验收测试设计](wind-hub_系统集成与生产验收测试设计.md)第 6.3.15 节。
