@@ -132,9 +132,9 @@ async def test_ack_loss_releases_record_and_allows_redelivery(engine):
     assert await engine._process_window([msg], 0.1)
     assert await send_one(engine)
     assert await engine._process_window([msg], 0.1)
-    assert await send_one(engine)
     assert not engine.buffer and engine.acknowledged_batches_total == 1
-    assert engine._adapter.write_encoded_batch.await_count == 2 and engine.source_ack_failures == 1
+    assert engine._adapter.write_encoded_batch.await_count == 1 and engine.source_ack_failures == 1
+    assert engine.buffer.duplicate_hits == 1
 
 
 async def test_failed_dead_letter_preserves_source(engine):
@@ -579,8 +579,8 @@ async def test_two_ack_interruptions_against_same_durable(engine, nats_service, 
                 (again,) = await pull.fetch()
                 assert again.metadata.num_delivered == 2
                 assert await engine._process_window([again], 0.1)
-                assert await send_one(engine)
-            assert engine._adapter.write_encoded_batch.await_count == index + 1
+                assert not engine.buffer and engine.buffer.duplicate_hits == 1
+            assert engine._adapter.write_encoded_batch.await_count == index
             check = await observed_ack(js, name, durable, index)
             assert check.ack_floor.stream_seq == index and check.num_ack_pending == 0
         assert engine.acknowledged_batches_total == 1
@@ -743,3 +743,103 @@ async def test_ready_batch_thresholds_and_logical_ack(engine, batch, linger):
     assert await send_one(engine)
     assert sizes == [min(batch, 65 - i) for i in range(0, 65, batch)]
     assert all(m.ack.await_count == 1 for m in messages)
+
+
+@pytest.mark.real_service
+@pytest.mark.parametrize("level", ["raw", "protocol", "business"])
+async def test_cross_window_duplicate(engine, nats_service, level):
+    """同一消息标识先在窗口内去重，窗口外入流两次，核对两次源确认和唯一目标成员。"""
+    from dataclasses import replace
+
+    from core.domain.business_projection import BusinessValue
+
+    engine._data_level = level
+    if level == "business":
+        projection = SimpleNamespace(project=lambda name, value: BusinessValue(name, "W", value))
+        engine._columns = {k: replace(v, projection=projection) for k, v in engine._columns.items()}
+    source = _batch()
+    samples = tuple(s.model_copy(update={"raw_payload_hex": "0102"}) for s in source.samples)
+    payload = wire(source.model_copy(update={"samples": samples}))
+    subject = route(source)
+    name = "DUP_" + uuid4().hex
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
+        await js.add_stream(name=name, subjects=[subject], duplicate_window=0.5, max_age=60)
+        stack.push_async_callback(js.delete_stream, name)
+        await js.add_consumer(name, config=ConsumerConfig(durable_name="check"))
+        pull = BoundedPull(client, name, "check", messages=1, size=100000, wait_ms=1000)
+        headers = {"Nats-Msg-Id": name}
+        assert (await js.publish(subject, payload, headers=headers)).seq == 1
+        assert (await js.publish(subject, payload, headers=headers)).duplicate
+        for index in (1, 2):
+            if index == 2:
+                await asyncio.sleep(1.1)
+                assert (await js.publish(subject, payload, headers=headers)).seq == 2
+            (msg,) = await pull.fetch()
+            assert msg.metadata.stream_sequence == index
+            assert await engine._process_window([msg], 0.1)
+            if engine.buffer:
+                assert await send_one(engine)
+            await observed_ack(js, name, "check", index)
+        assert (await js.stream_info(name)).state.messages == 2
+        assert engine.acknowledged_batches_total == 2
+        assert engine._adapter.write_encoded_batch.await_count == 1
+        assert len(unpack(engine._adapter.write_encoded_batch.await_args.args[0][0])[1]) == 1
+
+
+async def test_inflight_duplicate_and_changed_topic(engine):
+    first, copy = _source(0), _source(1)
+    copy.data = first.data
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    assert await engine._process_window([first, copy], 0.15)
+    assert len(engine.buffer) == 1
+    copy.ack.assert_not_awaited()
+    copy.retry.assert_awaited_once_with(delay=0.15)
+    assert await send_one(engine)
+    engine._adapter.topic_identity.return_value = ("cluster", "recreated")
+    assert not await engine._process_window([copy], 0.15)
+    copy.ack.assert_not_awaited()
+    assert copy.retry.await_count == 2 and not engine.buffer
+    assert engine._adapter.write_encoded_batch.await_count == 1
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_conflicting_history_requires_durable_isolation(engine, confirmed):
+    original, conflict = _source(0), _source(1)
+    source = _batch()
+    original.data = wire(source)
+    changed = source.samples[0].model_copy(update={"value": 1939})
+    conflict.data = wire(source.model_copy(update={"samples": (changed, *source.samples[1:])}))
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    assert await engine._process_window([original], 0.1)
+    if confirmed:
+        assert await send_one(engine)
+    engine._dead_letter = AsyncMock(side_effect=[TimeoutError(), None])
+    assert not await engine._process_window([conflict], 0.1)
+    conflict.ack.assert_not_awaited()
+    assert await engine._process_window([conflict], 0.1)
+    conflict.ack.assert_awaited_once()
+    assert "conflicting projection" in engine._dead_letter.await_args.args[1]
+    if not confirmed:
+        assert await send_one(engine)
+    assert engine.buffer.identity_conflicts == 2
+    assert engine._adapter.write_encoded_batch.await_count == 1
+
+
+async def test_evicted_confirmations_allow_safe_replay(engine):
+    from dataclasses import replace
+
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    msg = _source(0)
+    assert await engine._process_window([msg], 0.1)
+    assert await send_one(engine)
+    old = engine.buffer.budget
+    engine.buffer.budget = replace(old, memory=1024)
+    assert engine.buffer.evictions == 1 and engine.buffer.index_bytes == 0
+    engine.buffer.budget = old
+    assert await engine._process_window([msg], 0.1)
+    assert await send_one(engine)
+    assert engine._adapter.write_encoded_batch.await_count == 2

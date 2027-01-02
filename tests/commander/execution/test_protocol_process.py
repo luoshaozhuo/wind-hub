@@ -277,12 +277,17 @@ def _writer_process(
             try:
                 pipe.send("owner")
                 assert await asyncio.to_thread(pipe.recv) == "submit"
-                (command,) = await executor.accept(
-                    [make_spec(point, value=True if protocol == "iec104" else 19.5)],
-                    caller_id="op",
-                    request_id="handoff",
-                )
-                pipe.send(command.command_id)
+                try:
+                    (command,) = await executor.accept(
+                        [make_spec(point, value=True if protocol == "iec104" else 19.5)],
+                        caller_id="op",
+                        request_id="handoff",
+                    )
+                    pipe.send(command.command_id)
+                except FileExistsError as exc:
+                    assert "request reserved" in str(exc)
+                    assert await loop.run_in_executor(writer, journal.reserved, "handoff", "op")
+                    pipe.send("reserved")
                 await stop.wait()
                 pipe.send("stopping")
             finally:
@@ -316,6 +321,7 @@ async def test_sigterm_inflight_and_exclusive_writer_handoff(tmp_path):
             await _join(contender)
             owner.send("submit")
             identity = await _receive(owner)
+            assert identity and identity != "reserved"
             assert await asyncio.to_thread(entered.wait, 5)
             first.terminate()
             assert await _receive(owner) == "stopping"
@@ -326,7 +332,7 @@ async def test_sigterm_inflight_and_exclusive_writer_handoff(tmp_path):
             second, successor = launch()
             assert await _receive(successor) == "owner"
             successor.send("submit")
-            assert await _receive(successor) == identity
+            assert await _receive(successor) == "reserved"
             second.terminate()
             assert await _receive(successor) == "stopping"
             await _join(second)
@@ -383,7 +389,7 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
             try:
                 async with asyncio.timeout(4):
                     while not db.execute(
-                        "SELECT 1 FROM safety WHERE id=?",
+                        "SELECT 1 FROM pending_io WHERE id=? AND uncertain=0",
                         (identity,),
                     ).fetchone():
                         await asyncio.sleep(0.02)
@@ -396,8 +402,8 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
             try:
                 assert journal.recover() == (identity,)
                 assert journal.recovery_blocked_devices() == frozenset({"WT01"})
-                saved = journal.get(identity)
-                assert saved and saved.state is CommandState.UNKNOWN
+                assert journal.unknown_commands_for_device("WT01") == (identity,)
+                assert journal.reserved("handoff", "op")
                 release.set()
                 if protocol == "modbus":
                     observer = modbus_driver(port)
@@ -411,9 +417,8 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
                     finally:
                         await observer.close()
                 assert journal.recover() == ()
-                saved = journal.get(identity)
-                assert saved and saved.state is CommandState.UNKNOWN
-                assert not journal.has_settlement(identity)
+                assert journal.unknown_commands_for_device("WT01") == (identity,)
+                assert journal.reserved("handoff", "op")
                 assert await read() == expected
             finally:
                 journal.close()
@@ -430,7 +435,7 @@ async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
             try:
                 assert await _receive(successor) == "owner"
                 successor.send("submit")
-                assert await _receive(successor) == identity
+                assert await _receive(successor) == "reserved"
                 restarted.terminate()
                 assert await _receive(successor) == "stopping"
                 await _join(restarted)
@@ -578,7 +583,7 @@ async def test_late_wire_reply_after_timeout(control, protocol):
             assert await read() == (
                 [("C_SC_NA_1", 1001, value)] if protocol == "iec104" else [value]
             )
-            assert await control.has_settlement(command.command_id) == (
+            assert executor.io_settled(command.command_id, result.state, result.error_code) == (
                 protocol in {"modbus", "ads"}
             )
             assert executor.blocked_devices() == ({"WT01"} if protocol == "iec104" else set())

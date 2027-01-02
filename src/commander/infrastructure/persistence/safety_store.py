@@ -3,26 +3,24 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
-from datetime import datetime
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from commander.application.ports.journal import JournalMetrics
 from commander.domain.command import (
     TERMINAL_STATES,
-    AcceptedCommand,
-    CommandOutcome,
     CommandResult,
-    CommandSpec,
     CommandState,
     utc_now,
 )
 from commander.infrastructure.persistence.schema import (
+    encode,
     initialize,
     millis,
     save_intent,
@@ -41,7 +39,7 @@ _T = TypeVar("_T")
 
 
 class SafetyStore:
-    """单写线程维护请求当前状态，禁止重发未收束操作。"""
+    """只维护防重令牌、未决设备联锁和任务意图。"""
 
     def __init__(
         self,
@@ -110,7 +108,7 @@ class SafetyStore:
         )
 
     def _allow_write_behind_flush(self) -> None:
-        """已受理操作必须保留终态空间。"""
+        """已受理操作必须留出解除占位的空间。"""
         if self._occupied() >= self._max_bytes:
             raise StorageFullError("SQLite hard capacity exceeded")
         filesystem = os.statvfs(self._path.parent)
@@ -185,22 +183,35 @@ class SafetyStore:
 
         return self._transaction(commit)
 
+    @staticmethod
+    def _token(caller: str, request: str) -> bytes:
+        return hashlib.sha256(encode([caller, request])).digest()
+
+    def reserved(self, request_id: str, caller_id: str) -> bool:
+        with self._lock:
+            return (
+                self._db.execute(
+                    "SELECT 1 FROM request_guard WHERE token=?",
+                    (self._token(caller_id, request_id),),
+                ).fetchone()
+                is not None
+            )
+
     def recovery_blocked_devices(self) -> frozenset[str]:
         with self._lock:
             return frozenset(
-                r[0]
-                for r in self._db.execute(
-                    "SELECT DISTINCT device FROM safety WHERE settled=0 AND state='UNKNOWN'"
+                row[0]
+                for row in self._db.execute(
+                    "SELECT DISTINCT device FROM pending_io WHERE uncertain=1"
                 )
             )
 
     def unknown_commands_for_device(self, device_id: str) -> tuple[str, ...]:
         with self._lock:
             return tuple(
-                r[0]
-                for r in self._db.execute(
-                    "SELECT id FROM safety WHERE device=? AND settled=0 AND state='UNKNOWN' "
-                    "ORDER BY id",
+                row[0]
+                for row in self._db.execute(
+                    "SELECT id FROM pending_io WHERE device=? AND uncertain=1 ORDER BY id",
                     (device_id,),
                 )
             )
@@ -213,146 +224,71 @@ class SafetyStore:
             return int(row[0]) if row else 0
 
     def save(self, results: Sequence[CommandResult]) -> None:
-        """仅保存安全占位及当前终态，同一请求的占位必须整批提交。"""
+        """非幂等请求先持久占位。确定终态删除占位，不写入指令、结果或时序。"""
 
         def write() -> None:
             self._allow_write_behind_flush()
             now = millis(utc_now().isoformat())
             self._db.execute(
-                """DELETE FROM safety WHERE (caller,request) IN (
-                SELECT s.caller,s.request FROM safety s WHERE s.settled=1 AND s.until_ms<=?
-                AND NOT EXISTS (SELECT 1 FROM safety t WHERE t.caller=s.caller
-                AND t.request=s.request
-                AND (t.settled=0 OR t.until_ms>?)) LIMIT 256)""",
-                (now, now),
+                """DELETE FROM request_guard WHERE token IN (
+                SELECT g.token FROM request_guard g WHERE g.until_ms<=?
+                AND NOT EXISTS (SELECT 1 FROM pending_io p WHERE p.token=g.token)
+                LIMIT 256)""",
+                (now,),
             )
             seq = self.latest_receive_seq()
-            new: set[tuple[str, str]] = set()
+            new: set[bytes] = set()
             for result in results:
                 c = result.command
-                spec = c.spec
-                state = result.state
-                if state is not CommandState.ACCEPTED and state not in TERMINAL_STATES:
-                    raise ValueError("invalid safety state")
-                prior = self._db.execute(
-                    "SELECT state FROM safety WHERE id=?", (c.command_id,)
-                ).fetchone()
-                if prior and prior[0] != "ACCEPTED":
-                    if self.get(c.command_id) != result:
-                        raise RepositoryError("terminal state conflict")
-                    continue
-                if not prior:
-                    key = (c.caller_id, c.request_id)
-                    if state is CommandState.ACCEPTED and key not in new:
-                        if self.get_request(c.request_id, c.caller_id):
-                            raise FileExistsError("request identity already reserved")
-                        new.add(key)
-                    elif state not in (CommandState.ACCEPTED, CommandState.UNKNOWN):
-                        raise RepositoryError("missing safety reservation")
+                token = self._token(c.caller_id, c.request_id)
+                expiry = c.spec.expires_at
+                until = max(now + 60_000, millis(expiry.isoformat()) + 1 if expiry else 0)
                 seq = max(seq, c.receive_seq)
-                expiry = spec.expires_at.isoformat() if spec.expires_at else None
-                until = max(now + 60_000, millis(expiry) + 1 if expiry else 0)
+                identity = (c.command_id, token, c.spec.device_id)
+                if result.state is CommandState.ACCEPTED:
+                    if token not in new:
+                        if self.reserved(c.request_id, c.caller_id):
+                            raise FileExistsError("request already reserved")
+                        new.add(token)
+                        self._db.execute("INSERT INTO request_guard VALUES(?,?)", (token, until))
+                    self._db.execute("INSERT INTO pending_io VALUES(?,?,?,0)", identity)
+                elif result.state is CommandState.UNKNOWN:
+                    # 内存受理的连续设定只在结果不确定时建立恢复联锁。
+                    self._db.execute(
+                        "INSERT OR IGNORE INTO request_guard VALUES(?,?)", (token, until)
+                    )
+                    changed = self._db.execute(
+                        """INSERT INTO pending_io VALUES(?,?,?,1)
+                        ON CONFLICT(id) DO UPDATE SET uncertain=1
+                        WHERE token=excluded.token AND device=excluded.device""",
+                        identity,
+                    )
+                    if changed.rowcount != 1:
+                        raise RepositoryError("unknown command identity conflict")
+                elif result.state in TERMINAL_STATES:
+                    removed = self._db.execute(
+                        "DELETE FROM pending_io WHERE id=? AND token=? "
+                        "AND device=? AND uncertain=0",
+                        identity,
+                    )
+                    if removed.rowcount != 1:
+                        raise RepositoryError("missing or uncertain safety reservation")
+                else:
+                    raise ValueError("invalid safety transition")
                 self._db.execute(
-                    """INSERT INTO safety VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    ON CONFLICT(id) DO UPDATE SET state=excluded.state,outcome=excluded.outcome,
-                    code=excluded.code,message=excluded.message,updated=excluded.updated,
-                    dispatched=excluded.dispatched,settled=excluded.settled,until_ms=excluded.until_ms""",
-                    (
-                        c.command_id,
-                        c.caller_id,
-                        c.request_id,
-                        spec.device_id,
-                        c.receive_seq,
-                        json.dumps(
-                            (
-                                spec.point_id,
-                                spec.value,
-                                spec.config_reference,
-                                expiry,
-                                spec.operation_id,
-                            ),
-                            allow_nan=False,
-                        ),
-                        c.received_at.isoformat(),
-                        state.value,
-                        result.outcome,
-                        result.error_code,
-                        result.error_message,
-                        (result.updated_at or c.received_at).isoformat(),
-                        result.dispatched_at.isoformat() if result.dispatched_at else None,
-                        int(state in TERMINAL_STATES and state is not CommandState.UNKNOWN),
-                        until,
-                    ),
+                    "UPDATE request_guard SET until_ms=max(until_ms,?) WHERE token=?",
+                    (until, token),
                 )
-            if self._db.execute("SELECT count(*) FROM safety").fetchone()[0] > 32768:
-                raise StorageFullError("safety identity capacity exhausted")
+            if self._db.execute(
+                "SELECT (SELECT count(*) FROM request_guard)>32768 "
+                "OR (SELECT count(*) FROM pending_io)>32768"
+            ).fetchone()[0]:
+                raise StorageFullError("safety capacity exhausted")
             self._db.execute(
                 "INSERT OR REPLACE INTO repository_meta VALUES('sequence',?)", (str(seq),)
             )
 
         self._transaction(write)
-
-    def get(self, command_id: str) -> CommandResult | None:
-        with self._lock:
-            row = self._db.execute("SELECT * FROM safety WHERE id=?", (command_id,)).fetchone()
-            return self._decode(row) if row else None
-
-    @staticmethod
-    def _decode(row: tuple[Any, ...]) -> CommandResult:
-        (
-            ident,
-            caller,
-            request,
-            device,
-            seq,
-            raw,
-            received,
-            state,
-            outcome,
-            code,
-            message,
-            updated,
-            sent,
-            _,
-            _,
-        ) = row
-        point, value, ref, expires, operation = json.loads(raw)
-        parse = datetime.fromisoformat
-        spec = CommandSpec(
-            device, point, value, ref, parse(expires) if expires else None, operation
-        )
-        command = AcceptedCommand(ident, request, caller, spec, parse(received), seq)
-        current = CommandState(state)
-        return CommandResult(
-            command,
-            current,
-            CommandOutcome(outcome) if outcome else None,
-            code,
-            message,
-            parse(updated) if current in TERMINAL_STATES else None,
-            parse(updated),
-            parse(sent) if sent else None,
-        )
-
-    def get_request(self, request_id: str, caller_id: str) -> tuple[CommandResult, ...]:
-        with self._lock:
-            return tuple(
-                self._decode(row)
-                for row in self._db.execute(
-                    "SELECT * FROM safety WHERE caller=? AND request=? ORDER BY seq",
-                    (caller_id, request_id),
-                )
-            )
-
-    def has_settlement(self, command_id: str) -> bool:
-        with self._lock:
-            return (
-                self._db.execute(
-                    "SELECT 1 FROM safety WHERE id=? AND settled=1 AND state='UNKNOWN'",
-                    (command_id,),
-                ).fetchone()
-                is not None
-            )
 
     def commit_settlement(self, device_id: str, command_ids: tuple[str, ...]) -> None:
         def commit() -> None:
@@ -360,27 +296,21 @@ class SafetyStore:
                 device_id
             ):
                 raise RepositoryError("unsettled command identities changed")
-            self._db.execute(
-                "UPDATE safety SET settled=1 WHERE device=? AND state='UNKNOWN'", (device_id,)
-            )
+            self._db.execute("DELETE FROM pending_io WHERE device=? AND uncertain=1", (device_id,))
 
         self._transaction(commit)
 
     def recover(self) -> tuple[str, ...]:
-        """进程死亡时无法从受理占位推断是否已写出，保守隔离，绝不执行历史指令。"""
+        """重启后将全部未完成操作标为不确定，绝不重放。"""
 
         def recover_pending() -> tuple[str, ...]:
             ids = tuple(
                 row[0]
                 for row in self._db.execute(
-                    "SELECT id FROM safety WHERE state='ACCEPTED' ORDER BY seq"
+                    "SELECT id FROM pending_io WHERE uncertain=0 ORDER BY id"
                 )
             )
-            self._db.execute(
-                """UPDATE safety SET state='UNKNOWN',outcome='UNKNOWN',
-                code='PROCESS_INTERRUPTED',updated=? WHERE state='ACCEPTED'""",
-                (utc_now().isoformat(),),
-            )
+            self._db.execute("UPDATE pending_io SET uncertain=1 WHERE uncertain=0")
             return ids
 
         return self._transaction(recover_pending)

@@ -179,19 +179,7 @@ class CommanderService:
             journal = await loop.run_in_executor(writer, partial(self._journal_factory, settings))
             recovered = await loop.run_in_executor(writer, journal.recover)
 
-            def recovered_device_ids() -> frozenset[str]:
-                devices: set[str] = set()
-                for command_id in recovered:
-                    result = journal.get(command_id)
-                    if result is None:
-                        raise RuntimeError("recovered command is missing from durable journal")
-                    devices.add(result.command.spec.device_id)
-                return frozenset(devices)
-
-            recovered_devices = await loop.run_in_executor(writer, recovered_device_ids)
-            recovered_devices |= await loop.run_in_executor(
-                writer, journal.recovery_blocked_devices
-            )
+            recovered_devices = await loop.run_in_executor(writer, journal.recovery_blocked_devices)
             initial_sequence = await loop.run_in_executor(writer, journal.latest_receive_seq)
             buffer = BufferedJournal(
                 initial_sequence=initial_sequence,

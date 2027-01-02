@@ -68,7 +68,7 @@ def repository_path(repo: SafetyStore) -> Path:
     return repo._path
 
 
-async def _durable_state(
+async def _state_after_flush(
     buffer: BufferedJournal,
     persistence: PersistenceWorker,
     repo: SafetyStore,
@@ -76,9 +76,15 @@ async def _durable_state(
     command_id: str,
 ) -> CommandState:
     await flush_buffer(buffer, persistence)
-    result = writer.submit(repo.get, command_id).result()
-    assert result is not None
-    return result.state
+    current = buffer.get_cached(command_id)
+    assert current is not None
+    if current.state != CommandState.UNKNOWN:
+        assert not writer.submit(
+            lambda: repo._db.execute(
+                "SELECT 1 FROM pending_io WHERE id=?", (command_id,)
+            ).fetchone()
+        ).result()
+    return current.state
 
 
 async def test_concurrent_accepts_across_devices_all_durable_and_settled(
@@ -123,7 +129,8 @@ async def test_concurrent_accepts_across_devices_all_durable_and_settled(
     await flush_buffer(buffer, persistence)
     metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == total
-    assert dict(metrics.terminal_counts).get("SUCCEEDED") == total
+    assert not metrics.pending
+    assert all(buffer.get_cached(c.command_id).state is CommandState.SUCCEEDED for c in flat)
     assert executor.pending_commands() == 0
 
 
@@ -167,7 +174,7 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
 
     accept 在 wait_persisted 处等待后台 worker 重试成功；返回保证 T1 已 durable，
     之后现场链路才允许写入。worker 失败对外可见（failure/DEGRADED 由服务层观测），
-    快照保留、重试幂等；故障恢复后全部事件按序落盘、event_id 无重复。
+    故障恢复后逐笔核对请求防重与未决联锁，终态排空后不遗留未决项。
     """
     fault = _fail_append_for(repository, fail_calls=5)
     session = FakeSession()
@@ -176,11 +183,24 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
     accept = control.accept
     snapshots = {}
 
+    def reserved_before_io(command):
+        return repository.reserved(command.request_id, command.caller_id) and (
+            repository._db.execute(
+                "SELECT uncertain FROM pending_io WHERE id=? AND device=? AND token=?",
+                (
+                    command.command_id,
+                    command.spec.device_id,
+                    repository._token(command.caller_id, command.request_id),
+                ),
+            ).fetchone()
+            == (0,)
+        )
+
     async def capture_accept(*args, **kwargs):
         batch = await accept(*args, **kwargs)
         for command in batch:
             snapshots[command.command_id] = sqlite_writer.submit(
-                repository.get, command.command_id
+                reserved_before_io, command
             ).result()
         return batch
 
@@ -193,7 +213,7 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
     # 且返回时刻 T1 必须已经 durable——现场 I/O 不可能先于 COMMIT 发生。
     assert time.monotonic() - started >= 0.05
     durable = snapshots[accepted[0].command_id]
-    assert durable is not None and durable.state is CommandState.ACCEPTED
+    assert durable
     # 内存终态立即可查，现场写入真实发生，执行器不进入 fatal。
     result = await wait_for_result(executor, accepted[0])
     try:
@@ -209,23 +229,23 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
             [make_spec(point="p2")], request_id=f"req-swc-{uuid4().hex}", caller_id="op"
         )
         durable2 = snapshots[accepted2[0].command_id]
-        assert durable2 is not None and durable2.state is CommandState.ACCEPTED
+        assert durable2 is True
         result2 = await wait_for_result(executor, accepted2[0])
         assert result2.state is CommandState.SUCCEEDED
     finally:
         await executor.close()
 
-    # 恢复（第 6 次起成功）：全部事件按序落盘，无重复。
+    # 恢复（第 6 次起成功）后核对请求防重与未决项清理。
     await flush_buffer(buffer, persistence)
     assert fault["failing"] is False
     assert fault["failed_batches"] == 5
     metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == 2
-    assert dict(metrics.terminal_counts).get("SUCCEEDED") == 2
+    assert not metrics.pending
     assert persistence.failure is None
     rows = sqlite_writer.submit(
         lambda: repository._db.execute(
-            "SELECT COUNT(*), COUNT(DISTINCT id) " "FROM safety"
+            "SELECT COUNT(*), COUNT(DISTINCT token) FROM request_guard"
         ).fetchone()
     ).result()
     # 两条命令各一条安全状态。
@@ -271,12 +291,12 @@ def test_repository_save_atomic_rollback_on_invalid_event(
     a, b = buffer.pending_batch(100)
     valid = replace(a, state=CommandState.INTERRUPTED, outcome=CommandOutcome.NOT_SENT)
     invalid = replace(b, state=CommandState.CONNECTING)
-    with pytest.raises(ValueError, match="invalid safety state"):
+    with pytest.raises(ValueError, match="invalid safety transition"):
         sqlite_writer.submit(repository.save, (valid, invalid)).result()
-    first = sqlite_writer.submit(repository.get, accepted[0].command_id).result()
-    second = sqlite_writer.submit(repository.get, accepted[1].command_id).result()
-    assert first is not None and first.state is CommandState.ACCEPTED
-    assert second is not None and second.state is CommandState.ACCEPTED
+    ids = sqlite_writer.submit(
+        lambda: repository._db.execute("SELECT id FROM pending_io").fetchall()
+    ).result()
+    assert {row[0] for row in ids} == {c.command_id for c in accepted}
 
 
 class _ObservingManySession(FakeSession):
@@ -354,7 +374,7 @@ async def test_persistent_sqlite_outage_rejects_admission_without_field_io(
     accept 在 accept_timeout 内等不到 T1 COMMIT 即抛 TimeoutError，不注册设备
     队列、不产生任何现场 I/O；保守 INTERRUPTED/NOT_SENT（PERSISTENCE_TIMEOUT）
     终态事件滞留内存。worker 失败对外可见；SQLite 恢复后滞留事件幂等落盘，
-    持久层终态与内存裁决一致。
+    设备占位清除，终态只从内存读取。
     """
     fault = _fail_append_for(repository)  # 默认持续失败，显式恢复前一直不可用
     gated = CommandControl(repository, sqlite_writer, buffer, accept_timeout=0.3)
@@ -387,15 +407,12 @@ async def test_persistent_sqlite_outage_rejects_admission_without_field_io(
     # 恢复 SQLite：滞留的 T1 + 保守终态事件幂等落盘。
     await flush_buffer(buffer, persistence)
     metrics = sqlite_writer.submit(safety_counts, repository).result()
-    assert metrics.accepted_total == 2
-    terminal = dict(metrics.terminal_counts)
-    assert terminal.get("INTERRUPTED") == 2
-    rows = sqlite_writer.submit(
-        lambda: repository._db.execute(
-            "SELECT DISTINCT outcome,code FROM safety " "WHERE state='INTERRUPTED'"
-        ).fetchall()
-    ).result()
-    assert rows == [("NOT_SENT", "PERSISTENCE_TIMEOUT")]
+    assert metrics.accepted_total == 1 and not metrics.pending
+    assert len(buffer._results) == 2
+    for item in buffer._results.values():
+        assert item.state is CommandState.INTERRUPTED
+        assert item.outcome is CommandOutcome.NOT_SENT
+        assert item.error_code == "PERSISTENCE_TIMEOUT"
 
 
 async def test_queue_timer_racing_t2_reaches_terminal_then_durable(
@@ -434,7 +451,7 @@ async def test_queue_timer_racing_t2_reaches_terminal_then_durable(
         for command, result in zip(all_accepted, results, strict=True):
             assert not isinstance(result, BaseException)
             assert result is not None and result.state in TERMINAL
-            durable = await _durable_state(
+            durable = await _state_after_flush(
                 buffer, persistence, repository, sqlite_writer, command.command_id
             )
             assert durable in TERMINAL
@@ -468,7 +485,7 @@ async def test_close_settles_memory_terminals_then_drain_makes_them_durable(
     await flush_buffer(buffer, persistence)
     metrics = sqlite_writer.submit(safety_counts, repository).result()
     assert metrics.accepted_total == 8
-    assert sum(dict(metrics.terminal_counts).values()) == 8
+    assert not metrics.pending
 
 
 async def test_repeated_accepts_under_worker_flush_preserve_fifo(
@@ -556,9 +573,8 @@ async def test_terminal_outcome_mapping_consistent_for_all_settlement_paths(
     blocked = await executor.close(grace_seconds=3.0)
     assert blocked == frozenset()
     await flush_buffer(buffer, persistence)
-    counts = dict(sqlite_writer.submit(safety_counts, repository).result().terminal_counts)
-    assert counts.get("EXPIRED") == 1
-    assert counts.get("SUCCEEDED") == 1
+    assert not sqlite_writer.submit(safety_counts, repository).result().pending
+    assert buffer.get_cached(first[0].command_id).state is CommandState.SUCCEEDED
 
 
 class _ScriptedPointSession(FakeSession):
@@ -618,10 +634,7 @@ async def test_serial_batch_mixed_confirmed_outcomes_recorded_per_point(
     finally:
         await executor.close()
     await flush_buffer(buffer, persistence)
-    durable = {
-        c.spec.point_id: sqlite_writer.submit(repository.get, c.command_id).result()
-        for c in accepted
-    }
+    durable = {c.spec.point_id: buffer.get_cached(c.command_id) for c in accepted}
     assert {r.state for r in durable.values()} == {
         CommandState.SUCCEEDED,
         CommandState.FAILED,
@@ -661,10 +674,7 @@ async def test_serial_batch_midpoint_exception_keeps_earlier_confirmed_evidence(
     finally:
         await executor.close()
     await flush_buffer(buffer, persistence)
-    durable = {
-        c.spec.point_id: sqlite_writer.submit(repository.get, c.command_id).result()
-        for c in accepted
-    }
+    durable = {c.spec.point_id: buffer.get_cached(c.command_id) for c in accepted}
     assert durable["p0"].state is CommandState.SUCCEEDED
     assert durable["p1"].state is CommandState.FAILED
     assert durable["p1"].outcome is CommandOutcome.CONFIRMED_FAILURE
@@ -735,7 +745,7 @@ async def test_serial_batch_failure_matrix_per_point_adjudication(
         await executor.close()
     actual = await asyncio.gather(
         *(
-            _durable_state(buffer, persistence, repository, sqlite_writer, c.command_id)
+            _state_after_flush(buffer, persistence, repository, sqlite_writer, c.command_id)
             for c in accepted
         )
     )
@@ -776,7 +786,7 @@ async def test_serial_batch_failure_matrix_per_point_adjudication(
 async def test_serial_batch_returned_unknown_matrix(
     control, repository, sqlite_writer, buffer, persistence, script, expected, attempted
 ) -> None:
-    """矩阵：write_one 返回 UNKNOWN 时后续点按 NOT_SENT 裁决，落盘投影一致。"""
+    """矩阵：write_one 返回 UNKNOWN 时后续点按 NOT_SENT 裁决，内存终态一致。"""
     session = _ScriptedPointSession(script)
     executor = build_executor(control, {"WT01": session}, max_batch_points=10)
     points = ["p0", "p1", "p2"]
@@ -793,10 +803,7 @@ async def test_serial_batch_returned_unknown_matrix(
     finally:
         await executor.close()
     await flush_buffer(buffer, persistence)
-    outcomes = {
-        c.spec.point_id: sqlite_writer.submit(repository.get, c.command_id).result().outcome
-        for c in accepted
-    }
+    outcomes = {c.spec.point_id: buffer.get_cached(c.command_id).outcome for c in accepted}
     for point, state in zip(points, expected, strict=True):
         if state is CommandState.INTERRUPTED:
             assert outcomes[point] is CommandOutcome.NOT_SENT
@@ -861,10 +868,7 @@ async def test_serial_batch_write_timeout_stops_unstarted_suffix_and_preserves_u
     finally:
         await executor.close(grace_seconds=10.0)
     await flush_buffer(buffer, persistence)
-    durable = {
-        c.spec.point_id: sqlite_writer.submit(repository.get, c.command_id).result()
-        for c in accepted
-    }
+    durable = {c.spec.point_id: buffer.get_cached(c.command_id) for c in accepted}
     # 落盘后逐点终态与内存一致：前缀成功、在途 UNKNOWN、后缀 NOT_SENT。
     assert {point: r.state for point, r in durable.items()} == {
         "p0": CommandState.SUCCEEDED,
@@ -938,7 +942,7 @@ async def test_recover_without_t2_evidence_is_conservatively_unknown(
     accepted_id = sqlite_writer.submit(lambda: _seed_accepted_only(repo)).result()
     try:
         rows = sqlite_writer.submit(
-            lambda: repo._db.execute("SELECT COUNT(*) FROM safety").fetchone()
+            lambda: repo._db.execute("SELECT COUNT(*) FROM pending_io").fetchone()
         ).result()
         assert rows[0] == 2  # 每个身份只占一行
     finally:
@@ -948,12 +952,10 @@ async def test_recover_without_t2_evidence_is_conservatively_unknown(
     try:
         recovered = set(sqlite_writer.submit(reopen.recover).result())
         assert recovered == {executing_id, accepted_id}
-        executing_result = sqlite_writer.submit(reopen.get, executing_id).result()
-        accepted_result = sqlite_writer.submit(reopen.get, accepted_id).result()
-        assert executing_result.state is CommandState.UNKNOWN
-        assert executing_result.outcome is CommandOutcome.UNKNOWN
-        assert accepted_result.state is CommandState.UNKNOWN
-        assert accepted_result.outcome is CommandOutcome.UNKNOWN
+        pending = sqlite_writer.submit(
+            lambda: reopen._db.execute("SELECT id FROM pending_io WHERE uncertain=1").fetchall()
+        ).result()
+        assert {row[0] for row in pending} == recovered
     finally:
         sqlite_writer.submit(reopen.close).result()
 

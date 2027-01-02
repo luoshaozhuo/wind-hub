@@ -99,8 +99,9 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                 manifest,
                 started.generation_id,
                 recovered_at,
-                180,
+                30 if role == "gateway_g2" else 180,
                 evidence_dir / f"{role}-recovery.json",
+                recovery=role == "gateway_g2",
             )
             after_stats = _storage_stats(manifest["storage"])
             assert (

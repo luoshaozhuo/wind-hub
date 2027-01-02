@@ -6,6 +6,7 @@ import hmac
 import logging
 import os
 from datetime import UTC, datetime
+from functools import lru_cache
 from time import perf_counter, time_ns
 from typing import Any
 from uuid import uuid4
@@ -25,6 +26,7 @@ from industrial_gateway.application.simulation import (
     SimulationOutcome,
 )
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
+from industrial_gateway.application.variable_store import UpdateResult
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
     GeneratorChannels,
     GeneratorRpcClient,
@@ -96,6 +98,37 @@ def _page(keys: list[str], page_size: int, page_token: str) -> tuple[list[str], 
     limit = min(page_size or 100, _PAGE_LIMIT)
     end = min(start + limit, len(keys))
     return keys[start:end], str(end) if end < len(keys) else ""
+
+
+@lru_cache(maxsize=32)
+def _success_wire(names: tuple[str, ...]) -> bytes:
+    """只复用固定有序成功回执的编码，不保存控制数据或请求结果。"""
+    response = pb.UpdateVariablesResponse()
+    for name in names:
+        response.results.add(variable_id=name, success=True)
+    return response.SerializeToString()
+
+
+def update_response(outcomes: list[UpdateResult]) -> tuple[pb.UpdateVariablesResponse, int]:
+    """每次重新核对当前批的全部结果，异常和诊断逐项透传。"""
+    if len(outcomes) <= 1000 and all(
+        item.success and not item.error_code and not item.message for item in outcomes
+    ):
+        return pb.UpdateVariablesResponse.FromString(
+            _success_wire(tuple(item.variable_id for item in outcomes))
+        ), 0
+    response = pb.UpdateVariablesResponse()
+    failed = 0
+    for item in outcomes:
+        response.results.add(
+            variable_id=item.variable_id,
+            success=item.success,
+            error_code=item.error_code,
+            message=item.message,
+        )
+        if not item.success:
+            failed += 1
+    return response, failed
 
 
 class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
@@ -417,17 +450,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             await context.abort(grpc.StatusCode.NOT_FOUND, "Gateway no longer exists")
             raise RuntimeError("abort unexpectedly returned") from None
         # 与更新处于同一事件循环，不再让出执行权。保留未被任何轮询读到的版本。
-        response = pb.UpdateVariablesResponse()
-        failed = 0
-        for item in outcomes:
-            response.results.add(
-                variable_id=item.variable_id,
-                success=item.success,
-                error_code=item.error_code,
-                message=item.message,
-            )
-            if not item.success:
-                failed += 1
+        response, failed = update_response(outcomes)
         observations = self._runtime.observability
         observations.record(request.gateway_id, "update_batches_total")
         if failed:

@@ -165,7 +165,47 @@ def _tdengine(
     return out
 
 
-def _dcems(config: dict[str, Any], *, since: datetime) -> list[dict[str, Any]]:
+class _DcemsWindow:
+    """单场固定下界，只允许准备阶段出现明确的无效测量。"""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.started = time.monotonic()
+        self.last_invalid: datetime | None = None
+        self.seen: set[tuple[datetime, str]] = set()
+        self.confirmed: datetime | None = None
+        self.first_good: datetime | None = None
+
+    def record(self, instant: datetime, state: str) -> None:
+        if state == "GOOD" and self.first_good is not None:
+            return
+        marker = instant, state
+        if marker in self.seen:
+            return
+        self.seen.add(marker)
+        if state == "GOOD":
+            self.first_good = instant
+        with self.path.open("a", encoding="utf-8") as stream:
+            stream.write(
+                json.dumps(
+                    {
+                        "time": instant.isoformat(),
+                        "state": state,
+                        "elapsed_s": time.monotonic() - self.started,
+                    }
+                )
+                + "\n"
+            )
+        if state == "GOOD":
+            return
+        if self.confirmed is not None and instant >= self.confirmed:
+            raise AssertionError(f"DCEMS lost quality after recovery: {instant} {state}")
+        self.last_invalid = max(self.last_invalid or instant, instant)
+
+
+def _dcems(
+    config: dict[str, Any], *, since: datetime, transition: _DcemsWindow | None = None
+) -> list[dict[str, Any]]:
     docker_inspect(config["db_container"], config["compose_project"])
     password_env = config["db_password_env"]
     assert password_env.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_"))
@@ -213,16 +253,44 @@ def _dcems(config: dict[str, Any], *, since: datetime) -> list[dict[str, Any]]:
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
-    return [
-        _sample(
-            float(row[3]),
-            row[2],
-            row[4],
+    samples = []
+    for device, point, stamp, raw, quality in rows:
+        instant = _timestamp(stamp)
+        missing = raw.strip().upper() in {"", "NULL", r"\N"}
+        status = quality.strip().upper()
+        assert status in {
+            "GOOD",
+            "1",
+            "BAD",
+            "0",
+            "UNCERTAIN",
+            "NOT_COLLECTED",
+            "",
+            "NULL",
+            r"\N",
+        }, (device, point, stamp, quality)
+        if missing or status not in {"GOOD", "1"}:
+            reason = f"NULL/{status}" if missing else status or "NULL_QUALITY"
+            if transition is None:
+                if missing:
+                    raise ValueError((device, point, stamp, reason))
+                raise AssertionError((device, point, stamp, reason))
+            transition.record(instant, reason)
+            continue
+        sample = _sample(
+            float(raw),
+            instant,
+            quality,
             device_id=config["source_device_id"],
             point_id=config["source_point_id"],
         )
-        for row in rows
-    ]
+        samples.append(sample)
+        if transition is not None:
+            transition.record(instant, "GOOD")
+    if transition is not None and transition.last_invalid is not None:
+        cutoff = transition.last_invalid
+        samples = [row for row in samples if row["time"] > cutoff]
+    return samples
 
 
 def _sync_redis_get(host: str, port: int, key: str, db: int = 0) -> bytes | None:
@@ -309,9 +377,14 @@ def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:
     return value
 
 
-def _redis(config: dict[str, Any], *, since: datetime | None = None) -> list[dict[str, Any]]:
+def _redis(
+    config: dict[str, Any], *, since: datetime | None = None, transition: _DcemsWindow | None = None
+) -> list[dict[str, Any]]:
     value = _redis_payload(config)
     if value is None or (since is not None and _timestamp(value["sample_time"]) < since):
+        return []
+    if transition is not None and value["quality"] in {"bad", "uncertain", "not_collected"}:
+        transition.record(_timestamp(value["sample_time"]), "REDIS_" + value["quality"].upper())
         return []
     return [
         {
@@ -333,7 +406,8 @@ def _redis(config: dict[str, Any], *, since: datetime | None = None) -> list[dic
 class _RedisWindow:
     """在一个取证阶段保留实际读到的短 TTL 样本，按源标识去重。"""
 
-    def __init__(self, since: datetime) -> None:
+    def __init__(self, since: datetime, transition: _DcemsWindow | None = None) -> None:
+        self.transition = transition
         self.since = since
         self.samples: dict[str, dict[str, Any]] = {}
 
@@ -341,10 +415,12 @@ class _RedisWindow:
         for index in range(6):
             if index:
                 time.sleep(0.1)
-            for row in _redis(config, since=self.since):
+            for row in _redis(config, since=self.since, transition=self.transition):
                 if row["time"] >= self.since:
                     previous = self.samples.setdefault(row["sample_id"], row)
                     assert previous == row, "Redis sample identity changed within generation"
+        if self.transition and self.transition.last_invalid is not None:
+            return [r for r in self.samples.values() if r["time"] > self.transition.last_invalid]
         return list(self.samples.values())
 
 
@@ -553,7 +629,8 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
 
             since_query = max(since, min(row["time"] for row in truth))
             until_query = since + timedelta(minutes=5)
-            window = _RedisWindow(since_query)
+            transition = _DcemsWindow(evidence_dir / "three-exit-startup.jsonl")
+            window = _RedisWindow(since_query, transition)
             final: dict[str, list[dict[str, Any]]] = {}
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
@@ -561,7 +638,7 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
                     "redis": window.observe(settings["redis"]),
                     "tdengine": _tdengine(settings["tdengine"], since=since_query),
                     "storage_rpc": _storage(settings["storage"], since_query, until_query),
-                    "dcems": _dcems(settings["dcems"], since=since_query),
+                    "dcems": _dcems(settings["dcems"], since=since_query, transition=transition),
                 }
                 truth = _truth(generator, generation_id, since)
                 # Every outlet must match one and the SAME immutable DG

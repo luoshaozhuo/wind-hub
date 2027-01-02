@@ -28,7 +28,11 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
             if message.startswith(("Failed: BLOCKED:", "AssertionError: BLOCKED:"))
             else "FAIL"
         )
-    elif report.skipped or hasattr(report, "wasxfail"):
+    elif (
+        report.skipped
+        or hasattr(report, "wasxfail")
+        or ("control_qualification", "MEASURED") in getattr(report, "user_properties", ())
+    ):
         state = "BLOCKED"
     else:
         state = "PASS"

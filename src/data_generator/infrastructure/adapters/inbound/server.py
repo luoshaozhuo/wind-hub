@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import os
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any, cast
 
 import grpc
@@ -93,6 +94,12 @@ def generation_proto(state: GenerationState) -> dg.Generation:
     if state.started_at is not None:
         result.started_at.CopyFrom(stamp(state.started_at))
     return result
+
+
+@lru_cache(maxsize=32)
+def _catalog(points: tuple[str, ...], weather: tuple[str, ...]) -> tuple[tuple[str, bool], ...]:
+    """按只读点表及天气扩展共享目录，不缓存状态或权限。"""
+    return tuple(sorted([(key, False) for key in points] + [(key, True) for key in weather]))
 
 
 class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
@@ -260,9 +267,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                 **weather,
                 **{key: spec for key, spec in PV_STIMULI.items() if key not in table.points},
             }
-        keys = sorted(
-            [(str(key), False) for key in table.points] + [(key, True) for key in weather]
-        )
+        keys = _catalog(tuple(map(str, table.points)), tuple(weather))
         digest = hashlib.sha256(
             f"{request.generation_id}:{request.device_id}:{state.bound_settings.revision}".encode()
         ).hexdigest()[:20]
@@ -281,12 +286,16 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
             raise RuntimeError("gRPC abort returned") from None
         limit = min(request.page_size or 100, 500)
         end = min(offset + limit, len(keys))
-        entries: list[dg.ModelVariable] = []
+        response = dg.ListVariablesResponse(
+            next_page_token=f"{digest}:{end}" if end < len(keys) else "",
+            point_table_version=str(model.point_table_id).rsplit("@", 1)[-1],
+            generation_state=state.actual_state,
+        )
         for point_id, is_weather in keys[offset:end]:
             if is_weather:
                 name = point_id
                 weather_input = weather[name]
-                item = dg.ModelVariable(
+                item = response.variables.add(
                     point_id=name,
                     data_type=weather_input.data_type,
                     unit=weather_input.unit,
@@ -299,7 +308,6 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                     item.minimum = weather_input.minimum
                 if weather_input.maximum is not None:
                     item.maximum = weather_input.maximum
-                entries.append(item)
                 continue
             point = table.points[point_id]
             business = shared.business_points[point.business_point_id]
@@ -318,7 +326,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                     and variable_id in {"active_power_setpoint", "reactive_power_setpoint"}
                 )
             )
-            item = dg.ModelVariable(
+            item = response.variables.add(
                 point_id=point_id,
                 business_point_id=str(point.business_point_id),
                 data_type=business.data_type.value,
@@ -333,13 +341,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                     item.minimum = spec.minimum
                 if spec.maximum is not None:
                     item.maximum = spec.maximum
-            entries.append(item)
-        return dg.ListVariablesResponse(
-            variables=entries,
-            next_page_token=f"{digest}:{end}" if end < len(keys) else "",
-            point_table_version=str(model.point_table_id).rsplit("@", 1)[-1],
-            generation_state=state.actual_state,
-        )
+        return response
 
     async def UpdateVariables(
         self, request: dg.UpdateVariablesRequest, context: Any

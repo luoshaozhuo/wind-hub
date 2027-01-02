@@ -34,6 +34,7 @@ from tests.e2e.test_dcems_control import (
     _settled,
     _verified_feedback,
     _verify_route,
+    _wait_single_ready,
 )
 
 pytestmark = [
@@ -104,6 +105,9 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
             assert configured.accepted
             _await_applied(api, started.generation_id, mode_id, _inject_env(generator))
 
+            _wait_single_ready(
+                int_segment, started.generation_id, int_evidence_dir / f"{protocol}-ready.jsonl"
+            )
             before = {event.event_id for event in _events(ingress, "protocol write event")}
             issued_at = datetime.now(UTC)
             target = float(dcems["command_value_kw"])

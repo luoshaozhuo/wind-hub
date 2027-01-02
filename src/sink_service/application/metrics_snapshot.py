@@ -68,7 +68,7 @@ class DeliveryMetricSampler:
                 totals["dropped_total"] = int(engine.dropped_total)
             history = self._samples.setdefault(delivery_id, deque())
             if not history:
-                history.append((self._started, {name: 0 for name in totals}))
+                history.append((self._started, dict.fromkeys(totals, 0)))
             history.append((now, totals))
             while len(history) > 2 and history[1][0] <= cutoff:
                 history.popleft()
@@ -80,6 +80,12 @@ class DeliveryMetricSampler:
             extra = "dead_letter_total" if reliable else "dropped_total"
             record(prefix + extra, float(totals[extra]), "count")
             if reliable:
+                for name, value in (
+                    ("duplicate_projection_total", engine.buffer.duplicate_hits),
+                    ("projection_conflict_total", engine.buffer.identity_conflicts),
+                    ("projection_eviction_total", engine.buffer.evictions),
+                ):
+                    record(prefix + name, float(value), "count")
                 record(
                     prefix + "filtered_ack_batches_total",
                     float(engine.filtered_ack_batches_total),

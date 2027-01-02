@@ -223,18 +223,17 @@ async def test_commander_kill_before_physical_step(
         assert commander.exitcode == -signal.SIGKILL
         async with _dispatcher(path, target) as (executor, control):
             assert not await executor.isolate_device(DEVICE_ID)
-            (old,) = await control.get_request("old", "em")
-            assert old.command.command_id != identity
-            await _verify_recovered_rpc(executor, control, old.command.command_id, False)
+            (unresolved,) = await control.pending_unknown(DEVICE_ID)
+            assert unresolved != identity
+            await _verify_recovered_rpc(executor, control, unresolved)
             with pytest.raises(RuntimeError, match="device unavailable"):
                 await executor.accept([_command("next").spec], caller_id="em", request_id="next")
             generator.send("advance")
             sequence, completed, value = await receive(generator)
             assert sequence == completed and sequence >= effective_step and value == 1500.0
             assert not await executor.isolate_device(DEVICE_ID)
-            (old,) = await control.get_request("old", "em")
-            assert old.command.command_id != identity
-            await _verify_recovered_rpc(executor, control, old.command.command_id, False)
+            assert await control.pending_unknown(DEVICE_ID) == (unresolved,)
+            await _verify_recovered_rpc(executor, control, unresolved)
             generator.send("evidence")
             assert await receive(generator) == ([identity], 1, 0)
     finally:

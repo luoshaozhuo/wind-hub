@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,7 @@ from tests.e2e.reconcile import reconcile_fault_slots
 from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import (
     _dcems,
+    _DcemsWindow,
     _matching,
     _RedisWindow,
     _storage,
@@ -162,12 +163,15 @@ class _OutletError(AssertionError):
 
 
 def _outlets(
-    config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow
+    config: dict[str, Any],
+    start: datetime,
+    end: datetime,
+    window: _RedisWindow,
 ) -> dict[str, list[dict[str, Any]]]:
     rows: dict[str, list[dict[str, Any]]] = {}
     try:
         outlet = "dcems"
-        rows[outlet] = _dcems(config[outlet], since=start)
+        rows[outlet] = _dcems(config[outlet], since=start, transition=window.transition)
         outlet = "redis"
         rows[outlet] = window.observe(config[outlet])
         outlet = "tdengine"
@@ -199,6 +203,52 @@ def _one_source_at_every_exit(
     )
 
 
+def _repeat_proof(
+    truth: list[dict[str, Any]],
+    outlets: dict[str, list[dict[str, Any]]],
+    tolerance: dict[str, Any],
+    first: dict[str, datetime],
+    transition: _DcemsWindow,
+) -> bool:
+    """每次读回均匹配同一源，第二次要求源和各出口时标都前进。"""
+    if first and transition.last_invalid is not None and first["dcems"] <= transition.last_invalid:
+        first.clear()
+    fresh = {
+        name: [r for r in rows if name not in first or r["time"] > first[name]]
+        for name, rows in outlets.items()
+    }
+    candidates = [r for r in truth if not first or r["time"] > first["source"]]
+    match = _one_source_at_every_exit(candidates, fresh, tolerance)
+    if not match:
+        return False
+    repeated = bool(first)
+    first["source"] = match["time"]
+    for name, rows in fresh.items():
+        first[name] = max(
+            r["time"]
+            for r in rows
+            if _matching(
+                [match],
+                [r],
+                seconds=float(tolerance["seconds"]),
+                relative=float(tolerance["value_relative"]),
+            )
+        )
+    if repeated:
+        transition.confirmed = first["dcems"]
+        with transition.path.open("a", encoding="utf-8") as stream:
+            stream.write(
+                json.dumps(
+                    {
+                        "confirmed": {k: v.isoformat() for k, v in first.items()},
+                        "elapsed_s": time.monotonic() - transition.started,
+                    }
+                )
+                + "\n"
+            )
+    return repeated
+
+
 def _wait_common(
     config: dict[str, Any],
     generation_id: str,
@@ -207,15 +257,23 @@ def _wait_common(
     diagnostic: Path,
     *,
     baseline: bool = False,
+    recovery: bool = False,
+    progress: Callable[[], object] | None = None,
 ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
     """同一阶段内等待四条读回路径，保留各出口的新鲜样本数和匹配情况。"""
     requested_at = since
     window: _RedisWindow | None = None
+    transition = (
+        _DcemsWindow(diagnostic.with_suffix(".quality.jsonl")) if baseline or recovery else None
+    )
     deadline = time.monotonic() + timeout
+    first: dict[str, datetime] = {}
     tolerance = config["tolerance"]
     truth: list[dict[str, Any]] = []
     observed: dict[str, list[dict[str, Any]]] = {}
     while time.monotonic() < deadline:
+        if progress is not None:
+            progress()
         truth = [r for r in _truth(config["generator"], generation_id, since) if r["time"] >= since]
         if not truth:
             time.sleep(0.2)
@@ -224,7 +282,7 @@ def _wait_common(
             # 启动请求可能早于首个实际发布的模型点。恢复和扰动必须从事件本身验收。
             if baseline:
                 since = min(row["time"] for row in truth)
-            window = _RedisWindow(since)
+            window = _RedisWindow(since, transition)
         try:
             outlets = _outlets(config, since, requested_at + timedelta(minutes=5), window)
         except _OutletError as exc:
@@ -245,11 +303,48 @@ def _wait_common(
                 encoding="utf-8",
             )
             raise
-        observed = {key: [r for r in rows if r["time"] >= since] for key, rows in outlets.items()}
+        observed = {
+            key: [
+                r
+                for r in rows
+                if r["time"] >= since
+                and (
+                    transition is None
+                    or transition.last_invalid is None
+                    or r["time"] > transition.last_invalid
+                )
+            ]
+            for key, rows in outlets.items()
+        }
         assert observed.keys() == {"dcems", "redis", "tdengine", "storage_rpc"}
-        matched = _one_source_at_every_exit(truth, observed, tolerance)
-        if matched:
-            return matched, observed
+        if not recovery:
+            matched = _one_source_at_every_exit(truth, observed, tolerance)
+            if matched and time.monotonic() <= deadline:
+                return matched, observed
+        else:
+            assert transition is not None
+            if (
+                _repeat_proof(truth, observed, tolerance, first, transition)
+                and time.monotonic() <= deadline
+            ):
+                assert transition.confirmed is not None
+                matched = next(row for row in truth if row["time"] == first["source"])
+                # 剩余观察期继续检查厂商质量，历史查询仍使用故障解除时刻。
+                while (remaining := deadline - time.monotonic()) > 0:
+                    time.sleep(min(1.0, remaining))
+                    if progress is not None:
+                        progress()
+                    assert window is not None
+                    fresh = window.observe(config["redis"])
+                    assert fresh and datetime.now(UTC) - max(r["time"] for r in fresh) < timedelta(
+                        milliseconds=500
+                    ), "Redis stale after recovery"
+                    tail = _dcems(config["dcems"], since=since, transition=transition)
+                    assert tail, "DCEMS measurement disappeared after recovery"
+                    assert max(row["time"] for row in tail) >= datetime.now(UTC) - timedelta(
+                        seconds=float(tolerance["seconds"])
+                    ), "DCEMS stale after recovery"
+                return matched, observed
         time.sleep(0.5)
     details = {
         "generation_id": generation_id,
@@ -329,13 +424,6 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
 
             recovered_at = datetime.now(UTC)
             recovery_start = time.monotonic()
-            matched, observed = _wait_common(
-                config,
-                started.generation_id,
-                recovered_at,
-                150,
-                evidence_dir / f"{fault}-recovery.json",
-            )
             # 同一源恢复后保留完整观察窗口，再停止本次发生器进行尾部排空。
             # 保留 Collector、Sink、Kafka 和 Storage，禁止重置消费组或清空缓存。
             trace = evidence_dir / f"{fault}-storage.jsonl"
@@ -346,6 +434,15 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                     stream.write(json.dumps(_progress(stats)) + "\n")
                 return stats
 
+            matched, observed = _wait_common(
+                config,
+                started.generation_id,
+                recovered_at,
+                30 if fault == "redis" else 150,
+                evidence_dir / f"{fault}-recovery.json",
+                recovery=fault == "redis",
+                progress=sample_progress if fault == "redis" else None,
+            )
             live = _progress(sample_progress())
             while (remaining := 30 - (time.monotonic() - recovery_start)) > 0:
                 time.sleep(min(remaining, 2))

@@ -1,4 +1,4 @@
-"""In-memory command lifecycle with asynchronous durable-history lookups."""
+"""In-memory command results with durable interlocks for uncertain operations."""
 
 from __future__ import annotations
 
@@ -129,10 +129,11 @@ class CommandControl:
         )
 
     async def get_command(self, command_id: str) -> CommandResult | None:
-        cached = self._buffer.get_cached(command_id)
-        if cached is not None:
-            return cached
-        return await self._run(self._repository.get, command_id)
+        return self._buffer.get_cached(command_id)
+
+    async def ensure_unreserved(self, request_id: str, caller_id: str) -> None:
+        if await self._run(self._repository.reserved, request_id, caller_id):
+            raise FileExistsError("request reserved; result no longer in memory")
 
     def cached_request(self, request_id: str, caller_id: str) -> tuple[CommandResult, ...]:
         return self._buffer.get_request_cached(request_id, caller_id) or ()
@@ -149,16 +150,13 @@ class CommandControl:
                 timeout=self._accept_timeout,
             )
             return self._buffer.get_request_cached(request_id, caller_id) or cached
-        return await self._run(self._repository.get_request, request_id, caller_id)
+        return ()
 
     async def pending_unknown(self, device_id: str) -> tuple[str, ...]:
         return await self._run(self._repository.unknown_commands_for_device, device_id)
 
-    async def has_settlement(self, command_id: str) -> bool:
-        return await self._run(self._repository.has_settlement, command_id)
-
     async def commit_settlement(self, device_id: str, command_ids: tuple[str, ...]) -> None:
-        # 终态先落盘，避免迟到的写后日志再次建立已经解除的阻断。
+        # 先提交未决联锁，防止后台任务在解除隔离后重新阻断。
         await asyncio.wait_for(self._buffer.wait_persisted(command_ids), self._accept_timeout)
         await self._run(self._repository.commit_settlement, device_id, command_ids)
 

@@ -206,13 +206,22 @@ class QueuedExecutor:
         caller_id: str,
         request_id: str,
     ) -> tuple[AcceptedCommand, ...]:
-        """Validate and durably register the batch before starting device I/O."""
+        """Validate and register the batch according to its command semantics."""
         if not request_id.strip() or len(request_id.encode("utf-8")) > self._max_request_id_bytes:
             raise ValueError("request_id is empty or exceeds configured byte limit")
         async with self._admission_slot(commands, caller_id, request_id):
             continuous = caller_id == "energy_manager" and request_id.startswith("cycle-")
-            if continuous:
-                # 自动周期请求仅在本次进程生命周期内有效，不能借标识绕过授权。
+            gateway_setpoint = (
+                caller_id == "gateway"
+                and request_id.startswith("gw-")
+                and len(commands) == 1
+                and commands[0].operation_id is None
+                and commands[0].expires_at is not None
+                and type(commands[0].value) in (float, int)
+                and (commands[0].device_id, commands[0].point_id) in self._continuous_outputs
+            )
+            if continuous or gateway_setpoint:
+                # 内存请求仅在本次进程生命周期内有效，不能借标识绕过授权。
                 parts = request_id.split("-")
                 if (
                     len(parts) != 3
@@ -228,12 +237,14 @@ class QueuedExecutor:
                         for c in commands
                     )
                 ):
-                    raise AdmissionUnavailableError("invalid continuous control scope")
+                    raise AdmissionUnavailableError("invalid time-bound control scope")
                 previous = self._control.cached_request(request_id, caller_id)
             else:
                 previous = await self._control.get_request(request_id, caller_id)
             if previous:
                 return replay(previous, commands)
+            if not continuous and not gateway_setpoint:
+                await self._control.ensure_unreserved(request_id, caller_id)
             if self._closed or self._fatal:
                 raise AdmissionUnavailableError("dispatcher unavailable")
             if not self._storage_admission_open:
@@ -256,13 +267,15 @@ class QueuedExecutor:
             )
             loop = asyncio.get_running_loop()
             started = time.monotonic()
-            # 仅显式周期设定允许内存受理，其他请求保持持久登记。
-            # 常规命令经独立任务等待持久化，周期命令只登记内存。
+            # 已授权的有时限连续设定复用内存受理，独立网关请求不复用 EM 组批槽。
             # T1 等待期间预占全局批次额度。释放至登记队列之间不让出事件循环。
             self._reservations += 1
             try:
                 accepted = await self._control.accept(
-                    commands, caller_id=caller_id, request_id=request_id, continuous=continuous
+                    commands,
+                    caller_id=caller_id,
+                    request_id=request_id,
+                    continuous=continuous or gateway_setpoint,
                 )
             finally:
                 self._reservations -= 1
@@ -464,6 +477,8 @@ class QueuedExecutor:
                 )
             finally:
                 self._retiring.discard(device_id)
+        if device_id in self._group_buffers and not self.task_pending(device_id):
+            await self.quiesce_devices(frozenset({device_id}))
 
     def task_pending(self, device_id: str) -> int:
         depth = self.device_queue_depth(device_id)
@@ -621,6 +636,10 @@ class QueuedExecutor:
                     async with asyncio.timeout(self._pool.idle_timeout):
                         await signal.wait()
                 except TimeoutError:
+                    # 运行中的连续控制设备保留已建立的健康会话，停用、换代和隔离仍按原路径退出。
+                    session = self._pool.active.get(device_id)
+                    if device_id in self._group_buffers and session and session.is_open():
+                        continue
                     await self._pool.expire(device_id, busy, self._blocked)
                     if not queue:
                         return

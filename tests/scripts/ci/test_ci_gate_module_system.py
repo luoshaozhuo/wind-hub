@@ -666,7 +666,12 @@ print("sample",key)
     if automatic:
         output = tmp_path / "batch-result"
         gate_review.batch(root, plan, output)
+        from scripts.gate_run import bind_receipt
+
         result = json.loads(output.read_bytes())
+        assert bind_receipt(root, output, sha) == {
+            k: result[k] for k in (gate_review.FIRST, gate_review.SECOND)
+        }
         assert result["production_authorized"] is False
         assert result["scope"] == "single-engine"
         for variable in (gate_review.FIRST, gate_review.SECOND):

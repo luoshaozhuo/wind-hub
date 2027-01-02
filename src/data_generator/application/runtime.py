@@ -24,6 +24,7 @@ from data_generator.domain.model import (
     DataBatch,
     DataPoint,
     DeliveryResult,
+    DeviceFrame,
     GeneratorError,
     OutputMapping,
     OutputTarget,
@@ -138,6 +139,9 @@ class Runtime:
         self.gateway_counts: dict[str, dict[str, int]] = defaultdict(
             lambda: {"SUCCESS": 0, "FAILED": 0, "UNKNOWN": 0}
         )
+        self._success_counts: dict[
+            str, tuple[list[DeliveryResult], tuple[dict[str, int], ...]]
+        ] = {}
         self.last_batch_status = "NONE"
         self.observations: deque[tuple[float, str, float]] = deque(maxlen=4096)
         self.latest_replay_timestamp: datetime | None = None
@@ -655,8 +659,12 @@ class Runtime:
         }
         delay = first_tick_delay(time.time_ns(), interval, sampling=False)
         epoch = time.monotonic() + (delay - interval if delay else 0.0)
-        latest: dict[str, DataBatch] = {}
+        latest: dict[str, DeviceFrame] = {}
+        names = models.names
+        changed = {device: frozenset((device,)) for device in routes}
         unchanged: frozenset[str] = frozenset()
+        # 先获取发送槽再取最新快照，避免等待期间积压旧帧。
+        slots = asyncio.Semaphore(max(1, 32_000 // max(map(len, names.values()))))
         ready = {device: asyncio.Event() for device in routes}
         failed = asyncio.Event()
         error: Exception | None = None
@@ -667,19 +675,20 @@ class Runtime:
                 while generation.desired_state == "RUNNING" and not failed.is_set():
                     # 发送在途时合并多次唤醒，恢复后只取最新完整快照。
                     await ready[device].wait()
-                    ready[device].clear()
-                    if generation.desired_state != "RUNNING" or failed.is_set():
-                        return
-                    batch = latest.pop(device)
-                    if time.monotonic() >= epoch + (batch.sequence + 1) * interval:
-                        self.counters["missed_output_periods"] += 1
-                        continue
-                    await self._deliver(
-                        generation,
-                        batch,
-                        {(v.device_id, v.point_id): v.value for v in batch.points},
-                        routes[device],
-                    )
+                    async with slots:
+                        ready[device].clear()
+                        if generation.desired_state != "RUNNING" or failed.is_set():
+                            return
+                        batch = latest.pop(device)
+                        if time.monotonic() >= epoch + (batch.sequence + 1) * interval:
+                            self.counters["missed_output_periods"] += 1
+                            continue
+                        await self._deliver(
+                            generation,
+                            batch,
+                            None,
+                            routes[device],
+                        )
             except Exception as exc:
                 error = exc
                 failed.set()
@@ -698,38 +707,53 @@ class Runtime:
                 skipped = next_step - sequence - 1
                 self.counters["skipped_steps"] += skipped
                 sequence = next_step
-                values, last_step = models.advance(
-                    step=sequence,
-                    skipped=skipped,
-                    interval=interval,
-                    seed=seed,
-                    install_inputs=lambda index: self._install_inputs(generation, index),
-                )
-                if last_step is not None:
-                    generation.completed_step = last_step
+                # 长时间停顿后只推进必要状态，分段让出事件循环给管理和租约请求。
+                if models.physical is not None and skipped:
+                    for index in range(sequence - skipped, sequence):
+                        self._install_inputs(generation, index)
+                        models.physical.advance_state(interval, index)
+                        generation.completed_step = index
+                        if (sequence - index) % 4 == 0:
+                            await asyncio.sleep(0)
+                            if generation.desired_state != "RUNNING" or failed.is_set():
+                                break
+                    if error is not None:
+                        raise error
+                    if generation.desired_state != "RUNNING":
+                        break
+                if models.physical is not None:
+                    self._install_inputs(generation, sequence)
+                frames = models.advance(sequence, interval, seed)
+                if models.physical is not None:
+                    generation.completed_step = sequence
                 # 每台设备独占一个待发槽，慢设备只覆盖自己的整份快照。
-                batch = self._snapshot(generation, sequence, datetime.now(UTC), values)
-                duration_us = int((time.monotonic() - began) * 1e6)
-                grouped: dict[str, list[DataPoint]] = defaultdict(list)
-                for point in batch.points:
-                    if point.device_id in routes:
-                        grouped[point.device_id].append(point)
+                produced_at = datetime.now(UTC)
+                updated = generation.installed_devices
                 overwritten = 0
-                for device, points in grouped.items():
+                for device in routes:
                     if device in latest:
                         overwritten += 1
-                        self.counters["overwritten_snapshots"] += 1
-                    latest[device] = DataBatch(
-                        batch.source_id,
-                        batch.sequence,
-                        batch.produced_at,
-                        tuple(points),
-                        updated_devices=frozenset((device,))
-                        if device in batch.updated_devices
-                        else unchanged,
+                    latest[device] = DeviceFrame(
+                        generation.generation_id,
+                        sequence,
+                        produced_at,
+                        device,
+                        names[device],
+                        frames[device],
+                        changed[device] if device in updated else unchanged,
                     )
                     ready[device].set()
-                self._record_batch(batch, overwritten, duration_us)
+                self.counters["overwritten_snapshots"] += overwritten
+                if records.enabled():
+                    self._record_batch(
+                        sequence,
+                        produced_at,
+                        len(frames),
+                        frozenset(updated),
+                        overwritten,
+                        int((time.monotonic() - began) * 1e6),
+                    )
+                updated.clear()
                 self.observations.append(
                     (time.monotonic(), "simulation_duration_seconds", time.monotonic() - began)
                 )
@@ -836,37 +860,62 @@ class Runtime:
         return batch
 
     @staticmethod
-    def _record_batch(batch: DataBatch, overwritten: int, elapsed: int) -> None:
-        """模型步完成时只取一次快照，慢设备的网络交付独立计数。"""
-        if not records.enabled():
-            return
+    def _record_batch(
+        sequence: int,
+        produced_at: datetime,
+        count: int,
+        updated: frozenset[str],
+        overwritten: int,
+        elapsed: int,
+    ) -> None:
+        """记录整步摘要，不扫描所有测量点。"""
 
         def submit(receiver: records.Receiver) -> None:
-            start = round(batch.produced_at.timestamp() * 1e6) - elapsed
-            installed = tuple(
-                i for i, d in enumerate(receiver.devices) if d in batch.updated_devices
-            )
-            count = len({p.device_id for p in batch.points})
-            receiver.submit(start, (batch.sequence, start, count, installed, overwritten, elapsed))
+            start = round(produced_at.timestamp() * 1e6) - elapsed
+            installed = tuple(i for i, d in enumerate(receiver.devices) if d in updated)
+            receiver.submit(start, (sequence, start, count, installed, overwritten, elapsed))
 
         records.capture(submit)
 
     async def _deliver(
         self,
         generation: GenerationState,
-        batch: DataBatch,
-        values: dict[tuple[str, str], Scalar],
+        batch: DataBatch | DeviceFrame,
+        values: dict[tuple[str, str], Scalar] | None,
         route: Scenario | None = None,
     ) -> str:
-        self.counters["generated"] += len(batch.points)
+        self.counters["generated"] += (
+            len(batch.values) if isinstance(batch, DeviceFrame) else len(batch.points)
+        )
         self.counters["batches"] += 1
         route = route or generation.scenario
         results = await self.writer.send(route, batch)
-        expected = sum(
-            (mapping.device_id, mapping.point_id) in values for mapping in route.mappings
+        expected = (
+            len(route.mappings)
+            if values is None
+            else sum((mapping.device_id, mapping.point_id) in values for mapping in route.mappings)
         )
         if len(results) != expected or expected == 0:
             raise GeneratorError("Gateway delivery results incomplete")
+        gateway = route.direct_gateway
+        if gateway:
+            cached = self._success_counts.get(gateway)
+            if (
+                cached is not None
+                and cached[0] == results
+                and not logger.isEnabledFor(logging.DEBUG)
+            ):
+                for counts in cached[1]:
+                    counts["SUCCESS"] += 1
+                self.gateway_counts[gateway]["SUCCESS"] += expected
+                self.counters["attempted"] += expected
+                self.counters["confirmed"] += expected
+                self.last_batch_status = "SUCCESS"
+                return "SUCCESS"
+            self._success_counts.pop(gateway, None)
+        elif self._success_counts:
+            for result in results:
+                self._success_counts.pop(result.target.gateway_id, None)
         not_sent = {"TARGET_QUARANTINED", "TARGET_BUSY", "BACKPRESSURE_TIMEOUT"}
         attempted = 0
         lease_lost = False
@@ -896,8 +945,7 @@ class Runtime:
                     "WARNING",
                     generation.generation_id,
                     "UNKNOWN_OUTPUT",
-                    f"{result.target.gateway_id}:{result.target.variable_id}"
-                    f" {result.error_code}",
+                    f"{result.target.gateway_id}:{result.target.variable_id} {result.error_code}",
                 )
         self.counters["attempted"] += attempted
         self.counters["confirmed"] += confirmed
@@ -917,6 +965,18 @@ class Runtime:
             self.counters["partial_batches"] += 1
         else:
             status = "FAILED"
+        if (
+            gateway
+            and status == "SUCCESS"
+            and all(
+                r.target.gateway_id == gateway and not r.error_code and not r.message
+                for r in results
+            )
+        ):
+            self._success_counts[gateway] = (
+                results.copy(),
+                tuple(self.target_counts[r.target] for r in results),
+            )
         self.last_batch_status = status
         # 正常批次已逐项计数，避免默认日志管道背压阻塞同一循环的输入处理。
         level = logging.DEBUG if status == "SUCCESS" else logging.INFO

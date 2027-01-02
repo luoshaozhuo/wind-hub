@@ -23,6 +23,16 @@ from storage_service.infrastructure.adapters.inbound.grpc_server import (
 )
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 
+_METRIC_UNITS = {
+    "persisted_points": "points",
+    "persisted_rows": "rows",
+    "confirmed_records": "records",
+    "write_unknown": "events",
+    "schema_conflicts": "events",
+    "buffer_rows": "rows",
+    "buffer_bytes": "bytes",
+}
+
 
 class StorageCommonService(common_rpc.CommonServiceServicer):
     """Report Kafka recovery truth and never advertise uncommitted config."""
@@ -131,16 +141,26 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
     async def GetMetrics(  # noqa: N802
         self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:
+        if request.scope not in ("", "service"):
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT, "unsupported Storage metrics scope"
+            )
         if request.window_ms:
             await context.abort(
                 grpc.StatusCode.INVALID_ARGUMENT,
                 "Storage process metrics do not retain historical windows",
             )
         values = asdict(self._metrics.snapshot())
+        sampled_at = timestamp(datetime.now(UTC))
         result = common.GetMetricsResponse()
         for name, value in sorted(values.items()):
-            metric = result.metrics.add(name=name, value=float(value))
-            metric.sampled_at.CopyFrom(timestamp(datetime.now(UTC)))
+            result.metrics.add(
+                name=name,
+                value=float(value),
+                unit=_METRIC_UNITS[name],
+                window_ms=0,
+                sampled_at=sampled_at,
+            )
         return result
 
     async def GetEvents(  # noqa: N802

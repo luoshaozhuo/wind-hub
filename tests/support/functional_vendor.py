@@ -20,19 +20,25 @@ def inspect(kind: str, identity: str) -> dict[str, Any]:
 
 
 def verify(
-    server: dict[str, Any], gateway: dict[str, Any], network: dict[str, Any], project: str
+    server: dict[str, Any],
+    gateway: dict[str, Any],
+    network: dict[str, Any],
+    project: str,
+    *,
+    scoped: bool = False,
 ) -> None:
     """对照事先记录的项目、网络以及双方容器身份，拒绝额外厂控网络成员。"""
+    name = project + "_plant_control" if scoped else "plant_control"
     if (
         not project
-        or network["Name"] != "plant_control"
+        or network["Name"] != name
         or network["Internal"] is not True
         or set(network["Containers"]) != {server["Id"], gateway["Id"]}
     ):
         raise ValueError("unexpected plant network")
     for obj, role in ((server, "dc-ems-server"), (gateway, "gateway-g1")):
         labels = obj["Config"]["Labels"]
-        plant = obj["NetworkSettings"]["Networks"]["plant_control"]
+        plant = obj["NetworkSettings"]["Networks"][name]
         if (
             not obj["State"]["Running"]
             or obj["HostConfig"]["Privileged"]
@@ -45,7 +51,7 @@ def verify(
     if (
         server["Config"]["Labels"]["com.docker.compose.project"] != project
         or gateway["Config"]["Labels"]["windhub.test.plant-id"] != network["Id"]
-        or set(server["NetworkSettings"]["Networks"]) != {"plant_control", project + "_default"}
+        or set(server["NetworkSettings"]["Networks"]) != {name, project + "_default"}
     ):
         raise ValueError("unexpected deployment")
     (mount,) = [m for m in server["Mounts"] if m["Destination"] == "/opt/dc-ems/data.json"]

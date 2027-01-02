@@ -7,7 +7,8 @@ import faulthandler
 import logging
 import os
 import signal
-from contextlib import AsyncExitStack, suppress
+from collections.abc import Awaitable
+from contextlib import AsyncExitStack
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -139,6 +140,20 @@ def _reload_manager(
     )
 
 
+async def _settle(operation: Awaitable[object]) -> None:
+    """先收回 gRPC 启动或资源释放任务，再向调用方传播取消。"""
+    task = asyncio.ensure_future(operation)
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+    task.result()
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
@@ -182,29 +197,21 @@ async def serve() -> None:
         )
         metrics = StorageRuntimeMetrics()
         backend = TDengineBackend(config=config, metadata=metadata)
-        # SIGTERM may arrive while the native connector is opening its pool.
-        # No consumers or gRPC listeners exist yet: cancel the open lease and
-        # close the adapter rather than waiting to enter the runtime drain path.
-        opening = asyncio.create_task(backend.open())
-        stopping = asyncio.create_task(stop.wait())
-        opened = False
+        resources = AsyncExitStack()
+        resources.push_async_callback(backend.close)
         try:
-            completed, _ = await asyncio.wait(
-                {opening, stopping}, return_when=asyncio.FIRST_COMPLETED
-            )
-            if stopping in completed:
-                opening.cancel()
-                with suppress(asyncio.CancelledError):
+            opening = asyncio.create_task(backend.open())
+            stopping = asyncio.create_task(stop.wait())
+            try:
+                await asyncio.wait({opening, stopping}, return_when=asyncio.FIRST_COMPLETED)
+                if opening.done():
                     await opening
-                return
-            await opening
-            opened = True
-        finally:
-            stopping.cancel()
-            if not opened:
-                await backend.close()
-        startup = AsyncExitStack()
-        try:
+                if stop.is_set():
+                    return
+            finally:
+                opening.cancel()
+                stopping.cancel()
+                await _settle(asyncio.gather(opening, stopping, return_exceptions=True))
 
             async def refresh_semantics() -> bool:
                 """缺当前语义绑定时仅执行正式原子 Reload，不绕过生效配置约束。"""
@@ -246,7 +253,14 @@ async def serve() -> None:
                 metadata=metadata,
                 metrics=metrics,
             )
-            startup.push_async_callback(consumer.stop)
+            ingestion_task: asyncio.Task[None] | None = None
+
+            async def close_consumer() -> None:
+                # start_and_run 接管后自行关闭，启动前由本层释放。
+                if ingestion_task is None:
+                    await consumer.stop()
+
+            resources.push_async_callback(close_consumer)
             query = WideHistoryQueryService(
                 backend=backend,
                 codec=WideCursorCodec(secret),
@@ -280,7 +294,7 @@ async def serve() -> None:
                 ),
             )
 
-            startup.push_async_callback(tasks.close)
+            resources.push_async_callback(tasks.close)
             manager = _reload_manager(
                 bootstrap, initial, config, plan, data_root, resolver, periods
             )
@@ -291,6 +305,25 @@ async def serve() -> None:
                     ("grpc.max_send_message_length", 4 * 1024 * 1024),
                 ],
             )
+            server_started = False
+            deadline = 0.0
+
+            async def drain_ingestion() -> None:
+                if ingestion_task is None:
+                    return
+                done, _ = await asyncio.wait(
+                    {ingestion_task}, timeout=max(0.0, deadline - loop.time())
+                )
+                if not done:
+                    _LOG.error("Storage ingest drain exceeded deadline")
+                    raise RuntimeError("Storage unconfirmed write could not drain")
+                await ingestion_task
+
+            async def stop_rpc() -> None:
+                await server.stop(grace=3 if server_started else None)
+
+            resources.push_async_callback(drain_ingestion)
+            resources.push_async_callback(stop_rpc)
             storage_rpc = StorageServicer(
                 backend=backend,
                 trace_periods=periods,
@@ -303,7 +336,7 @@ async def serve() -> None:
                 point_tables=resolver,
                 consumer=consumer,
                 cursor_secret=secret,
-                config_status=lambda: ("RECOVERING" if consumer.recovering else "READY"),
+                config_status=lambda: "RECOVERING" if consumer.recovering else "READY",
                 metrics=metrics,
             )
             storage_service_pb2_grpc.add_StorageServiceServicer_to_server(storage_rpc, server)
@@ -325,60 +358,28 @@ async def serve() -> None:
             )
             if server.add_insecure_port(bind_endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
-            server_started = False
-            ingestion_task: asyncio.Task[None] | None = None
-            waiter: asyncio.Task[bool] | None = None
-            # 从这里开始由运行期排空逻辑负责释放，避免重复关闭。
-            startup.pop_all()
+            if stop.is_set():
+                return
+            await _settle(server.start())
+            server_started = True
+            if stop.is_set():
+                return
+            ingestion_task = asyncio.create_task(
+                consumer.start_and_run(), name="storage-kafka-consumer"
+            )
+            waiter = asyncio.create_task(stop.wait(), name="storage-stop")
             try:
-                await server.start()
-                server_started = True
-                ingestion_task = asyncio.create_task(
-                    consumer.start_and_run(), name="storage-kafka-consumer"
-                )
-                waiter = asyncio.create_task(stop.wait(), name="storage-stop")
-                completed, _ = await asyncio.wait(
-                    {ingestion_task, waiter}, return_when=asyncio.FIRST_COMPLETED
-                )
-                if ingestion_task in completed:
-                    await ingestion_task
-                else:
-                    await waiter
+                await asyncio.wait({ingestion_task, waiter}, return_when=asyncio.FIRST_COMPLETED)
             finally:
                 stop.set()
-                started = loop.time()
-                deadline = started + config.kafka.shutdown_drain_timeout_ms / 1000
-                _LOG.info("Storage stopping consumers")
+                deadline = loop.time() + config.kafka.shutdown_drain_timeout_ms / 1000
                 consumer.request_stop()
                 if faulthandler.is_enabled():
                     faulthandler.dump_traceback_later(10)
-                if server_started:
-                    await server.stop(grace=3)
-                _LOG.info("Storage RPC stopped elapsed=%.3f", loop.time() - started)
-                if waiter is not None:
-                    waiter.cancel()
-                    await asyncio.gather(waiter, return_exceptions=True)
-                if ingestion_task is not None:
-                    # Native TDengine statements may remain unresolved under
-                    # shutdown; never pretend that a Kafka offset was ACKed.
-                    try:
-                        await asyncio.wait_for(
-                            asyncio.shield(ingestion_task),
-                            timeout=max(0.0, deadline - loop.time()),
-                        )
-                    except TimeoutError as exc:
-                        _LOG.error("Storage ingest drain exceeded deadline")
-                        raise RuntimeError("Storage unconfirmed write could not drain") from exc
-                else:
-                    await consumer.stop()
-                _LOG.info("Storage ingestion stopped elapsed=%.3f", loop.time() - started)
-                await tasks.close()
+                await waiter
         finally:
             try:
-                try:
-                    await startup.aclose()
-                finally:
-                    await backend.close()
+                await _settle(resources.aclose())
                 _LOG.info("Storage backend closed")
             finally:
                 if faulthandler.is_enabled():

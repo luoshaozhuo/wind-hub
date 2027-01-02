@@ -7,7 +7,6 @@ import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from functools import lru_cache
 from time import monotonic
 
 from industrial_gateway.application.variable_store import (
@@ -16,12 +15,6 @@ from industrial_gateway.application.variable_store import (
     VariableStore,
 )
 from industrial_gateway.domain.entities.lease import TargetLease
-
-
-@lru_cache
-def _success(variable_id: str) -> UpdateResult:
-    """仅复用本次已确认成功的不可变空诊断对象，不缓存执行结论。"""
-    return UpdateResult(variable_id, True)
 
 
 class LeaseError(RuntimeError):
@@ -148,27 +141,7 @@ class VariableLeases:
             )
             if owned is None or not owned.permits(principal, requested):
                 raise LeaseError("LEASE_LOST")
-            results: list[UpdateResult] = []
-            for variable_id, value in values:
-                if value is None:
-                    results.append(
-                        UpdateResult(
-                            variable_id,
-                            False,
-                            "INVALID_VALUE",
-                            "missing scalar value",
-                        )
-                    )
-                    continue
-                try:
-                    await store.update(variable_id, value)
-                except KeyError as exc:
-                    results.append(UpdateResult(variable_id, False, "NOT_FOUND", str(exc)))
-                except (TypeError, ValueError) as exc:
-                    results.append(UpdateResult(variable_id, False, "INVALID_VALUE", str(exc)))
-                else:
-                    results.append(_success(variable_id))
-            return results
+            return store.publish_batch(values)
 
     def invalidate(self, gateway_id: str) -> None:
         """Fence old writer tokens when a Server is removed or reconfigured."""

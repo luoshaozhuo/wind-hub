@@ -14,6 +14,7 @@ from core.configuration.redis_layout import ReadLayouts
 from core.domain.target_conversion import target_value
 from core.infrastructure.redis_reader import RedisReader
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
+from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
 
 
 class GatewayInput:
@@ -73,18 +74,30 @@ class GatewayInput:
         self.keys = tuple(indexes)
         self.reader.layouts.bind(self.keys)
         runtime.redis_targets[self.server] = owned | bound
+        listener = instance.protocol_server
+        if isinstance(listener, DeviceModbusServer):
+            listener.required_sources = runtime.redis_targets[self.server]
+            listener.on_rejection = self._rejected
+        self._delivery = d.delivery_id
         self.period = min(0.02, d.interval_ms / 5000)
+
+    def _rejected(self, message: str) -> None:
+        self.runtime.observability.event(
+            self.server, message, severity="WARNING", error_code="WRITE_REJECTED"
+        )
 
     async def poll(self) -> None:
         rows = await self.reader.read_points(self.keys)
         now = datetime.now(UTC)
         updated = 0
         invalid = False
+        incomplete = False
         previous = -1
         expiry = now
         for i, name, op, unit in self.targets:
             row = rows[i]
             if row is None or row["quality"] != "good" or row["value"] is None:
+                incomplete = True
                 continue
             if isinstance(row, PointView):
                 stamp = row.stamp
@@ -97,6 +110,9 @@ class GatewayInput:
                 expiry = stamp.replace(microsecond=stamp.microsecond // 1000 * 1000) + timedelta(
                     milliseconds=500
                 )
+            if not stamp <= now < expiry:
+                incomplete = True
+                continue
             try:
                 updated += self.store.accept_source(
                     name, target_value(row["value"], op, unit), stamp, expiry, now
@@ -106,13 +122,15 @@ class GatewayInput:
         if updated:
             self.runtime.observability.record(self.server, "update_batches_total")
             self.runtime.observability.record(self.server, "updated_variables_total", updated)
-        self._report("redis_invalid" if invalid else "")
+        self._report("redis_invalid" if invalid else "redis_incomplete" if incomplete else "")
 
     def _report(self, reason: str) -> None:
         if self.failure != reason:
             self.failure = reason
             self.runtime.observability.event(
-                self.server, reason or "redis_recovered", severity="WARNING" if reason else "INFO"
+                self.server,
+                f"{reason or 'redis_recovered'} delivery={self._delivery}",
+                severity="WARNING" if reason else "INFO",
             )
 
     async def run(self) -> None:

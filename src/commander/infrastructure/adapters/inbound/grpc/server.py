@@ -292,11 +292,10 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         )
 
     async def _command_result(self, result: CommandResult) -> Any:
+        # 仅以内存中可证实的隔离结果作答，缺证时不推断成功。
         settled = self._boundary.service.executor.io_settled(
             result.command.command_id, result.state, result.error_code
         )
-        if not settled and result.state.value == "UNKNOWN":
-            settled = await self._boundary.service.control.has_settlement(result.command.command_id)
         return commander_pb2.GetCommandResultResponse(
             command_id=result.command.command_id,
             state=result.state.value,

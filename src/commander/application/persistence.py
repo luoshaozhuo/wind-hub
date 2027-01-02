@@ -1,4 +1,4 @@
-"""In-memory command state and bounded write-behind journal."""
+"""In-memory control results and bounded safety reservations."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ class BufferedJournal:
     ) -> tuple[AcceptedCommand, ...]:
         if not specs or not caller_id.strip() or not request_id.strip():
             raise ValueError("nonempty batch, caller_id and request_id required")
-        # 普通请求预留占位与终态，周期请求只为可能出现的未知结果预留空间。
+        # 普通请求预留占位与终态，内存受理只为可能出现的未知结果预留联锁空间。
         reserve = 1 if continuous else 2
         self._capacity(reserve * len(specs))
         if len(self._results) + len(specs) > self._maximum:
@@ -227,7 +227,7 @@ class BufferedJournal:
         return tuple(self._results[item] for item in ids)
 
     async def wait_persisted(self, command_ids: Sequence[str]) -> None:
-        """等待非周期请求的安全占位提交。"""
+        """等待安全占位或联锁提交。"""
         while any(self._pending_counts.get(command_id, 0) for command_id in command_ids):
             self.urgent.set()
             self._persisted.clear()

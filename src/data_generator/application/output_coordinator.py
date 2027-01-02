@@ -9,10 +9,16 @@ from collections import defaultdict, deque
 from collections.abc import Sequence
 from typing import Any
 
-from data_generator.application.ports.gateway_rpc import GatewayCallError, GatewayRpcPort
+from data_generator.application.ports.gateway_rpc import (
+    Columns,
+    GatewayCallError,
+    GatewayRpcPort,
+    GatewayVariableResult,
+)
 from data_generator.domain.model import (
     DataBatch,
     DeliveryResult,
+    DeviceFrame,
     GeneratorError,
     OutputTarget,
     Scalar,
@@ -57,6 +63,9 @@ class GatewayOutputCoordinator:
         self.rpc_durations: deque[tuple[float, str, float]] = deque(maxlen=4096)
         self.last_native_results: dict[OutputTarget, DeliveryResult] = {}
         self.native_started: dict[str, int] = defaultdict(int)
+        self._clean: dict[
+            tuple[str, str], tuple[tuple[GatewayVariableResult, ...], tuple[DeliveryResult, ...]]
+        ] = {}
         self._claims: dict[tuple[str, str], tuple[str, str, tuple[str, ...], str]] = {}
         self._renewers: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._rollback_tasks: dict[tuple[str, str], asyncio.Task[None]] = {}
@@ -162,15 +171,12 @@ class GatewayOutputCoordinator:
     async def claim(self, scenario: Scenario, owner_id: str) -> None:
         """Acquire all Gateway groups or roll back every acknowledged group."""
         acquired: list[tuple[str, str]] = []
+        by_gateway: dict[str, list[str]] = defaultdict(list)
+        for mapping in scenario.mappings:
+            by_gateway[mapping.target.gateway_id].append(mapping.target.variable_id)
         try:
             for gateway_id in sorted(scenario.gateways):
-                names = tuple(
-                    sorted(
-                        mapping.target.variable_id
-                        for mapping in scenario.mappings
-                        if mapping.target.gateway_id == gateway_id
-                    )
-                )
+                names = tuple(sorted(by_gateway[gateway_id]))
                 if not names:
                     continue
                 endpoint = scenario.gateways[gateway_id]
@@ -309,12 +315,14 @@ class GatewayOutputCoordinator:
         if not reply.accepted:
             if reply.error_code == "LEASE_LOST":
                 # Old token is definitively fenced by the Gateway.
+                self._clean.pop(key, None)
                 self._claims.pop(key, None)
                 self._uncertain_claims.discard(key)
                 self._unsafe.discard(gateway_id)
                 return True
             self._unsafe.add(gateway_id)
             return False
+        self._clean.pop(key, None)
         self._claims.pop(key, None)
         self._uncertain_claims.discard(key)
         self._unsafe.discard(gateway_id)
@@ -329,7 +337,23 @@ class GatewayOutputCoordinator:
                 success = await self._release_one(key) and success
         return success
 
-    async def send(self, scenario: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+    async def send(
+        self, scenario: Scenario, batch: DataBatch | DeviceFrame
+    ) -> list[DeliveryResult]:
+        if (
+            isinstance(batch, DeviceFrame)
+            and scenario.direct_gateway
+            and batch.names == scenario.direct_names
+            and batch.device_id == scenario.mappings[0].device_id
+            and len(batch.values) <= self._max_points
+        ):
+            return await self._send_one(
+                scenario,
+                scenario.direct_gateway,
+                (),
+                batch.source_id,
+                columns=Columns(scenario.direct_ids, batch.values),
+            )
         values = {(point.device_id, point.point_id): point.value for point in batch.points}
         groups: dict[str, list[tuple[OutputTarget, Scalar]]] = defaultdict(list)
         priority: set[str] = set()
@@ -374,32 +398,40 @@ class GatewayOutputCoordinator:
         gateway_id: str,
         entries: Sequence[tuple[OutputTarget, Scalar]],
         owner_id: str,
+        *,
+        columns: Columns | None = None,
     ) -> list[DeliveryResult]:
         # 多个来源共享同一 Gateway 时，排队等待同样受背压时限约束。
+        targets = (
+            scenario.direct_targets
+            if columns is not None
+            else tuple(target for target, _ in entries)
+        )
         lock = self._locks[gateway_id]
         try:
             await asyncio.wait_for(lock.acquire(), timeout=self._timeout)
         except TimeoutError:
-            return [
-                DeliveryResult(target, "FAILED", "BACKPRESSURE_TIMEOUT") for target, _ in entries
-            ]
+            return [DeliveryResult(target, "FAILED", "BACKPRESSURE_TIMEOUT") for target in targets]
         try:
             claim_key = (gateway_id, owner_id)
             claim = self._claims.get(claim_key)
-            names = {target.variable_id for target, _ in entries}
-            if claim is None or not names <= set(claim[2]):
-                return [DeliveryResult(target, "FAILED", "LEASE_NOT_HELD") for target, _ in entries]
+            if (
+                claim is None
+                or not (columns is not None and columns.names == claim[2])
+                and not {target.variable_id for target in targets} <= set(claim[2])
+            ):
+                return [DeliveryResult(target, "FAILED", "LEASE_NOT_HELD") for target in targets]
             if claim_key in self._lost_leases:
-                return [DeliveryResult(target, "FAILED", "LEASE_LOST") for target, _ in entries]
+                return [DeliveryResult(target, "FAILED", "LEASE_LOST") for target in targets]
             if claim_key in self._uncertain_claims or gateway_id in self._unsafe:
                 return [
-                    DeliveryResult(target, "FAILED", "TARGET_QUARANTINED") for target, _ in entries
+                    DeliveryResult(target, "FAILED", "TARGET_QUARANTINED") for target in targets
                 ]
             prior = self._unsettled.get(gateway_id)
             if prior is not None and (
                 not prior.done() or gateway_id not in self._settled_callbacks
             ):
-                return [DeliveryResult(target, "FAILED", "TARGET_BUSY") for target, _ in entries]
+                return [DeliveryResult(target, "FAILED", "TARGET_BUSY") for target in targets]
             self._unsettled.pop(gateway_id, None)
             self._settled_callbacks.discard(gateway_id)
             permits = self._available[gateway_id]
@@ -407,8 +439,7 @@ class GatewayOutputCoordinator:
                 await asyncio.wait_for(permits.acquire(), timeout=self._timeout)
             except TimeoutError:
                 return [
-                    DeliveryResult(target, "FAILED", "BACKPRESSURE_TIMEOUT")
-                    for target, _ in entries
+                    DeliveryResult(target, "FAILED", "BACKPRESSURE_TIMEOUT") for target in targets
                 ]
             try:
                 endpoint = scenario.gateways[gateway_id]
@@ -418,7 +449,9 @@ class GatewayOutputCoordinator:
                         endpoint,
                         gateway_id,
                         claim[1],
-                        tuple((target.variable_id, value) for target, value in entries),
+                        columns
+                        if columns is not None
+                        else tuple((target.variable_id, value) for target, value in entries),
                         self._timeout * 2,
                     )
                 )
@@ -440,6 +473,7 @@ class GatewayOutputCoordinator:
                 try:
                     reply = completed.result()
                 except GatewayCallError as error:
+                    self._clean.pop(claim_key, None)
                     confirmed_rejection = error.status in _CLEAR_REJECTION_CODES
                     fenced = error.status == "FAILED_PRECONDITION"
                     if confirmed_rejection and not fenced:
@@ -448,23 +482,40 @@ class GatewayOutputCoordinator:
                     else:
                         self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
-                    for target, _ in entries:
+                    for target in targets:
                         self.last_native_results[target] = DeliveryResult(
                             target,
                             "FAILED" if confirmed_rejection else "UNKNOWN",
                             "LEASE_LOST" if fenced else error.status,
                         )
                 except BaseException:
+                    self._clean.pop(claim_key, None)
                     self._uncertain_claims.add(claim_key)
                     self._unsafe.add(gateway_id)
-                    for target, _ in entries:
+                    for target in targets:
                         self.last_native_results[target] = DeliveryResult(
                             target,
                             "UNKNOWN",
                             "NATIVE_CALL_UNSETTLED",
                         )
                 else:
+                    cached = self._clean.get(claim_key)
+                    if (
+                        cached is not None
+                        and cached[0] is reply
+                        and len(targets) == len(cached[1])
+                        and all(
+                            t is prior.target for t, prior in zip(targets, cached[1], strict=True)
+                        )
+                    ):
+                        settled.extend(cached[1])
+                        self._uncertain_claims.discard(claim_key)
+                        self._unsafe.discard(gateway_id)
+                        self._settled_callbacks.add(gateway_id)
+                        return
+                    self._clean.pop(claim_key, None)
                     received = {item.variable_id: item for item in reply}
+                    names = {target.variable_id for target in targets}
                     valid = len(received) == len(reply) and received.keys() == names
                     if valid:
                         self._uncertain_claims.discard(claim_key)
@@ -472,7 +523,7 @@ class GatewayOutputCoordinator:
                     else:
                         self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
-                    for target, _ in entries:
+                    for target in targets:
                         item = received.get(target.variable_id) if valid else None
                         if item is None:
                             result = DeliveryResult(target, "UNKNOWN", "INVALID_ACK")
@@ -497,6 +548,10 @@ class GatewayOutputCoordinator:
                                 continue
                         self.last_native_results[target] = result
                         settled.append(result)
+                    if valid and all(
+                        item.success and not item.error_code and not item.message for item in reply
+                    ):
+                        self._clean[claim_key] = (reply, tuple(settled))
                 self._settled_callbacks.add(gateway_id)
 
             if task.done():
@@ -519,25 +574,25 @@ class GatewayOutputCoordinator:
                             "LEASE_LOST" if code == "FAILED_PRECONDITION" else str(code),
                             str(error),
                         )
-                        for target, _ in entries
+                        for target in targets
                     ]
                 self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
-                return [DeliveryResult(target, "UNKNOWN", str(code)) for target, _ in entries]
+                return [DeliveryResult(target, "UNKNOWN", str(code)) for target in targets]
             except TimeoutError:
                 self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
-                return [DeliveryResult(target, "UNKNOWN", "RPC_TIMEOUT") for target, _ in entries]
+                return [DeliveryResult(target, "UNKNOWN", "RPC_TIMEOUT") for target in targets]
             except asyncio.CancelledError:
                 self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 raise
 
             # 原生完成回调先于 shield 唤醒，正常返回和迟到确认共用一次 ACK 校验。
-            if len(settled) != len(entries):
+            if len(settled) != len(targets):
                 self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
-                return [DeliveryResult(target, "UNKNOWN", "INVALID_ACK") for target, _ in entries]
+                return [DeliveryResult(target, "UNKNOWN", "INVALID_ACK") for target in targets]
             return settled
         finally:
             lock.release()

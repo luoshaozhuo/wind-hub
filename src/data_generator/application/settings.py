@@ -46,6 +46,8 @@ def _scenario(
     points: dict[tuple[str, str], dict[str, Any]] = {}
     bindings: dict[str, dict[str, Any]] = {}
     models: dict[str, dict[str, Any]] = {}
+    device_points: dict[str, set[str]] = {}
+    shared_metadata: dict[tuple[str, str, str], dict[str, Any]] = {}
     for item in raw.get("devices", []):
         if not isinstance(item, dict):
             raise GeneratorError("invalid Scenario Device entry")
@@ -76,6 +78,7 @@ def _scenario(
             selected = [{"point_id": name} for name in table.points]
         if not isinstance(selected, list) or not selected:
             raise GeneratorError("Scenario Device selected points must be a nonempty list")
+        device_points[device_id] = set()
         for point_config in selected:
             if not isinstance(point_config, dict):
                 raise GeneratorError("Scenario Device Point must be a typed object")
@@ -92,8 +95,21 @@ def _scenario(
             name = point_config.get("variable_id") or template.get("variable_id") or point_id
             if not isinstance(name, str) or not name:
                 raise GeneratorError("physical output variable_id must be nonempty")
+            device_points[device_id].add(point_id)
+            data_type = shared.business_points[point.business_point_id].data_type.value
+            signature = (point_id, name, data_type)
+            # 模板只按点名定义。不同编码的 IEC104 测点仍逐个验证。
+            if (
+                definition is not None
+                and definition["kind"] == "physical"
+                and table.protocol.name != "iec104"
+            ):
+                shared_point = shared_metadata.get(signature)
+                if shared_point is not None:
+                    points[key] = shared_point
+                    continue
             metadata: dict[str, Any] = {
-                "data_type": shared.business_points[point.business_point_id].data_type.value,
+                "data_type": data_type,
                 "variable_id": name,
             }
             # IEC104 scaled monitoring carries a signed 16-bit *raw* count.
@@ -160,6 +176,8 @@ def _scenario(
                 if type(seed) is not int:
                     raise GeneratorError("random model seed must be integer")
                 metadata["model"] = {"kind": "random", "seed": seed, **rule}
+            if derived is not None and table.protocol.name != "iec104":
+                shared_metadata[signature] = metadata
             points[key] = metadata
         if reference is not None:
             bindings[device_id] = {"device_id": device_id, "model_ref": reference}
@@ -198,7 +216,7 @@ def _scenario(
         variable_map = route.get("variable_mapping", {})
         if not isinstance(variable_map, dict):
             raise GeneratorError("Gateway variable_mapping must be an object")
-        selected = {point for device, point in points if device == source_device}
+        selected = device_points[source_device]
         if set(variable_map) - selected:
             raise GeneratorError("Gateway maps a point not present in Scenario")
         for point_id in sorted(selected):

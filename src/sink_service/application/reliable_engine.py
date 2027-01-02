@@ -12,11 +12,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from contracts import acquisition_frame as frame
+from contracts.ordered_values import micros
 from core.application import records as run_records
 from core.configuration.run_records import identity
 from core.domain.history_batch import batches
 from sink_service.application.delivery_point import original_payload
-from sink_service.application.history_buffer import HistoryBuffer, Record
+from sink_service.application.history_buffer import HistoryBuffer, ProjectionPendingError, Record
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableIO, ReliableMessagePort, ReliableOutput
 from sink_service.domain.services.reliable_policy import classify_settlement, select_reliable
@@ -147,10 +148,16 @@ class ReliableDeliveryEngine:
                 selected.items[0].sample_id,
                 point_count,
                 source=message,
+                origin=(message.subject, micros(batch.sample_time)),
             )
+            duplicate = self.buffer.duplicate(r)
         except ValueError as exc:
             self.rejected_batches_total += 1
             await self._io._dead_letter(message, str(exc))
+            return 0
+        if duplicate:
+            # 目标重建或被隔离时，旧确认不能用于新的源 ACK。
+            await self._verify_target()
             return 0
         now = time.time()
         if not self.buffer.admit(r, now, late=now - r.event > self._reliable["buffer_seconds"]):
@@ -168,7 +175,12 @@ class ReliableDeliveryEngine:
                 # 重投不能越过原生写入，也不能创建第二份待发记录。
                 await message.extend()
                 return True
-            filtered = await self._admit(message)
+            try:
+                filtered = await self._admit(message)
+            except ProjectionPendingError:
+                # 新流序号独立重投，既不提前 ACK，也不暂停其它设备的拉取。
+                await message.retry(delay=delay)
+                return True
             if filtered is None:
                 return True
         except Exception as exc:

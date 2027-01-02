@@ -31,7 +31,7 @@ def manifest_issues(name: str, sha: str, *, segment: str | None = None) -> list[
     errors = []
     if data.get("source_sha") != sha:
         errors.append(f"{name}: source SHA mismatch")
-    if name == "WIND_HUB_INT_MANIFEST":
+    if name.startswith("WIND_HUB_INT_"):
         selected = (segment,) if segment else tuple(REQUIRED_ROLES)
         errors.extend(segment_issues(data.get("roles"), data.get("segments"), selected))
     return errors
@@ -51,8 +51,58 @@ def mount_issues() -> list[str]:
     return []
 
 
+def _dynamic_issues(prefix: str, profile: str) -> list[str]:
+    from tests.support.qualification_inputs import read_input
+    from tests.support.qualification_prepare import expand, validate_limits
+
+    key = prefix + "_" + profile.upper()
+    try:
+        if profile == "deployment_modes":
+            from tests.e2e.test_deployment_modes import _check_projects
+
+            key += "_DRAFT"
+            if not os.getenv(key):
+                return [key + " required"]
+            obj = read_input(Path(os.environ[key]))
+            _check_projects(obj["run_id"], obj["deployment_modes"])
+            return []
+        section = {
+            "control_matrix": "control_cases",
+            "scenario_matrix": "scenarios",
+            "control_safety": "control_safety",
+            "soak": "fleet_limits",
+            "capacity": "fleet_limits",
+        }.get(profile)
+        if section:
+            key = prefix + "_" + section.upper()
+            if not os.getenv(key):
+                return [key + " required"]
+            path = Path(os.environ[key])
+            if path.is_symlink() or not path.is_file():
+                return [key + " requires regular file"]
+            obj = json.loads(path.read_bytes())
+            if section == "fleet_limits":
+                validate_limits(obj)
+            else:
+                expand(section, obj)
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        OSError,
+        AssertionError,
+        IndexError,
+        AttributeError,
+        OverflowError,
+    ):
+        return [key + " invalid or incomplete"]
+    return []
+
+
 def _system_issues(scope: str, sha: str) -> list[str]:
     issues: list[str] = []
+    if scope in {"all", "system", "d12"} and os.getenv("WIND_HUB_E2E_FLEET_LIMITS"):
+        issues.append("replace WIND_HUB_E2E_FLEET_LIMITS with WIND_HUB_D12_FLEET_LIMITS")
     for suite in ("int", "d12"):
         if scope not in ("all", "system", suite) and not (suite == "int" and scope in _INT_SCOPES):
             continue
@@ -79,10 +129,22 @@ def _system_issues(scope: str, sha: str) -> list[str]:
                 )
             )
             for profile in profiles:
-                if not any(
-                    os.environ.get(f"{prefix}_{profile.upper()}_{key}")
-                    for key in ("DRAFT", "MANIFEST")
-                ):
+                specific = f"{prefix}_{profile.upper()}"
+                if os.getenv(specific + "_MANIFEST"):
+                    issues.extend(
+                        manifest_issues(specific + "_MANIFEST", sha, segment=_INT_SCOPES.get(scope))
+                    )
+                elif profile == "deployment_modes":
+                    issues.extend(_dynamic_issues(prefix, profile))
+                elif os.getenv(specific + "_DRAFT"):
+                    from tests.support.qualification_inputs import read_input
+
+                    try:
+                        read_input(Path(os.environ[specific + "_DRAFT"]))
+                    except (OSError, ValueError):
+                        issues.append(specific + "_DRAFT invalid")
+                else:
+                    issues.extend(_dynamic_issues(prefix, profile))
                     import pytest
 
                     from tests.support.qualification_vendor import PROFILES, vendor_project

@@ -306,11 +306,12 @@ async def test_close_with_hung_fifo_head_terminalizes_all_queued_followers(
     head_result = buffer.get_cached(head[0].command_id)
     assert head_result.state in {CommandState.ACCEPTED, CommandState.EXECUTING}
     assert session.open  # 未安全收敛的 I/O 不释放会话所有权
-    # 落盘后终态事件不重复：每个 follower 恰好一条 COMPLETED。
+    # 已结束的后续请求释放设备占位，仍需保证重启防重。
     await flush_buffer(buffer, persistence)
     for follower in followers:
-        saved = sqlite_writer.submit(repository.get, follower.command_id).result()
-        assert saved.state is CommandState.INTERRUPTED and saved.outcome is CommandOutcome.NOT_SENT
+        assert sqlite_writer.submit(
+            repository.reserved, follower.request_id, follower.caller_id
+        ).result()
     session.resume.set()
 
 

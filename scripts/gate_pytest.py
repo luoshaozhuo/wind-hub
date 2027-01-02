@@ -35,6 +35,10 @@ class ReviewEvents:
             case = ET.SubElement(suite, "testcase", name=node)
             phases = [report.when for report in reports]
             for report in reports:
+                if report.when == "call" and ("control_qualification", "MEASURED") in getattr(
+                    report, "user_properties", ()
+                ):
+                    ET.SubElement(case, "skipped", message="measurement only")
                 if report.passed and not hasattr(report, "wasxfail"):
                     continue
                 tag = "skipped" if report.skipped else "failure"

@@ -94,7 +94,7 @@ def _run_until_killed(path: Path, target: int, pause=None) -> None:
 
 
 async def _verify_recovered_rpc(
-    executor: QueuedExecutor, control: CommandControl, ident: str, settled: bool
+    executor: QueuedExecutor, control: CommandControl, ident: str
 ) -> None:
     """只读 RPC 不得重发或将已收敛的未知结果改判为成功。"""
     service = Mock(
@@ -111,15 +111,15 @@ async def _verify_recovered_rpc(
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             client = cmd_rpc.CommanderServiceStub(channel)
             metadata = (("authorization", "Bearer em"),)
-            one = await client.GetCommandResult(
-                cmd.GetCommandResultRequest(command_id=ident), metadata=metadata, timeout=3
-            )
+            with pytest.raises(grpc.aio.AioRpcError) as missing:
+                await client.GetCommandResult(
+                    cmd.GetCommandResultRequest(command_id=ident), metadata=metadata, timeout=3
+                )
+            assert missing.value.code() == grpc.StatusCode.NOT_FOUND
             request = cmd.GetRequestResultRequest(request_id="old")
-            batch = await client.GetRequestResult(request, metadata=metadata, timeout=3)
-            assert list(batch.commands) == [one]
-            assert batch.request_id == "old" and one.command_id == ident
-            assert batch.io_settled == one.io_settled == settled
-            assert batch.state == one.state == one.outcome == "UNKNOWN"
+            with pytest.raises(grpc.aio.AioRpcError) as lost:
+                await client.GetRequestResult(request, metadata=metadata, timeout=3)
+            assert lost.value.code() == grpc.StatusCode.NOT_FOUND
             with pytest.raises(grpc.aio.AioRpcError) as denied:
                 await client.GetRequestResult(
                     request, metadata=(("authorization", "Bearer other"),), timeout=3
@@ -188,8 +188,12 @@ async def test_kill_during_gateway_write_and_reconcile(tmp_path, pending):
         release.set()
         async with _dispatcher(path, target) as (executor, control):
             assert not await executor.isolate_device(DEVICE_ID)
-            (old,) = await control.get_request("old", "em")
-            await _verify_recovered_rpc(executor, control, old.command.command_id, False)
+            (ident,) = await control.pending_unknown(DEVICE_ID)
+            assert not await control.get_request("old", "em")
+            await _verify_recovered_rpc(executor, control, ident)
+            with pytest.raises(FileExistsError, match="request reserved"):
+                await executor.accept([_command("old").spec], caller_id="em", request_id="old")
+            assert await control.pending_unknown(DEVICE_ID) == (ident,)
             assert writes == ([1500] if pending else [])
     finally:
         release.set()

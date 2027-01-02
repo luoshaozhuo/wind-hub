@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import math
+from collections import OrderedDict
 from functools import lru_cache
 
 import grpc
 
-from contracts import industrial_gateway_pb2
+from contracts import common_pb2, industrial_gateway_pb2
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
 from contracts.scalar_codec import encode_scalar
 from data_generator.application.ports.gateway_rpc import (
+    Columns,
     GatewayCallError,
     GatewayLease,
     GatewayVariable,
@@ -23,16 +26,35 @@ from data_generator.infrastructure.gateway_auth import (
 )
 
 
-@lru_cache
+@lru_cache(maxsize=4096)
 def _success(variable_id: str) -> GatewayVariableResult:
     """仅复用本次已确认成功的不可变空诊断对象，不缓存执行结论。"""
     return GatewayVariableResult(variable_id, True, "", "")
+
+
+class _NumericRequest:
+    """仅在 RPC 结算后归还。租约、点名或顺序变化时重新构造。"""
+
+    def __init__(self, gateway_id: str, token: str, names: tuple[str, ...]) -> None:
+        self.request = industrial_gateway_pb2.UpdateVariablesRequest(
+            gateway_id=gateway_id, lease_token=token
+        )
+        self.fields: tuple[common_pb2.ScalarValue, ...] = tuple(
+            self.request.values.add(variable_id=name).value for name in names
+        )
+        self.names = names
+        expected = industrial_gateway_pb2.UpdateVariablesResponse()
+        for name in names:
+            expected.results.add(variable_id=name, success=True)
+        self.expected = expected.SerializeToString()
+        self.success = tuple(_success(name) for name in names)
 
 
 class GatewayRpcClient:
     """Own exactly one authenticated Channel per explicitly configured endpoint."""
 
     def __init__(self, token_env: str) -> None:
+        self._idle: OrderedDict[tuple[str, str], _NumericRequest] = OrderedDict()
         self._metadata = gateway_metadata(token_env)
         self._channels: dict[
             str, tuple[grpc.aio.Channel, gateway_rpc.IndustrialGatewayServiceAsyncStub]
@@ -99,6 +121,8 @@ class GatewayRpcClient:
             )
         except grpc.RpcError as exc:
             raise self._error(exc) from exc
+        if reply.accepted and action == "RELEASE":
+            self._idle.pop((endpoint, gateway_id), None)
         return GatewayLease(reply.accepted, reply.lease_token, reply.error_code)
 
     async def update(
@@ -106,14 +130,36 @@ class GatewayRpcClient:
         endpoint: str,
         gateway_id: str,
         token: str,
-        values: tuple[tuple[str, Scalar], ...],
+        values: tuple[tuple[str, Scalar], ...] | Columns,
         timeout: float,
     ) -> tuple[GatewayVariableResult, ...]:
-        request = industrial_gateway_pb2.UpdateVariablesRequest(
-            gateway_id=gateway_id, lease_token=token
-        )
-        for variable_id, value in values:
-            request.values.add(variable_id=variable_id, value=encode_scalar(value))
+        key = (endpoint, gateway_id)
+        template = self._idle.pop(key, None)
+        if isinstance(values, Columns) and all(
+            type(v) in (float, int, bool) for v in values.values
+        ):
+            names = values.names
+            if template is None or template.names != names or template.request.lease_token != token:
+                template = _NumericRequest(gateway_id, token, names)
+            request = template.request
+            for slot, number in zip(template.fields, values.values, strict=True):
+                if type(number) is float:
+                    if not math.isfinite(number):
+                        raise ValueError("scalar float must be finite")
+                    slot.double_value = number
+                elif type(number) is bool:
+                    slot.bool_value = number
+                elif type(number) is int and -(2**63) <= number < 2**63:
+                    slot.sint64_value = number
+                else:
+                    slot.CopyFrom(encode_scalar(number))
+        else:
+            template = None
+            request = industrial_gateway_pb2.UpdateVariablesRequest(
+                gateway_id=gateway_id, lease_token=token
+            )
+            for variable_id, value in values:
+                request.values.add(variable_id=variable_id, value=encode_scalar(value))
         try:
             result = await self._stub(endpoint).UpdateVariables(
                 request,
@@ -122,6 +168,12 @@ class GatewayRpcClient:
             )
         except grpc.RpcError as exc:
             raise self._error(exc) from exc
+        if template is not None:
+            if len(self._idle) >= 384:
+                self._idle.popitem(last=False)
+            self._idle[key] = template
+            if result.SerializeToString() == template.expected:
+                return template.success
         return tuple(
             _success(item.variable_id)
             if item.success and not item.error_code and not item.message
@@ -135,3 +187,4 @@ class GatewayRpcClient:
         for channel, _ in self._channels.values():
             await channel.close()
         self._channels.clear()
+        self._idle.clear()

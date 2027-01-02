@@ -32,15 +32,27 @@ PROFILES = {
 CONTROL = {"control", "dcems_control", "control_matrix", "control_safety"}
 
 
+def project_scope(suite: str, profile: str) -> tuple[str, str]:
+    """不同目录的厂商实例须使用独占控制网和地址段。"""
+    if suite == "int":
+        return "", "192.168.51"
+    if profile in {"capacity", "soak"}:
+        return "FLEET_", "192.168.52"
+    if profile == "control_matrix":
+        return "CONTROL_MATRIX_", "192.168.53"
+    return "", "192.168.54"
+
+
 def vendor_project(suite: str, profile: str) -> str:
     prefix = f"WIND_HUB_{suite.upper()}_"
-    key = prefix + ("FLEET_VENDOR_PROJECT" if profile in {"capacity", "soak"} else "VENDOR_PROJECT")
+    scope, _ = project_scope(suite, profile)
+    key = prefix + scope + "VENDOR_PROJECT"
     project = os.environ.get(key, "")
     if not re.fullmatch("windhub-" + suite + "-vendor-[a-z0-9]{12,40}", project):
         pytest.fail(f"BLOCKED: {profile} needs isolated {key}", pytrace=False)
     keys = ["DCEMS_DB_USER", "DCEMS_DB_PASSWORD", "DCEMS_DATABASE", "DCEMS_SQL"]
     if profile in CONTROL:
-        keys += ["DCEMS_WEB_USER", "DCEMS_WEB_PASSWORD", "DCEMS_URL"]
+        keys += ["DCEMS_WEB_USER", "DCEMS_WEB_PASSWORD", scope + "DCEMS_URL"]
     section = {
         "scenario_matrix": "SCENARIOS",
         "control_matrix": "CONTROL_CASES",
@@ -51,6 +63,9 @@ def vendor_project(suite: str, profile: str) -> str:
     missing = [prefix + k for k in keys if not os.environ.get(prefix + k)]
     if missing:
         pytest.fail("BLOCKED: missing " + ", ".join(missing), pytrace=False)
+    query = os.environ[prefix + "DCEMS_SQL"]
+    if "{device}" not in query or not query.strip().upper().startswith("SELECT "):
+        pytest.fail("BLOCKED: invalid " + prefix + "DCEMS_SQL", pytrace=False)
     return project
 
 
@@ -74,8 +89,10 @@ def vendor_resources(project: str, world: Path, prefix: str, profile: str) -> di
     server = owned("dc-ems-server")
     db = owned("dc-ems-db")
     networks = server["NetworkSettings"]["Networks"]
-    assert set(networks) == {"plant_control", project + "_default"}
-    network = inspect("network", networks["plant_control"]["NetworkID"])
+    plant = project + "_plant_control"
+    assert set(networks) == {plant, project + "_default"}
+    network = inspect("network", networks[plant]["NetworkID"])
+    assert network["Name"] == plant
     assert network["Internal"] and set(network["Containers"]) == {server["Id"]}
     assert set(db["NetworkSettings"]["Networks"]) == {project + "_default"}
     private = inspect("network", networks[project + "_default"]["NetworkID"])
@@ -91,8 +108,9 @@ def vendor_resources(project: str, world: Path, prefix: str, profile: str) -> di
         check_vendor_mount(world, Path(mount["Source"]), matrix=profile == "control_matrix")
     ports = [p for group in server["NetworkSettings"]["Ports"].values() for p in group or []]
     assert ports and all(p["HostIp"] in {"127.0.0.1", "::1"} for p in ports)
+    url_env = prefix + ("CONTROL_MATRIX_" if profile == "control_matrix" else "") + "DCEMS_URL"
     if profile in CONTROL:
-        url = urlsplit(os.environ[prefix + "DCEMS_URL"])
+        url = urlsplit(os.environ[url_env])
         assert url.hostname in {"localhost", "127.0.0.1"} and url.scheme in {"http", "https"}
         assert str(url.port or (443 if url.scheme == "https" else 80)) in {
             p["HostPort"] for p in ports
@@ -108,7 +126,7 @@ def vendor_resources(project: str, world: Path, prefix: str, profile: str) -> di
         "db_password_env": prefix + "DCEMS_DB_PASSWORD",
         "username_env": prefix + "DCEMS_WEB_USER",
         "password_env": prefix + "DCEMS_WEB_PASSWORD",
-        "url_env": prefix + "DCEMS_URL",
+        "url_env": url_env,
     }
 
 
@@ -131,6 +149,7 @@ def bind(
         inspect("container", entries["gateway_g1"]["container"]),
         inspect("network", vendor["plant_id"]),
         vendor["compose_project"],
+        scoped=True,
     )
     query = os.environ[prefix + "DCEMS_SQL"]
     if "{device}" not in query or not query.strip().upper().startswith("SELECT "):
@@ -194,9 +213,9 @@ def bind(
         data["vendor_image_id"] = vendor["image_id"]
         data["recovery"] = {
             "fault_hold_seconds": 7,
-            "min_source_persisted_fraction": {
-                k: 1.0 for k in ("kafka", "nats", "redis", "tdengine")
-            },
+            "min_source_persisted_fraction": dict.fromkeys(
+                ("kafka", "nats", "redis", "tdengine"), 1.0
+            ),
         }
         if fleet:
             name = prefix + "FLEET_LIMITS"

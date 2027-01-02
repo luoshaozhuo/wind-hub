@@ -115,3 +115,24 @@ def validate_scalar(
     if maximum is not None and (not isinstance(value, int | float) or float(value) > maximum):
         raise GeneratorError("scalar above maximum")
     return value
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceFrame:
+    """单设备只读快照，固定点名跨周期共享，异步发送期间数值不可覆盖。"""
+
+    source_id: str
+    sequence: int
+    produced_at: datetime
+    device_id: str
+    names: tuple[str, ...]
+    values: tuple[Scalar, ...]
+    updated_devices: frozenset[str]
+
+    @property
+    def points(self) -> tuple[DataPoint, ...]:
+        """仅在通用映射或外部读取时展开。"""
+        return tuple(
+            DataPoint(self.device_id, k, v, self.produced_at)
+            for k, v in zip(self.names, self.values, strict=True)
+        )

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from commander.domain.command import CommandOutcome, CommandSpec, CommandState
+from commander.domain.command import CommandSpec, CommandState
 from commander.infrastructure.persistence.safety_store import RepositoryError, SafetyStore
 
 from ..seed_safety import seed_accept, seed_transition
@@ -28,9 +28,7 @@ def test_upgrade_rebuilds_blocks_from_unknown_before_history_cleanup(tmp_path: P
     upgraded = SafetyStore(path)
     try:
         assert upgraded.recovery_blocked_devices() == frozenset({"WT01"})
-        result = upgraded.get(command.command_id)
-        assert result is not None and result.state is CommandState.UNKNOWN
-        assert result.outcome is CommandOutcome.UNKNOWN
+        assert upgraded.unknown_commands_for_device("WT01") == (command.command_id,)
     finally:
         upgraded.close()
 
@@ -46,34 +44,32 @@ def test_unknown_retained_until_settlement_and_reopen(tmp_path: Path) -> None:
     repo.close()
     repo = SafetyStore(path)
     try:
-        assert repo.recover() == ids
+        assert set(repo.recover()) == set(ids)
         for invalid in ((), ids[:1], (ids[0], ids[0]), ("foreign",)):
             with pytest.raises(RepositoryError):
                 repo.commit_settlement("WT01", invalid)
         with sqlite3.connect(path) as db:
             db.execute(
-                "CREATE TRIGGER abort_second BEFORE UPDATE ON safety "
-                "WHEN NEW.settled=1 AND (SELECT count(*) FROM "
-                "safety WHERE settled=1)>0 "
+                "CREATE TRIGGER abort_second BEFORE DELETE ON pending_io "
+                "WHEN (SELECT count(*) FROM "
+                "pending_io)=1 "
                 "BEGIN SELECT RAISE(ABORT,'test'); END"
             )
         with pytest.raises(RepositoryError):
             repo.commit_settlement("WT01", ids)
         assert repo.recovery_blocked_devices() == {"WT01"}
-        assert not repo.has_settlement(ids[0])
+        assert set(repo.unknown_commands_for_device("WT01")) == set(ids)
         with sqlite3.connect(path) as db:
             db.execute("DROP TRIGGER abort_second")
         repo.commit_settlement("WT01", ids)
-        assert all(repo.has_settlement(key) for key in ids)
+        assert not repo.unknown_commands_for_device("WT01")
     finally:
         repo.close()
     repo = SafetyStore(path)
     try:
         assert not repo.recover() and not repo.recovery_blocked_devices()
-        for ident in ids:
-            assert repo.has_settlement(ident)
-            result = repo.get(ident)
-            assert result is not None and result.outcome == CommandOutcome.UNKNOWN
+        assert repo.reserved(commands[0].request_id, "ops")
+        assert not repo.unknown_commands_for_device("WT01")
     finally:
         repo.close()
 

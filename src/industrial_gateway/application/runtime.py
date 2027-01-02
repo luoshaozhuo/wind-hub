@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from time import time_ns
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
@@ -274,6 +275,10 @@ class GatewayApplicationRuntime:
 
         async def record_write(variable_id: str, value: Scalar) -> ExecutionCheck | None:
             event_id = uuid4().hex
+            control = resolved.settings.control
+            if control.enabled and control.simulation is None:
+                # 网关采获时标只用于防止旧进程请求重放，不代表厂商发令时刻。
+                event_id = f"gw-{time_ns()}-{event_id}"
             self.observability.record(server_id, "client_writes_total")
             # 同一任务可有多个写入点。保留请求标识，不在事件中暴露控制值。
             self.observability.event(

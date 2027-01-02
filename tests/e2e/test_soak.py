@@ -39,15 +39,64 @@ pytestmark = [
 ]
 
 
-def _metrics(service: dict[str, Any]) -> dict[str, float]:
+_COUNTERS = (
+    "persisted_points",
+    "persisted_rows",
+    "confirmed_records",
+    "write_unknown",
+    "schema_conflicts",
+)
+
+
+def _metrics(service: dict[str, Any], *, storage: bool = False) -> dict[str, Any]:
+    """使用服务默认窗口，保留原始数值和服务端实际返回的采样信息。"""
     metadata = (("authorization", f"Bearer {require_token(service['token_env'])}"),)
     with grpc.insecure_channel(service["endpoint"]) as channel:
-        response = common_rpc.CommonServiceStub(channel).GetMetrics(
-            common.GetMetricsRequest(window_ms=60000),
-            metadata=metadata,
-            timeout=10,
-        )
-    return {metric.name: metric.value for metric in response.metrics}
+        stub = common_rpc.CommonServiceStub(channel)
+        if storage:
+            identity = stub.GetServiceInfo(common.Empty(), metadata=metadata, timeout=10)
+            assert identity.runtime_instance_id
+        response = stub.GetMetrics(common.GetMetricsRequest(), metadata=metadata, timeout=10)
+        observed = time.monotonic()
+        sample: dict[str, Any] = {
+            "metrics": {m.name: m.value for m in response.metrics},
+            "metric_details": {
+                m.name: {
+                    "unit": m.unit,
+                    "window_ms": m.window_ms,
+                    "sampled_at": m.sampled_at.ToJsonString() if m.HasField("sampled_at") else None,
+                }
+                for m in response.metrics
+            },
+        }
+        if storage:
+            assert set(_COUNTERS) | {"buffer_rows", "buffer_bytes"} <= sample["metrics"].keys()
+            assert all(
+                m.unit and not m.window_ms and m.HasField("sampled_at") for m in response.metrics
+            )
+            info = stub.GetServiceInfo(common.Empty(), metadata=metadata, timeout=10)
+            assert (
+                info.runtime_instance_id == identity.runtime_instance_id
+            ), "Storage restarted during sample"
+            sample.update(instance=info.runtime_instance_id, monotonic_s=observed)
+        return sample
+
+
+def _interval(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """实例切换或累计量回退时保留原始快照，不推算速率。"""
+    if previous["instance"] != current["instance"]:
+        return {"error": "Storage instance changed"}
+    elapsed = current["monotonic_s"] - previous["monotonic_s"]
+    if elapsed <= 0:
+        return {"error": "invalid sample interval"}
+    delta = {key: current["metrics"][key] - previous["metrics"][key] for key in _COUNTERS}
+    if any(value < 0 for value in delta.values()):
+        return {"error": "Storage counter decreased"}
+    return {
+        "seconds": elapsed,
+        "delta": delta,
+        "per_second": {key: value / elapsed for key, value in delta.items()},
+    }
 
 
 def _history_progress(
@@ -135,6 +184,8 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
         manifest["dcems"]["compose_project"],
     )
 
+    storage_endpoint = containers["storage"][2]
+    initial = previous = _metrics(storage_endpoint, storage=True)
     before = _stats(manifest["storage"])
     assert not before.replay_in_progress
     metadata = (("authorization", f"Bearer {require_token(source['token_env'])}"),)
@@ -192,8 +243,11 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                     resources[role] = {
                         "cpu_percent": cpu,
                         "rss_mib": rss_mib,
-                        "metrics": _metrics(endpoint),
+                        **_metrics(endpoint, storage=role == "storage"),
                     }
+                    if role == "storage":
+                        resources[role]["interval"] = _interval(previous, resources[role])
+                        previous = resources[role]
                     if settings["resource_bounds"]:
                         limit = settings["resource_bounds"][role]
                         assert cpu <= float(limit["max_cpu_percent"]), (role, cpu)
@@ -232,7 +286,14 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
             time.sleep(1)
     after = _stats(manifest["storage"])
     assert len(measurements) >= duration // interval - 1
-    persisted = after.persisted_points_total - before.persisted_points_total
+    final = _metrics(storage_endpoint, storage=True)
+    final["interval"] = _interval(previous, final)
+    errors = [
+        item["interval"]["error"]
+        for item in [*(m["resources"]["storage"] for m in measurements), final]
+        if "error" in item["interval"]
+    ]
+    persisted = None if errors else after.persisted_points_total - before.persisted_points_total
     lag = [float(m["storage_partitions_lag"]) for m in measurements]
     (evidence_dir / "d10-soak-30x500x10hz.json").write_text(
         json.dumps(
@@ -242,6 +303,9 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                 "verified_dg_device_ids": actual_devices,
                 "source": "real Data Generator",
                 "nominal_points_per_s": 150000,
+                "storage_initial": initial,
+                "storage_final": final,
+                "storage_discontinuities": errors,
                 "storage_persisted_delta": persisted,
                 "observations": len(measurements),
                 "lag_p50": _latency(lag, 0.50),
@@ -256,6 +320,7 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
         ),
         encoding="utf-8",
     )
+    assert not errors and persisted is not None, errors
     assert not pending, "unresolved historical evidence for fixed DG sources"
     assert not after.replay_in_progress
     if settings["min_persisted_fraction"] is not None:

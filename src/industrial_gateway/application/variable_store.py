@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import math
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -53,6 +53,9 @@ class UpdateResult:
 
 def validate_value(data_type: str, value: Scalar) -> None:
     """Validate before publication so a successful update remains encodable."""
+    # 范围内的有限浮点数无需试编码。边界值仍按原来的舍入规则校验。
+    if type(value) is float and data_type == "float32" and abs(value) <= 3.4028234663852886e38:
+        return
     if data_type == "bool":
         if type(value) is not bool:
             raise TypeError("bool requires a boolean value")
@@ -84,75 +87,101 @@ def validate_value(data_type: str, value: Scalar) -> None:
         raise ValueError(f"unsupported Gateway data type: {data_type}")
 
 
+@dataclass(slots=True)
+class _Slot:
+    """事件循环独占可变槽。读者只持有当前版本的不可变快照。"""
+
+    data_type: str
+    success: UpdateResult
+    value: Scalar | None = None
+    version: int = 0
+    updated_at: datetime | None = None
+    expires_at: datetime | None = None
+    cached: VariableSnapshot | None = None
+
+    def publish(self, value: Scalar, stamp: datetime, expiry: datetime | None = None) -> None:
+        self.value = value
+        self.version += 1
+        self.updated_at = stamp
+        self.expires_at = expiry
+        self.cached = None
+
+    def snapshot(self) -> VariableSnapshot:
+        if self.cached is None:
+            self.cached = VariableSnapshot(
+                self.success.variable_id, self.value, self.version, self.updated_at, self.expires_at
+            )
+        return self.cached
+
+
 class VariableStore:
-    """Per-variable atomic publication; batches intentionally are not transactions."""
+    """同一事件循环内同步发布，整批独立判定各点，失败不撤销已成功的点。"""
 
     def __init__(self, types: dict[str, str], *, revision: str = "") -> None:
         self.revision = revision
-        self._types = dict(types)
-        self._values: dict[str, VariableSnapshot] = {}
-        self._locks = {name: asyncio.Lock() for name in types}
+        self._slots = {name: _Slot(kind, UpdateResult(name, True)) for name, kind in types.items()}
 
     def seed_from(self, previous: VariableStore) -> None:
-        """Retain only type-compatible values across a Server config reload."""
-        for variable_id, data_type in self._types.items():
-            snapshot = previous._values.get(variable_id)
-            if snapshot is None or snapshot.value is None:
+        """仅迁移类型兼容的值，不共享可变槽。"""
+        for name, slot in self._slots.items():
+            old = previous._slots.get(name)
+            if old is None or old.value is None or old.updated_at is None:
                 continue
             try:
-                validate_value(data_type, snapshot.value)
+                validate_value(slot.data_type, old.value)
             except (TypeError, ValueError):
                 continue
-            self._values[variable_id] = snapshot
+            slot.publish(old.value, old.updated_at, old.expires_at)
+            slot.version = old.version
+
+    def _slot(self, variable_id: str) -> _Slot:
+        slot = self._slots.get(variable_id)
+        if slot is None:
+            raise KeyError(f"unknown variable: {variable_id}")
+        return slot
 
     def read(self, variable_id: str) -> VariableSnapshot:
-        if variable_id not in self._types:
-            raise KeyError(f"unknown variable: {variable_id}")
-        snapshot = self._values.get(variable_id)
-        if snapshot is None:
-            return VariableSnapshot(variable_id, None, 0, None)
-        return snapshot
+        return self._slot(variable_id).snapshot()
 
     def accept_source(
         self, variable_id: str, value: Scalar, stamp: datetime, expiry: datetime, now: datetime
     ) -> bool:
-        """只接受有效期内的新采样。在事件循环内同步更新，重读不能续期。"""
+        """只接受有效期内的新采样。重读不能续期。"""
         if not stamp <= now < expiry:
             return False
-        previous = self._values.get(variable_id)
-        if previous and previous.updated_at and previous.updated_at >= stamp:
+        slot = self._slot(variable_id)
+        if slot.updated_at is not None and slot.updated_at >= stamp:
             return False
-        validate_value(self._types[variable_id], value)
-        self._values[variable_id] = VariableSnapshot(
-            variable_id, value, previous.version + 1 if previous else 1, stamp, expiry
-        )
+        validate_value(slot.data_type, value)
+        slot.publish(value, stamp, expiry)
         return True
 
     async def update(self, variable_id: str, value: Scalar) -> VariableSnapshot:
-        if variable_id not in self._types:
-            raise KeyError(f"unknown variable: {variable_id}")
-        validate_value(self._types[variable_id], value)
-        async with self._locks[variable_id]:
-            previous = self._values.get(variable_id)
-            snapshot = VariableSnapshot(
-                variable_id=variable_id,
-                value=value,
-                version=1 if previous is None else previous.version + 1,
-                updated_at=datetime.now(UTC),
-            )
-            self._values[variable_id] = snapshot
-            return snapshot
+        slot = self._slot(variable_id)
+        validate_value(slot.data_type, value)
+        slot.publish(value, datetime.now(UTC))
+        return slot.snapshot()
+
+    def publish_batch(self, values: Sequence[tuple[str, Scalar | None]]) -> list[UpdateResult]:
+        """在外层租约检查后同步更新。整批共用发布时间，逐项报告失败。"""
+        stamp = datetime.now(UTC)
+        results: list[UpdateResult] = []
+        for name, value in values:
+            if value is None:
+                results.append(UpdateResult(name, False, "INVALID_VALUE", "missing scalar value"))
+                continue
+            try:
+                slot = self._slot(name)
+                validate_value(slot.data_type, value)
+            except KeyError as exc:
+                results.append(UpdateResult(name, False, "NOT_FOUND", str(exc)))
+            except (TypeError, ValueError) as exc:
+                results.append(UpdateResult(name, False, "INVALID_VALUE", str(exc)))
+            else:
+                slot.publish(value, stamp)
+                results.append(slot.success)
+        return results
 
     async def update_many(self, values: list[tuple[str, Scalar]]) -> list[UpdateResult]:
-        """Process items in order, preserving prior successes on a failed item."""
-        results: list[UpdateResult] = []
-        for variable_id, value in values:
-            try:
-                await self.update(variable_id, value)
-            except KeyError as exc:
-                results.append(UpdateResult(variable_id, False, "NOT_FOUND", str(exc)))
-            except (TypeError, ValueError) as exc:
-                results.append(UpdateResult(variable_id, False, "INVALID_VALUE", str(exc)))
-            else:
-                results.append(UpdateResult(variable_id, True))
-        return results
+        """按原顺序执行批量更新。"""
+        return self.publish_batch(values)

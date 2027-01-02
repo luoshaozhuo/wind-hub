@@ -193,7 +193,7 @@ class PhysicalEngine:
             require_number(p, "pcs_rated_active_power_w"),
         )
 
-    def advance(self, dt: float, step: int) -> dict[tuple[str, str], Scalar]:
+    def advance_state(self, dt: float, step: int) -> dict[str, dict[str, float | int]]:
         """Weather once, PPC from previous feedback, devices, then present-step grid."""
         if dt <= 0 or step < 1:
             raise GeneratorError("invalid physical step")
@@ -331,6 +331,11 @@ class PhysicalEngine:
             }
         for device, result in results.items():
             self.last[device] = {**self.last.get(device, {}), **result}
+        return results
+
+    def advance(self, dt: float, step: int) -> dict[tuple[str, str], Scalar]:
+        """推进一次模型并投影通用点表。"""
+        results = self.advance_state(dt, step)
         final: dict[tuple[str, str], Scalar] = {}
         for (device, point), metadata in self.scenario.points.items():
             if device not in self.models and device not in self._peers:

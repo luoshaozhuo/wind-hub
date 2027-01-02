@@ -65,12 +65,12 @@ async def test_recovered_unknown_becomes_io_settled_only_after_release(control) 
     session.confirmed.add(ids[0])
     assert not await executor.isolate_device("WT01")
     assert not any(await control.pending_unknown("WT02"))
-    assert not await control.has_settlement(ids[0])
+    assert not executor.io_settled(ids[0], CommandState.UNKNOWN, None)
     session.confirmed.add(ids[1])
     assert await executor.isolate_device("WT01")
     for ident in ids:
-        assert await control.has_settlement(ident)
         assert executor.io_settled(ident, CommandState.UNKNOWN, None)
+        assert not await control.pending_unknown("WT01")
         assert (await control.get_command(ident)).state == CommandState.UNKNOWN
     assert not session.one_calls and not session.many_calls
     assert not await executor.isolate_device("WT01")
@@ -162,12 +162,14 @@ async def test_late_original_protocol_response_isolation(control, mode):
             [make_spec(device="WT02")], caller_id="gateway", request_id="unrelated"
         )
         assert (await executor.wait(other.command_id)).state is CommandState.SUCCEEDED
-        assert not await control.has_settlement(first.command_id)
+        assert not executor.io_settled(first.command_id, CommandState.UNKNOWN, None)
         release.set()
         async with asyncio.timeout(2):
             while not raw.closes or executor._auto_recovery:
                 await asyncio.sleep(0.005)
-        assert await control.has_settlement(first.command_id) == (mode in {"late_ack", "ads"})
+        assert executor.io_settled(first.command_id, CommandState.UNKNOWN, None) == (
+            mode in {"late_ack", "ads"}
+        )
         assert (await control.get_command(first.command_id)).state is CommandState.UNKNOWN
         assert raw.one_calls == ["setpoint"]
         if mode in {"late_ack", "ads"}:

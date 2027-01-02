@@ -14,6 +14,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 def test_reliable_metrics_expose_invalid_batch_dlq_and_filtered_ack() -> None:
     engine = SimpleNamespace(
+        buffer=SimpleNamespace(duplicate_hits=5, identity_conflicts=2, evictions=12),
         received_total=2475,
         delivered_total=0,
         failed_total=0,
@@ -32,6 +33,9 @@ def test_reliable_metrics_expose_invalid_batch_dlq_and_filtered_ack() -> None:
     metrics.capture({"int_i104_history": engine}, reliable=True)
     snapshot = metrics.snapshot()
     prefix = "delivery.int_i104_history."
+    assert snapshot[prefix + "duplicate_projection_total"]["value"] == 5
+    assert snapshot[prefix + "projection_conflict_total"]["value"] == 2
+    assert snapshot[prefix + "projection_eviction_total"]["value"] == 12
     assert snapshot[prefix + "received_total"]["value"] == 2475
     assert snapshot[prefix + "delivered_total"]["value"] == 0
     assert snapshot[prefix + "dead_letter_total"]["value"] == 1

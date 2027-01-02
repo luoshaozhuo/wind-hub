@@ -75,6 +75,8 @@ class DeviceModbusServer:
         self._host = host
         self._port = port
         self._server: GatewayTcpServer | None = None
+        self.required_sources: frozenset[str] = frozenset()
+        self.on_rejection: Callable[[str], None] | None = None
         self._on_write = on_write
         self._allowed_writes = allowed_writes
         self._store = store
@@ -110,6 +112,17 @@ class DeviceModbusServer:
             action=self._handle_access,
         )
         self._access_lock = asyncio.Lock()
+
+    def _reject(
+        self, function: int, address: int, count: int, reason: str, code: ExcCodes
+    ) -> ExcCodes:
+        """在应用层捕获之前记录拒绝原因，保留原 Modbus 异常码。"""
+        if self.on_rejection is not None:
+            self.on_rejection(
+                f"write rejected fc={function} address={address} count={count} "
+                f"reason={reason} exception={int(code)}"
+            )
+        return code
 
     async def _handle_access(
         self,
@@ -148,7 +161,9 @@ class DeviceModbusServer:
             if mapping.address < end and mapping.address + mapping.count > begin
         ]
         if not relevant:
-            return ExcCodes.ILLEGAL_ADDRESS
+            if not is_write:
+                return ExcCodes.ILLEGAL_ADDRESS
+            return self._reject(function_code, address, span, "address", ExcCodes.ILLEGAL_ADDRESS)
 
         if is_write:
             # Accept complete writes, never partial logical values.
@@ -158,7 +173,9 @@ class DeviceModbusServer:
             decoded: list[tuple[str, bool | int | float]] = []
             for mapping in relevant:
                 if mapping.address != cursor:
-                    return ExcCodes.ILLEGAL_ADDRESS
+                    return self._reject(
+                        function_code, address, span, "partial", ExcCodes.ILLEGAL_ADDRESS
+                    )
                 offset = mapping.address - address
                 raw_values = writes[offset : offset + mapping.count]
                 try:
@@ -168,33 +185,49 @@ class DeviceModbusServer:
                     )
                     validate_value(mapping.data_type, value)
                 except (TypeError, ValueError):
-                    return ExcCodes.ILLEGAL_VALUE
+                    return self._reject(
+                        function_code, address, span, "decode", ExcCodes.ILLEGAL_VALUE
+                    )
                 if not isinstance(value, bool | int | float):
-                    return ExcCodes.ILLEGAL_VALUE
+                    return self._reject(
+                        function_code, address, span, "type", ExcCodes.ILLEGAL_VALUE
+                    )
                 decoded.append((mapping.point_id, value))
                 cursor += mapping.count
             if cursor != end:
-                return ExcCodes.ILLEGAL_ADDRESS
+                return self._reject(
+                    function_code, address, span, "partial", ExcCodes.ILLEGAL_ADDRESS
+                )
             if self._allowed_writes is not None and any(
                 variable_id not in self._allowed_writes for variable_id, _ in decoded
             ):
-                return ExcCodes.ILLEGAL_ADDRESS
+                return self._reject(
+                    function_code, address, span, "permission", ExcCodes.ILLEGAL_ADDRESS
+                )
             owner = self._server
             deadline = control_deadline.get()
             loop = asyncio.get_running_loop()
             if deadline is not None and loop.time() >= deadline:
-                return ExcCodes.DEVICE_FAILURE
+                return self._reject(
+                    function_code, address, span, "expired", ExcCodes.DEVICE_FAILURE
+                )
             try:
                 async with asyncio.timeout_at(deadline):
                     await self._access_lock.acquire()
             except TimeoutError:
-                return ExcCodes.DEVICE_FAILURE
+                return self._reject(
+                    function_code, address, span, "lock_timeout", ExcCodes.DEVICE_FAILURE
+                )
             try:
                 for variable_id, value in decoded:
                     if deadline is not None and loop.time() >= deadline:
-                        return ExcCodes.DEVICE_FAILURE
+                        return self._reject(
+                            function_code, address, span, "expired", ExcCodes.DEVICE_FAILURE
+                        )
                     if owner is None or self._server is not owner or not owner.accepting():
-                        return ExcCodes.DEVICE_FAILURE
+                        return self._reject(
+                            function_code, address, span, "listener", ExcCodes.DEVICE_FAILURE
+                        )
                     if self._on_write is not None:
                         try:
                             await self._on_write(variable_id, value)
@@ -235,6 +268,8 @@ class DeviceModbusServer:
         for mapping in relevant:
             snapshot = self._store.read(mapping.point_id)
             # 未接收、时间倒退或过期不能用数值零冒充实测。
+            if snapshot.expires_at is None and mapping.point_id in self.required_sources:
+                return ExcCodes.DEVICE_FAILURE
             if snapshot.stale(read_at, self._read_stale_after_ms):
                 return ExcCodes.DEVICE_FAILURE
             stored: bool | int | float | str | bytes | None = snapshot.value

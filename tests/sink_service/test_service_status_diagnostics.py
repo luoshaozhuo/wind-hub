@@ -30,6 +30,7 @@ def _reliable_engine(*, backlog: int | None, connected: bool = True) -> SimpleNa
         write_success_total=0,
         dlq_total=0,
         dlq_invalid_batches_total=0,
+        buffer=SimpleNamespace(duplicate_hits=0, identity_conflicts=0, evictions=0),
         filtered_ack_batches_total=0,
         filtered_ack_values_total=0,
         rejected_batches_total=0,

@@ -35,7 +35,7 @@ from contracts import data_generator_pb2 as generator
 from contracts import data_generator_pb2_grpc as generator_rpc
 from contracts.scalar_codec import decode_scalar
 from tests.e2e.conftest import docker_inspect, require_token
-from tests.e2e.test_three_exit import _dcems, _sql, _truth
+from tests.e2e.test_three_exit import _dcems, _DcemsWindow, _matching, _sql, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -231,6 +231,21 @@ def _require_modbus_g1_control_mapping(
         None,
     )
     assert table is not None and table.protocol == "modbus"
+    if control_point == "ctrlActPow":
+        points = [p for p in table.points if p.point_name == control_point]
+        assert len(points) == 1 and points[0].raw_dtype == "float32"
+        address = {f.column: decode_scalar(f.value) for f in points[0].protocol_address_fields}
+        assert (
+            address["slave_id"],
+            address["register_type"],
+            address["address"],
+            address["count"],
+        ) == (
+            1,
+            "holding",
+            41557,
+            2,
+        ), "BLOCKED: G1 control point differs from the DCEMS Modbus mapping"
     controls = {field.column: decode_scalar(field.value) for field in task.control_parameters}
     settings = json.loads(controls["control"])
     assert settings["enabled"] is True, "G1 forwarding disabled"
@@ -302,7 +317,18 @@ def _request_id(
             assert len(found) == 1, f"ambiguous G1 writes for {point}: {found}"
             return found[0]
         time.sleep(0.25)
-    raise AssertionError(f"no G1 write for {config['gateway_id']}/{point}")
+    rejected = [
+        event.message
+        for event in _events(config, "write rejected ")
+        if event.source == config["gateway_id"]
+        and event.error_code == "WRITE_REJECTED"
+        and event.HasField("timestamp")
+        and event.timestamp.ToDatetime(tzinfo=UTC) >= issued_at
+    ]
+    raise AssertionError(
+        f"no G1 capture for {config['gateway_id']}/{point}, "
+        f"candidate task rejections={rejected[-8:]}"
+    )
 
 
 def _command_evidence(result: commander.GetRequestResultResponse) -> dict[str, Any]:
@@ -565,6 +591,45 @@ def running_generation(live_e2e: dict[str, Any]) -> Iterator[str]:
             assert stopped.accepted, stopped
 
 
+def _wait_single_ready(config: dict[str, Any], generation: str, evidence: Path) -> None:
+    """只读确认两次递进的同代测量，避免在通信尚未建立时提交唯一一次控制。"""
+    vendor = config["dcems"]
+    source = config["generator"]
+    assert source["device_id"] == vendor["source_device_id"]
+    assert source["point_id"] == vendor["source_point_id"]
+    start = datetime.now(UTC)
+    deadline = time.monotonic() + 100
+    window = _DcemsWindow(evidence)
+    previous: tuple[datetime, datetime] | None = None
+    while time.monotonic() < deadline:
+        rows = _dcems(vendor, since=start, transition=window)
+        if previous and window.last_invalid and window.last_invalid >= previous[0]:
+            previous = None
+        if rows:
+            latest = max(rows, key=lambda r: r["time"])
+            now = datetime.now(UTC)
+            if 0 <= (now - latest["time"]).total_seconds() <= 3 and (
+                previous is None or latest["time"] > previous[0]
+            ):
+                truth = _truth(source, generation, start)
+                match = max(
+                    (
+                        row["time"]
+                        for row in truth
+                        if start <= row["time"] <= now
+                        and _matching([row], [latest], seconds=3, relative=0.005)
+                    ),
+                    default=None,
+                )
+                if match is not None:
+                    if previous and match > previous[1] and time.monotonic() <= deadline:
+                        return
+                    if not previous:
+                        previous = latest["time"], match
+        time.sleep(0.25)
+    raise AssertionError("DCEMS did not establish fresh same-generation feedback before command")
+
+
 def test_real_dcems_command_produces_generator_execution_and_return_feedback(
     live_e2e: dict[str, Any], evidence_dir: Path, running_generation: str
 ) -> None:
@@ -584,8 +649,9 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         config["configuration"]["expected_config_hash"], ingress, config["commander"]
     )
     route = _route(config, dcems["control_point"])
-    before = {event.event_id for event in _events(ingress, "protocol write event")}
+    _wait_single_ready(config, running_generation, evidence_dir / "single-ready.jsonl")
     session = _login(dcems)
+    before = {event.event_id for event in _events(ingress, "protocol write event")}
     command_value = float(dcems["command_value_kw"])
     issued_at = datetime.now(UTC)
 

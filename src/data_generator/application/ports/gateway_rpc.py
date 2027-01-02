@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -44,6 +45,20 @@ class GatewayCallError(RuntimeError):
         self.status = status
 
 
+@dataclass(frozen=True, slots=True)
+class Columns:
+    """固定列名与不可变数值快照，共用一个批次身份。"""
+
+    names: tuple[str, ...]
+    values: tuple[Scalar, ...]
+
+    def __iter__(self) -> Iterator[tuple[str, Scalar]]:
+        return zip(self.names, self.values, strict=True)
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+
 class GatewayRpcPort(Protocol):
     async def list_variables(
         self,
@@ -70,7 +85,7 @@ class GatewayRpcPort(Protocol):
         endpoint: str,
         gateway_id: str,
         token: str,
-        values: tuple[tuple[str, Scalar], ...],
+        values: tuple[tuple[str, Scalar], ...] | Columns,
         timeout: float,
     ) -> tuple[GatewayVariableResult, ...]: ...
 

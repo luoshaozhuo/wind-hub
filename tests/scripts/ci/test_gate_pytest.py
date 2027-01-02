@@ -23,6 +23,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
         ("assert True", "PASS"),
         ("assert False", "FAIL"),
         ("pytest.skip()", "FAIL"),
+        ("request.node.user_properties.append(('control_qualification','MEASURED'))", "BLOCKED"),
         ("pytest.xfail()", "FAIL"),
         ("request.addfinalizer(lambda: 1 / 0)", "FAIL"),
     ],

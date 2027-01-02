@@ -1,17 +1,4 @@
-"""崩溃恢复保守裁决测试（Commander v1_22 §9.5）——真实 SQLite，禁纯 Mock。
-
-模拟进程崩溃的方式是丢弃全部内存态（BufferedJournal/CommandControl/
-QueuedExecutor 不再可达），在同一数据库文件上新建 SafetyStore——
-文件锁释放、WAL 重放、连接重开均为真实行为。恢复路径不构造任何现场
-会话，因此结构上不可能产生重发。
-
-覆盖任务书语义项：
-- ⑨ 缺持久 T2/T3 证据的 ACCEPTED 命令（含仅 ACCEPTED 与有 T2 无 T3
-  两种形态）重开后一律保守 UNKNOWN/UNKNOWN，绝不误判 NOT_SENT；
-- 恢复幂等：二次 recover() 为空；
-- 已持久 COMPLETED 的命令不受恢复影响，终态保持；
-- 持久 request_id 索引在重开后仍可按 (caller, request_id) 聚合回查。
-"""
+"""重启后只恢复未决设备联锁和防重令牌，不恢复历史指令。"""
 
 from __future__ import annotations
 
@@ -64,7 +51,7 @@ def test_unfinished_commands_recover_conservatively_after_reopen(tmp_path: Path)
         writer.submit(
             lambda: seed_transition(repo, executing[0].command_id, CommandState.EXECUTING)
         ).result()
-        # 对照组：完整 T2/T3 的命令必须保持原终态，不被恢复触碰。
+        # 对照组：已完成指令仅保留防重令牌。
         finished = writer.submit(
             lambda: seed_accept(
                 repo,
@@ -94,28 +81,13 @@ def test_unfinished_commands_recover_conservatively_after_reopen(tmp_path: Path)
                 accepted_only[0].command_id,
                 executing[0].command_id,
             }
-            for command_id in recovered:
-                result = writer.submit(reopened.get, command_id).result()
-                assert result is not None
-                # 缺证据一律 UNKNOWN：保守裁决禁止把“不知道”虚构成 NOT_SENT。
-                assert result.state is CommandState.UNKNOWN
-                assert result.outcome is CommandOutcome.UNKNOWN
-            intact = writer.submit(reopened.get, finished[0].command_id).result()
-            assert intact is not None
-            assert intact.state is CommandState.SUCCEEDED
-            assert intact.outcome is CommandOutcome.CONFIRMED_SUCCESS
-
-            # 恢复幂等：第二次重放恢复不产生新裁决。
-            assert writer.submit(reopened.recover).result() == ()
-
-            # 持久 request_id 索引在重开后仍支持聚合回查（语义⑧的持久基础）。
-            view = writer.submit(
-                reopened.get_request,
-                accepted_only[0].request_id,
-                "ops-console",
-            ).result()
-            assert [item.command.command_id for item in view] == [accepted_only[0].command_id]
-            assert view[0].state is CommandState.UNKNOWN
+            assert (
+                set(writer.submit(reopened.unknown_commands_for_device, "WT01").result())
+                == recovered
+            )
+            assert not writer.submit(reopened.recover).result()
+            for batch in (accepted_only, executing, finished):
+                assert writer.submit(reopened.reserved, batch[0].request_id, "ops-console").result()
         finally:
             writer.submit(reopened.close).result()
     finally:

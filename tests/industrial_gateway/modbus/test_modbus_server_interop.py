@@ -491,3 +491,28 @@ async def test_expired_write_with_healthy_heartbeat(delay: str) -> None:
             await writer.wait_closed()
     finally:
         await runtime.stop()
+
+
+async def test_required_measurement_and_rejection_evidence(env: _Env) -> None:
+    """未接收源帧不能返回零。拒绝的写请求保留原因且不改变目标。"""
+    from datetime import UTC, datetime, timedelta
+
+    env.server.required_sources = frozenset({"analog_in"})
+    events: list[str] = []
+    env.server.on_rejection = events.append
+    client = await _connect(env)
+    try:
+        cold = await client.read_input_registers(0, count=2, device_id=UNIT)
+        assert cold.isError() and cold.exception_code == ExcCodes.DEVICE_FAILURE
+        stamp = datetime.now(UTC)
+        assert env.store.accept_source(
+            "analog_in", 0.0, stamp, stamp + timedelta(milliseconds=500), stamp
+        )
+        good = await client.read_input_registers(0, count=2, device_id=UNIT)
+        assert not good.isError() and good.registers == [0, 0]
+        assert not events
+        partial = await client.write_register(1, 1, device_id=UNIT)
+        assert partial.isError() and len(events) == 1 and "reason=partial" in events[0]
+        assert env.store.read("setpoint").value is None
+    finally:
+        client.close()

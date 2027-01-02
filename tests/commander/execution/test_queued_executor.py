@@ -153,7 +153,7 @@ async def test_batch_over_limit_rejected_before_persistence(
     await executor.close()
     assert (
         sqlite_writer.submit(
-            lambda: repository._db.execute("SELECT count(*) FROM " + "safety").fetchone()[0]
+            lambda: repository._db.execute("SELECT count(*) FROM " + "pending_io").fetchone()[0]
         ).result()
         == 0
     )

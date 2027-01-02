@@ -379,6 +379,7 @@ def main() -> None:
     parser.add_argument("--first", type=Path)
     parser.add_argument("--second", type=Path)
     args = parser.parse_args()
+    os.environ["WIND_HUB_QUALIFICATION"] = "1"
     if args.action == "batch":
         if not args.plan:
             parser.error("batch requires --plan")

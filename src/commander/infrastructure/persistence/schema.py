@@ -14,15 +14,16 @@ CREATE TABLE command_task(task_id TEXT PRIMARY KEY,desired INTEGER NOT NULL CHEC
 CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,
  changed_ms INTEGER NOT NULL,
  PRIMARY KEY(actor,request_id)) STRICT;
-CREATE TABLE safety(
- id TEXT PRIMARY KEY,caller TEXT NOT NULL,request TEXT NOT NULL,device TEXT NOT NULL,
- seq INTEGER NOT NULL UNIQUE,spec TEXT NOT NULL,received TEXT NOT NULL,state TEXT NOT NULL,
- outcome TEXT,code TEXT,message TEXT,updated TEXT NOT NULL,dispatched TEXT,
- settled INTEGER NOT NULL CHECK(settled IN (0,1)),until_ms INTEGER NOT NULL
+CREATE TABLE request_guard(
+ token BLOB PRIMARY KEY,until_ms INTEGER NOT NULL
 ) STRICT;
-CREATE INDEX safety_request ON safety(caller,request,seq);
-CREATE INDEX safety_unsettled ON safety(device,state) WHERE settled=0;
-CREATE INDEX safety_expiry ON safety(until_ms) WHERE settled=1;
+CREATE INDEX guard_expiry ON request_guard(until_ms);
+CREATE TABLE pending_io(
+ id TEXT PRIMARY KEY,token BLOB NOT NULL REFERENCES request_guard(token),
+ device TEXT NOT NULL,uncertain INTEGER NOT NULL CHECK(uncertain IN (0,1))
+) STRICT;
+CREATE INDEX pending_token ON pending_io(token);
+CREATE INDEX pending_device ON pending_io(device,uncertain);
 """
 
 
@@ -31,7 +32,13 @@ def initialize(db: sqlite3.Connection) -> None:
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not tables:
         db.executescript("BEGIN IMMEDIATE;" + _SCHEMA + "COMMIT;")
-    elif tables != {"safety", "repository_meta", "command_task", "task_receipt"}:
+    elif tables != {
+        "request_guard",
+        "pending_io",
+        "repository_meta",
+        "command_task",
+        "task_receipt",
+    }:
         raise RuntimeError("unrecognized Commander safety database; offline review required")
 
 

@@ -345,6 +345,11 @@ def verdict_from_junit(
     for suite in suites:
         for case in suite.iter("testcase"):
             counts["tests"] += 1
+            if (
+                case.find("./properties/property[@name='control_qualification'][@value='MEASURED']")
+                is not None
+            ):
+                counts["blocked"] += 1
             outcomes = (
                 list(case.iter("skipped")) + list(case.iter("failure")) + list(case.iter("error"))
             )

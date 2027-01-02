@@ -116,7 +116,7 @@ def test_redis_window_preserves_identity_and_phase(monkeypatch: pytest.MonkeyPat
     now = datetime.now(UTC)
     sample = {"sample_id": "a", "time": now, "value": 1}
     monkeypatch.setattr(time, "sleep", lambda _: None)
-    monkeypatch.setattr(exits, "_redis", lambda _, *, since: [sample.copy()])
+    monkeypatch.setattr(exits, "_redis", lambda _, *, since, transition=None: [sample.copy()])
     window = exits._RedisWindow(now)
     assert window.observe({}) == [sample]
     assert exits._RedisWindow(now + timedelta(seconds=1)).observe({}) == []
@@ -1356,6 +1356,14 @@ def test_fault_quality_boundaries(
     if baseline and offset < 0:
         proof, _ = fault._wait_common(manifest, "current", start, 2, path, baseline=True)
         assert proof == sample
+    elif baseline:
+        # 过渡期坏值不得终止首次轮询，也不得凭更早或同刻的有效值通过。
+        monkeypatch.setattr(fault, "_storage_stats", lambda _: None)
+        monkeypatch.setattr(fault, "_progress", lambda _: {})
+        with pytest.raises(pytest.fail.Exception, match="No common fresh"):
+            fault._wait_common(manifest, "current", start, 0.1, path, baseline=True)
+        assert "BAD" in path.with_suffix(".quality.jsonl").read_text()
+        assert json.loads(path.read_bytes())["since"] == first.isoformat()
     else:
         with pytest.raises(AssertionError, match="BAD"):
             fault._wait_common(manifest, "current", start, 2, path, baseline=baseline)

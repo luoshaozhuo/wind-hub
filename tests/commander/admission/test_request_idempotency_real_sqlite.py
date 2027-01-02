@@ -109,7 +109,7 @@ async def test_same_id_different_content_raises_conflict(idem_stack: _IdemStack)
             request_id=request_id,
         )
     # 原受理仍可按 request_id 查询且内容不变。
-    view = idem_stack.writer.submit(idem_stack.repository.get_request, request_id, "ops-a").result()
+    view = await idem_stack.control.get_request(request_id, "ops-a")
     assert [result.command.command_id for result in view] == [first[0].command_id]
     assert view[0].command.spec.value == 1.0
 
@@ -175,21 +175,12 @@ async def test_request_id_namespace_isolated_per_caller(idem_stack: _IdemStack) 
     second = await idem_stack.executor.accept(specs, caller_id="ops-b", request_id=request_id)
     assert first[0].command_id != second[0].command_id
 
-    view_a = idem_stack.writer.submit(
-        idem_stack.repository.get_request, request_id, "ops-a"
-    ).result()
-    view_b = idem_stack.writer.submit(
-        idem_stack.repository.get_request, request_id, "ops-b"
-    ).result()
+    view_a = await idem_stack.control.get_request(request_id, "ops-a")
+    view_b = await idem_stack.control.get_request(request_id, "ops-b")
     assert [r.command.command_id for r in view_a] == [first[0].command_id]
     assert [r.command.command_id for r in view_b] == [second[0].command_id]
     # 跨命名空间查询彼此不可见。
-    assert (
-        idem_stack.writer.submit(
-            idem_stack.repository.get_request, f"req-foreign-{uuid4().hex}", "ops-a"
-        ).result()
-        == ()
-    )
+    assert await idem_stack.control.get_request(f"req-foreign-{uuid4().hex}", "ops-a") == ()
 
 
 async def test_concurrent_same_id_distinct_callers_both_admitted(
@@ -311,14 +302,14 @@ async def test_user_operation_atomic_admission_revocation_and_replay(
                 request_id="key",
             )
         assert checks == ["op-1", "op-1"]
-        saved = stack.writer.submit(stack.repository.get, accepted[0].command_id).result()
+        saved = await stack.control.get_command(accepted[0].command_id)
         assert saved and saved.command.spec.operation_id == "op-1"
     finally:
         await executor.close()
 
 
 @pytest.mark.parametrize("caller", ["gateway", "energy_manager"])
-async def test_protocol_dispatch_is_durable(
+async def test_protocol_dispatch_visible_in_memory(
     idem_stack: _IdemStack, monkeypatch: pytest.MonkeyPatch, caller: str
 ) -> None:
     from dataclasses import replace

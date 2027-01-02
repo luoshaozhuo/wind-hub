@@ -59,13 +59,8 @@ def test_accept_persists_batch_with_shared_request_and_ordered_seq(repo: SafetyS
     assert accepted[0].command_id != accepted[1].command_id
     assert accepted[0].receive_seq == 1
     assert accepted[1].receive_seq == 2
-    results = repo.get_request(accepted[0].request_id, "operator-1")
-    assert [result.command.spec.point_id for result in results] == ["a", "b"]
-    got = _must(repo.get(accepted[0].command_id))
-    assert got is not None
-    assert got.state is CommandState.ACCEPTED
-    assert got.command.caller_id == "operator-1"
-    assert got.completed_at is None
+    assert repo.reserved(accepted[0].request_id, "operator-1")
+    assert set(repo.recover()) == {c.command_id for c in accepted}
 
 
 def test_rejects_empty_batch_and_blank_caller(repo: SafetyStore) -> None:
@@ -85,11 +80,8 @@ def test_full_lifecycle_events_and_terminal_once(repo: SafetyStore) -> None:
         CommandState.SUCCEEDED,
         outcome=CommandOutcome.CONFIRMED_SUCCESS,
     )
-    result = _must(repo.get(command.command_id))
-    assert result is not None
-    assert result.state is CommandState.SUCCEEDED
-    assert result.outcome is CommandOutcome.CONFIRMED_SUCCESS
-    assert result.completed_at is not None
+    assert repo.reserved(command.request_id, "op")
+    assert not repo.recover()
     with pytest.raises(CommandStateError):
         seed_transition(
             repo,
@@ -111,7 +103,7 @@ def test_illegal_transition_rolls_back_and_keeps_repository_usable(repo: SafetyS
     # 领域校验发生在 INSERT 之前；非法转移后仓储继续可用。
     assert repo.operational
     seed_transition(repo, command.command_id, CommandState.CONNECTING)
-    assert _must(repo.get(command.command_id)).state is CommandState.ACCEPTED
+    assert repo.recover() == (command.command_id,)
 
 
 def test_recover_all_unfinished_commands_are_conservatively_unknown(
@@ -122,7 +114,7 @@ def test_recover_all_unfinished_commands_are_conservatively_unknown(
     缓冲 T2 可能在崩溃前已触发物理 I/O，缺持久 T2 不证明未发送；
     已见 EXECUTING、仅 ACCEPTED、仅 CONNECTING 三种未完结形态同规则保守裁决。
     """
-    # T2 已落盘：崩溃恢复必须 UNKNOWN，绝不假定未发送。
+    # 内存中已记录 T2：崩溃恢复必须 UNKNOWN，绝不假定未发送。
     t2 = seed_accept(repo, [_spec()], caller_id="op")[0]
     seed_transition(repo, t2.command_id, CommandState.CONNECTING)
     seed_transition(repo, t2.command_id, CommandState.EXECUTING)
@@ -147,14 +139,9 @@ def test_recover_all_unfinished_commands_are_conservatively_unknown(
         connecting.command_id,
     }
 
-    for unfinished in (t2, accepted_only, connecting):
-        result = _must(repo.get(unfinished.command_id))
-        assert result.state is CommandState.UNKNOWN
-        assert result.outcome is CommandOutcome.UNKNOWN
-    # 恢复幂等：第二次没有待决命令。
-    assert repo.recover() == ()
-    done = _must(repo.get(finished.command_id))
-    assert done.state is CommandState.SUCCEEDED
+    assert set(repo.unknown_commands_for_device("WT01")) == set(recovered)
+    assert not repo.recover()
+    assert repo.reserved(finished.request_id, "op")
 
 
 def test_recovery_survives_process_restart_with_real_reopen(tmp_path: Path) -> None:
@@ -169,9 +156,7 @@ def test_recovery_survives_process_restart_with_real_reopen(tmp_path: Path) -> N
     try:
         recovered = second.recover()
         assert recovered == (command.command_id,)
-        result = _must(second.get(command.command_id))
-        assert result.state is CommandState.UNKNOWN
-        assert result.outcome is CommandOutcome.UNKNOWN
+        assert second.unknown_commands_for_device("WT01") == recovered
     finally:
         second.close()
 
@@ -180,7 +165,7 @@ def test_each_submission_creates_fresh_request_per_rr02(repo: SafetyStore) -> No
     """RR-02（v1_68 裁定语义）：显式提交新 request_id 即独立控制请求，重新准入、审计并执行。
 
     服务端幂等身份是 (caller_id, request_id, 规范化内容指纹)；同身份重试的幂等
-    返回与异内容冲突见 test_queued_executor 同身份用例，仓储层以指纹冲突拒绝兜底。
+    返回与异内容冲突见 test_queued_executor 同身份用例，重启后通过防重令牌拒绝重复操作。
     """
     specs = [_spec()]
     first = seed_accept(repo, specs, caller_id="op")
@@ -190,12 +175,8 @@ def test_each_submission_creates_fresh_request_per_rr02(repo: SafetyStore) -> No
     assert first[0].command_id != second[0].command_id
     assert first[0].receive_seq == 1
     assert second[0].receive_seq == 2
-    # 两个请求可分别按 request_id 查询。
-    first_members = repo.get_request(first[0].request_id, "op")
-    second_members = repo.get_request(second[0].request_id, "op")
-    assert [c.command.command_id for c in first_members] == [first[0].command_id]
-    assert [c.command.command_id for c in second_members] == [second[0].command_id]
-    # 仓储接口不再暴露任何调用方幂等键能力。
+    for batch in (first, second):
+        assert repo.reserved(batch[0].request_id, "op")
     assert not hasattr(repo, "find_idempotent")
     import inspect
 
@@ -245,7 +226,13 @@ def test_pragmas_and_schema_on_real_database_file(tmp_path: Path) -> None:
             names = {
                 row[0] for row in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
-            assert {"safety", "repository_meta", "command_task", "task_receipt"} == names
+            assert {
+                "pending_io",
+                "request_guard",
+                "repository_meta",
+                "command_task",
+                "task_receipt",
+            } == names
             assert "idempotency_keys" not in names
         finally:
             raw.close()
@@ -253,7 +240,7 @@ def test_pragmas_and_schema_on_real_database_file(tmp_path: Path) -> None:
         repository.close()
 
 
-def test_metrics_report_accepted_and_terminal_counts(repo: SafetyStore) -> None:
+def test_completed_commands_release_all_pending_rows(repo: SafetyStore) -> None:
     first = seed_accept(repo, [_spec()], caller_id="op")[0]
     seed_transition(repo, first.command_id, CommandState.CONNECTING)
     seed_transition(repo, first.command_id, CommandState.EXECUTING)
@@ -265,9 +252,8 @@ def test_metrics_report_accepted_and_terminal_counts(repo: SafetyStore) -> None:
     )
     seed_accept(repo, [_spec(point="b")], caller_id="op")
     metrics = repo.metrics()
-    assert repo._db.execute(
-        "SELECT state,count(*) FROM safety GROUP BY state ORDER BY state"
-    ).fetchall() == [("ACCEPTED", 1), ("SUCCEEDED", 1)]
+    assert repo._db.execute("SELECT count(*) FROM pending_io").fetchone() == (1,)
+    assert repo._db.execute("SELECT count(*) FROM request_guard").fetchone() == (2,)
     assert metrics.used_bytes > 0
 
 
@@ -296,11 +282,9 @@ async def test_command_control_maps_service_boundaries(
         assert result.state is CommandState.UNKNOWN
         assert result.error_code == "WRITE_TIMEOUT"
         assert await worker.stop(timeout=5.0)
-        # 排空后持久层投影一致（UNKNOWN 终态事件落盘）。
-        durable = sqlite_writer.submit(repo.get, command.command_id).result()
-        assert durable is not None
-        assert durable.state is CommandState.UNKNOWN
-        assert durable.error_code == "WRITE_TIMEOUT"
+        assert sqlite_writer.submit(repo.unknown_commands_for_device, "WT01").result() == (
+            command.command_id,
+        )
     finally:
         sqlite_writer.submit(repo.close).result()
 
@@ -343,7 +327,7 @@ async def test_control_accept_times_out_fail_closed_when_writer_blocked(
         sqlite_writer.submit(repo.close).result()
 
 
-def test_dispatch_evidence_preserves_first_native_write_across_restart(tmp_path: Path) -> None:
+def test_dispatch_evidence_memory_only_restart_keeps_interlock(tmp_path: Path) -> None:
     from datetime import timedelta
 
     path = tmp_path / "dispatch.db"
@@ -366,9 +350,17 @@ def test_dispatch_evidence_preserves_first_native_write_across_restart(tmp_path:
         repository.close()
     reopened = SafetyStore(path)
     try:
-        result = _must(reopened.get(key))
-        assert result.state is CommandState.UNKNOWN
-        assert result.dispatched_at == instant
+        assert reopened.unknown_commands_for_device("WT01") == (key,)
+        assert {r[1] for r in reopened._db.execute("PRAGMA table_info(pending_io)")} == {
+            "id",
+            "device",
+            "token",
+            "uncertain",
+        }
+        assert {r[1] for r in reopened._db.execute("PRAGMA table_info(request_guard)")} == {
+            "token",
+            "until_ms",
+        }
     finally:
         reopened.close()
 
@@ -379,14 +371,14 @@ def test_only_complete_expired_groups_can_be_reused(repo: SafetyStore) -> None:
     seed_transition(
         repo, a.command_id, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS
     )
-    repo._db.execute("UPDATE safety SET until_ms=0")
+    repo._db.execute("UPDATE request_guard SET until_ms=0")
     seed_accept(repo, [_spec()], caller_id="op")
-    assert len(repo.get_request(a.request_id, "op")) == 2
+    assert repo.reserved(a.request_id, "op")
     repo.recover()
     assert repo.unknown_commands_for_device(b.spec.device_id)
-    assert len(repo.get_request(a.request_id, "op")) == 2
+    assert repo.reserved(a.request_id, "op")
     ids = repo.unknown_commands_for_device(b.spec.device_id)
     repo.commit_settlement(b.spec.device_id, ids)
-    repo._db.execute("UPDATE safety SET until_ms=0")
+    repo._db.execute("UPDATE request_guard SET until_ms=0")
     seed_accept(repo, [_spec()], caller_id="op")
-    assert not repo.get_request(a.request_id, "op")
+    assert not repo.reserved(a.request_id, "op")

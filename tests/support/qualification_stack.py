@@ -316,7 +316,7 @@ def world_for(
                 continue
             for table, column in (("inst_device", "ip"), ("task_gateway", "listen_host")):
                 conn.execute(
-                    f"UPDATE {table} SET {column}=replace({column},?,?) " f"WHERE {column} LIKE ?",
+                    f"UPDATE {table} SET {column}=replace({column},?,?) WHERE {column} LIKE ?",
                     (old + ".", new + ".", old + ".%"),
                 )
         if profile == "storage_quality" or field != "192.168.40" or plant != "192.168.50":
@@ -479,6 +479,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         CONTROL,
         PROFILES,
         bind,
+        project_scope,
         vendor_project,
         vendor_resources,
     )
@@ -509,7 +510,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         networks["device_field"], field = reserve_network(
             run, cleanup, "device_field", "192.168.40"
         )
-        plant = "192.168.50"
+        plant = project_scope(suite, profile)[1] if vendor_name else "192.168.50"
         if "gateway_g1" in roles and not vendor_name:
             networks["plant_control"], plant = reserve_network(run, cleanup, "plant_control", plant)
         world = world_for(root, profile, count, field=field, plant=plant)
@@ -552,7 +553,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
             services[role][1]["pull_policy"] = "never"
         vendor = vendor_resources(vendor_name, world, prefix, profile) if vendor_name else {}
         if vendor:
-            networks["plant_control"] = "plant_control"
+            networks["plant_control"] = vendor_name + "_plant_control"
             services["gateway_g1"][1]["labels"] = {"windhub.test.plant-id": vendor["plant_id"]}
         # 仅管理网允许回环映射，关闭地址伪装。
         networks["windhub"] = "windhub-" + run + "-windhub"

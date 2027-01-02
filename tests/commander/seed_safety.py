@@ -74,10 +74,10 @@ def seed_transition(
 
 class Counts(NamedTuple):
     accepted_total: int
-    terminal_counts: dict[str, int]
+    pending: int
 
 
 def safety_counts(repo: SafetyStore) -> Counts:
-    """仅测试侧独立核验安全状态，生产巡检不做历史统计。"""
-    counts = dict(repo._db.execute("SELECT state,count(*) FROM safety GROUP BY state"))
-    return Counts(sum(counts.values()), {k: v for k, v in counts.items() if k != "ACCEPTED"})
+    guards = repo._db.execute("SELECT count(*) FROM request_guard").fetchone()[0]
+    pending = repo._db.execute("SELECT count(*) FROM pending_io").fetchone()[0]
+    return Counts(guards, pending)
